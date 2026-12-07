@@ -1,5 +1,8 @@
 import catalog from "./ai-catalog.json";
-import type { DirectConnection } from "./direct-provider";
+import { isLoopbackAddress } from "./model-call/connection";
+import type { ModelProtocol } from "./model-call";
+
+export { isLoopbackAddress };
 
 /**
  * The AI providers offered in the desktop app's settings, from models.dev
@@ -7,7 +10,7 @@ import type { DirectConnection } from "./direct-provider";
  * `npm run ai-catalog:update`; a running desktop app refreshes it once a day
  * (ai-catalog-refresh.ts), so new models and prices arrive without a release.
  */
-export type CatalogProtocol = NonNullable<DirectConnection["protocol"]>;
+export type CatalogProtocol = ModelProtocol;
 /** US dollars per million tokens. */
 export type CatalogPrice = { input: number; output: number; cacheRead?: number; cacheWrite?: number };
 export type CatalogModel = { id: string; name: string; toolCall: boolean; context?: number; baseUrl?: string; protocol?: CatalogProtocol; cost?: CatalogPrice };
@@ -39,13 +42,6 @@ export function aiCatalogProviders(): readonly CatalogProvider[] {
 /** Shown first, in this order; the rest follow by name. */
 const FEATURED = ["openai", "anthropic", "opencode-go", "openrouter", "ollama", "lmstudio"];
 
-export function isLoopbackAddress(baseUrl: string) {
-  try {
-    return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseUrl).hostname);
-  } catch {
-    return false;
-  }
-}
 
 export function aiCatalogProvider(id: string): CatalogProvider | undefined {
   return byId.get(id);

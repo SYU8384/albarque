@@ -1,16 +1,12 @@
 import { guardGeneratedEmailDrafts } from "./server/email-draft-quality";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import captures from "./__fixtures__/japanese-email-malformed.json";
 import { recoverReadOnlyEmailOutput } from "./email-output-recovery";
 import { selectAgentRuntime } from "./agent-runtime";
 import { initialWorkspace } from "./sample-workspace";
-vi.mock("./server/llm-routing",()=>({
- LlmCallFailure:class extends Error {},
- runWithLlmRouting:async(options:{invoke:(selection:unknown)=>Promise<{value:unknown;valid:boolean}>})=>{
-  const selection={modelRef:"minimax/MiniMax-M3.1-Flash",connection:{id:"connection",runtime_ref:"runtime",applied_version:1},model:{id:"model"},routeVersion:1};
-  const result=await options.invoke(selection);if(!result.valid)throw new Error("invalid_output");return {value:result.value,selection};
- }
-}));
+vi.mock("./server/model-call",async original=>({...await original<object>(),callModel:(await import("./server/model-call/testing")).modelCalls.callModel}));
+import { modelCalls, TEST_SELECTION } from "./server/model-call/testing";
+beforeEach(()=>{modelCalls.reset();modelCalls.selection={...TEST_SELECTION,modelRef:"minimax/MiniMax-M3.1-Flash"};});
 afterEach(()=>vi.restoreAllMocks());
 async function run(raw:string,mode:"chat"|"process_email_event"="chat"){
  vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response(JSON.stringify({id:"synthetic-response",choices:[{message:{content:raw}}]}),{status:200,headers:{"content-type":"application/json"}}));
@@ -44,7 +40,7 @@ describe("malformed output recovery authority boundary",()=>{
   expect(recoverReadOnlyEmailOutput(raw)).toBeUndefined();
  });
  it("does not apply chat recovery to another workflow",async()=>{
-  expect((await run(captures[0].raw,"process_email_event")).error).toBe("invalid_output");
+  expect((await run(captures[0].raw,"process_email_event")).error).toMatch(/^LLM_(BLOCKED|UNCERTAIN): invalid_output$/);
  });
  it("keeps model-authored recovery metadata untrusted on a valid response",async()=>{
   const raw=JSON.stringify({reply:"Ordinary reply",citations:[],proposedMutations:[],runtimeMetadata:{formatRecovered:true}});

@@ -1,4 +1,5 @@
 import type { RuntimeEnv } from "./agent-runtime";
+import { failureForStatus, knownFailureCode, LlmCallFailure } from "./server/model-call";
 
 export type OpenClawGatewaySelection = {
   modelRef: string;
@@ -84,4 +85,18 @@ export async function postOpenClawChatCompletion(
     return { ok: false, status: response.status, code, beforeInference };
   }
   return { ok: true, response };
+}
+
+/**
+ * A gateway refusal as a model-call failure. The status maps like any
+ * provider reply (model-call/failure.ts); a code the gateway names wins. The
+ * gateway says whether the model ran, and an agent run with tools may have
+ * acted even when its reply failed, so that is uncertain.
+ */
+export function openClawGatewayFailure(result: { status: number; code: unknown; beforeInference: boolean }, toolsMayHaveRun: boolean) {
+  const mapped = failureForStatus(result.status);
+  const code = knownFailureCode(result.code) ?? mapped.code;
+  const failure = new LlmCallFailure(code, (toolsMayHaveRun && !result.beforeInference) || (code === "unreachable" && result.status >= 500), result.beforeInference);
+  failure.diagnostic = mapped.diagnostic;
+  return failure;
 }

@@ -108,7 +108,7 @@ export function createGuideTransport(locale: string, assistantName: string) {
     if (p.startsWith("/api/email/messages/") && p.includes("/attachments/")) return response({ error: "Example attachment unavailable" }, 404);
     if (p === "/api/workspace") return response({ ownerId: GUIDE_USER, workspace, contentDeferred: false });
     if (p === "/api/account/profile") return response({ displayName: "Alex", profile: { displayName: "Alex", isAdmin: false }, isAdmin: false });
-    if (p === "/api/workspace/capabilities") return response({ ai: { available: true, permitted: true, runtimeAvailable: true, workflowReady: true, reason: "available" }, plan: { tier: "pro", status: "active" } });
+    if (p === "/api/workspace/capabilities") return response({ ai: { available: true, permitted: true, reason: "ready" }, plan: { tier: "pro", status: "active" } });
     if (p === "/api/email/messages") return response({ messages: [], counts, unreadCounts: counts, hasMore: false, nextCursor: null });
     if (p.includes("/inbox/counts")) return response({ counts, unreadCounts: counts });
     if (p === "/api/email/accounts") return response({ enabled: false, accounts: [] });

@@ -650,7 +650,7 @@ export function createMemoryTransport(seed: MemoryTransportSeed = {}): MemoryTra
       capabilities: options => serve("workspaceOps.capabilities", [options], () => ok(structuredClone(seed.workspaceOps?.capabilities ?? {}))),
       recordTodayVisit: mailRows => serve("workspaceOps.recordTodayVisit", [mailRows], () => ok({ ok: true })),
       workspace: {
-        capabilities: () => serve("workspaceOps.workspace.capabilities", [], () => ({ ai: structuredClone(seed.workspaceOps?.capabilities?.ai ?? { available: false, permitted: false, runtimeAvailable: false, workflowReady: false, reason: "unavailable" }) as AiCapabilities })),
+        capabilities: () => serve("workspaceOps.workspace.capabilities", [], () => ({ ai: structuredClone(seed.workspaceOps?.capabilities?.ai ?? { available: false, permitted: false, reason: "not_entitled" }) as AiCapabilities })),
         get: <T,>(fallbackMessage?: string) => serve("workspaceOps.workspace.get", [fallbackMessage], () => {
           if (seed.workspaceOps?.workspace === undefined) throw new ApiError(404, fallbackMessage ?? "Workspace unavailable.");
           return { workspace: structuredClone(seed.workspaceOps.workspace) as T };

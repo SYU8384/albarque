@@ -116,7 +116,7 @@ export function GlobalTodaySurface(props: { active?: boolean }) {
 function HostedTodaySurface(props: { active?: boolean }) {
   const manager = useManagerWorkspace();
   const ai = useAiCapabilities(manager.userId, "chat");
-  const aiReady = ai?.available === true && ai.workflowReady === true;
+  const aiReady = ai?.available === true;
   // Capabilities load while the projection arrives, so the surface is ready as soon as it does.
   const projectionReady = useOptionalTodayProjection() !== null;
   if (!projectionReady) return <PrimarySurfaceLoading />;

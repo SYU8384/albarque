@@ -7,9 +7,7 @@ import { readCalendarDocuments, validateCalendarDocument } from "./calendar-revi
 import { parseCalendarIntakeResult, CALENDAR_INTAKE_IMAGE_BYTES, CALENDAR_INTAKE_MAX_IMAGES, type CalendarIntakeRequest, type CalendarIntakeResult } from "@/lib/calendar-intake";
 import { loadCalendarScheme } from "./calendar-scheme-store";
 import { randomUUID } from "node:crypto";
-import { formatTaskHeader } from "@/lib/task-spend";
-import { callDirectModel, resolveDirectConnection, type ModelMessage } from "./direct-provider";
-import { runWithLlmRouting } from "./llm-routing";
+import { callModel, type ModelMessage } from "./model-call";
 
 export function validateCalendarIntakeRequest(input: unknown): CalendarIntakeRequest {
   if (!input || typeof input !== "object") throw new Error("Invalid calendar request.");
@@ -75,23 +73,20 @@ Each response returns the complete current draft set, reflecting corrections in 
   }
   const signal = abortSignal ? AbortSignal.any([abortSignal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000);
   const intakeTaskId = randomUUID();
-  const taskHeader = formatTaskHeader({ taskKind: "calendar_intake", taskId: intakeTaskId });
-  const result = await runWithLlmRouting<CalendarIntakeResult>({
+  const result = await callModel<CalendarIntakeResult>({
     workflow: "chat", userId, capabilities: input.images.length ? ["json", "image"] : ["json"],
     safeToRetry: true, maxInferenceAttempts: 1, timeoutMs: 90000, capacityWaitSignal: signal,
     usageContext: { surface: "calendar_intake", runId: intakeTaskId },
     taskAttribution: { taskKind: "calendar_intake", taskId: intakeTaskId },
-    invoke: async selection => {
-      const connection = await resolveDirectConnection(selection.connection.runtime_ref, selection.connection.applied_version, selection.model.model_key);
-      const response = await callDirectModel({ connection, model: selection.model.model_key, capacityOwner:userId,capacityPriority:"foreground",...(taskHeader?{taskHeader}:{}),reasoningEffort:"medium", messages, signal });
-      let value;
+    priority: "foreground", effort: "medium", signal, messages,
+    read: reply => {
       try {
-        value = parseCalendarIntakeResult(JSON.parse(response.text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+        const value = parseCalendarIntakeResult(JSON.parse(reply.text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
         if (input.review && (value.drafts.length !== 1 || value.drafts[0].allDay)) throw new Error("Invalid calendar review.");
         if (value.drafts.some(d => d.categoryId && !categories.some(c => c.id === d.categoryId))) throw new Error("Unknown category.");
-      } catch { return { value: { reply: "", drafts: [] }, valid: false, ...(response.usageId ? { usageLedgerIds: [response.usageId] } : {}), inputTokens: response.usage?.prompt_tokens, outputTokens: response.usage?.completion_tokens }; }
-      return { value, valid: !["length", "max_tokens"].includes(response.stopReason ?? ""), ...(response.usageId ? { usageLedgerIds: [response.usageId] } : {}), inputTokens: response.usage?.prompt_tokens, outputTokens: response.usage?.completion_tokens, responseId: response.id };
-    }
+        return { value, valid: reply.stopReason === "end" };
+      } catch { return { value: { reply: "", drafts: [] }, valid: false }; }
+    },
   });
   return result.value;
 }

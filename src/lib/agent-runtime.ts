@@ -1,12 +1,12 @@
+import { agentBackend } from "./agent-backend";
 import { readUpdatesAssessmentOutput } from "@/lib/updates-assessment-output";
 import { buildAgentInput } from "./agent-runtime-prompt";
 import { recoverReadOnlyEmailOutput } from "./email-output-recovery";
 import { automaticInferenceContext } from "./server/automatic-inference";
-import { classifyLlmFailure } from "./llm-admin";
 import { isValidAgentWorkflowOutput, parseAgentResponse } from "./agent-policy";
 import { estimateRuntimeUsage } from "./agent-usage-estimation";
-import { normalizeRuntimeUsage } from "./agent-usage-normalization";
 import {
+  openClawGatewayFailure,
   postOpenClawChatCompletion,
   type OpenClawGatewaySelection,
 } from "./openclaw-gateway";
@@ -46,12 +46,11 @@ export type RuntimeEnv = {
 export function selectAgentRuntime(
   env: RuntimeEnv = process.env as RuntimeEnv,
 ): AgentRuntime {
-  const backend = env.ALBARQUE_AGENT_RUNTIME?.trim() || "native";
+  const backend = agentBackend(env);
   if (backend === "native") return { id: "native", async run(payload, context) {
     const {createNativeAgentRuntime} = await import("./server/native-agent-runtime");
-    return createNativeAgentRuntime(env).run(payload, context);
+    return createNativeAgentRuntime().run(payload, context);
   }};
-  if (backend !== "openclaw") throw new Error("AGENT_RUNTIME_CONFIGURATION_INVALID");
   return createOpenClawRuntime(env);
 }
 
@@ -79,8 +78,11 @@ function createOpenClawRuntime(
         if ((context?.backgroundPrompt || payload.mode === "process_email_event") && new TextEncoder().encode(openClawInput).byteLength > 32768) throw new Error("EMAIL_WORK_CONTEXT_TOO_LARGE");
         const timeoutMs = Math.max(1, Math.min(context?.timeoutMs ?? 300000, 870000));
         const signal = composeRuntimeAbortSignal(context?.abortSignal, timeoutMs);
-        const { runWithLlmRouting, LlmCallFailure } = await import("./server/llm-routing");
-        const routed=await runWithLlmRouting({workflow:payload.mode,automaticInference:automaticInferenceContext(payload,context),userId:context?.userId,preferredModel:context?.model,preserveAssignment:context?.preserveModelAssignment,timeoutMs,maxInferenceAttempts:context?.maxInferenceAttempts,safeToRetry:context?.disableTools===true,allowVerifiedRecoveryProbe:context?.disableTools===true&&context?.allowVerifiedRecoveryProbe===true,beforeInference:context?.beforeInference,usageContext:context?.usageContext,capabilities:context?.disableTools?["json"]:undefined,invoke:async(selection)=>{
+        const { callModel, readOpenAiUsage } = await import("./server/model-call");
+        const { runtimeUsage } = await import("./server/model-usage");
+        // The gateway runs its own agent loop and calls the model itself; routing,
+        // the lease and accounting still go through the model call module.
+        const routed=await callModel({workflow:payload.mode,automaticInference:automaticInferenceContext(payload,context),userId:context?.userId,preferredModel:context?.model,preserveAssignment:context?.preserveModelAssignment,timeoutMs,maxInferenceAttempts:context?.maxInferenceAttempts,safeToRetry:context?.disableTools===true,allowVerifiedRecoveryProbe:context?.disableTools===true&&context?.allowVerifiedRecoveryProbe===true,beforeInference:context?.beforeInference,usageContext:context?.usageContext,capabilities:context?.disableTools?["json"]:undefined,converse:async({selection,record})=>{
         const gateway = await postOpenClawChatCompletion(env, {
           selection,
           // The pinned gateway uses explicit keys verbatim. Include the bound agent
@@ -104,9 +106,9 @@ function createOpenClawRuntime(
         });
 
         if (!gateway.ok) {
-          const failure=classifyLlmFailure(gateway.status,gateway.code);
-          if(context?.usageContext?.purpose==="email_draft_quality") console.warn("[email-draft-gateway-failure]", {status:gateway.status,failure,beforeInference:gateway.beforeInference});
-          throw new LlmCallFailure(failure,(context?.disableTools!==true&&!gateway.beforeInference)||(failure==="unreachable"&&gateway.status>=500),gateway.beforeInference);
+          const failure=openClawGatewayFailure(gateway,context?.disableTools!==true);
+          if(context?.usageContext?.purpose==="email_draft_quality") console.warn("[email-draft-gateway-failure]", {status:gateway.status,failure:failure.code,beforeInference:gateway.beforeInference});
+          throw failure;
         }
 
         const data = (await gateway.response.json()) as OpenClawChatCompletionResponse;
@@ -116,7 +118,9 @@ function createOpenClawRuntime(
         const recovered = !strictWorkflow && payload.mode === "chat" ? recoverReadOnlyEmailOutput(responseContent, payload.locale) : undefined;
         const parsed = assessment ?? recovered ?? parseAgentResponse(responseContent);
         if (recovered) console.info("[email-draft-format]", {recovered:true,bytes:new TextEncoder().encode(responseContent).byteLength});
-        const usage = normalizeRuntimeUsage(data.usage);
+        const reported = readOpenAiUsage(data.usage);
+        record(reported);
+        const usage = runtimeUsage(reported);
         const value=withRuntimeMetadata(parsed, {
           usage,
           usageEstimate: usage
@@ -128,7 +132,7 @@ function createOpenClawRuntime(
         const validWorkflow = strictWorkflow || Boolean(recovered);
         const validAssessment = context?.validateResponse?.(value) ?? true;
         const valid = validWorkflow && validAssessment;
-        return {value,valid,validationFailure: validWorkflow && !validAssessment ? "assessment_validation_failed" as const : undefined,inputTokens:usage?.inputTokens,outputTokens:usage?.outputTokens,usage,requestId:value.runtimeMetadata?.requestId,responseId:value.runtimeMetadata?.responseId,promptBytes:new TextEncoder().encode(openClawInput).byteLength};
+        return {value,valid,validationFailure: validWorkflow && !validAssessment ? "assessment_validation_failed" as const : undefined,requestId:value.runtimeMetadata?.requestId,responseId:value.runtimeMetadata?.responseId,promptBytes:new TextEncoder().encode(openClawInput).byteLength};
         }});
         return {...routed.value,runtimeMetadata:{...routed.value.runtimeMetadata,...(routed.reused?{reused:true}:{}),connectionId:routed.selection.connection.id,modelId:routed.selection.model.id,model:routed.selection.modelRef,routeVersion:routed.selection.routeVersion}};
       } catch (error) {

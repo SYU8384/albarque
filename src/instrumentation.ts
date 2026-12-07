@@ -14,9 +14,6 @@ export async function register() {
     const { getLocalDatabase } = await import("@/lib/server/local-db/database");
     await getLocalDatabase();
     if (process.env.ALBARQUE_DESKTOP !== "1") return;
-    // The user's AI provider key, before any background work needs it.
-    const { loadLocalAiProvider } = await import("@/lib/server/local-ai");
-    await loadLocalAiProvider().catch(() => console.info("[desktop] ai-provider=unavailable"));
     // Today's model list and prices from models.dev, in the background.
     const { ensureAiCatalog } = await import("@/lib/server/ai-catalog-refresh");
     void ensureAiCatalog();

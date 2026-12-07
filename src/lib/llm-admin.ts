@@ -189,25 +189,6 @@ export function summarizeLlms(s: LlmSnapshot, now = Date.now()) {
       null,
   };
 }
-export function classifyLlmFailure(
-  status: number,
-  code?: unknown,
-): "authentication_failed" | "insufficient_balance" | "rate_limited" | "unreachable" | "invalid_output" {
-  if (
-    code === "insufficient_balance" ||
-    code === "authentication_failed" ||
-    code === "rate_limited" ||
-    code === "invalid_output" ||
-    code === "unreachable"
-  )
-    return code;
-  return status === 402 ? "insufficient_balance" : status === 401 || status === 403
-    ? "authentication_failed"
-    : status === 429
-      ? "rate_limited"
-      : "unreachable";
-}
-
 export function requiredLlmCapabilities(workflow: LlmWorkflow): string[] {
   return ["propose_workspace_updates_from_email", "product_feedback_analysis"].includes(workflow)
     ? ["json"]
