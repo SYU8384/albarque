@@ -22,14 +22,19 @@ export class LlmCostMeter {
   private writes30m = 0;
   private writes12h = 0;
   private reasoningTokens = 0;
+  private cacheWrites = 0;
   constructor(private model: string) {}
   add(usage: unknown) {
     const raw = object(usage);
     this.input += count(raw.prompt_tokens ?? raw.input_tokens) ?? 0;
     this.output += count(raw.completion_tokens ?? raw.output_tokens) ?? 0;
     const outDetails = object(raw.output_tokens_details ?? raw.completion_tokens_details);
+    const inDetails = object(raw.input_tokens_details ?? raw.prompt_tokens_details);
+    this.cacheWrites += count(inDetails.cache_write_tokens) ?? 0;
     const cost = estimateLunaCost(this.model, usage);
     if (!cost) {
+      // Not priced here, but the usage page needs the cached count for its estimate.
+      this.cachedTokens += count(inDetails.cached_tokens) ?? 0;
       this.reasoningTokens += count(outDetails.reasoning_tokens) ?? 0;
       this.unknown++;
       return;
@@ -45,7 +50,7 @@ export class LlmCostMeter {
     return { inputTokens: this.input, outputTokens: this.output, totalTokens: this.input + this.output, raw: {
       prompt_tokens: this.input, completion_tokens: this.output, total_tokens: this.input + this.output,
       cost_nano_usd: this.nanoUsd, cost_priced_calls: this.priced, cost_unpriced_calls: this.unknown,
-      cost_cached_tokens: this.cachedTokens, cost_write_30m_tokens: this.writes30m, cost_write_12h_tokens: this.writes12h,
+      cost_cached_tokens: this.cachedTokens, cost_cache_write_tokens: this.cacheWrites, cost_write_30m_tokens: this.writes30m, cost_write_12h_tokens: this.writes12h,
       cost_reasoning_tokens: this.reasoningTokens,
       cost_cache_unknown_calls: this.cacheUnknown, cost_pricing_version: LUNA_COST_PRICING.version
     } };

@@ -1,6 +1,7 @@
 import { LOCAL_USER_ID } from "@/lib/local-user";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { callCostUsd, modelPrice } from "./ai-pricing";
+import { LOCAL_AI_RUNTIME_REF, localAiTarget } from "./local-ai";
 
 /**
  * The AI usage page: tokens and an estimated cost for each task the assistant
@@ -41,7 +42,7 @@ export function cachedInputTokens(details: Record<string, unknown> | null | unde
     const value = details[key];
     return value && typeof value === "object" ? count((value as Record<string, unknown>).cached_tokens) : 0;
   };
-  return count(details.cached_tokens) || count(details.cache_read_input_tokens) || nested("prompt_tokens_details") || nested("input_tokens_details");
+  return count(details.cost_cached_tokens) || count(details.cached_tokens) || count(details.cache_read_input_tokens) || nested("prompt_tokens_details") || nested("input_tokens_details");
 }
 
 function add(target: UsageTotals, call: { failed: boolean; input: number; output: number; cost: number | null }) {
@@ -61,6 +62,8 @@ export function summarizeUsage(input: {
   days: number;
   since: Date;
   truncated?: boolean;
+  /** The provider saved in Settings, whose address says whether its model runs on this computer. */
+  local?: { baseUrl: string; model: string } | null;
 }): UsageSummary {
   const models = new Map(input.models.map((model) => [model.id, model]));
   const connections = new Map(input.connections.map((connection) => [connection.id, connection]));
@@ -76,8 +79,10 @@ export function summarizeUsage(input: {
     const outputTokens = count(row.output_tokens);
     // A call stopped before it reached the model used nothing.
     const reached = inputTokens + outputTokens > 0;
-    const price = model ? modelPrice(connection?.provider, model.model_key) : null;
-    const cost = !reached ? 0 : price ? callCostUsd(price, { inputTokens, outputTokens, cachedInputTokens: cachedInputTokens(row.usage_details) }) : null;
+    // Only for the model in use now: earlier ones may have been served elsewhere.
+    const current = connection?.runtime_ref === LOCAL_AI_RUNTIME_REF && input.local?.model === model?.model_key;
+    const price = model ? modelPrice(connection?.provider, model.model_key, current ? input.local?.baseUrl : undefined) : null;
+    const cost = !reached ? 0 : price ? callCostUsd(price, { inputTokens, outputTokens, cachedInputTokens: cachedInputTokens(row.usage_details), cacheWriteInputTokens: count(row.usage_details?.cost_cache_write_tokens) }) : null;
     const call = { failed: row.outcome !== "success", input: inputTokens, output: outputTokens, cost };
     add(totals, call);
 
@@ -147,10 +152,13 @@ export async function getAiUsage(userId: string, days: UsagePeriod, db: Db = cre
     ...((models ?? []) as UsageModelRow[]).map((model) => model.connection_id),
   ].filter((id): id is string => Boolean(id)))];
   const { data: connections, error: connectionError } = connectionIds.length
-    ? await db.from("llm_connections").select("id,provider,name").in("id", connectionIds)
+    ? await db.from("llm_connections").select("id,provider,name,runtime_ref").in("id", connectionIds)
     : { data: [], error: null };
   if (connectionError) throw new Error(`Could not read AI connections: ${connectionError.message}`);
+  // Without a saved provider (or outside the desktop app) there is no address to read.
+  const target = await localAiTarget(db).catch(() => null);
   return summarizeUsage({
+    local: target ? { baseUrl: target.connection.baseUrl, model: target.model } : null,
     rows: activity,
     models: (models ?? []) as UsageModelRow[],
     connections: (connections ?? []) as UsageConnectionRow[],

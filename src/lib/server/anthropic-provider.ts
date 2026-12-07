@@ -1,6 +1,6 @@
 import { LlmCallFailure } from "./llm-routing";
 import { classifyLlmFailure } from "../llm-admin";
-import type { DirectConnection, DirectModelResult, ModelMessage, ModelTool, ModelToolCall } from "./direct-provider";
+import { parseToolArguments, type DirectConnection, type DirectModelResult, type ModelMessage, type ModelTool, type ModelToolCall } from "./direct-provider";
 
 type Block = {type:string; [key:string]:unknown};
 function contentBlocks(content:ModelMessage["content"]):Block[]{
@@ -23,21 +23,38 @@ function messages(input:ModelMessage[]) {
     const content:Block[]=message.role==="assistant"&&message.anthropicContent?message.anthropicContent as Block[]:message.role==="tool"
       ? [{type:"tool_result",tool_use_id:message.tool_call_id,content:message.content??""}]
       : [...contentBlocks(message.content),
-         ...(message.tool_calls??[]).map(call=>({type:"tool_use",id:call.id,name:call.function.name,input:JSON.parse(call.function.arguments)}))];
+         ...(message.tool_calls??[]).map(call=>({type:"tool_use",id:call.id,name:call.function.name,input:parseToolArguments(call.function.arguments)??{}}))];
     if(output.at(-1)?.role===role)output.at(-1)!.content.push(...content);
     else output.push({role,content});
   }
   return output;
 }
+/** Room for thinking, which newer Claude models do by default, as well as the answer. */
+const CLAUDE_MAX_TOKENS = 16_384;
+/** Opus 4.5, Sonnet 4.6, Haiku 5.5 and later, and every Fable and Mythos. Older models reject an effort. */
+function takesEffort(model: string) {
+  const match = /^claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i.exec(model);
+  if (!match) return false;
+  const family = match[1].toLowerCase(), version = Number(match[2]) + Number(match[3] ?? 0) / 100;
+  if (family === "fable" || family === "mythos") return true;
+  return version >= (family === "opus" ? 4.05 : family === "sonnet" ? 4.06 : 5.05);
+}
 /** Native Messages transport. The caller retains account leases and retry ownership. */
 export async function callAnthropicModel(input:{
- connection:DirectConnection;model:string;messages:ModelMessage[];tools?:ModelTool[];signal:AbortSignal;
+ connection:DirectConnection;model:string;messages:ModelMessage[];tools?:ModelTool[];reasoningEffort?:"low"|"medium"|"high";signal:AbortSignal;
 },fetcher:typeof fetch):Promise<DirectModelResult>{
+ // A gateway may name the maker first, as in "anthropic/claude-x".
+ const claude=/(^|\/)claude-/i.test(input.model);
+ // Effort and caching go only to Anthropic itself: other servers of this format may refuse them.
+ const firstParty=input.connection.baseUrl.startsWith("https://api.anthropic.com/");
  const response=await fetcher(input.connection.baseUrl+"/messages",{
   method:"POST",headers:{"content-type":"application/json","x-api-key":input.connection.apiKey,"anthropic-version":"2023-06-01",...(input.connection.authorization?{Authorization:input.connection.authorization}:{})},
-  body:JSON.stringify({model:input.model,max_tokens:input.connection.maxTokens??8192,stream:true,
+  body:JSON.stringify({model:input.model,max_tokens:claude?Math.max(input.connection.maxTokens??0,CLAUDE_MAX_TOKENS):input.connection.maxTokens??8192,stream:true,
    // Current Claude models reject sampling parameters with a 400; other models in this format still take one.
-   ...(/^claude-/i.test(input.model)?{}:{temperature:0.3}),
+   ...(claude?{}:{temperature:0.3}),
+   ...(firstParty&&input.reasoningEffort&&takesEffort(input.model)?{output_config:{effort:input.reasoningEffort}}:{}),
+   // A tool loop sends the same prefix again at every step, so cache it.
+   ...(firstParty&&input.tools?.length?{cache_control:{type:"ephemeral"}}:{}),
    // Flash defaults to max effort; thinking shares the final JSON output budget.
    ...(/^MiniMax-M3\.1-Flash(?:-Preview)?$/i.test(input.model)?{output_config:{effort:"medium"}}:{}),
    ...(input.messages.some(m=>m.role==="system")?{system:input.messages.filter(m=>m.role==="system").map(m=>m.content).join("\n")}:{ }),
@@ -102,9 +119,12 @@ export async function callAnthropicModel(input:{
   }
   if(!completed)throw new LlmCallFailure("unreachable",true);
   result.toolCalls=[...calls.entries()].sort((a,b)=>a[0]-b[0]).map(([,call])=>({...call,function:{...call.function,arguments:call.function.arguments||"{}"}}));
-  result.anthropicContent=[...blocks.entries()].sort((a,b)=>a[0]-b[0]).map(([index,block])=>block.type==="tool_use"?{...block,input:JSON.parse(calls.get(index)?.function.arguments||"{}")}:block);
+  result.anthropicContent=[...blocks.entries()].sort((a,b)=>a[0]-b[0]).map(([index,block])=>block.type==="tool_use"?{...block,input:parseToolArguments(calls.get(index)?.function.arguments??"")??{}}:block);
   if(result.toolCalls.some(c=>!c.id||!c.function.name))throw new LlmCallFailure("invalid_output",true);
-  if(Number.isInteger(inputTokens)&&Number.isInteger(outputTokens))result.usage={prompt_tokens:inputTokens,completion_tokens:outputTokens,total_tokens:inputTokens!+outputTokens!};
+  if(Number.isInteger(inputTokens)&&Number.isInteger(outputTokens)){
+   const cached=inputUsage.cache_read_input_tokens??0,written=inputUsage.cache_creation_input_tokens??0;
+   result.usage={prompt_tokens:inputTokens,completion_tokens:outputTokens,total_tokens:inputTokens!+outputTokens!,...(cached||written?{prompt_tokens_details:{cached_tokens:cached,cache_write_tokens:written}}:{})};
+  }
   return result;
  }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }

@@ -42,10 +42,11 @@ export function modelPrice(provider: string | null | undefined, modelKey: string
   return null;
 }
 
-/** Dollars for one call. Cached input is billed at the cache price when there is one. */
-export function callCostUsd(price: CatalogPrice, usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }) {
+/** Dollars for one call. Cache reads and writes are billed at their own prices when there are any. */
+export function callCostUsd(price: CatalogPrice, usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number; cacheWriteInputTokens?: number }) {
   const cached = Math.min(Math.max(usage.cachedInputTokens ?? 0, 0), usage.inputTokens);
-  const fresh = usage.inputTokens - cached;
+  const written = Math.min(Math.max(usage.cacheWriteInputTokens ?? 0, 0), usage.inputTokens - cached);
+  const fresh = usage.inputTokens - cached - written;
   const cachedRate = price.cacheRead ?? price.input;
-  return (fresh * price.input + cached * cachedRate + usage.outputTokens * price.output) / 1_000_000;
+  return (fresh * price.input + cached * cachedRate + written * (price.cacheWrite ?? price.input) + usage.outputTokens * price.output) / 1_000_000;
 }

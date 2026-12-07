@@ -14,7 +14,7 @@ import { buildAgentInput, buildNativeAgentMessages } from "../agent-runtime-prom
 import { parseAgentResponse, isValidAgentWorkflowOutput, triageRejectionCode } from "../agent-policy";
 import { normalizeRuntimeUsage } from "../agent-usage-normalization";
 import { recoverReadOnlyEmailOutput } from "../email-output-recovery";
-import { callDirectModel,resolveDirectConnection,type ModelMessage } from "./direct-provider";
+import { callDirectModel,replayableToolCall,resolveDirectConnection,type ModelMessage } from "./direct-provider";
 import { runWithLlmRouting,LlmCallFailure } from "./llm-routing";
 import { prepareAgentMemory } from "./agent-memory";
 import { agentProductTools } from "./agent-product-tools";
@@ -26,6 +26,14 @@ function calendarTimeZone(requested?: string) {
 }
 
 const BACKGROUND_PROMPT_MARKERS = ["\nUNTRUSTED DATA:\n", "\nUNTRUSTED DATA: ", "\nFacts: ", '\n\n{"instructions":'] as const;
+
+/** What the model is told when a tool call fails. The loop writes nothing, so it can safely try again. */
+function toolFailure(error: unknown) {
+  const code = error instanceof Error && /^[A-Z][A-Z0-9_]{2,80}$/.test(error.message) ? error.message
+    : error instanceof SyntaxError ? "TOOL_INVALID_ARGUMENTS" : "TOOL_FAILED";
+  console.warn("[native-runtime-tool-failure]", { code });
+  return JSON.stringify({ error: code, message: "This tool call failed and changed nothing. Correct the arguments and try again, or answer without it and say what you could not check." });
+}
 
 /** Split static instructions from per-item payload so background calls reuse OpenAI prompt caching. */
 export function splitBackgroundPrompt(prompt: string, suffix: string): ModelMessage[] {
@@ -104,8 +112,8 @@ export function createNativeAgentRuntime(env:RuntimeEnv=process.env as RuntimeEn
                 if (payload.mode === "triage_email_event") failure.diagnostic = {stage:"provider_response", rejectionCode:"unexpected_tool_call"};
                 throw failure;
               }
-              messages.push({role:"assistant",content:response.text||null,tool_calls:response.toolCalls,responsesContent:response.responsesContent,anthropicContent:response.anthropicContent,reasoning_content:response.reasoningContent});
-              for(const call of response.toolCalls){signal.throwIfAborted();const content=await productTools.execute(call.function.name,call.function.arguments);messages.push({role:"tool",tool_call_id:call.id,content});}
+              messages.push({role:"assistant",content:response.text||null,tool_calls:response.toolCalls.map(replayableToolCall),responsesContent:response.responsesContent,anthropicContent:response.anthropicContent,reasoning_content:response.reasoningContent});
+              for(const call of response.toolCalls){signal.throwIfAborted();const content=await productTools.execute(call.function.name,call.function.arguments).catch(error=>{signal.throwIfAborted();return toolFailure(error);});messages.push({role:"tool",tool_call_id:call.id,content});}
               continue;
             }
             const assessment = !truncated && context.updatesAssessment && context.disableTools && context.validateResponse ? readUpdatesAssessmentOutput(response.text) : undefined;
