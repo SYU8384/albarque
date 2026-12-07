@@ -1,0 +1,5 @@
+import{expect,it}from"vitest";
+import{applyChatWorkspaceChanges}from"./chat-workspace-changes";
+import{initialWorkspace}from"./sample-workspace";
+const event={id:"e",title:"Meet Seito",kind:"other" as const,startsAt:"2026-11-09T12:00:00Z",allDay:true,updatedAt:"2026-11-08T01:00:00Z"};
+it("merges a committed event immediately while preserving unrelated state and rejects stale rows",()=>{const current={...initialWorkspace,calendarItems:[]};const saved=applyChatWorkspaceChanges(current,{calendarItems:[event],contacts:[]});expect(saved.calendarItems).toEqual([event]);expect(saved.notes).toBe(current.notes);expect(applyChatWorkspaceChanges(saved,{calendarItems:[{...event,title:"stale",updatedAt:"2026-11-01"}],contacts:[]}).calendarItems).toEqual([event]);expect(applyChatWorkspaceChanges(saved,{calendarItems:[event],contacts:[]}).calendarItems).toHaveLength(1);});

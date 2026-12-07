@@ -1,0 +1,25 @@
+import { build } from "esbuild";
+import { readFile } from "node:fs/promises";
+const navigation = `import{useSyncExternalStore}from'react';const sub=f=>{window.addEventListener('albarque:client-navigation',f);window.addEventListener('popstate',f);return()=>{window.removeEventListener('albarque:client-navigation',f);window.removeEventListener('popstate',f)}};const url=()=>useSyncExternalStore(sub,()=>location.href,()=>location.href);export const usePathname=()=>{url();return location.pathname};export const useSearchParams=()=>{url();return new URLSearchParams(location.search)};export const useRouter=()=>({push:go,replace:go,prefetch:()=>{},refresh:()=>{}});function go(href){history.pushState(null,'',href);dispatchEvent(new Event('albarque:client-navigation'))};export const useParams=()=>({locale:'en'});`;
+const mocks: Record<string,string> = {
+ 'next/navigation': navigation,
+ 'next/link': `import React from'react';export default function Link({href,onClick,children,prefetch,...p}){return <a {...p} href={href} onClick={onClick}>{children}</a>}`,
+ 'next/image': `import React from'react';export default function Image({priority,fill,unoptimized,...p}){return <img {...p}/>}`,
+ 'next/dynamic': `import React from'react';export default function dynamic(loader,options={}){const C=React.lazy(()=>Promise.resolve(loader()).then(m=>({default:m.default||m})));return p=><React.Suspense fallback={options.loading?React.createElement(options.loading):null}><C {...p}/></React.Suspense>}`,
+ 'supabase-browser': `export function createSupabaseBrowserClient(){const c={on:()=>c,subscribe:()=>c,unsubscribe:()=>{}};const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{is_admin:false},error:null})};return{channel:()=>c,removeChannel:()=>{},from:()=>q,auth:{getUser:async()=>({data:{user:null}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})}}}`
+};
+export async function guideFixture(locale: string) {
+  const make = async (frame: boolean) => {
+    const entry = frame ? `import{ProductGuideFrame}from'./src/components/product-guide/product-guide-frame';const App=ProductGuideFrame;` : `
+import{ManagerWorkspaceProvider}from'./src/components/manager-workspace/ManagerWorkspaceProvider';
+import ManagerSettingsPage from './src/app/[locale]/(app)/settings/manager/page';
+import{createGuideTransport}from'./src/components/product-guide/sample-transport';
+const sample=createGuideTransport('${locale}','Sora');let workspace={...sample.workspace,bootstrapAnswers:{...sample.workspace.bootstrapAnswers,introductionStatus:'pending'}};window.guideSaves=[];
+window.fetch=async(input,init={})=>{const path=String(input);if(new URL(path,location.origin).pathname==='/api/workspace'){if(init.method==='PATCH'){const settings=JSON.parse(init.body).settings;window.guideSaves.push(settings);workspace={...workspace,...settings};}return Response.json({ownerId:'browser-guide-owner',workspace,contentDeferred:false})}return sample.fetch(input,init)};
+function App(){return <ManagerWorkspaceProvider userId="browser-guide-owner" initialWorkspace={workspace} signOut={async()=>{}}><ManagerSettingsPage/></ManagerWorkspaceProvider>};`;
+    const result = await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`import React from'react';import{createRoot}from'react-dom/client';import{NextIntlClientProvider}from'next-intl';import{PreferencesProvider}from'./src/lib/hooks/usePreferences';import{ToastProvider}from'./src/components/primitives/Toast';import messages from'./messages/${locale}.json';${entry}createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale="${locale}" messages={messages} timeZone="Asia/Tokyo"><PreferencesProvider><ToastProvider><App/></ToastProvider></PreferencesProvider></NextIntlClientProvider>);`},bundle:true,write:false,outfile:'fixture.js',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'next-test-environment',setup(b){b.onResolve({filter:/^(next\/(navigation|link|image|dynamic))$/},args=>({path:args.path,namespace:'fixture'}));b.onResolve({filter:/\/supabase-browser$/},()=>({path:'supabase-browser',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:mocks[args.path],loader:'tsx',resolveDir:process.cwd()}));}}]});
+    const css = await readFile('src/app/globals.css','utf8') + (result.outputFiles.find(file=>file.path.endsWith('.css'))?.text ?? '');
+    return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${frame?'<meta http-equiv="Content-Security-Policy" content="connect-src &apos;none&apos;; form-action &apos;none&apos;; object-src &apos;none&apos;; frame-src &apos;none&apos;">':''}<style>${css}</style></head><body><div id="root"></div><script>${result.outputFiles.find(file=>file.path.endsWith('.js'))!.text.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
+  };
+  return {parent:await make(false),frame:await make(true)};
+}

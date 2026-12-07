@@ -1,0 +1,394 @@
+// @ts-check
+/**
+ * Albarque's Electron main process. It starts the app server (desktop/server.mjs)
+ * in a utility process on the loopback interface, behind a per-launch secret,
+ * and opens the window.
+ *
+ *   npm run desktop                                  development server
+ *   npm run desktop:build && npm run desktop:start   production build
+ *   … -- --profile <name>                            a separate data folder
+ *
+ * Closing the window keeps Albarque running in the tray on Windows and Linux
+ * (a setting), and in the Dock on macOS, so mail keeps syncing and scheduled
+ * mail goes out. Quit from the tray menu (or Cmd+Q) stops it.
+ */
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
+import electronUpdater from "electron-updater";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, Tray, utilityProcess } from "electron";
+import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
+import { loadMasterKey } from "./keys.mjs";
+import { createUpdater, updateUnsupportedReason } from "./updates.mjs";
+import {
+  chooseAppPort,
+  LAUNCH_COOKIE,
+  linkTarget,
+  newLaunchSecret,
+  notificationTarget,
+  parseProfileArg,
+  parseSettingsPatch,
+  readDesktopPreferences,
+  resolveDataDir,
+  writeDesktopPreferences
+} from "./shell.mjs";
+
+const DESKTOP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const APP_DIR = path.resolve(DESKTOP_DIR, "..");
+const DEV = !app.isPackaged && process.env.NODE_ENV !== "production";
+const SERVER_START_TIMEOUT_MS = 5 * 60_000;
+const MAC = process.platform === "darwin";
+// The OS keeps "open at login" for Windows and macOS; Linux has no API for it.
+const LOGIN_ITEM_SUPPORTED = process.platform === "win32" || MAC;
+// Notifications take a PNG on every platform.
+const ICON = path.join(ICONS_DIR, "albarque-256.png");
+
+app.setName("Albarque");
+if (process.platform === "win32") app.setAppUserModelId("com.albarque.app");
+
+// Decide the data folder before anything reads `userData`: a profile moves
+// Chromium's own data and the single-instance lock along with the database.
+const profile = parseProfileArg(process.argv);
+const dataDir = resolveDataDir(app.getPath("userData"), profile);
+app.setPath("userData", dataDir);
+
+/** @type {BrowserWindow | null} */
+let mainWindow = null;
+/** @type {Electron.UtilityProcess | null} */
+let serverProcess = null;
+/** @type {Tray | null} */
+let tray = null;
+let appOrigin = "";
+/** @type {import("./keys.mjs").KeyProtection} */
+let keyProtectionLevel = "os";
+/** @type {ReturnType<typeof createUpdater> | null} */
+let updater = null;
+let restartAfterUpdate = false;
+
+if (!app.requestSingleInstanceLock()) {
+  // Another window already has this data folder open; two writers would corrupt it.
+  app.quit();
+} else {
+  void start().catch((error) => {
+    dialog.showErrorBox("Albarque could not start", error instanceof Error ? error.message : String(error));
+    void quitAfterStopping(1);
+  });
+}
+
+app.on("second-instance", () => showWindow());
+// macOS: clicking the Dock icon brings the hidden window back.
+app.on("activate", () => showWindow());
+
+/** @param {string} [url] an app URL to open */
+function showWindow(url) {
+  if (!mainWindow) return;
+  if (url) void mainWindow.loadURL(url);
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** @param {{ title?: unknown, body?: unknown, url?: unknown }} message */
+function showNotification(message) {
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({ title: String(message.title ?? "Albarque"), body: String(message.body ?? ""), icon: ICON });
+  const target = notificationTarget(message.url, appOrigin);
+  notification.on("click", () => showWindow(target ?? undefined));
+  notification.show();
+}
+
+function createTray() {
+  if (MAC) return;
+  tray = new Tray(nativeImage.createFromPath(trayIconPath(process.platform)));
+  tray.setToolTip("Albarque");
+  refreshTrayMenu();
+  tray.on("click", () => showWindow());
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const ready = updater?.state().status === "ready";
+  /** @type {Electron.MenuItemConstructorOptions[]} */
+  const items = [{ label: "Open Albarque", click: () => showWindow() }];
+  if (ready) items.push({ label: `Restart to update (${updater?.state().availableVersion ?? ""})`, click: () => restartToUpdate() });
+  items.push({ type: "separator" }, { label: "Quit Albarque", click: () => app.quit() });
+  tray.setContextMenu(Menu.buildFromTemplate(items));
+}
+
+/** Quits through the usual path (the server stops first), then installs and reopens. */
+function restartToUpdate() {
+  if (updater?.state().status !== "ready") return;
+  restartAfterUpdate = true;
+  app.quit();
+}
+
+function startUpdater() {
+  updater = createUpdater({
+    autoUpdater: /** @type {any} */ (electronUpdater.autoUpdater),
+    currentVersion: app.getVersion(),
+    unsupportedReason: updateUnsupportedReason({
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      env: process.env,
+      profile,
+      hasUpdateConfig: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml"))
+    }),
+    notify: (message) => showNotification({ ...message, url: "/settings/app" }),
+    onChange: () => refreshTrayMenu()
+  });
+  updater.start();
+}
+
+/** Desktop settings for the page, checked against the app's own origin. */
+function registerSettingsBridge() {
+  /** @param {Electron.IpcMainInvokeEvent} event */
+  const fromApp = (event) => {
+    try {
+      return Boolean(event.senderFrame) && new URL(event.senderFrame?.url ?? "").origin === appOrigin;
+    } catch {
+      return false;
+    }
+  };
+  const current = async () => {
+    const preferences = await readDesktopPreferences(dataDir);
+    return {
+      platform: process.platform,
+      closeToTray: MAC ? null : preferences.closeToTray,
+      keyProtection: keyProtectionLevel,
+      openAtLogin: LOGIN_ITEM_SUPPORTED ? app.getLoginItemSettings().openAtLogin : null,
+      update: updater?.state() ?? null,
+      version: app.getVersion(),
+      dataFolder: dataDir
+    };
+  };
+  ipcMain.handle("albarque:settings:get", async (event) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    return current();
+  });
+  ipcMain.handle("albarque:updates:check", async (event) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    await updater?.check();
+    return current();
+  });
+  ipcMain.handle("albarque:updates:install", async (event) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    restartToUpdate();
+    return current();
+  });
+  ipcMain.handle("albarque:data-folder:open", async (event) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    // openPath answers with an error message, or "" when the folder opened.
+    return (await shell.openPath(dataDir)) === "";
+  });
+  ipcMain.handle("albarque:settings:set", async (event, value) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    const patch = parseSettingsPatch(value);
+    if (patch.closeToTray !== undefined && !MAC) await writeDesktopPreferences(dataDir, { closeToTray: patch.closeToTray });
+    // A profile is for testing and demos; only the default data folder starts at login.
+    if (patch.openAtLogin !== undefined && LOGIN_ITEM_SUPPORTED && !profile) app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
+    return current();
+  });
+}
+
+/**
+ * Closing the window hides it rather than quitting, unless the user turned
+ * that off (Windows and Linux). The first time, a notification says how to quit.
+ * @param {BrowserWindow} window
+ */
+function keepRunningOnClose(window) {
+  window.on("close", (event) => {
+    if (quitting) return;
+    void (async () => {
+      const preferences = await readDesktopPreferences(dataDir);
+      if (!MAC && !preferences.closeToTray) {
+        app.quit();
+        return;
+      }
+      if (!MAC && !preferences.closeNoticeShown) {
+        await writeDesktopPreferences(dataDir, { closeNoticeShown: true });
+        showNotification({
+          title: "Albarque is still running",
+          body: "It keeps syncing and sends scheduled mail. To quit, right-click the Albarque icon in the tray and choose Quit. You can change this in Settings, Account.",
+          url: "/settings/account"
+        });
+      }
+    })();
+    event.preventDefault();
+    window.hide();
+  });
+}
+
+/** @param {string} encryptionKey */
+async function startServer(encryptionKey) {
+  const port = await chooseAppPort(dataDir);
+  const secret = newLaunchSecret();
+  const child = utilityProcess.fork(path.join(DESKTOP_DIR, "server.mjs"), [], {
+    // A packaged app lives inside app.asar, which can't be a working folder;
+    // the server is told where the app is instead (ALBARQUE_APP_DIR). Its
+    // working folder is the resources folder next to app.asar: on the same
+    // drive, so on Windows a path made relative to it never becomes a
+    // different drive's full path, which Next.js would then join onto it.
+    cwd: app.isPackaged ? process.resourcesPath : APP_DIR,
+    serviceName: "Albarque server",
+    // Piped, not inherited: a Windows GUI app has no console to inherit, so
+    // the server's errors would be lost.
+    stdio: "pipe"
+  });
+  child.stdout?.pipe(process.stdout);
+  child.stderr?.pipe(process.stderr);
+  serverProcess = child;
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The app server did not start in time.")), SERVER_START_TIMEOUT_MS);
+    child.on("message", (message) => {
+      if (message?.type === "ready") {
+        clearTimeout(timer);
+        resolve(undefined);
+      } else if (message?.type === "failed") {
+        clearTimeout(timer);
+        reject(new Error(`The app server failed to start.\n\n${message.message}`));
+      }
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`The app server stopped while starting (exit code ${code}).`));
+    });
+    child.once("spawn", () => {
+      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir });
+    });
+  });
+
+  child.on("message", (message) => {
+    if (message?.type === "notify") showNotification(message);
+  });
+
+  child.on("exit", (code) => {
+    serverProcess = null;
+    if (!quitting) {
+      dialog.showErrorBox("Albarque stopped", `The app server stopped unexpectedly (exit code ${code}).`);
+      app.quit();
+    }
+  });
+
+  // The server listens on 127.0.0.1 only; the window calls it `localhost`, which
+  // Chromium always resolves to this machine, so page, redirects and cookie share one origin.
+  return { origin: `http://localhost:${port}`, secret };
+}
+
+/** @param {string} origin */
+function lockDownContents(origin) {
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("will-navigate", (event, url) => {
+      const target = linkTarget(url, origin);
+      if (target === "app") return;
+      event.preventDefault();
+      if (target === "external") void shell.openExternal(url);
+    });
+    contents.setWindowOpenHandler(({ url }) => {
+      const target = linkTarget(url, origin);
+      if (target === "app") return { action: "allow" };
+      if (target === "external") void shell.openExternal(url);
+      return { action: "deny" };
+    });
+  });
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    const fromApp = linkTarget(contents.getURL(), origin) === "app";
+    callback(fromApp && (permission === "notifications" || permission === "clipboard-sanitized-write"));
+  });
+}
+
+async function start() {
+  await app.whenReady();
+  // safeStorage works only once the app is ready.
+  const masterKey = await loadMasterKey(dataDir, safeStorage);
+  keyProtectionLevel = masterKey.protection;
+  const { origin, secret } = await startServer(masterKey.key);
+  appOrigin = origin;
+  lockDownContents(origin);
+  startUpdater();
+  registerSettingsBridge();
+  createTray();
+  await session.defaultSession.cookies.set({
+    url: origin,
+    name: LAUNCH_COOKIE,
+    value: secret,
+    httpOnly: true,
+    sameSite: "strict"
+  });
+
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 720,
+    minHeight: 520,
+    show: false,
+    title: "Albarque",
+    icon: windowIconPath(process.platform),
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(DESKTOP_DIR, "preload.cjs") }
+  });
+  keepRunningOnClose(mainWindow);
+  mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+  await mainWindow.loadURL(origin);
+  if (masterKey.status === "replaced") void explainReplacedKey(masterKey.setAside ?? "");
+}
+
+/**
+ * The saved key could not be unlocked, so a new one was made. Say what that
+ * means instead of letting sign-ins and drafts fail without explanation.
+ * @param {string} setAside
+ */
+async function explainReplacedKey(setAside) {
+  const options = {
+    type: /** @type {const} */ ("warning"),
+    title: "Albarque",
+    message: "Albarque couldn't unlock its saved passwords",
+    detail:
+      "This happens after the operating system is reinstalled, or when the Albarque data folder is copied from another computer. " +
+      "Your mail and settings are still here. Sign in to your mail accounts again in Settings. " +
+      `Drafts written before this can't be opened. The old key file was kept as ${setAside} in the data folder, in case you move it back to the computer it came from.`
+  };
+  if (mainWindow) await dialog.showMessageBox(mainWindow, options);
+  else await dialog.showMessageBox(options);
+}
+
+// Windows are hidden, not closed, while the app runs; this only fires when one
+// is destroyed, such as at quit.
+app.on("window-all-closed", () => {
+  if (!quitting) app.quit();
+});
+
+let quitting = false;
+app.on("before-quit", (event) => {
+  if (quitting) return;
+  event.preventDefault();
+  void quitAfterStopping(0);
+});
+
+/** Ask the server to close its database, then exit. @param {number} code */
+async function quitAfterStopping(code) {
+  quitting = true;
+  // Close windows first, so no page keeps calling a server that is going away.
+  for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  tray?.destroy();
+  tray = null;
+  const child = serverProcess;
+  if (child) {
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve(undefined);
+      }, 15_000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      });
+      child.postMessage({ type: "stop" });
+    });
+  }
+  // A downloaded update installs now; the installer replaces the app files.
+  if (code === 0 && updater?.install({ restart: restartAfterUpdate })) return;
+  app.exit(code);
+}

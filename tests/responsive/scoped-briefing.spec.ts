@@ -1,0 +1,50 @@
+import { test, expect } from "@playwright/test";
+import { build } from "esbuild";
+import fs from "node:fs";
+let script = "";
+const css = fs.readFileSync("src/app/globals.css", "utf8") + fs.readFileSync("src/components/email/draft-recipient-editor.css", "utf8");
+test.beforeAll(async () => {
+  const result = await build({ stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
+import React from "react";import {createRoot} from "react-dom/client";import {NextIntlClientProvider} from "next-intl";
+import en from "./messages/en.json";import zh from "./messages/zh-CN.json";import {BriefingReport} from "./src/components/manager-workspace/BriefingReport";
+const locale=new URLSearchParams(location.search).get("locale")||"en";
+window.calls=[];window.generations=0;window.sent=0;
+const triage={queue:"needs_reply",priority:"high",disposition:"inbox",flags:[],reason:"Reply requested",summary:"Confirm the meeting",suggestedAction:"Confirm by Tuesday",labels:[],suggestedLabels:[],dismissedLabels:[],source:"agent",userLockedFields:[],version:1};
+let message={id:"mail-1",fromEmail:"prof@example.com",sender:"prof@example.com",receivedAt:"2026-10-13T00:00:00Z",recipients:["owner@example.com"],subject:"エリート研究について — Full email subject",preview:"Please confirm 13:00",triage,workflowState:"suggestions",recommendedAction:"reply",urgencyReasons:[],managerSentence:"Confirm the meeting",replyState:"none",workState:"none",linkedRecordCount:0,bodyText:"Please confirm Wednesday at 13:00 by Tuesday. Original email evidence.",hasBlockedRemoteImages:false,blockedRemoteImageCount:0,thread:[],drafts:[],attachments:[]};
+const workspace={emailMessages:[],emailDrafts:[],emailDraftingPreferences:{}};
+window.manager={userId:"owner",authEmail:"owner@example.com",workspace,updateWorkspaceState:fn=>Object.assign(workspace,fn(workspace)),updatePendingEmailDraft:()=>{},updatePendingEmailDraftReplyMode:()=>{},generateDraftForEmailMessage:async()=>{window.generations++;message={...message,drafts:[{id:"draft-1",provider:"gmail",fromEmail:"prof@example.com",toEmail:"prof@example.com",toEmails:["prof@example.com"],subject:"Re: Research meeting",attachments:[],receivedAt:"2026-10-13T00:00:00Z",messageId:message.id,suggestedReply:"Thank you. Wednesday at 13:00 works for me.",summary:"Confirm meeting",actionItems:[],state:"draft",to:["prof@example.com"],cc:[],bcc:[],updatedAt:"2026-10-13T01:00:00Z",createdAt:"2026-10-13T01:00:00Z"}]};return {ok:true};},patchWorkspaceSettings:async()=>{},savePendingEmailDraft:async()=>true,rejectPendingEmailDraft:async()=>true,sendPendingEmailDraft:async()=>{window.sent++;return true},updateEmailMessageTriage:async()=>{}};
+window.fetch=async(input,init)=>{window.calls.push({url:String(input),method:init?.method||"GET"});return new Response(JSON.stringify({message}),{headers:{"Content-Type":"application/json"}})};
+const report={title:locale==="en"?"Hollin briefing":"Hollin 邮件简报",windowLabel:"Since last briefing",generatedAt:"2026-10-13T00:00:00Z",overview:locale==="en"?"One meeting needs a reply.":"一次会议需要回复。",groups:[{id:"needs_reply",label:locale==="en"?"Priorities":"优先处理",priority:"high",summary:"",items:[],topics:[{id:"research",title:locale==="en"?"Research meeting":"研究会议",summary:locale==="en"?"The meeting is Wednesday at 13:00. Confirm by Tuesday.":"会议定于周三 13:00，请在周二前确认。",sourceMessageIds:["mail-1"],sources:[{messageId:"mail-1",subject:message.subject}],actions:[{kind:"draft_reply",messageId:"mail-1"}]}]}]};
+createRoot(document.getElementById("root")).render(<NextIntlClientProvider locale={locale} messages={locale==="en"?en:zh}><main className="manager-conversation-main" style={{padding:16}}><BriefingReport report={report}/></main></NextIntlClientProvider>);
+` }, bundle: true, write: false, platform: "browser", jsx: "automatic", loader: { ".css": "empty", ".module.css": "empty" }, define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" }, plugins: [{ name: "fixture", setup(builder) {
+    builder.onResolve({ filter: /ManagerWorkspaceProvider$/ }, () => ({ path: "manager", namespace: "fixture" }));
+    builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: "navigation", namespace: "fixture" }));
+    builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "manager" ? "export const useManagerWorkspace=()=>window.manager;" : "export const useRouter=()=>({push:()=>{},replace:()=>{}});export const usePathname=()=>location.pathname;export const useSearchParams=()=>new URLSearchParams(location.search);", loader: "js" }));
+  } }] });
+  script = result.outputFiles[0].text;
+});
+for (const locale of ["en", "zh-CN"]) for (const width of [390, 1280]) test(`scoped briefing and email actions in ${locale} at ${width}px`, async ({ page }, info) => {
+  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width, height: 900 });
+  await page.route("https://fixture.local/**", route => route.fulfill({ contentType: "text/html", body: `<style>${css}</style><div id="root"></div>` }));
+  await page.goto(`https://fixture.local/?locale=${locale}`); await page.addScriptTag({ content: script });
+  const source = page.getByRole("link", { name: /Full email subject/ });
+  await source.focus(); await expect(source.getByRole("tooltip")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+  await source.click();
+  const panel = page.getByRole("dialog", { name: locale === "en" ? "Email preview" : "邮件预览" });
+  await expect(panel).toBeVisible(); await expect(panel.getByText(/Original email evidence/)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).generations)).toBe(0);
+  await page.screenshot({ path: info.outputPath(`email-panel-${locale}-${width}.png`), fullPage: true });
+  await page.keyboard.press("Escape"); await expect(panel).toBeHidden(); await expect(source).toBeFocused();
+  await page.getByRole("button", { name: locale === "en" ? "Draft reply" : "起草回复", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).generations)).toBe(1);
+  const draft = panel.getByRole("group", { name: "Reply composer" }).getByRole("textbox", { name: /^Manual reply for/ });
+  await expect(draft).toHaveValue("Thank you. Wednesday at 13:00 works for me.");
+  expect(await page.evaluate(() => (window as any).sent)).toBe(0);
+  await page.getByRole("button", { name: locale === "en" ? "Close email" : "关闭邮件", exact: true }).click();
+  await source.click(); await expect(draft).toHaveValue("Thank you. Wednesday at 13:00 works for me.");
+  expect(await page.evaluate(() => (window as any).generations)).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(errors).toEqual([]);
+});

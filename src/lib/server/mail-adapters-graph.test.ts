@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const credentials = vi.hoisted(() => ({ current: { accessToken: "token" } as Record<string, unknown> }));
+vi.mock("./mail-accounts", async (original) => ({
+  ...(await original<typeof import("./mail-accounts")>()),
+  accountCredentials: () => credentials.current,
+  mailAccessToken: async () => "token",
+}));
+import { createMailAdapter, MailSendNotSent } from "./mail-adapters";
+import { MailAccountError, MailAccountReadOnlyError, type StoredMailAccount } from "./mail-accounts";
+
+const graph = {
+  id: "account", user_id: "owner", provider: "outlook", transport: "graph",
+  email: "owner@example.com", status: "connected",
+} as StoredMailAccount;
+const gmail = { ...graph, provider: "gmail", transport: "gmail_api" } as StoredMailAccount;
+const message = { to: ["a@example.com"], cc: [], bcc: [], subject: "Hi", text: "Hello", references: [], attachments: [] };
+const inbox = { id: "inbox", name: "Inbox", role: "inbox" };
+
+beforeEach(() => { credentials.current = { accessToken: "token" }; });
+afterEach(() => vi.unstubAllGlobals());
+
+function requests(fetch: ReturnType<typeof vi.fn>) {
+  return fetch.mock.calls.map(([url, init]) => ({ url: String(url), method: init?.method ?? "GET", body: init?.body }));
+}
+
+describe("Graph send results", () => {
+  it("treats 202 Accepted as a send and records the draft identity first", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: "draft-1" }, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    const prepared = vi.fn(async () => {});
+    const result = await (await createMailAdapter(graph)).send(message, prepared);
+    expect(result).toEqual({ id: "draft-1", accepted: true });
+    expect(prepared).toHaveBeenCalledWith("draft-1");
+    expect(requests(fetch).map(({ url, method }) => [method, url])).toEqual([
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages"],
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages/draft-1/send"],
+    ]);
+  });
+
+  it("reports a 4xx refusal as not sent and removes the stray draft", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: "draft-1" }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ error: { code: "ErrorInvalidRecipients" } }, { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    const error = await (await createMailAdapter(graph)).send(message, async () => {}).catch(e => e);
+    expect(error).toBeInstanceOf(MailSendNotSent);
+    expect(error.providerStatus).toBe(400);
+    expect(requests(fetch)[2]).toMatchObject({ method: "DELETE", url: "https://graph.microsoft.com/v1.0/me/messages/draft-1" });
+  });
+
+  it.each([
+    ["a 5xx", () => Promise.resolve(new Response("busy", { status: 503 }))],
+    ["a timeout", () => Promise.reject(Object.assign(new Error("timed out"), { name: "TimeoutError" }))],
+    ["a network error", () => Promise.reject(new TypeError("fetch failed"))],
+  ])("leaves %s on the send request ambiguous and keeps the draft", async (_name, failure) => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: "draft-1" }, { status: 201 }))
+      .mockImplementationOnce(failure);
+    vi.stubGlobal("fetch", fetch);
+    const error = await (await createMailAdapter(graph)).send(message, async () => {}).catch(e => e);
+    expect(error).not.toBeInstanceOf(MailSendNotSent);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never asks Microsoft to send when the draft cannot be created", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response("busy", { status: 500 }));
+    vi.stubGlobal("fetch", fetch);
+    const prepared = vi.fn(async () => {});
+    await expect((await createMailAdapter(graph)).send(message, prepared)).rejects.toBeInstanceOf(MailSendNotSent);
+    expect(prepared).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("never sends when the draft identity cannot be recorded", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ id: "draft-1" }, { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect((await createMailAdapter(graph)).send(message, async () => { throw new Error("db down"); }))
+      .rejects.toBeInstanceOf(MailSendNotSent);
+    expect(requests(fetch).map(({ method }) => method)).toEqual(["POST", "DELETE"]);
+  });
+
+  it.each([
+    [{ accessToken: "token", readOnly: true }],
+    [{ accessToken: "token", scopes: "openid email offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read" }],
+  ])("refuses to send from a read-only connection without contacting Microsoft", async (stored) => {
+    credentials.current = stored;
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const adapter = await createMailAdapter(graph);
+    expect(adapter.capabilities.send).toBe(false);
+    await expect(adapter.send(message)).rejects.toBeInstanceOf(MailAccountReadOnlyError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps sending for a full grant", async () => {
+    credentials.current = { accessToken: "token", scopes: "https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send" };
+    vi.stubGlobal("fetch", vi.fn());
+    expect((await createMailAdapter(graph)).capabilities.send).toBe(true);
+  });
+});
+
+describe("Graph mailbox actions", () => {
+  it.each([
+    ["flag", "PATCH", "", { flag: { flagStatus: "flagged" } }],
+    ["unflag", "PATCH", "", { flag: { flagStatus: "notFlagged" } }],
+    ["read", "PATCH", "", { isRead: true }],
+    ["spam", "POST", "/move", { destinationId: "junkemail" }],
+    ["not_spam", "POST", "/move", { destinationId: "inbox" }],
+    ["restore", "POST", "/move", { destinationId: "inbox" }],
+    ["archive", "POST", "/move", { destinationId: "archive" }],
+    ["trash", "POST", "/move", { destinationId: "deleteditems" }],
+  ] as const)("%s sends the documented Graph request", async (action, method, suffix, body) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    await (await createMailAdapter(graph)).action(inbox, "AAMk/1=", action);
+    const [request] = requests(fetch);
+    expect(request.method).toBe(method);
+    expect(request.url).toBe(`https://graph.microsoft.com/v1.0/me/messages/AAMk%2F1%3D${suffix}`);
+    expect(JSON.parse(String(request.body))).toEqual(body);
+  });
+
+  it("updates read state through JSON batches of at most 20", async () => {
+    const fetch = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+      const { requests: inner } = JSON.parse(String(init.body));
+      return Response.json({ responses: inner.map((request: { id: string }) => ({ id: request.id, status: 200 })) });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const ids = Array.from({ length: 25 }, (_, index) => `m${index}`);
+    await (await createMailAdapter(graph)).batchReadState!(ids, "unread");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const bodies = fetch.mock.calls.map(([url, init]) => { expect(url).toBe("https://graph.microsoft.com/v1.0/$batch"); return JSON.parse(String(init.body)); });
+    expect(bodies.map(body => body.requests.length)).toEqual([20, 5]);
+    expect(bodies[0].requests[0]).toEqual({
+      id: "1", method: "PATCH", url: "/me/messages/m0",
+      headers: { "content-type": "application/json", Prefer: 'IdType="ImmutableId"' },
+      body: { isRead: false },
+    });
+  });
+
+  it("fails the batch when any request in it fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ responses: [{ id: "1", status: 200 }, { id: "2", status: 429, headers: { "Retry-After": "30" } }] })));
+    const error = await (await createMailAdapter(graph)).batchReadState!(["a", "b"], "read").catch(e => e);
+    expect(error).toBeInstanceOf(MailAccountError);
+    expect(error.status).toBe(503);
+    expect(error.providerStatus).toBe(429);
+  });
+
+  it("keeps Gmail to its existing actions", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect((await createMailAdapter(gmail)).action({ id: "all", name: "Mail", role: "all" }, "g1", "flag"))
+      .rejects.toMatchObject({ status: 409 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

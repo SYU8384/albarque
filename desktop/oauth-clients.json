@@ -1,0 +1,5 @@
+{
+  "//": "Albarque's own OAuth app registrations for mail sign-in. Desktop apps cannot keep a secret, so these ship in the app: Google's 'Desktop app' client ID and its secret (Google requires it, but treats it as public), and the Microsoft public client ID (no secret). Empty until the registrations exist; GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and MICROSOFT_CLIENT_ID in the environment override these.",
+  "google": { "clientId": "", "clientSecret": "" },
+  "microsoft": { "clientId": "" }
+}

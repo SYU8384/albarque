@@ -1,0 +1,3 @@
+export const lunaPricing: { readonly version: number; readonly input: number; readonly cachedInput: number; readonly write30m: number; readonly write12h: number; readonly output: number; readonly source: string };
+export function lunaCounts(value: unknown): Record<string, number>;
+export function priceLunaUsage(value: unknown, options?: {strict?: boolean; writeTtl?: string}): {inputTokens?:number; outputTokens?:number; totalTokens?:number; cachedTokens?:number; cacheWriteTokens?:number; reasoningTokens?:number; writes30m?:number; writes12h?:number; nanoUsd:number|null; complete:boolean; cacheUnknown:boolean; reason:string|null};

@@ -1,0 +1,15 @@
+import { NextRequest } from "next/server";
+import { beforeEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ authenticated: true, edit: vi.fn(), refresh: vi.fn(), after: vi.fn() }));
+vi.mock("next/server", async actual => ({ ...await actual<typeof import("next/server")>(), after: mocks.after }));
+vi.mock("@/lib/server/supabase-server", () => ({ requireAuthenticatedUser: async () => { if (!mocks.authenticated) throw new Error("auth"); return { id: "owner" }; }, authApiErrorResponse: (e: Error) => e.message === "auth" ? { status: 401, body: { error: "Sign in" } } : undefined }));
+vi.mock("@/lib/server/project-workspace", async actual => ({ ...await actual<typeof import("@/lib/server/project-workspace")>(), editProjectWorkspace: mocks.edit, refreshProjectOverview: mocks.refresh }));
+import { POST } from "./route";
+const id = "10000000-0000-4000-8000-000000000001", context = { params: Promise.resolve({ id }) };
+const input = { action: "done", id, expectedUpdatedAt: "2026-11-08T00:00:00Z", expectedObjectiveUpdatedAt: "2026-11-08T00:00:00Z", locale: "en" };
+const request = (body: unknown) => new NextRequest("http://localhost/api/projects/" + id + "/workspace", { method: "POST", body: JSON.stringify(body) });
+beforeEach(() => { vi.clearAllMocks(); mocks.authenticated = true; mocks.edit.mockResolvedValue({ saved: true }); });
+it("authenticates before reading project changes", async () => { mocks.authenticated = false; expect((await POST(request(input), context)).status).toBe(401); expect(mocks.edit).not.toHaveBeenCalled(); });
+it("rejects malformed changes before persistence", async () => { expect((await POST(request({ ...input, expectedObjectiveUpdatedAt: "bad" }), context)).status).toBe(400); expect(mocks.edit).not.toHaveBeenCalled(); });
+it("saves the objective before scheduling reassessment", async () => { expect((await POST(request(input), context)).status).toBe(200); expect(mocks.edit).toHaveBeenCalledWith("owner", id, input); expect(mocks.after).toHaveBeenCalledOnce(); expect(mocks.refresh).not.toHaveBeenCalled(); await mocks.after.mock.calls[0][0](); expect(mocks.refresh).toHaveBeenCalledWith("owner", id, "en"); });
+it("never schedules a reassessment if the write failed", async () => { mocks.edit.mockRejectedValueOnce(new Error("conflict")); expect((await POST(request(input), context)).status).toBe(503); expect(mocks.after).not.toHaveBeenCalled(); });

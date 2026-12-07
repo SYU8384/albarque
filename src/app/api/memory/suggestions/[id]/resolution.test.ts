@@ -1,0 +1,12 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), preview: vi.fn(), resolve: vi.fn() }));
+vi.mock("@/lib/server/supabase-server", () => ({ requireAuthenticatedUser: mocks.auth, authApiErrorResponse: (e: Error) => e.message === "Auth required" ? { status: 401, body: { error: e.message } } : undefined }));
+vi.mock("@/lib/server/memory-review-resolution", () => ({ previewMemoryResolution: mocks.preview, resolveMemoryReview: mocks.resolve, memoryReviewErrorStatus: (e: Error) => e.message.includes("MEMORY_STALE") ? 409 : e.message.includes("MEMORY_NOT_FOUND") ? 404 : undefined }));
+import { POST as preview } from "./preview/route";
+import { POST as resolve } from "./resolve/route";
+const context = { params: Promise.resolve({ id: "review" }) };
+const request = (payload: unknown) => new Request("https://app.test/memory", { method: "POST", body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } });
+beforeEach(() => { mocks.auth.mockReset().mockResolvedValue({ id: "u" }); mocks.preview.mockReset().mockResolvedValue({ preview: null, question: "Which program?" }); mocks.resolve.mockReset().mockResolvedValue({ status: "active" }); });
+it("authenticates previews and resolutions", async () => { mocks.auth.mockRejectedValue(new Error("Auth required")); expect((await preview(request({ answer: "GSPS", expectedRevision: 3 }), context)).status).toBe(401); expect((await resolve(request({ token: "x", title: "Program", bodyMd: "GSPS", expectedRevision: 3 }), context)).status).toBe(401); expect(mocks.preview).not.toHaveBeenCalled(); expect(mocks.resolve).not.toHaveBeenCalled(); });
+it("uses server identity and rejects malformed answer/receipt inputs", async () => { expect((await preview(request({ userId: "foreign", answer: "GSPS", expectedRevision: 3 }), context)).status).toBe(200); expect(mocks.preview).toHaveBeenCalledWith("u", "review", 3, "GSPS"); expect((await resolve(request({ expectedRevision: 3 }), context)).status).toBe(400); });
+it("maps stale and foreign reviews without writing", async () => { mocks.preview.mockRejectedValue(new Error("MEMORY_NOT_FOUND")); expect((await preview(request({ answer: "GSPS", expectedRevision: 3 }), context)).status).toBe(404); mocks.resolve.mockRejectedValue(new Error("MEMORY_STALE_REVIEW")); expect((await resolve(request({ token: "x", title: "Program", bodyMd: "GSPS", expectedRevision: 3 }), context)).status).toBe(409); });

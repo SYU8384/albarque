@@ -1,0 +1,6 @@
+import {NextRequest,NextResponse} from "next/server";
+import {requireCronSecret} from "@/lib/server/route-envelope";
+import {processAgentTaskBatch} from "@/lib/server/agent-background-tasks";
+export const runtime="nodejs";export const maxDuration=300;
+export async function POST(request:NextRequest){const denied=requireCronSecret(request);if(denied)return denied;return NextResponse.json(await processAgentTaskBatch());}
+export async function GET(request: NextRequest) { return POST(request); }

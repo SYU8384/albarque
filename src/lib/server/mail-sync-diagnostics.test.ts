@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { MailAccountError } from "./mail-accounts";
+import { mailProviderFailureCode, mailSyncFailureMetadata, mailDatabaseFailureMetadata } from "./mail-sync-diagnostics";
+
+describe("content-free mail sync diagnostics", () => {
+  it.each([
+    [403, "insufficientPermissions", "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS"],
+    [429, "userRateLimitExceeded", "MAIL_PROVIDER_HTTP_429_USER_RATE_LIMIT"],
+    [403, "private-token-or-mail-content", "MAIL_PROVIDER_HTTP_403"],
+    [403, "toString", "MAIL_PROVIDER_HTTP_403"],
+  ])("retains only allowlisted provider reasons (%s, %s)", async (status, reason, expected) => {
+    const response = Response.json({ error: { message: "private provider prose", errors: [{ reason }] } }, { status: Number(status) });
+    expect(await mailProviderFailureCode(response)).toBe(expected);
+    expect(await response.json()).toHaveProperty("error.message", "private provider prose");
+  });
+  it("handles gateway HTML without reporting its content", async () => {
+    expect(await mailProviderFailureCode(new Response("private gateway content", { status: 502 }))).toBe("MAIL_PROVIDER_HTTP_502");
+  });
+  it("distinguishes provider failures and size limits", () => {
+    expect(mailSyncFailureMetadata("batch_read", new MailAccountError("private provider prose", 503, 120000, "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS"))).toEqual({ phase: "batch_read", kind: "provider", status: 503, code: "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS" });
+    expect(mailSyncFailureMetadata("batch_read", new MailAccountError("private", 413))).toEqual({ phase: "batch_read", kind: "size_limit", status: 413 });
+  });
+  it("never serializes arbitrary messages, causes, or codes", () => {
+    const error = new MailAccountError("private mailbox data", 503, 120000, "MAIL_PROVIDER_HTTP_403_PRIVATE_SECRET");
+    error.cause = { token: "private token" };
+    expect(mailSyncFailureMetadata("message_import", error)).toEqual({ phase: "message_import", kind: "message_import", status: 503 });
+    expect(mailSyncFailureMetadata("message_import", { message: "private", token: "private" })).toEqual({ phase: "message_import", kind: "message_import" });
+  });
+  it("separates lease, missing MIME, timeout and internal failures", () => {
+    expect(mailSyncFailureMetadata("message_import", new Error("Mailbox lease expired.")).kind).toBe("lease_or_commit");
+    expect(mailSyncFailureMetadata("message_import", new Error("Message MIME missing.")).kind).toBe("mime_missing");
+    expect(mailSyncFailureMetadata("batch_read", new DOMException("private", "TimeoutError")).kind).toBe("timeout");
+    expect(mailSyncFailureMetadata("folders", new Error("private")).kind).toBe("internal");
+  });
+});
+
+it("classifies known storage failures without disclosing their row details", () => {
+  const error = new Error('duplicate key value violates unique constraint "email_messages_gmail_message_idx"; private row contents');
+  expect(mailSyncFailureMetadata("mail_routing", error)).toEqual({ phase: "mail_routing", kind: "internal", code: "GMAIL_MESSAGE_UNIQUENESS" });
+  expect(mailSyncFailureMetadata("mime_parse", new TypeError("private MIME text"))).toEqual({ phase: "mime_parse", kind: "internal", errorClass: "TypeError" });
+});
+
+it("reports database codes and owned constraints while discarding row values", () => {
+  expect(mailDatabaseFailureMetadata({ code: "23514", message: 'new row violates check constraint "email_messages_triage_flags_check"', details: "private message and token" } as { code: string; message: string })).toEqual({ databaseCode: "23514", constraint: "email_messages_triage_flags_check" });
+  expect(mailDatabaseFailureMetadata({ code: "private-token", message: 'constraint "email_messages_private"' })).toEqual({ databaseCode: "unknown" });
+  expect(mailDatabaseFailureMetadata({ code: "PGRST116", message: "private returned row" })).toEqual({ databaseCode: "PGRST116" });
+});
+
+
+it.each(["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "ETIMEOUT", "ETIMEDOUT"])("identifies IMAP timeout %s without private provider prose", code => {
+ const error=Object.assign(new Error("private mailbox response and token"),{code,cause:{token:"secret"}});
+ expect(mailSyncFailureMetadata("folders",error)).toEqual({phase:"folders",kind:"timeout",code});
+});
+it.each(["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "ERR_TLS_CERT_ALTNAME_INVALID", "NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText"])("retains fixed transport code %s", code => {
+ expect(mailSyncFailureMetadata("folders",Object.assign(new Error("private"),{code}))).toEqual({phase:"folders",kind:"transport",code});
+});
+it.each(["private-token", "toString", "__proto__"])("discards unknown transport codes (%s)", code => {
+ expect(mailSyncFailureMetadata("folders",Object.assign(new Error("private"),{code}))).toEqual({phase:"folders",kind:"internal"});
+});

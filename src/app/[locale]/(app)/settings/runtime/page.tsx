@@ -1,0 +1,37 @@
+"use client";
+import { useProductTransport } from "@/lib/product-transport/context";
+import { ContextHelp } from "@/components/primitives/ContextHelp";
+import {useEffect,useState,useCallback} from "react";
+import {RefreshCw} from "lucide-react";
+import {useTranslations} from "next-intl";
+import { AiProviderSettings } from "@/components/settings/AiProviderSettings";
+import { WebSearchSettings } from "@/components/settings/WebSearchSettings";
+type Status={available:boolean;canStart:boolean;reason:string};
+export default function RuntimeSettingsPage(){
+  const { app } = useProductTransport();
+ const t=useTranslations("settings.runtime");
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const load=useCallback(async()=>{
+  setBusy(true);setError(false);
+  try{const response=await app.runtime.status();if(!response.ok)throw new Error("unavailable");setStatus(await response.json());}
+  catch{setError(true);setStatus(null);}finally{setBusy(false);}
+ },[app]);
+ useEffect(()=>{void load();},[load]);
+ return <div>
+  <h2 className="om-section-title">{t("title")}</h2>
+  <p className="om-hint" style={{marginBottom:"var(--space-4)"}}>{t("description")}</p>
+  <ContextHelp topic="runtime" />
+  <div className="om-card">
+   <div className="om-settings-card-head">
+    <div className="om-object-row-body">
+     <h3 className="om-object-row-title">{t("assistance")}</h3>
+     <div className="om-object-row-meta" role={error ? "alert" : "status"}>{busy?t("checking"):error?t("loadError"):!status?t("checking"):status.reason==="trial_limit_reached"?t("trialLimit"):status.reason==="upgrade_required"?t("upgradeRequired"):status.available?t("ready"):t("unavailable")}</div>
+    </div>
+    <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={load}><RefreshCw size={14}/>{t("recheck")}</button>
+   </div>
+   {status?.available?<p className="om-hint" style={{marginTop:"var(--space-3)"}}>{status.canStart?t("backgroundReady"):t("backgroundUnavailable")}</p>:null}
+  </div>
+  <AiProviderSettings />
+  <WebSearchSettings />
+ </div>;
+}

@@ -1,0 +1,24 @@
+import { NextResponse } from "next/server";
+import { projectUuid } from "@/lib/server/project-correspondence";
+import { extractReviewAttachment } from "@/lib/server/sent-review-attachments";
+import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import { withRouteAuth } from "@/lib/server/route-envelope";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+const types: Record<string, string> = { txt: "text/plain", md: "text/plain", pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+export const POST = withRouteAuth(async (user, request, context: { params: Promise<{ id: string }> }) => {
+  const { id } = await context.params;
+  if (!projectUuid.test(id)) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  const { data, error } = await createSupabaseAdmin().from("workspace_plans").select("id").eq("id", id).eq("user_id", user.id).neq("status", "archived").maybeSingle();
+  if (error || !data) return NextResponse.json({ error: "Project unavailable." }, { status: 404 });
+  if (Number(request.headers.get("content-length")) > 4 * 1024 * 1024 + 65536) return NextResponse.json({ error: "Use a file smaller than 4 MB." }, { status: 413 });
+  const form = await request.formData().catch(() => null), file = form?.get("file");
+  if (!file || typeof file === "string" || file.size > 4 * 1024 * 1024 || !file.size || file.name.length > 240) return NextResponse.json({ error: "Use a nonempty file smaller than 4 MB." }, { status: 400 });
+  const type = types[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
+  if (!type) return NextResponse.json({ error: "Use a TXT, Markdown, PDF or DOCX file." }, { status: 400 });
+  const extracted = await extractReviewAttachment(Buffer.from(await file.arrayBuffer()), type);
+  if (extracted.status !== "read" || extracted.truncated) return NextResponse.json({ error: "The full text could not be read. Paste a shorter note or use a text-based document." }, { status: 422 });
+  const text = extracted.sections.map(section => section.location + "\n" + section.text).join("\n\n");
+  if (text.length > 22000) return NextResponse.json({ error: "Use a shorter note or paste the relevant sections." }, { status: 422 });
+  return NextResponse.json({ filename: file.name, text });
+}, { fallback: { message: "Notes could not be read. Paste their text instead." } });

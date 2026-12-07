@@ -1,0 +1,1007 @@
+"use client";
+import { startBackoffPolling } from "@/lib/visible-polling";
+import { notifyContextualReviewChanged, contextualReviewChangedEvent } from "@/lib/contextual-review-events";
+import {recordTodayProposalOutcome} from "../today/today-state";
+import { DismissibleDialog } from "@/components/primitives/DismissibleDialog";
+import { SnoozePicker } from "@/components/primitives/SnoozePicker";
+import { snoozeChoiceTime, type SnoozeChoice } from "@/lib/snooze";
+import { useProductTransport } from "@/lib/product-transport/context";
+import {RelationshipReviewSheet} from "./RelationshipReviewSheet";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ContactProposalFields, ContactReconciliationLabel } from "./ContactProposalFields";
+import { contactChangeForDisplay, contactProposalPresentation } from "@/lib/contact-reconciliation";
+import {ContactName} from "@/components/relationships/ContactName";
+import { useLocale, useTranslations } from "next-intl";
+import { useQueuedDraftSend } from "@/components/email/use-queued-draft-send";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useClientPathname, useClientSearchParams } from "@/lib/client-navigation";
+import { reviewHref, mutationDestination, projectReviewPacket, type ReviewDestination } from "@/lib/contextual-review";
+import {
+  ArrowLeft,
+  CheckCheck,
+  ChevronRight,
+  Clock,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import {
+  readClientResource,
+  writeClientResource,
+} from "@/lib/client-resource-cache";
+import type { ApprovalDetail } from "@/lib/api/approvals";
+import { APPROVALS_REQUEST_FAILED } from "@/lib/api/approvals";
+import { useManagerWorkspace } from "./ManagerWorkspaceProvider";
+import { EmailSourcePreviewSheet } from "./EmailSourcePreviewSheet";
+import { ProposalReviewSheet } from "./ProposalReviewSheet";
+import type { ReviewPacketSummary } from "./route-surfaces";
+import {
+  approvalItemKey,
+  approvalUrgency,
+  type ApprovalItem,
+  type ApprovalList,
+  type ApprovalView,
+} from "@/lib/approval-inbox";
+
+type Detail = ApprovalDetail;
+const types = [
+  ["", "All types"],
+  ["email_reply", "Replies"],
+  ["create_calendar_item", "New calendar events"],
+  ["update_calendar_item", "Calendar updates"],
+  ["create_plan", "Projects"],
+  ["create_contact", "People"],
+  ["create_note", "Notes"],
+  ["knowledge", "Knowledge"],
+];
+export function ApprovalInbox({ destination, reviewOnly = false, initialView = "suggested", followLinks = true, onCountChange, panelOpen, proposalId, onDismiss }: {
+  proposalId?: string;
+  onDismiss?: () => void;
+  destination: ReviewDestination;
+  reviewOnly?: boolean;
+  initialView?: ApprovalView;
+  followLinks?: boolean;
+  onCountChange?: (count: number) => void;
+  panelOpen?: boolean;
+}) {
+  const { mailDrafts } = useProductTransport();
+  const queuedSend = useQueuedDraftSend();
+  const tSend = useTranslations("emailSend");
+  const { approvalsApi } = useProductTransport();
+  const { workspaceOps } = useProductTransport();
+  const { proposals } = useProductTransport();
+  const locale = useLocale();
+  const zh = locale.startsWith("zh");
+  const pathname = useClientPathname(usePathname());
+  const params = useClientSearchParams(useSearchParams());
+  const labels = {suggested: (locale === "ja" ? "提案" : zh ? "建议" : "Suggested"), later: (locale === "ja" ? "後で" : zh ? "稍后" : "Later"), history: (locale === "ja" ? "履歴" : zh ? "历史" : "History")};
+  const manager = useManagerWorkspace();
+  const [expanded,setExpanded]=useState(false);
+  const [view, setView] = useState<ApprovalView>(initialView);
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("");
+  const [cursor, setCursor] = useState("0");
+  const [data, setData] = useState<ApprovalList | null>(null);
+  useEffect(() => {
+    if (data) onCountChange?.(data.counts.suggested ?? 0);
+  }, [data, onCountChange]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const embedded = panelOpen !== undefined;
+  const [sourceEmailId, setSourceEmailId] = useState<string | null>(null);
+  const closeSourceEmail = useCallback(() => setSourceEmailId(null), []);
+  const listOrigin = useRef<HTMLElement | null>(null);
+  const emailOrigin = useRef<HTMLElement | null>(null);
+  const panelBack = useRef<HTMLButtonElement>(null);
+  const panelPages = useRef<HTMLDivElement>(null);
+  const listScroll = useRef(0);
+  const reviewScroll = useRef(0);
+  const previousPage = useRef("list");
+  const openSourceEmail = (emailId: string) => {
+    if (embedded) {
+      emailOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      reviewScroll.current = panelPages.current?.querySelector('[data-page="review"]')?.scrollTop ?? 0;
+    }
+    setSourceEmailId(emailId);
+  };
+  const [opened, setOpened] = useState<ApprovalItem | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const panelPage = sourceEmailId ? "email" : opened ? "review" : "list";
+  useLayoutEffect(() => {
+    if (!embedded || !panelOpen) return;
+    const previous = previousPage.current;
+    if (previous === panelPage) return;
+    previousPage.current = panelPage;
+    const page = panelPages.current?.querySelector<HTMLElement>(`[data-page="${panelPage}"]`);
+    if (page) page.scrollTop = panelPage === "list" ? listScroll.current :
+      panelPage === "review" && previous === "email" ? reviewScroll.current : 0;
+    const target = panelPage === "list" ? listOrigin.current :
+      panelPage === "review" && previous === "email" ? emailOrigin.current : panelBack.current;
+    (target?.isConnected ? target : panelBack.current ?? page)?.focus({ preventScroll: true });
+  }, [embedded, panelOpen, panelPage]);
+  const [contactEditingIds,setContactEditingIds]=useState<string[]>([]);
+  const contactEditing=contactEditingIds.length>0;
+  const [busy, setBusy] = useState(false);
+  const [suppressing, setSuppressing] = useState(false);
+  const proposalActionInFlight = useRef(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [customTime, setCustomTime] = useState("");
+  const [snooze, setSnooze] = useState<SnoozeChoice>("tomorrow");
+  const sequence = useRef(0);
+  const detailSequence = useRef(0);
+  const openProposalId = useRef<string | undefined>(undefined);
+  openProposalId.current = detail?.proposal?.id;
+  const contactMutation = destination === "relationships" && detail?.proposal?.mutations.length === 1
+    ? detail.proposal.mutations[0]
+    : undefined;
+  const focusedContact = contactMutation?.kind === "create_contact" && contactMutation.contact?.entityType !== "organization"
+    ? contactMutation
+    : contactMutation?.kind === "update_contact" &&
+      manager.workspace.contacts?.find(contact => contact.id === contactMutation.contactId)?.entityType !== "organization"
+      ? contactMutation
+      : undefined;
+  const contactCandidate = focusedContact?.contact;
+  const contactClassification = focusedContact?.kind === "create_contact"
+    ? contactProposalPresentation({...contactCandidate, label: contactCandidate?.label ?? ""}, manager.workspace.contacts ?? [], focusedContact.contactReconciliation)?.classification
+    : focusedContact?.contactReconciliation?.classification;
+  const close = useCallback(() => {
+    detailSequence.current++;
+    openProposalId.current = undefined;
+    setContactEditingIds([]);
+    setSourceEmailId(null);
+    setOpened(null);
+    setDetail(null);
+    setFeedback("");
+    onDismiss?.();
+  }, [onDismiss]);
+  useEffect(() => {
+    if (embedded && !panelOpen) {
+      previousPage.current = "list";
+      close();
+    }
+  }, [close, embedded, panelOpen]);
+  function saveContactProposal(proposal: ReviewPacketSummary) {
+    if (openProposalId.current !== proposal.id) return;
+    if (["approved", "superseded"].includes(proposal.status)) {
+      close();
+      setNotice(zh ? "联系人已更新。" : "Relationship updated.");
+      void load();
+      return;
+    }
+    setDetail(current => current?.proposal?.id === proposal.id
+      ? {...current, proposal: proposalId ? proposal : projectReviewPacket(proposal, destination)}
+      : current);
+    setOpened(current => current ? {...current, updated_at: proposal.updatedAt} : current);
+  }
+  const load = useCallback(async () => {
+    if (reviewOnly || proposalId) return;
+    const seq = ++sequence.current;
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ view, search, type, cursor, destination });
+      const next = await approvalsApi.listApprovals({ view, search, type, cursor, destination });
+      if (sequence.current !== seq) return;
+      if (!next.counts || !Array.isArray(next.items)) throw new Error("Could not load suggestions. Please retry.");
+      if (Number(cursor) > 0 && Number(cursor) >= next.total) {
+        setCursor(String(Math.max(0, Math.floor((next.total - 1) / 30) * 30)));
+        return;
+      }
+      setData(next);
+      writeClientResource(manager.userId, `contextual-review:${destination}`, {
+        query: params.toString(),
+        data: next,
+      });
+      window.dispatchEvent(
+        new CustomEvent("approval-count", {
+          detail: { userId: manager.userId, count: next.counts.attention },
+        }),
+      );
+    } catch (e) {
+      if (sequence.current === seq) setError((e as Error).message);
+    } finally {
+      if (sequence.current === seq) setLoading(false);
+    }
+  }, [view, search, type, cursor, manager.userId, destination, reviewOnly, proposalId, approvalsApi]);
+  useEffect(() => {
+    if (reviewOnly || proposalId) return;
+    const cached = readClientResource<{ query: string; data: ApprovalList }>(
+      manager.userId,
+      `contextual-review:${destination}`,
+    );
+    setData(
+      cached?.query ===
+        new URLSearchParams({ view, search, type, cursor, destination }).toString()
+        ? cached.data
+        : null,
+    );
+    const timer = setTimeout(() => void load(), 200);
+    return () => {
+      clearTimeout(timer);
+      // Invalidate outstanding requests after a filter change or unmount.
+      sequence.current += 1;
+    };
+  }, [load, manager.userId, view, search, type, cursor, destination, reviewOnly, proposalId]);
+  useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener("focus", refresh);
+    const stopPolling = startBackoffPolling(60000, refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      stopPolling();
+    };
+  }, [load]);
+  useEffect(() => {
+    if (!followLinks || proposalId) return;
+    close();
+    setNotice("");
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("proposal") ?? params.get("reply");
+    if (!id) return;
+    let active = true;
+    const seq = detailSequence.current;
+    void approvalsApi.getApprovalDetail(
+      params.has("reply") ? "email_reply" : "proposal",
+      id,
+    )
+      .then((next) => {
+        if (active && (!embedded || detailSequence.current === seq) && next.item) {
+          setOpened(next.item);
+          setDetail(next.proposal ? {...next, proposal: projectReviewPacket(next.proposal, destination)} : next);
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [manager.userId, close, destination, followLinks, embedded, proposalId, approvalsApi]);
+  // Today owns the window. Load just its selected packet, without a queue or URL transition.
+  useEffect(() => {
+    if (!proposalId) return;
+    setOpened(null);
+    setDetail(null);
+    const seq = ++detailSequence.current;
+    let live = true;
+    setError("");
+    void approvalsApi.getApprovalDetail("proposal", proposalId).then(next => {
+      if (!live || detailSequence.current !== seq) return;
+      if (!next.item || !next.proposal) throw new Error("Could not load this proposal. Please retry.");
+      setOpened(next.item);
+      setDetail(next);
+    }).catch(error => { if (live) setError(error.message); });
+    return () => { live = false; };
+  }, [proposalId, manager.userId, approvalsApi]);
+  async function refreshProposal(id = detail?.proposal?.id) {
+    if (!id || !opened || proposalActionInFlight.current) return;
+    proposalActionInFlight.current = true;
+    const seq = ++detailSequence.current;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await approvalsApi.getApprovalDetail("proposal", id);
+      if (detailSequence.current !== seq) return;
+      if (!next.item || !next.proposal) throw new Error("Could not load this proposal. Please retry.");
+      setDetail({...next, proposal: proposalId ? next.proposal : projectReviewPacket(next.proposal, destination)});
+      setOpened({...next.item, view: opened.view});
+    } catch (error) {
+      if (detailSequence.current === seq) {
+        setError((error as Error).message);
+        throw error;
+      }
+    } finally {
+      proposalActionInFlight.current = false;
+      setBusy(false);
+    }
+  }
+  async function open(item: ApprovalItem) {
+    if (embedded && !opened) {
+      listOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      listScroll.current = panelPages.current?.querySelector('[data-page="list"]')?.scrollTop ?? 0;
+    }
+    const seq = ++detailSequence.current;
+    openProposalId.current = undefined;
+    setOpened(item);
+    setDetail(null);
+    setError("");
+    setFeedback("");
+    try {
+      const next = await approvalsApi.getApprovalDetail(item.kind, item.id);
+      if (detailSequence.current === seq) {
+        setDetail(next.proposal ? {...next, proposal: projectReviewPacket(next.proposal, destination)} : next);
+        if (next.item) setOpened({...next.item,view:item.view,queue_updated_at:item.queue_updated_at});
+      }
+    } catch (e) {
+      if (detailSequence.current === seq) setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    const changed = () => void load(); window.addEventListener(contextualReviewChangedEvent, changed);
+    return () => window.removeEventListener(contextualReviewChangedEvent, changed);
+  }, [load]);
+  useEffect(() => {
+    if (!followLinks || proposalId) return;
+    const destinationPath = destination === "work" ? "/proposals" : `/${destination}`;
+    if (pathname !== destinationPath) {close();return;}
+    const id = params.get("review"); if (!id) return;
+    const seq = detailSequence.current;
+    let live = true; const kind = params.get("reviewKind") === "email_reply" ? "email_reply" : "proposal";
+    void approvalsApi.getApprovalDetail(kind, id).then(next => { if (!live || (embedded && detailSequence.current !== seq) || !next.item) return;
+      const history=params.get("reviewView")==="history";
+      if(next.proposal && !projectReviewPacket(next.proposal, destination).mutations.length && destination !== "knowledge" && !history && ["pending","partially_approved"].includes(next.proposal.status)) return;
+      if(history)setView("history");
+      setOpened({...next.item,view:history?"history":next.item.view}); setDetail(next.proposal ? {...next, proposal:projectReviewPacket(next.proposal,destination)} : next);
+    }).catch(e=>{if(live)setError(e.message);}); return()=>{live=false;};
+  }, [params, destination, pathname, close, followLinks, embedded, manager.userId, proposalId, approvalsApi]);
+  useEffect(() => {
+    if (!opened || opened.kind !== "proposal" || detail?.proposal?.id !== opened.id) return;
+    let active = true;
+    const refresh = async () => {
+      if (proposalActionInFlight.current) return;
+      const seq = ++detailSequence.current;
+      try {
+        const next = await approvalsApi.getApprovalDetail("proposal", opened.id);
+        if (!active || detailSequence.current !== seq || proposalActionInFlight.current || !next.proposal) return;
+        setDetail(current => current?.proposal ? {
+          ...current,
+          proposal: { ...current.proposal, proposalDependencies: next.proposal!.proposalDependencies },
+        } : current);
+      } catch {
+        // Keep the review visible; the next deliberate action still validates its revision.
+      }
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener(contextualReviewChangedEvent, refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener(contextualReviewChangedEvent, refresh);
+    };
+  }, [opened?.id, opened?.kind, detail?.proposal?.id, approvalsApi]);
+  async function batch(
+    action: "dismiss" | "snooze",
+    items: ApprovalItem[] = [],
+  ) {
+    if (!items.length) return;
+    const until = snoozeChoiceTime(snooze, customTime);
+    if (action === "snooze" && !until) {
+      setError("Choose a future time.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const result = await approvalsApi.runApprovalBatch({
+        action,
+        destination,
+        until,
+        items: items.map((i) => ({
+          kind: i.kind,
+          id: i.id,
+          updatedAt: i.updated_at,
+          queueUpdatedAt: i.queue_updated_at,
+        })),
+      });
+      const changed = result.outcomes.filter(
+        (o) => !["dismissed", "snoozed"].includes(o.outcome),
+      ).length;
+      setNotice(
+        `${result.outcomes.length - changed} ${action === "dismiss" ? "dismissed" : "moved to Later"}.${changed ? ` ${changed} could not be changed; refresh and review them again.` : ""}`,
+      );
+        close();
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function proposalAction(
+    action: string,
+    selectedMutationIds?: string[],
+    item?: { mutationId: string; title: string },
+    extra?: object,
+  ) {
+    if (!detail?.proposal || !opened || busy || proposalActionInFlight.current) return;
+    if (action === "reject" && detail.proposal.mutations.length) {
+      action = "reject_selected";
+      selectedMutationIds = detail.proposal.selectedMutationIds;
+      if(!selectedMutationIds.length){setError(zh?"请选择要忽略的建议。":"Select suggestions to dismiss.");return;}
+    }
+    proposalActionInFlight.current = true;
+    setBusy(true);
+    setSuppressing(action === "suppress_similar");
+    setError("");
+    try {
+      if (["suppress_similar", "merge", "supersede"].includes(action)) {
+        const full = await approvalsApi.getApprovalDetail("proposal", opened.id);
+        if (full.proposal && (
+          full.proposal.mutations.length !== detail.proposal.mutations.length ||
+          (!proposalId && destination !== "knowledge" && full.proposal.knowledgeSuggestions?.some(k => k.status === "suggested"))
+        )) {
+          setError(zh ? "请分别审核相关建议。" : "Review the related suggestions separately before changing the whole proposal.");
+          return;
+        }
+      }
+      const result = await approvalsApi.actOnProposal(opened.id, {
+        action,
+        selectedMutationIds: selectedMutationIds ?? detail.proposal.selectedMutationIds,
+        ...item,
+        ...extra,
+        expectedUpdatedAt: detail.proposal.updatedAt,
+        mutationOnly: detail.proposal.mutations.length > 0,
+        ...(proposalId ? {} : { destination }),
+      });
+      if (action === "update_item") setEditingId(null);
+      if (["pending", "partially_approved"].includes(result.proposal.status))
+        setDetail({ ...detail, proposal: (proposalId ? result.proposal : projectReviewPacket(result.proposal, destination)) });
+      else close();
+      if (["approved","rejected"].includes(result.proposal.status)) {
+        recordTodayProposalOutcome({ownerId:manager.userId,id:result.proposal.id,title:result.proposal.title,status:result.proposal.status,updatedAt:result.proposal.updatedAt});
+      }
+      setOpened((current) =>
+        current
+          ? {
+              ...current,
+              updated_at: result.proposal.updatedAt,
+              status: result.proposal.status,
+            }
+          : null,
+      );
+      setNotice(
+        result.calendarSync?.some((s) => s.status === "failed")
+          ? "Approved in Albarque; calendar sync needs attention."
+          : action === "approve_selected"
+            ? "Approved."
+            : action === "suppress_similar"
+              ? (zh ? "已忽略。将阻止同一未变更来源的重复建议。" : "Dismissed. Repeats from the same unchanged source will be prevented.")
+              : "Request updated.",
+      );
+      if (action === "suppress_similar") {
+        // The save is complete: retire the row now and reconcile once in the background.
+        // Suppression changes only the review queue, so no full workspace fetch is needed.
+        sequence.current++;
+        setData(current => current ? {
+          ...current,
+          items: current.items.filter(item => !(item.kind === "proposal" && item.id === opened.id)),
+          total: Math.max(0, current.total - 1),
+        } : current);
+        notifyContextualReviewChanged();
+      } else {
+        const {workspace} = await workspaceOps.workspace.get<typeof manager.workspace>();
+        if (workspace) manager.updateWorkspaceState(() => workspace);
+        // This component also listens to the event; an explicit load would duplicate it.
+        notifyContextualReviewChanged();
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      proposalActionInFlight.current = false;
+      setSuppressing(false);
+      setBusy(false);
+    }
+  }
+  async function reviseProposal(text: string) {
+    if (!detail?.proposal || !opened) return;
+    const full = await approvalsApi.getApprovalDetail("proposal",opened.id);
+    if(full.proposal && (full.proposal.mutations.length !== detail.proposal.mutations.length || (full.proposal.knowledgeSuggestions?.length??0)!==(detail.proposal.knowledgeSuggestions?.length??0))) {setError("Review related suggestions separately before revising this proposal.");return;}
+    setBusy(true);
+    setError("");
+    try {
+      const revisionTurnId = `approval-revise-${opened.id}-${crypto.randomUUID()}`;
+      const result = await approvalsApi.reviseApproval({
+        userMessage: `Revise approval ${opened.id}: ${detail.proposal.title}. Requested changes: ${text}. Create a replacement proposal; do not execute it.`,
+        clientTurnId: revisionTurnId,
+        clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        workspaceSnapshot: manager.workspace,
+      });
+      const replacement = result.workspace?.proposalBatches?.find(
+        (proposal) =>
+          proposal.id !== opened.id &&
+          proposal.sourceId === revisionTurnId &&
+          proposal.status === "pending",
+      );
+      if (!replacement) {
+        const current = await approvalsApi.getApprovalDetail("proposal", opened.id);
+        if (
+          current.proposal?.updatedAt !== detail.proposal.updatedAt &&
+          current.proposal?.proposalSources?.some(
+            (source) => source.sourceId === revisionTurnId,
+          )
+        ) {
+          setDetail(current);
+          if (current.item) setOpened(current.item);
+          if (result.workspace)
+            manager.updateWorkspaceState(() => result.workspace!);
+          setNotice(
+            "Proposal revised. Review the updated decision before approving.",
+          );
+          await load();
+          return;
+        }
+        throw new Error(
+          "No replacement proposal was created. The original remains pending.",
+        );
+      }
+      await approvalsApi.actOnProposal(opened.id, {
+        action: "supersede",
+        expectedUpdatedAt: detail.proposal.updatedAt,
+      });
+      manager.updateWorkspaceState(() => result.workspace!);
+      close();
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function emailAction(action: "send" | "regenerate") {
+    if (!detail?.draft || !opened) return;
+    setBusy(true);
+    setError("");
+    try {
+      const draftBody = {
+        expectedUpdatedAt: detail.draft.updated_at,
+        feedback,
+        revisionReason: "manual_revise",
+      };
+      if (action === "send") {
+        // Returns once queued. The send-safety toast offers Undo; an undone
+        // approval stays pending and reappears here when the list reloads.
+        const result = await queuedSend.send(opened.id, APPROVALS_REQUEST_FAILED, draftBody, () => void load());
+        close();
+        setNotice(result.queued ? "" : "Reply sent.");
+        await load();
+        return;
+      }
+      await mailDrafts.regenerateEmailDraft(opened.id, draftBody, APPROVALS_REQUEST_FAILED);
+      await open(opened);
+      setNotice("Draft revised. Review it before sending.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const replyHasPlaceholder = /\[(?:name|recipient|名前|姓名)\]/iu.test(
+    detail?.draft?.suggested_reply ?? "",
+  );
+  const active =
+    opened && opened.view !== "history" &&
+    ["pending", "partially_approved", "draft"].includes(opened.status);
+  const snoozeControls = (
+    <SnoozePicker
+      choice={snooze}
+      customTime={customTime}
+      onChoiceChange={setSnooze}
+      onCustomTimeChange={setCustomTime}
+      label={(locale === "ja" ? "リマインダーを設定" : zh ? "提醒我" : "Remind me")}
+      customLabel={(locale === "ja" ? "リマインダーの日時" : zh ? "提醒日期和时间" : "Reminder date and time")}
+    />
+  );
+  const groups = new Map<string, ApprovalItem[]>();
+  const preview = view === "suggested" && !expanded && !search && !type;
+  const listed = (data?.items ?? []).filter(item => !(item.kind === "email_reply" && queuedSend.wasSent(item.id)));
+  for (const item of preview ? listed.slice(0,3) : listed)
+    groups.set(item.group_key, [...(groups.get(item.group_key) ?? []), item]);
+  const renderPage = (page: string, content: React.ReactNode) => embedded ? (
+    <div className="approval-panel-page" data-page={page} aria-hidden={panelPage !== page} inert={panelPage !== page} tabIndex={-1}>
+      {content}
+    </div>
+  ) : content;
+  const back = () => {
+    if (sourceEmailId) closeSourceEmail();
+    else {
+      setError("");
+      close();
+    }
+  };
+  const content = <>
+      {(reviewOnly || proposalId) && !opened && error ? <p role="alert">{error}</p> : null}
+      {proposalId && !opened && !error ? <p role="status">{locale === "ja" ? "提案を読み込み中…" : zh ? "正在加载建议…" : "Loading proposal…"}</p> : null}
+      {reviewOnly && notice ? <p role="status">{notice}</p> : null}
+      {renderPage("list", !reviewOnly && !proposalId && <section className="contextual-review-section" aria-label={labels[view as keyof typeof labels] ?? labels.suggested}>
+        <header className="contextual-review-header">
+          <h2>{labels[view as keyof typeof labels] ?? labels.suggested} · {data?.counts?.[view] ?? "…"}</h2>
+          <button className="om-button om-button-quiet" aria-label={(locale === "ja" ? "提案を更新" : zh ? "刷新建议" : "Refresh suggestions")} onClick={()=>void load()}><RefreshCw size={16}/></button>
+          <select aria-label={(locale === "ja" ? "提案ビュー" : zh ? "建议视图" : "Suggestion view")} value={view} onChange={e=>{setView(e.target.value as ApprovalView);setCursor("0");close();}}>
+            {(["suggested","later","history"] as const).map(v=><option key={v} value={v}>{labels[v]}</option>)}
+          </select>
+        </header>
+        <div className="approval-inbox contextual-review-body">
+        <details className="contextual-review-filters"><summary>{(locale === "ja" ? "フィルター" : zh ? "筛选" : "Filter")}</summary><div className="approval-filters">
+          <label>
+            <Search size={16} />
+            <input
+              aria-label={(locale === "ja" ? "提案を検索" : zh ? "搜索建议" : "Search suggestions")}
+              placeholder={(locale === "ja" ? "提案や出典を検索" : zh ? "搜索建议或来源" : "Search suggestions or sources")}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCursor("0");
+              }}
+            />
+          </label>
+          <select
+            aria-label={(locale === "ja" ? "提案タイプ" : zh ? "建议类型" : "Suggestion type")}
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setCursor("0");
+            }}
+          >
+            {types.filter(([id]) => !id || (destination === "inbox" ? id === "email_reply" : destination === "relationships" ? id.includes("contact") : destination === "work" ? /task|plan|calendar/.test(id) : /note|knowledge/.test(id))).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div></details>
+        {error && (
+          <p role="alert" className="approval-error">
+            {error} <button onClick={() => {void proposals.suggestionGroups.reconcile().then(()=>load()).catch(e=>setError((e as Error).message));}}>Retry</button>
+          </p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {loading && <p role="status">{(locale === "ja" ? "提案を読み込み中…" : zh ? "正在加载建议…" : "Loading suggestions…")}</p>}
+        {!loading && data?.total === 0 && (
+          <div className="approval-empty">
+            <CheckCheck size={32} />
+            <h2>
+              {zh ? "暂无建议" : view === "history" ? "No history yet" : view === "later" ? "Nothing postponed" : "No suggestions"}
+            </h2>
+            <p>
+              {search || type
+                ? "Try changing your filters."
+                : view === "attention"
+                  ? "New actionable decisions will appear here. Optional ideas stay in Suggestions."
+                  : "Your decisions and their history stay organized here."}
+            </p>
+          </div>
+        )}
+        {[...groups].map(([key, items]) => (
+          <section
+            key={key}
+            className="approval-group"
+            aria-label={items[0].source_label}
+          >
+            {items.length > 1 && (
+              <div className="approval-group-label">
+                {items[0].source_label} · {items.length} related decisions
+              </div>
+            )}
+            {items.map((item) => {
+              const payload = item.review_payload;
+              const contact = payload?.contact;
+              const candidate = payload?.reconciliationCandidate ?? (contact?.label ? { ...contact, label: contact.label } : undefined);
+              const isContact = Boolean(candidate || payload?.contactReconciliation || ["create_contact", "update_contact"].includes(item.item_type));
+              const reconciliation = candidate && contact?.entityType !== "organization" && view !== "history"
+                ? contactProposalPresentation(candidate, manager.workspace.contacts ?? [], payload?.contactReconciliation)
+                : payload?.contactReconciliation;
+              const saved = (manager.workspace.contacts ?? []).find(contact => contact.id === reconciliation?.targetContactId);
+              const name = saved ?? candidate;
+              const changes = reconciliation?.classification === "existing_update" ? reconciliation.changes : undefined;
+              const email = changes ? changes.email : candidate?.email;
+              const summary = changes
+                ? changes.notes ? contactChangeForDisplay("notes", changes.notes, saved) : changes.relationshipSummary
+                : candidate?.relationshipSummary;
+              const sending = item.kind === "email_reply" && queuedSend.isSending(item.id);
+              return (
+              <div className="approval-row" key={approvalItemKey(item)}>
+                <button
+                  className="approval-row-open"
+                  disabled={sending}
+                  onClick={() => void open(item)}
+                >
+                  <div>
+                    {isContact ? <ContactReconciliationLabel value={reconciliation} entityType={contact?.entityType}/> : (
+                      <span className="approval-row-kind">{zh ? "建议" : item.item_type.replaceAll("_", " ")}</span>
+                    )}
+                    {item.duplicate_group?<span className="quiet">{zh?"需要确认身份 · ":"Identity review · "}{item.duplicate_group.members.length+(item.duplicate_group.savedRecords?.length??0)}</span>:null}
+                    <strong>{name ? <ContactName contact={name} locale={zh?"zh-CN":"en"}/> : item.title || "Untitled decision"}</strong>
+                    {isContact && candidate ? <>
+                      {reconciliation?.classification === "clarification" && !saved && reconciliation.candidateContactIds.length === 1 ? (
+                        <p>{zh ? "可能匹配" : "Possible match"} · {manager.workspace.contacts?.find(contact => contact.id === reconciliation.candidateContactIds[0])?.label ?? reconciliation.targetContactLabel}</p>
+                      ) : null}
+                      {email ? <p>{changes?.email ? (zh ? "添加邮箱 · " : "Add email · ") : ""}{email}</p> : null}
+                      {changes?.organization ? <p>{zh ? "添加所属机构" : "Add affiliation"} · {changes.organization}</p> : null}
+                      {summary ? <p>{summary}</p> : null}
+                    </> : <p>{item.reason}</p>}
+                    <span className="quiet">
+                      {item.source_label}
+                      {item.snoozed_until && view === "later"
+                        ? ` · Returns ${new Date(item.snoozed_until).toLocaleString()}`
+                        : ""}
+                      {view === "history"
+                        ? ` · ${item.status} · ${item.dismissal_reason ?? ""}`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="approval-row-meta">
+                    {sending ? <span role="status">{tSend("cardSending")}</span> : null}
+                    {approvalUrgency(item) && view !== "history" && (
+                      <span className="approval-urgency">
+                        {approvalUrgency(item)}
+                      </span>
+                    )}
+                    {item.due_at && (
+                      <time>{new Date(item.due_at).toLocaleDateString()}</time>
+                    )}
+                    <ChevronRight size={18} />
+                  </div>
+                </button>
+              </div>
+              );
+            })}
+          </section>
+        ))}
+        {view === "suggested" && !search && !type && data && data.total > 3 ? <button className="om-button om-button-quiet" onClick={()=>{setExpanded(!expanded);if(expanded)setCursor("0");}}>{expanded?((locale === "ja" ? "折りたたむ" : zh?"收起":"Show less")):(zh?`查看全部 ${data.total} 条建议`:`View all ${data.total} suggestions`)}</button>:null}
+        {data && data.total > 30 && !preview && (
+          <div className="approval-pagination">
+            <span>
+              {Number(cursor) + 1}–{Number(cursor) + data.items.length} of{" "}
+              {data.total}
+            </span>
+            <button
+              disabled={cursor === "0" || loading}
+              onClick={() =>
+                setCursor(String(Math.max(0, Number(cursor) - 30)))
+              }
+            >
+              Previous
+            </button>
+            <button
+              disabled={!data.nextCursor || loading}
+              onClick={() => setCursor(data.nextCursor ?? "0")}
+            >
+              Next
+            </button>
+          </div>
+        )}
+        </div>
+      </section>)}
+      {renderPage("review", opened && detail?.proposal && active ? (
+        !proposalId && destination === "relationships" && detail.proposal.mutations.some(m=>m.kind === "create_affiliation") ? <RelationshipReviewSheet id={detail.proposal.id} onClose={close} embedded={embedded} suspended={Boolean(sourceEmailId) && !embedded} onOpenEmail={openSourceEmail} onApproved={async()=>{close();const {workspace}=await workspaceOps.workspace.get<typeof manager.workspace>();if(workspace)manager.updateWorkspaceState(()=>workspace);notifyContextualReviewChanged();setNotice(zh?"关系已批准。":"Relationship approved.");}}/> : <ProposalReviewSheet
+          embedded={embedded}
+          fullEvidence={Boolean(proposalId)}
+          suspended={Boolean(sourceEmailId) && !embedded}
+          contextual
+          dismissLabel={(locale === "ja" ? "非表示にする" : zh ? "忽略" : "Dismiss")}
+          approveLabel={destination === "relationships" && detail.proposal.mutations.length === 1 && detail.proposal.mutations[0].kind === "create_contact" ? ((locale === "ja" ? "連絡先を追加" : zh ? "添加联系人" : "Add contact")) : undefined}
+          packet={detail.proposal}
+          focusedConversationKey={null}
+          busy={busy}
+          suppressing={suppressing}
+          approvalBlocked={contactEditing}
+          contactCard={focusedContact ? {
+            hideApproval: contactClassification === "clarification" || contactClassification === "existing_update",
+            render: (evidence) => <ContactProposalFields
+              key={focusedContact.id}
+              mutationId={focusedContact.id}
+              packet={detail.proposal!}
+              suggestionEvidence={evidence}
+              actionBusy={busy}
+              onEditingChange={editing => setContactEditingIds(editing ? [focusedContact.id] : [])}
+              onSaved={saveContactProposal}
+            />,
+          } : undefined}
+          editingMutationId={editingId}
+          editingTitle={editingTitle}
+          onClose={close}
+          onRefresh={refreshProposal}
+          onOpenEmail={openSourceEmail}
+          onEditMutation={(id, title) => {
+            setEditingId(id);
+            setEditingTitle(title);
+          }}
+          onEditingTitleChange={setEditingTitle}
+          onPatch={(action, ids, item, extra) =>
+            void proposalAction(action, ids, item, extra)
+          }
+          onRevise={(text) => void reviseProposal(text)}
+          queueActions={(!focusedContact || !!detail.proposal.reviewDependencies?.length || !!error) ? (
+            <div className="approval-bulk">
+              {destination === "relationships" && !focusedContact ? detail.proposal.mutations.filter(m=>m.kind === "create_contact" || m.kind === "update_contact").map(m=><ContactProposalFields key={m.id} mutationId={m.id} packet={detail.proposal!} onEditingChange={editing=>setContactEditingIds(ids=>editing?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))} onSaved={saveContactProposal}/>) : null}
+              {detail.proposal.reviewDependencies?.map(d=><p key={d.mutationId}>{zh?"需要先审核：":"Review required change first: "}<a href={reviewHref(d.destination,detail.proposal!.id)}>{d.title}</a></p>)}
+              {error && <p role="alert">{error}</p>}
+            </div>
+          ) : undefined}
+        />
+      ) : opened ? (
+        <ApprovalDetailDialog title={embedded && opened.kind === "proposal" && !detail
+          ? ((locale === "ja" ? "連絡先の提案" : zh ? "联系人建议" : "Contact suggestion")) : opened.title}
+          onClose={close} embedded={embedded} suspended={Boolean(sourceEmailId) && !embedded}>
+          {error && <p role="alert">{error}</p>}
+          {!detail ? (
+            error && embedded
+              ? <button type="button" className="om-button om-button-secondary" onClick={() => void open(opened)}>{(locale === "ja" ? "再試行" : zh ? "重试" : "Retry")}</button>
+              : <p role="status">{embedded ? ((locale === "ja" ? "レビューを読み込み中…" : zh ? "正在加载审核…" : "Loading review…")) : "Loading full details…"}</p>
+          ) : detail.draft ? (
+            <>
+              <p>
+                <strong>To:</strong> {detail.draft.to_email}
+              </p>
+              {!!detail.draft.cc_emails?.length && (
+                <p>CC: {detail.draft.cc_emails.join(", ")}</p>
+              )}
+              {!!detail.draft.bcc_emails?.length && (
+                <p>BCC: {detail.draft.bcc_emails.join(", ")}</p>
+              )}
+              {detail.draft.stale_reason && (
+                <p role="alert">
+                  The source changed. Revise this draft before sending.
+                </p>
+              )}
+              {replyHasPlaceholder && (
+                <p role="alert">
+                  Add the recipient’s name before sending. You can revise the
+                  draft or edit it in Inbox.
+                </p>
+              )}
+              <pre className="approval-reply-body">
+                {detail.draft.suggested_reply}
+              </pre>
+              <button type="button" onClick={() => openSourceEmail(detail.draft!.message_id)}>
+                Open source email and version history
+              </button>
+              {active && (
+                <>
+                  <label>
+                    Changes for the draft
+                    <textarea
+                      value={feedback}
+                      onChange={(e) => setFeedback(e.target.value)}
+                    />
+                  </label>
+                  <div className="approval-detail-actions">
+                    <button
+                      disabled={busy || !feedback.trim()}
+                      onClick={() => void emailAction("regenerate")}
+                    >
+                      Revise
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => void batch("dismiss", [opened])}
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      className="om-button om-button-primary"
+                      disabled={
+                        busy ||
+                        !!detail.draft.stale_reason ||
+                        replyHasPlaceholder
+                      }
+                      onClick={() => void emailAction("send")}
+                    >
+                      Approve &amp; send
+                    </button>
+                  </div>
+                  {snoozeControls}
+                  <button
+                    disabled={busy}
+                    onClick={() => void batch("snooze", [opened])}
+                  >
+                    Later
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <p>{detail.meta?.dismissal_reason ?? opened.status}</p>
+              <p>{detail.proposal?.summary}</p>
+              {detail.meta?.snapshot?.mutations?.filter(m=>mutationDestination(m.kind)===destination).map((m) => (
+                <article key={m.id}>
+                  <h3>{m.kind.replaceAll("_", " ")}</h3>
+                  <HistoryFields value={m.payload} />
+                </article>
+              ))}
+              {(destination === "knowledge" ? detail.meta?.snapshot?.knowledge : [])?.map((k) => (
+                <pre key={k.id} className="approval-reply-body">
+                  {k.body_md}
+                </pre>
+              ))}
+            </>
+          )}
+        </ApprovalDetailDialog>
+      ) : null)}
+      {renderPage("email", sourceEmailId ? <EmailSourcePreviewSheet embedded={embedded} packet={detail?.proposal} emailId={sourceEmailId} onBack={closeSourceEmail} closeLabel={(locale === "ja" ? "レビューに戻る" : zh ? "返回" : "Back to review")} /> : null)}
+    </>;
+  return embedded ? (
+    <div className="approval-panel-flow" onKeyDown={event => {
+      if (event.key === "Escape" && opened) {
+        event.preventDefault();
+        back();
+      }
+    }}>
+      {opened && (!proposalId || sourceEmailId) ? <nav className="approval-panel-navigation">
+        <button ref={panelBack} type="button" className="om-button om-button-quiet" onClick={back}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          {sourceEmailId ? ((locale === "ja" ? "レビューに戻る" : zh ? "返回审核" : "Back to review")) : ((locale === "ja" ? "提案に戻る" : zh ? "返回建议" : "Back to suggestions"))}
+        </button>
+      </nav> : null}
+      <div className="approval-panel-pages" ref={panelPages}>{content}</div>
+    </div>
+  ) : content;
+}
+function HistoryFields({ value }: { value: unknown }) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object") return <span>{String(value)}</span>;
+  return (
+    <dl>
+      {Object.entries(value)
+        .filter(
+          ([key]) =>
+            !["id", "proposalBatchId", "selected", "userEditedFields"].includes(
+              key,
+            ),
+        )
+        .map(([key, v]) => (
+          <div key={key}>
+            <dt>{key.replace(/([A-Z])/g, " $1")}</dt>
+            <dd>
+              <HistoryFields value={v} />
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+function ApprovalDetailDialog({
+  title,
+  onClose,
+  children,
+  suspended = false,
+  embedded = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  suspended?: boolean;
+  embedded?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (embedded) return;
+    const previous = document.activeElement as HTMLElement;
+    if (suspended) { ref.current?.close(); return; }
+    ref.current?.showModal();
+    return () => {
+      previous?.focus();
+    };
+  }, [embedded, suspended]);
+  if (embedded) return <section className="approval-embedded-loading">
+    <header><h2>{title}</h2></header>
+    <div className="approval-detail-content">{children}</div>
+  </section>;
+  return (
+    <DismissibleDialog
+      ref={ref}
+      className="approval-detail-dialog"
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <header>
+        <h2>{title}</h2>
+        <button aria-label="Close details" onClick={onClose}>
+          <X size={20} />
+        </button>
+      </header>
+      <div className="approval-detail-content">{children}</div>
+    </DismissibleDialog>
+  );
+}

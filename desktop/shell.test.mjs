@@ -1,0 +1,174 @@
+// @vitest-environment node
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  chooseAppPort,
+  isAllowedRequest,
+  LAUNCH_COOKIE,
+  linkTarget,
+  newLaunchSecret,
+  notificationTarget,
+  parseSettingsPatch,
+  readDesktopPreferences,
+  writeDesktopPreferences,
+  parseProfileArg,
+  readCookie,
+  resolveDataDir
+} from "./shell.mjs";
+
+const folders = [];
+async function tempDir() {
+  const dir = await mkdtemp(path.join(tmpdir(), "albarque-shell-"));
+  folders.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+describe("parseProfileArg", () => {
+  it("reads both spellings and ignores other arguments", () => {
+    expect(parseProfileArg(["electron", "."])).toBeNull();
+    expect(parseProfileArg(["electron", ".", "--profile", "demo"])).toBe("demo");
+    expect(parseProfileArg(["electron", "--profile=test-2", "."])).toBe("test-2");
+  });
+
+  it("refuses names that could leave the profiles folder", () => {
+    for (const bad of ["../x", "a/b", "Demo", "", ".hidden", "x".repeat(41)]) {
+      expect(() => parseProfileArg(["--profile", bad])).toThrow(/--profile/);
+    }
+    expect(() => parseProfileArg(["--profile"])).toThrow(/--profile/);
+  });
+});
+
+describe("resolveDataDir", () => {
+  it("uses userData itself, or a folder per profile beneath it", () => {
+    expect(resolveDataDir("/data/Albarque", null)).toBe("/data/Albarque");
+    expect(resolveDataDir("/data/Albarque", "demo")).toBe(path.join("/data/Albarque", "profiles", "demo"));
+  });
+});
+
+describe("chooseAppPort", () => {
+  it("keeps the same port across launches", async () => {
+    const dir = await tempDir();
+    const first = await chooseAppPort(dir);
+    expect(first).toBeGreaterThan(1024);
+    expect(await chooseAppPort(dir)).toBe(first);
+    expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8"))).toEqual({ port: first });
+  });
+
+  it("moves to a new port only when the saved one is taken", async () => {
+    const dir = await tempDir();
+    const blocker = net.createServer();
+    await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+    const taken = blocker.address().port;
+    await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ port: taken }));
+    try {
+      const port = await chooseAppPort(dir);
+      expect(port).not.toBe(taken);
+      expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).port).toBe(port);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
+  it("replaces an unreadable settings file", async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "desktop.json"), "{not json");
+    const port = await chooseAppPort(dir);
+    expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8"))).toEqual({ port });
+  });
+});
+
+describe("isAllowedRequest", () => {
+  const secret = newLaunchSecret();
+  const launch = { port: 41000, secret };
+  const cookie = `theme=dark; ${LAUNCH_COOKIE}=${secret}`;
+
+  it("admits the window's requests on either loopback name", () => {
+    expect(isAllowedRequest({ host: "localhost:41000", cookie }, launch)).toBe(true);
+    expect(isAllowedRequest({ host: "127.0.0.1:41000", cookie }, launch)).toBe(true);
+  });
+
+  it("refuses requests without this launch's secret", () => {
+    expect(isAllowedRequest({ host: "localhost:41000" }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=` }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${newLaunchSecret()}` }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${secret.slice(1)}` }, launch)).toBe(false);
+  });
+
+  it("refuses other host names, which DNS rebinding would use", () => {
+    expect(isAllowedRequest({ host: "attacker.example:41000", cookie }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41001", cookie }, launch)).toBe(false);
+    expect(isAllowedRequest({ cookie }, launch)).toBe(false);
+  });
+
+  it("makes a different secret every launch", () => {
+    expect(newLaunchSecret()).not.toBe(secret);
+    expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+});
+
+describe("readCookie", () => {
+  it("finds a cookie by exact name", () => {
+    expect(readCookie("a=1; albarque_launch=x; b=2", "albarque_launch")).toBe("x");
+    expect(readCookie("xalbarque_launch=y", "albarque_launch")).toBeUndefined();
+    expect(readCookie(undefined, "albarque_launch")).toBeUndefined();
+  });
+});
+
+describe("linkTarget", () => {
+  const origin = "http://localhost:41000";
+  it("keeps app pages in the window and sends the rest out or nowhere", () => {
+    expect(linkTarget("http://localhost:41000/inbox", origin)).toBe("app");
+    expect(linkTarget("https://example.com/page", origin)).toBe("external");
+    expect(linkTarget("mailto:someone@example.com", origin)).toBe("external");
+    expect(linkTarget("http://localhost:41001/", origin)).toBe("external");
+    expect(linkTarget("file:///etc/passwd", origin)).toBe("block");
+    expect(linkTarget("javascript:alert(1)", origin)).toBe("block");
+    expect(linkTarget("not a url", origin)).toBe("block");
+  });
+});
+
+describe("desktop preferences", () => {
+  it("defaults to keep running in the tray, with the notice not yet shown", async () => {
+    expect(await readDesktopPreferences(await tempDir())).toEqual({ closeToTray: true, closeNoticeShown: false });
+  });
+
+  it("saves preferences without losing the port", async () => {
+    const dir = await tempDir();
+    const port = await chooseAppPort(dir);
+    await writeDesktopPreferences(dir, { closeToTray: false });
+    await writeDesktopPreferences(dir, { closeNoticeShown: true });
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: false, closeNoticeShown: true });
+    expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).port).toBe(port);
+  });
+
+  it("ignores a damaged file", async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "desktop.json"), "[1,2");
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: true, closeNoticeShown: false });
+  });
+
+  it("accepts only known boolean settings from a page", () => {
+    expect(parseSettingsPatch({ closeToTray: false, openAtLogin: true, port: 1, closeNoticeShown: true })).toEqual({ closeToTray: false, openAtLogin: true });
+    expect(parseSettingsPatch({ closeToTray: "no" })).toEqual({});
+    expect(parseSettingsPatch(null)).toEqual({});
+  });
+});
+
+describe("notificationTarget", () => {
+  const origin = "http://localhost:4100";
+  it("opens app paths in the window", () => {
+    expect(notificationTarget("/updates?message=abc", origin)).toBe("http://localhost:4100/updates?message=abc");
+  });
+  it("refuses anything that could leave the app", () => {
+    for (const url of ["https://example.com/", "//example.com/x", "/\\example.com", "javascript:alert(1)", "", 42, null]) {
+      expect(notificationTarget(url, origin)).toBeNull();
+    }
+  });
+});

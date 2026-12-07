@@ -1,0 +1,11 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import {NextIntlClientProvider} from "next-intl";
+import {AgentTaskPanel} from "../../src/components/manager-workspace/AgentTaskPanel";
+import en from "../../messages/en.json";
+import zh from "../../messages/zh-CN.json";
+import ja from "../../messages/ja.json";
+const locale=new URLSearchParams(location.search).get("locale")||"en";
+let tasks=[{id:"task-1",conversationId:"chat",title:"Research a long multilingual question about RA hours and contract limits 工作时间",status:"running",progress:"Working",createdAt:"2026-10-25",updatedAt:"2026-10-25"}];
+window.fetch=async(url)=>{if(String(url).includes("/cancel")){tasks=tasks.map(t=>({...t,status:"cancel_requested",updatedAt:"2026-10-26"}));return new Response("{}");}return new Response(JSON.stringify({tasks,canStart:true}));};
+createRoot(document.getElementById("root")!).render(<NextIntlClientProvider locale={locale} messages={locale==="ja"?ja:locale==="zh-CN"?zh:en}><AgentTaskPanel userId="fixture" conversationId="chat" onSelectConversation={()=>{}} onChanged={()=>{}}/></NextIntlClientProvider>);

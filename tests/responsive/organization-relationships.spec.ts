@@ -1,0 +1,47 @@
+import {expect,test} from "@playwright/test";
+import {build} from "esbuild";
+import {readFileSync} from "node:fs";
+for(const locale of ["en","zh-CN"])for(const width of [390,1280])test(`organization hierarchy ${locale} ${width}px`,async({page},info)=>{
+ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
+import React from 'react';import {createRoot} from 'react-dom/client';import {NextIntlClientProvider} from 'next-intl';
+import {ContactProposalFields} from './src/components/manager-workspace/ContactProposalFields';
+import {RelationshipCardDetail} from './src/components/relationships/RelationshipCardDetail';
+import {RelationshipGraphView} from './src/components/relationships/RelationshipGraphView';
+import messages from './messages/${locale}.json';
+const parent={id:'hollin',label:'Hollin',entityType:'organization',kind:'other',status:'active',notes:'',updatedAt:'2026-10-19'};
+const child={...parent,id:'gsps',label:'GSPS',parentOrganizationId:'hollin'};
+const dept={...parent,id:'department',label:'Department',parentOrganizationId:'gsps'};
+const person={...parent,id:'person',label:'Professor Fixture',entityType:'person',organization:'GSPS'};
+const contacts=[parent,child,dept,person];
+const packet={id:'packet',updatedAt:'v1',mutations:[{id:'org',kind:'create_contact',contact:{...child,organizationParentName:'Hollin'},evidence:['GSPS is a graduate school of Hollin.']}]};
+window.fixtureContacts=contacts;
+window.fetch=async(url,options)=>{
+ if(options?.method==='PATCH')return new Response(JSON.stringify({error:'Review changed. Refresh and retry.'}),{status:409});
+ if(String(url).endsWith('/history'))return new Response(JSON.stringify({events:[]}));
+ if(String(url).includes('/graph'))return new Response(JSON.stringify({nodes:contacts,edges:[{id:'h',source:'gsps',target:'hollin',kind:'organization_parent'},{id:'a',source:'person',target:'gsps',kind:'affiliation',label:'Professor'}]}));
+ return new Response(JSON.stringify({relationship:child,parentOrganization:parent,childOrganizations:[dept],members:[person],detail:{linked:{},sourceEmails:[]}}));
+};
+createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale='${locale}' messages={messages}><main style={{maxWidth:900,margin:'auto',padding:12}}><ContactProposalFields packet={packet} onSaved={()=>{}} onEditingChange={()=>{}}/><RelationshipCardDetail contactId='gsps' contacts={contacts} onPatchColor={async()=>{}} onPatchFollowUp={async()=>{}} onEdit={()=>{}}/><div style={{height:450}}><RelationshipGraphView/></div></main></NextIntlClientProvider>);
+`},plugins:[{name:"fixture",setup(b){b.onResolve({filter:/ManagerWorkspaceProvider$/},()=>({path:"workspace",namespace:"fixture"}));b.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:"export const useManagerWorkspace=()=>({workspace:{contacts:window.fixtureContacts??[]}});",loader:"js"}));}}],bundle:true,write:false,platform:"browser",format:"iife",jsx:"automatic",loader:{".css":"empty", ".module.css": "empty"},define:{"process.env.NODE_ENV":'"production"',"process.env":"{}"}});
+ await page.setViewportSize({width,height:1100});
+ await page.route("https://fixture.invalid/**",r=>r.fulfill({contentType:"text/html",body:`<style>${readFileSync("src/app/globals.css","utf8")} ${readFileSync("node_modules/@xyflow/react/dist/style.css","utf8")} ${readFileSync("src/components/relationships/relationship-graph.css","utf8")}</style><div id="root"></div>`}));
+ await page.goto("https://fixture.invalid/");await page.addScriptTag({content:bundle.outputFiles[0].text});
+ const review=page.locator(".contact-proposal-fields");
+ await expect(review.getByText(locale==="en"?"Organization":"机构",{exact:true})).toBeVisible();
+ await expect(page.locator(".om-relationship-detail").getByRole("button",{name:"Department",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Professor Fixture",exact:true})).toBeVisible();
+ await expect(page.locator(".react-flow__edge-text")).toContainText([locale==="en"?"Part of":"隶属于"]);
+ await page.screenshot({path:info.outputPath("hierarchy.png"),fullPage:true});
+ await review.getByRole("button",{name:locale==="en"?"Edit":"编辑",exact:true}).click();
+ const selector=review.getByLabel(locale==="en"?"Parent organization":"上级机构",{exact:true});await expect(selector).toHaveValue("hollin");
+ for(let i=0;i<20&&!await selector.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press("Tab");
+ await expect(selector).toBeFocused();expect(await selector.evaluate(el=>el.matches(":focus-visible"))).toBe(true);
+ await selector.selectOption("");await page.keyboard.press("Tab");await expect(selector).not.toBeFocused();
+ await review.getByRole("button",{name:locale==="en"?"Save changes":"保存修改",exact:true}).click();
+ await expect(review.getByRole("alert")).toContainText("Review changed");await expect(selector).toHaveValue("");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.screenshot({path:info.outputPath("organizations.png"),fullPage:true});
+ await review.getByRole("button",{name:locale==="en"?"Cancel":"取消",exact:true}).click();
+ await page.locator(".om-relationship-detail").getByRole("button",{name:"Hollin",exact:true}).click();await expect(page).toHaveURL(/relationships\/hollin$/);
+ const child=page.locator(".om-relationship-detail").getByRole("button",{name:"Department",exact:true});await child.click();await expect(page).toHaveURL(/relationships\/department$/);
+});

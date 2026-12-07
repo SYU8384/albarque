@@ -1,0 +1,66 @@
+import { createHash } from "node:crypto";
+import type { EmailTriageRuleCondition, EmailTriageRuleConditionGroup, EmailTriageRuleTarget } from "@/lib/types";
+import type { EmailMessageTriageRow, SupabaseLike } from "./email-triage-types";
+import { getEmailMatchingEntitlement } from "./email-matching-entitlements";
+import { evaluateSmartEmailMatching } from "./smart-email-matching-orchestration";
+import type { CompiledMailPolicyV2 } from "./email-policy-engine";
+
+type Rule = { id: string; groups: EmailTriageRuleConditionGroup[]; target: EmailTriageRuleTarget };
+
+export function hasSemanticRuleGroups(groups: EmailTriageRuleConditionGroup[]) {
+  return groups.some(group => group.conditions.some(condition => condition.matchType === "semantic_matches"));
+}
+
+export function assertSemanticRuleTarget(groups: EmailTriageRuleConditionGroup[], target: EmailTriageRuleTarget) {
+  if (hasSemanticRuleGroups(groups) && (target.kind !== "workflow" || !["suggestions", "important", "waiting", "fyi"].includes(target.view))) {
+    throw new Error("Meaning matches supports only Suggestions, Important, Waiting, and FYI destinations.");
+  }
+}
+
+/** Hard gates run before inference. All eligible meanings are evaluated in one cached, metered bundle. */
+export async function matchingSemanticRuleGroups(
+  userId: string, message: EmailMessageTriageRow, rules: Rule[], db: SupabaseLike,
+  hardMatch: (condition: EmailTriageRuleCondition) => boolean,
+  strict = true,
+) {
+  const matched = new Set<string>();
+  const policies: Array<{ id: string; version: number; policy: CompiledMailPolicyV2 }> = [];
+  for (const rule of rules) {
+    for (const [index, group] of rule.groups.entries()) {
+      const hard = group.conditions.filter(condition => condition.matchType !== "semantic_matches");
+      if (!hard.every(hardMatch)) continue;
+      const meaning = group.conditions.filter(condition => condition.matchType === "semantic_matches");
+      const id = `${rule.id}:${index}`;
+      if (!meaning.length) { matched.add(id); continue; }
+      assertSemanticRuleTarget([group], rule.target);
+      const target = rule.target;
+      if (target.kind !== "workflow") continue;
+      const definitionHash = createHash("sha256").update(JSON.stringify({ group, target })).digest("hex");
+      policies.push({ id, version: 1, policy: {
+        version: 2, definitionHash, target,
+        clauses: [{ conditions: [], semanticCondition: meaning.map(condition => condition.matchValue).join("\nAND\n") }],
+        vetoes: [], executionClass: hard.length ? "smart" : "ai_first", explanation: []
+      } });
+    }
+  }
+  if (!policies.length) return matched;
+  try {
+    const entitlement = await getEmailMatchingEntitlement(userId, db);
+    const result = await evaluateSmartEmailMatching({ userId, message: {
+      id: message.id, sender: message.sender, subject: message.subject,
+      text: message.text_body || message.html_body,
+      recipients: message.recipients,
+      cc: message.cc,
+      bcc: message.bcc,
+      normalizedFromEmail: message.normalized_from_email, returnPath: message.return_path,
+      dkimDomain: message.dkim_domain, spfResult: message.spf_result,
+      dmarcResult: message.dmarc_result, listId: message.list_id
+    }, policies, entitlement }, db);
+    if (result.status === "paused" || result.rejectedDecisions.some(decision => decision.reason === "ai_first_allowance_exhausted" || decision.reason === "smart_matching_unavailable")) throw new Error("Meaning matching is unavailable or its allowance is exhausted. Retry when Smart Email Matching is available.");
+    for (const match of result.matches) matched.add(match.policyId);
+    return matched;
+  } catch (error) {
+    if (strict) throw error;
+    return matched; // Runtime failure must not suppress deterministic rules.
+  }
+}

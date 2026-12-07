@@ -1,0 +1,14 @@
+import {beforeEach,expect,it,vi} from "vitest";
+import {NextRequest,NextResponse} from "next/server";
+const mocks=vi.hoisted(()=>({auth:vi.fn(),enqueue:vi.fn(),list:vi.fn(),worker:vi.fn(),after:vi.fn()}));
+vi.mock("next/server",async original=>({...await original<object>(),after:mocks.after}));
+vi.mock("@/lib/server/supabase-server",()=>({requireAuthenticatedUser:mocks.auth,requireAdminUser:vi.fn(),requireSuperAdminUser:vi.fn(),authApiErrorResponse:(e:Error)=>e.message==="unauthorized"?NextResponse.json({error:"Unauthorized"},{status:401}):undefined}));
+vi.mock("@/lib/server/manager-updates-drafts",()=>({enqueueProactiveDraft:mocks.enqueue,listProactiveDraftJobs:mocks.list,processProactiveDraftJobs:mocks.worker}));
+import {GET,POST} from "./route";
+const context={params:Promise.resolve({eventId:"event"})};
+beforeEach(()=>{vi.clearAllMocks();mocks.auth.mockResolvedValue({id:"owner"});mocks.enqueue.mockResolvedValue({job:{id:"job",status:"queued"}});mocks.list.mockResolvedValue([]);});
+it("returns 202 without awaiting model work",async()=>{const response=await POST(new NextRequest("https://app.test/api/manager/updates/events/event/draft-jobs",{method:"POST"}),context);expect(response.status).toBe(202);expect(mocks.worker).not.toHaveBeenCalled();expect(mocks.after).toHaveBeenCalledTimes(1);expect(response.headers.get("Server-Timing")).toMatch(/draft-enqueue/);await mocks.after.mock.calls[0][0]();expect(mocks.worker).toHaveBeenCalledWith("job");});
+it("reuses an existing draft without scheduling a worker",async()=>{mocks.enqueue.mockResolvedValue({draftId:"saved"});const response=await POST(new NextRequest("https://app.test/draft-jobs",{method:"POST"}),context);expect(response.status).toBe(200);expect(mocks.after).not.toHaveBeenCalled();});
+it("returns an actionable conflict for changed sources",async()=>{mocks.enqueue.mockRejectedValue(new Error("This source changed. Review the latest email."));expect((await POST(new NextRequest("https://app.test/draft-jobs",{method:"POST"}),context)).status).toBe(409);});
+it("scopes status reads to the authenticated owner",async()=>{expect((await GET(new NextRequest("https://app.test/draft-jobs"),context)).status).toBe(200);expect(mocks.list).toHaveBeenCalledWith("owner","event");});
+it("rejects anonymous requests before accessing jobs",async()=>{mocks.auth.mockRejectedValue(new Error("unauthorized"));expect((await POST(new NextRequest("https://app.test/draft-jobs",{method:"POST"}),context)).status).toBe(401);expect(mocks.enqueue).not.toHaveBeenCalled();});

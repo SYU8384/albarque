@@ -1,0 +1,15 @@
+.env*
+.next/
+node_modules/
+tsconfig.tsbuildinfo
+*.log
+dist/
+dist-desktop/
+out/
+coverage/
+playwright-report/
+test-results/
+
+# Local tool configuration
+.claude/
+.gstack/

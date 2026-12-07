@@ -1,0 +1,91 @@
+# Publishes a desktop release (Phase 5). Builds the installers on Windows,
+# macOS and Linux and uploads them, with the update files the app reads
+# (latest.yml, latest-mac.yml, latest-linux.yml), to the GitHub release for
+# the version in package.json (tag v<version>). Installed copies of Albarque
+# find it there and update themselves (desktop/updates.mjs).
+#
+# One job creates a draft release, the three build jobs upload into it, and
+# the last job publishes it only when all three succeeded, so installed
+# copies never see a release with an installer missing.
+#
+# Before running: raise "version" in package.json, land it on main, and run
+# the CI workflow on that commit. Start this with `gh workflow run
+# release.yml`. Run it once per version.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  prepare:
+    name: Create the draft release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        run: echo "tag=v$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Create the draft, unless this version is already released
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --json isDraft --jq .isDraft > draft.txt 2>/dev/null; then
+            if [ "$(cat draft.txt)" = "false" ]; then
+              echo "::error::$TAG is already published. Raise the version in package.json."
+              exit 1
+            fi
+            echo "Reusing the draft for $TAG."
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Albarque ${TAG#v}" --notes "Albarque ${TAG#v}."
+          fi
+
+  publish:
+    name: Publish (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      # Unsigned until code signing is set up (Phase 5d).
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build the app
+        run: npm run desktop:build
+      - name: Build and upload the installers to the draft
+        run: npm run desktop:package -- --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release:
+    name: Publish the release
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

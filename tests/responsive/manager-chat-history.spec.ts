@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { groupManagerChats } from "../../src/lib/manager-chat-history";
+const css = readFileSync("src/app/globals.css", "utf8");
+for (const width of [390,1280]) for (const locale of ["en","zh-CN"]) test(`chat history disclosure ${width} ${locale}`,async({page},info)=>{
+  const copy=JSON.parse(readFileSync(`messages/${locale}.json`,"utf8")).managerConversation;
+  const now=Date.now();
+  const chats=Array.from({length:50},(_,i)=>({id:String(i),title:`Saved conversation 工作对话 ${i}`,titleSource:"automatic" as const,createdAt:new Date(now).toISOString(),updatedAt:new Date(now-i*86400000).toISOString()}));
+  const groups=groupManagerChats(chats,new Set(),now);
+  const rows=(items:typeof groups.visible)=>items.map(chat=>`<button type="button" class="manager-conversation-item"><span>${chat.title}</span></button>`).join("");
+  await page.setViewportSize({width,height:900});
+  await page.setContent(`<style>${css}</style><aside style="width:min(260px,100%);padding:12px"><div class="manager-conversation-list">${rows(groups.visible)}<details class="manager-chat-history"><summary>${copy.olderChats.replace("{count}",String(groups.older.length))}</summary>${rows(groups.older)}</details><details class="manager-chat-history"><summary>${copy.archivedChats}</summary><p class="manager-rail-empty">${copy.archivePolicy}</p>${rows(groups.archived)}</details></div></aside>`);
+  const archive=page.locator("details").last();
+  await expect(archive.getByRole("button").first()).toBeHidden();
+  await archive.locator("summary").focus();await page.keyboard.press("Enter");
+  await expect(archive.getByRole("button").first()).toBeVisible();
+  expect(await archive.evaluate(el=>el.clientHeight)).toBeLessThanOrEqual(353);
+  expect(await archive.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath("chat-history.png"),fullPage:true});
+});

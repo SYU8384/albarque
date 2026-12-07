@@ -1,0 +1,44 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreDependencies": [
+    "@next/eslint-plugin-next",
+    "sharp",
+    "eslint-config-next",
+    "glob",
+    "eslint-plugin-import"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "src/lib/api/*.ts": [
+      "exports"
+    ]
+  },
+  "workspaces": {
+    ".": {
+      "entry": [
+        ".github/workflows/*.yml",
+        "src/app/**/{layout,page,route,loading,error,not-found}.tsx",
+        "src/app/**/{layout,page,route,loading,error,not-found}.ts",
+        "src/**/*.test.{ts,tsx}",
+        "tests/responsive/*.fixture.tsx",
+        "scripts/**/*.{js,mjs,ts}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.{js,mjs,ts}",
+        "tests/**/*.{ts,tsx}"
+      ]
+    },
+    "docs/site": {
+      "entry": [
+        "app/**/*.{jsx,mjs}",
+        "*.node-test.mjs",
+        "app/base.css"
+      ],
+      "project": [
+        "*.mjs",
+        "app/**/*.{jsx,mjs}"
+      ]
+    }
+  }
+}

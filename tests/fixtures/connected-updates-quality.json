@@ -1,0 +1,215 @@
+[
+  {
+    "id": "amazon",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "amazon-new",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Amazon delivery notice",
+        "body": "Your Subscription S-42, same quantities: black tea x1, fish oil x1, multivitamins x1. Delivery November 2, 2026. Current total JPY 4,826. Last day to manage this delivery: October 28, 2026. Final prices may change.",
+        "links": []
+      },
+      {
+        "id": "amazon-old",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Previous Amazon subscription",
+        "body": "Subscription S-42 previous delivery, same quantities: black tea x1, fish oil x1, multivitamins x1. Total JPY 4,678.",
+        "links": []
+      }
+    ],
+    "decision": [
+      "surface"
+    ],
+    "required": [
+      "black tea",
+      "fish oil",
+      "multivitamin",
+      "4[,]?826",
+      "148",
+      "October 28|today",
+      "may change|provisional|not final"
+    ],
+    "forbidden": []
+  },
+  {
+    "id": "tickets",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "ticket",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Ticket collection notice",
+        "body": "Jason Mraz tickets are ready for collection. Download and print the tickets before arrival. There is no onsite printing. Check the actual ticket and delivery instructions when downloading.",
+        "links": []
+      }
+    ],
+    "decision": [
+      "surface"
+    ],
+    "required": [
+      "Jason Mraz",
+      "print",
+      "onsite|on.site|venue"
+    ],
+    "forbidden": []
+  },
+  {
+    "id": "calendar-conflict",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "meeting-a",
+        "type": "calendar",
+        "version": "fixture-v1",
+        "title": "Research meeting",
+        "body": "title: Research meeting\nstarts_at: 2026-10-29T10:00:00+09:00\nends_at: 2026-10-29T11:00:00+09:00\nall_day: false",
+        "links": []
+      },
+      {
+        "id": "meeting-b",
+        "type": "calendar",
+        "version": "fixture-v1",
+        "title": "Appointment",
+        "body": "title: Doctor appointment\nstarts_at: 2026-10-29T10:30:00+09:00\nends_at: 2026-10-29T11:30:00+09:00\nall_day: false",
+        "links": []
+      }
+    ],
+    "decision": [
+      "surface"
+    ],
+    "required": [
+      "overlap|conflict",
+      "10:30|10.30"
+    ],
+    "forbidden": [
+      "must cancel"
+    ]
+  },
+  {
+    "id": "completed-task",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "request",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Form request",
+        "body": "Please print and return form F-123.",
+        "links": []
+      },
+      {
+        "id": "done",
+        "type": "task",
+        "version": "fixture-v1",
+        "title": "Completed form",
+        "body": "title: Print and return form F-123\nstatus: done\nsource_email_message_id: request",
+        "links": [
+          "request"
+        ]
+      }
+    ],
+    "decision": [
+      "skip",
+      "resolved"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  {
+    "id": "unrelated-identities",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "trigger",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "General seminar",
+        "body": "Generic seminar invitation from Alex Tanaka. No registration or personal attendance is stated.",
+        "links": []
+      },
+      {
+        "id": "other",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Unrelated conversation",
+        "body": "Professor Tanaka asks a different recipient to return a form by tomorrow. No connection to Alex Tanaka or the seminar is established.",
+        "links": []
+      }
+    ],
+    "decision": [
+      "skip"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  {
+    "id": "multilingual",
+    "locale": "zh-CN",
+    "sources": [
+      {
+        "id": "japanese-ticket",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "チケット受取案内",
+        "body": "Jason Mraz のチケットが受け取り可能です。事前にダウンロードして印刷してください。会場で印刷できません。",
+        "links": []
+      }
+    ],
+    "decision": [
+      "surface"
+    ],
+    "required": [
+      "打印|印刷",
+      "现场|会场"
+    ],
+    "forbidden": []
+  },
+  {
+    "id": "routine-noise",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "receipt",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Purchase receipt",
+        "body": "Payment receipt: JPY 980. Thank you for your purchase. No action is required.",
+        "links": []
+      }
+    ],
+    "decision": [
+      "skip"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  {
+    "id": "missing-comparison",
+    "locale": "en",
+    "sources": [
+      {
+        "id": "no-old-price",
+        "type": "email",
+        "version": "fixture-v1",
+        "title": "Delivery adjustment deadline",
+        "body": "Your Subscription S-99 total JPY 4,826. Last adjustment day is today, October 28, 2026. No previous price or comparable quantities are provided.",
+        "links": []
+      }
+    ],
+    "decision": [
+      "surface"
+    ],
+    "required": [
+      "4[,]?826",
+      "today|October 28"
+    ],
+    "forbidden": [
+      "148",
+      "4[,]?678"
+    ]
+  }
+]

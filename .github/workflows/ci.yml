@@ -1,0 +1,112 @@
+# Checks and desktop builds (Phase 5c).
+#
+# Manual only while the repository is private, because Actions minutes cost
+# money until it is public. Run it from the Actions tab ("Run workflow") or
+# with `gh workflow run ci.yml`. Once the repository is public, add `push`
+# and `pull_request` triggers here.
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  # Next.js would otherwise send usage data from every build.
+  NEXT_TELEMETRY_DISABLED: "1"
+  # The type check and the Next.js build need more than Node's default heap on
+  # the runners. 6 GB fits the smallest of them (macOS, 7 GB of RAM). The
+  # packaged app ignores NODE_OPTIONS (see its fuses), so this only reaches
+  # the build tools.
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  checks:
+    name: Type check, lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # Route types come from the build; a fresh checkout has to generate them.
+      - name: Type check
+        run: npx next typegen && npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Tests
+        run: npx vitest run
+
+  desktop:
+    name: Desktop app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      # Unsigned until code signing is set up (Phase 5d). Without this,
+      # electron-builder on macOS would look for a signing identity.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build the app
+        run: npm run desktop:build
+
+      # The smoke test drives the app through the inspector, so it runs on a
+      # test-only package that keeps that fuse on. Everything else matches
+      # the installers built below.
+      - name: Package for the smoke test
+        run: npx electron-builder --config electron-builder.config.cjs --dir --publish never
+        env:
+          ALBARQUE_SMOKE_BUILD: "1"
+      - name: Smoke test the packaged app
+        shell: bash
+        env:
+          ALBARQUE_SMOKE_VERBOSE: "1"
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   exe="$PWD/dist-desktop/smoke/linux-unpacked/albarque" ;;
+            Windows) exe="$PWD/dist-desktop/smoke/win-unpacked/albarque.exe" ;;
+            macOS)   exe="$(ls -d "$PWD"/dist-desktop/smoke/mac*/Albarque.app)/Contents/MacOS/Albarque" ;;
+          esac
+          test -x "$exe" || { echo "No packaged app at $exe"; ls -R dist-desktop/smoke | head -40; exit 1; }
+          # The runner's keychain can't show the "allow" prompt a Mac user
+          # answers, so the app couldn't read its key back after a restart.
+          # Chromium's mock keychain stands in; the real one needs a real Mac.
+          if [ "$RUNNER_OS" = macOS ]; then export ALBARQUE_SMOKE_ELECTRON_ARGS=--use-mock-keychain; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            ALBARQUE_SMOKE_EXECUTABLE="$exe" xvfb-run -a npm run desktop:smoke
+          else
+            ALBARQUE_SMOKE_EXECUTABLE="$exe" npm run desktop:smoke
+          fi
+
+      - name: Build the installers
+        run: npm run desktop:package -- --publish never
+      - name: Keep the installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: albarque-${{ runner.os }}
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.dmg
+            dist-desktop/*.zip
+            dist-desktop/*.AppImage
+            dist-desktop/*.deb
+          if-no-files-found: error
+          retention-days: 14

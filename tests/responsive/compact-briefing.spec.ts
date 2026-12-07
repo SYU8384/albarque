@@ -1,0 +1,44 @@
+import { test, expect } from "@playwright/test";
+import { build } from "esbuild";
+import { readFileSync } from "node:fs";
+let script: string;
+const css = readFileSync("src/app/globals.css", "utf8");
+test.beforeAll(async () => {
+  const result = await build({ stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
+import React from "react"; import {createRoot} from "react-dom/client"; import {NextIntlClientProvider} from "next-intl";
+import {BriefingReport,SafeMessageMarkdown} from "./src/components/manager-workspace/BriefingReport";
+window.calls=[];window.fetch=async(...args)=>{window.calls.push(args);throw Error("Unexpected request");};
+const report={title:"Email action briefing — research replies due before Wednesday",windowLabel:"Since the last briefing",generatedAt:"2026-10-13T04:16:00Z",overview:"Four items grouped by action priority. Two emails concern the Wednesday Hollin エリート研究 session (one fresh proposal, one queued reply draft). Two are Amazon shipping updates for the hand-vacuum order. No item in this batch is currently waiting on a third party.",groups:[{id:"needs_reply",label:"Priorities",priority:"high",summary:"The original transit-research proposal from Hale is the substantive item — time-slot decision, attachments, and role input all before the Wednesday meeting.",totalItems:3,items:[{id:"research",messageId:"message-1",subject:"エリート研究について",fromEmail:"ruohale@gmail.com",receivedAt:"2026-10-12T01:00:00Z",summary:("Hale proposed a Wednesday ~13:00 (with a 21:00 fallback) kickoff for the transit-research project and shared four attachments: 路線データ記入手引き.docx, 乗客アンケート票20261012.docx, 中国省級地方領導人綜合治理能力的形成机制20261011ABC.docx, and 通勤路线数据说明20250710ABCD0724.docx, plus four related databases. ").repeat(3),suggestedAction:"By Tuesday: confirm 13:00 versus the 21:00 fallback, skim the four attachments, and prepare 2–3 sentences on your research interest for the role-allocation discussion."}]},{id:"fyi",label:"FYI",priority:"low",summary:"Shipping update",items:[{id:"amazon",subject:"発送済み：【新登場】ハンディクリーナー",fromEmail:"shipment@example.com",receivedAt:"2026-10-12T04:00:00Z",summary:"Out for delivery. 配送予定をご確認ください。",suggestedAction:"No action needed."}]},{id:"waiting",label:"Waiting",priority:"low",summary:"",items:[]}]};
+createRoot(document.getElementById("root")).render(<NextIntlClientProvider locale="en" messages={{}}><main className="manager-conversation-main" style={{padding:16,maxWidth:960,margin:"auto",display:"flex",flexDirection:"column"}}><article className="message assistant"><BriefingReport report={report}/></article><article className="message assistant"><SafeMessageMarkdown>{"# Legacy briefing\\n\\n## Actions\\n\\n- **Research**\\n\\n[Unsafe](javascript:alert)"}</SafeMessageMarkdown></article><div>Active · Next Oct 14, 2026, 8:30 AM</div></main></NextIntlClientProvider>);
+` }, bundle: true, write: false, platform: "browser", jsx: "automatic", loader: { ".css": "empty", ".module.css": "empty" }, define: { "process.env.NODE_ENV": '"production"',} });
+  script = result.outputFiles[0].text;
+});
+for (const width of [390, 1280]) test(`compact saved briefing at ${width}px`, async ({ page }, info) => {
+  await page.setViewportSize({width,height:1000}); await page.setContent(`<style>${css}</style><div id="root"></div>`); await page.addScriptTag({content:script});
+  await expect(page.getByRole("heading",{name:"エリート研究について"})).toBeVisible();
+  await expect(page.getByText("Showing 1 / 3")).toBeVisible();
+  await expect(page.locator(".manager-briefing-report > .manager-briefing-details")).toHaveCount(0);
+  await expect(page.getByText(/No item in this batch/)).toBeVisible();
+  await expect(page.getByText(/^By Tuesday:/)).toBeVisible();
+  const details=page.locator(".manager-briefing-item .manager-briefing-details");
+  const toggle=details.getByRole("button");
+  await expect(toggle).toHaveAccessibleName("Show details");
+  await toggle.focus(); const before=await toggle.boundingBox();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded","true");
+  await expect(toggle).toHaveAccessibleName("Hide details");
+  await expect(toggle).toBeFocused();
+  const after=await toggle.boundingBox();
+  expect(after!.x).toBeCloseTo(before!.x,1); expect(after!.y).toBeCloseTo(before!.y,1);
+  await expect(details).toContainText("路線データ記入手引き.docx");
+  await page.screenshot({path:info.outputPath("expanded-briefing.png"),fullPage:true});
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded","false"); await expect(toggle).toBeFocused();
+  await expect(page.getByRole("link",{name:"Open email"})).toHaveAttribute("href","/inbox?message=message-1");
+  await expect(page.getByRole("heading",{name:"Legacy briefing"})).toBeVisible();
+  expect(await page.locator('a[href^="javascript:"]').count()).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(()=>document.querySelector(".manager-briefing-report")!.scrollHeight <= document.querySelector(".manager-briefing-report")!.clientHeight)).toBe(true);
+  expect(await page.evaluate(()=>(window as any).calls)).toEqual([]);
+  await page.screenshot({path:info.outputPath("compact-briefing.png"),fullPage:true});
+});

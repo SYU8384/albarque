@@ -1,0 +1,59 @@
+import { execSync } from "node:child_process";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import createNextIntlPlugin from "next-intl/plugin";
+
+function resolveAppBuildId() {
+  const fromEnv =
+    process.env.NEXT_PUBLIC_APP_BUILD_ID ||
+    process.env.VERCEL_DEPLOYMENT_ID ||
+    process.env.VERCEL_GIT_COMMIT_SHA;
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+  try {
+    return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+const appBuildId = resolveAppBuildId();
+const projectRoot = dirname(fileURLToPath(import.meta.url));
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  typedRoutes: true,
+  env: {
+    NEXT_PUBLIC_APP_BUILD_ID: appBuildId,
+    // The browser bundle learns local mode at build time (src/lib/local-user.ts).
+    NEXT_PUBLIC_ALBARQUE_LOCAL: process.env.ALBARQUE_DATABASE === "local" ? "1" : ""
+  },
+  outputFileTracingRoot: projectRoot,
+  // PGlite loads its WASM and extension bundles from its own package folder.
+  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
+  outputFileTracingIncludes: Object.fromEntries(
+    ["inbox", "projects", "calendar", "manager"].map(route => [
+      "/\\[locale\\]/" + route, [".next/react-loadable-manifest.json"]
+    ])
+  ),
+  async headers() {
+    // A disposable guide document cannot contact APIs/providers, submit forms or embed pages.
+    const value = "connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'self'; base-uri 'self'";
+    const guideHeaders = ["/product-guide", "/:locale(en|ja|zh-CN)/product-guide"].map(source => ({ source, headers: [
+      { key: "Content-Security-Policy", value }, { key: "Cache-Control", value: "no-store" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" }
+    ] }));
+    const versionHeaders = [
+      {
+        source: "/version.json",
+        headers: [{ key: "Cache-Control", value: "public, max-age=60, must-revalidate" }]
+      }
+    ];
+    const apiBuildHeaders = appBuildId
+      ? [{ source: "/api/:path*", headers: [{ key: "X-App-Build", value: appBuildId }] }]
+      : [];
+    return [...guideHeaders, ...versionHeaders, ...apiBuildHeaders];
+  }
+};
+
+export default withNextIntl(nextConfig);

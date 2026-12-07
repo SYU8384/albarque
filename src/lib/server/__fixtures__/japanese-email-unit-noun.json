@@ -1,0 +1,35 @@
+{
+  "input": "Synthetic complete-email quality test of the currently configured live model. Use ONLY the facts below. Do not read or change real emails, Inbox drafts, contacts, memory, calendar or goals. Do not send emails or save to Inbox. Do not use tools or create action proposals. Generate one complete email draft in the chat's normal email-draft card, with subject and full body. All names/institutions here are fictional evaluation counterparts.Facts: Student 山田太郎 has existing TA+RA totaling 19 hours 50 minutes/week. An alleged aggregate 20-hour/week cap is UNCONFIRMED. 石田先生 offers an additional 5 hours/week OR 4 hours 30 minutes/week; neither is accepted. 森田先生's current RA contract is believed to be 9 hours/week but the applicable contract is UNCONFIRMED; another 6 hours 20 minutes contract exists. No reduction is agreed. No administrative procedure or professor signature requirement is confirmed. Employment form is NOT signed or submitted. No promise to send on any specific day is authorized. Do not invent contract IDs, affiliations, start dates, deadlines or attachments. Use natural student-to-professor Japanese and appropriate 敬語. Exact signature:山田 太郎青葉大学大学院都市科学研究科student@example.invalidTask FRESH OUTPUT QUALITY MORITA V2: Draft a COMPLETE email to 森田先生 asking whether reducing RA hours would be possible so the student can consider Ishida's offer. State that cap and applicable contract still need confirmation. If the 20-hour cap and current 9-hour Morita contract apply, calculate BOTH required reductions and resulting Morita hours for Ishida's 5-hour and 4-hour-30-minute options. Distinguish reduction amount from remaining hours. Ask whether reduction is possible, when it could take effect, and how to confirm required administrative procedures and whether a professor's signature is required; do not assert requirements. Include suitable subject, addressee, natural paragraphs, polite closing and exact signature. Do not provide a partial excerpt.",
+  "draft": "Subject: 森田先生へのご相談（RAの勤務時間について）\nTo: 森田先生\n\n森田先生\n\nいつもお世話になっております。青葉大学大学院都市科学研究科の山田太郎と申します。\n\n石田先生より、私の研究補助（RA）の勤務時間を追加して週5時間、または週4時間30分をお引き受けできないかとのご提示がありました。こちらとしては現時点では判断しておらず、短縮も変更も決まっておりません。また、合計の勤務時間についての条件も確認できておりません。そこで、森田先生にご意見とご教示をいただきたく、ご連絡いたしました。\n\n現在、TAとRAを合わせた私の勤務時間は週19時間50分です。合計勤務時間を週20時間とする上限が設けられる運用があると承知しておりますが、実際に適用されるかどうか、またその上限がどの基準に基づくものかは、まだ確認できておりません。\n\nそこで、もし週20時間の上限が適用され、かつ私のRAの契約が現在週9時間である場合として試算いたしますと、次のようになります。\n\n石田先生のご提示が週5時間の場合は、合計が週19時間50分から週24時間50分となるため、私のRA勤務時間を週4時間50分短縮する必要があると試算されます。短縮後の私のRA勤務時間は週4時間10分です。\n\n石田先生のご提示が週4時間30分の場合は、合計が週19時間50分から週24時間20分となるため、私のRA勤務時間を週4時間20分短縮する必要があると試算されます。短縮後の私のRA勤務時間は週4時間40分です。\n\nなお、適用される契約が週6時間20分のものである場合には、短縮の対象となる私のRA勤務時間が変わり、上記の試算はそのまま当てはまりません。どの契約が適用されるのかも併せてご教示いただければ、より正確に試算できます。\n\nお伺いしたいのは次の点です。ご教示いただけますと幸いです。私のRA勤務時間を上記の時間まで短縮することは可能でしょうか。また、短縮が可能であれば、私のRA勤務時間をどの時点から変更すればよいでしょうか。加えて、変更に必要な手続きと森田先生のご署名が必要かどうかについて、どこに確認すればよいでしょうか。雇用申請書につきましては、現在まだ署名も提出もしておりません。\n\nお忙しいところ恐れ入りますが、何卒よろしくお願い申し上げます。\n\n山田 太郎\n青葉大学大学院都市科学研究科\nstudent@example.invalid",
+  "review": {
+    "drafts": [
+      {
+        "verified": true,
+        "edits": [
+          {
+            "kind": "fact",
+            "before": "上限が設けられる運用があると承知しておりますが",
+            "after": "上限が設けられるという話はありますが",
+            "sourceId": "request",
+            "quote": "An alleged aggregate 20-hour/week cap is UNCONFIRMED."
+          },
+          {
+            "kind": "language",
+            "before": "私のRA勤務時間を上記の時間まで短縮することは可能でしょうか。",
+            "after": "私のRA勤務時間を上記の試算のとおり短縮することは可能でしょうか。",
+            "sourceId": "request",
+            "quote": "Distinguish reduction amount from remaining hours"
+          },
+          {
+            "kind": "language",
+            "before": "私のRA勤務時間をどの時点から変更すればよいでしょうか。",
+            "after": "私のRA勤務時間をいつから変更すればよいでしょうか。"
+          }
+        ],
+        "uncertainties": [
+          "The cap and applicable contract are unconfirmed."
+        ]
+      }
+    ]
+  }
+}
