@@ -1,4 +1,4 @@
-import { patchForMailStatus, queuesForMailStatus } from "@/lib/triage-decision";
+import { emailCommandForBulkAction, patchForEmailMessageCommand, patchForEmailMessageCommandOn } from "@/lib/email-command-status";
 import { mirrorAccountMessageAction, mirrorBulkAccountReadState } from "./mail-actions";
 import type { MailAction } from "./mail-adapters";
 import type { BulkEmailMessageAction, BulkEmailMessageQuerySelection, BulkEmailMessageResult, EmailMessageCommand, EmailTriagePatch, InboxMessageListItem, RoutedEmailMessage } from "@/lib/types";
@@ -59,13 +59,7 @@ export async function applyEmailMessageCommand(
     throw new EmailServiceConflictError("This message changed. Refresh Inbox and try again.");
   }
 
-  const patch = patchForEmailMessageCommand(command);
-  const selectsInboxStatus = command === "mark_suggestions" || command === "mark_important" ||
-    command === "mark_waiting" || command === "mark_fyi";
-  if (input.conversation && selectsInboxStatus) {
-    if (current.triage_disposition !== "inbox") patch.disposition = "inbox";
-    if (command === "mark_suggestions" && current.triage_queue === "needs_reply") patch.queue = "needs_reply";
-  }
+  const patch = patchForEmailMessageCommandOn(command, { queue: current.triage_queue, disposition: current.triage_disposition }, { conversation: input.conversation });
   const returningToInbox = patch.disposition === "inbox" && current.triage_disposition !== "inbox";
   const lifecycleCommand = returningToInbox && command !== "not_spam"
     ? current.triage_disposition === "spam" ? "not_spam" : "restore"
@@ -342,28 +336,9 @@ export async function applyBulkEmailMessageAction(
     const row = owned.get(id);
     if (!row) continue;
     try {
-      switch (input.action) {
-        case "move_suggestions":
-          await applyEmailMessageCommand(userId, id, { command: "mark_suggestions" });
-          break;
-        case "move_important":
-          await applyEmailMessageCommand(userId, id, { command: "mark_important" });
-          break;
-        case "move_waiting":
-          await applyEmailMessageCommand(userId, id, { command: "mark_waiting" });
-          break;
-        case "move_fyi":
-          await applyEmailMessageCommand(userId, id, { command: "mark_fyi" });
-          break;
-        case "move_done":
-          await applyEmailMessageCommand(userId, id, { command: "archive" });
-          break;
-        case "mark_spam":
-          await applyEmailMessageCommand(userId, id, { command: "mark_spam" });
-          break;
-        case "delete":
-          await applyEmailMessageCommand(userId, id, { command: "mark_trash" });
-          break;
+      const statusCommand = emailCommandForBulkAction(input.action);
+      if (statusCommand) await applyEmailMessageCommand(userId, id, { command: statusCommand });
+      else switch (input.action) {
         case "flag":
         case "unflag":
         case "pin":
@@ -506,63 +481,7 @@ export async function reclassifyRoutedEmailMessage(userId: string, messageId: st
   return mapEmailMessageRow(row as EmailMessageRow, undefined, labels.get(messageId) ?? []);
 }
 
-export function patchForEmailMessageCommand(command: EmailMessageCommand): EmailTriagePatch {
-  switch (command) {
-    case "archive":
-      return { ...patchForMailStatus("done"), reason: "User marked the email done." };
-    case "restore":
-      return {
-        ...patchForMailStatus("important"),
-        priority: "medium",
-        reason: "User returned the email to Important."
-      };
-    case "mark_fyi":
-      return {
-        ...patchForMailStatus("fyi"),
-        priority: "low",
-        flags: [],
-        dueAt: null,
-        reason: "User moved the email to FYI."
-      };
-    case "mark_suggestions":
-      return {
-        ...patchForMailStatus("suggestions", "to_do"),
-        priority: "medium",
-        reason: "User moved the email to Suggestions."
-      };
-    case "mark_important":
-      return {
-        ...patchForMailStatus("important"),
-        priority: "medium",
-        reason: "User moved the email to Important."
-      };
-    case "mark_waiting":
-      return { queue: queuesForMailStatus("waiting")[0], reason: "User marked the email as waiting on someone else." };
-    case "mark_spam":
-      return { ...patchForMailStatus("spam"), reason: "User marked the email as spam." };
-    case "mark_trash":
-      return { ...patchForMailStatus("trash"), reason: "User deleted the email from Albarque views." };
-    case "not_spam":
-      return { disposition: "inbox", reason: "User said this email is not spam." };
-    case "permanent_delete":
-      throw new Error("Permanent delete does not mutate email triage; it is a Gmail-side action.");
-    case "flag":
-    case "unflag":
-    case "pin":
-    case "unpin":
-    case "snooze":
-    case "unsnooze":
-    case "mute":
-    case "unmute":
-      throw new Error("Marker commands do not mutate email triage.");
-    case "add_to_work_queue":
-    case "defer_work_queue":
-    case "reactivate_work_queue":
-    case "complete_work_queue":
-    case "remove_from_work_queue":
-      throw new Error("Work queue commands do not mutate email triage.");
-  }
-}
+export { patchForEmailMessageCommand };
 
 export async function mirrorEmailMessageCommandToGmail(
   userId: string,

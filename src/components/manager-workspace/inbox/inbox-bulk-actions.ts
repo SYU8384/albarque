@@ -2,7 +2,7 @@ import type { BulkMessageActionBody, BulkMessageActionResult } from "@/lib/api/e
 import type { BulkEmailMessageAction, InboxMessageListItem, MailStatus } from "@/lib/types";
 import type { InboxReadState } from "../inbox-read-state";
 import { bulkSelectionIncludes, notUpdatedMessageIds, readTargets } from "./inbox-command-effects";
-import { mailStatusForBulkAction } from "./inbox-fallback-projection";
+import { mailStatusAfterBulkAction } from "@/lib/email-command-status";
 import type { InboxBulkSelection } from "./inbox-types";
 
 type MarkerAction = Extract<BulkEmailMessageAction, "flag" | "unflag" | "pin" | "unpin">;
@@ -79,7 +79,7 @@ export function createInboxBulkActions<Snapshot>(ports: InboxBulkActionPorts<Sna
       ? ports.statusLeavesView("done") || Boolean(ports.snoozeLeavesView?.("unsnooze"))
       : action === "unmute" && Boolean(ports.unmuteLeavesView?.());
     if (action === "snooze" && !options.until) return;
-    const targetMailStatus = mailStatusForBulkAction(action);
+    const targetMailStatus = mailStatusAfterBulkAction(action);
     const priorReadMutations = new Map(readState.mutations);
     const priorReadRequests = readAction ? Array.from(readState.pending.values()) : [];
     const readMutations = readAction ? ports.loadedMessages()

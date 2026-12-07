@@ -187,8 +187,14 @@ export function clearInboxCacheForUser(userId: string) {
 /** The product operations the Inbox caches read through. */
 export type InboxApis = Pick<ProductTransport, "mailMessages" | "mailLabels" | "mailInbox">;
 
+/** The list and count reads alone, which is all the Inbox projection needs. */
+export type InboxReadApis = {
+  mailMessages: Pick<ProductTransport["mailMessages"], "queryEmailMessages">;
+  mailInbox: Pick<ProductTransport["mailInbox"], "getInboxCountSnapshot" | "getInboxUnreadCounts">;
+};
+
 export async function fetchInboxPage(
-  apis: InboxApis,
+  apis: Pick<InboxReadApis, "mailMessages">,
   query: InboxQuery,
   options: {
     cursor?: string;
@@ -248,7 +254,7 @@ export async function fetchInboxPage(
 }
 
 export async function warmInboxPage(
-  apis: InboxApis,
+  apis: Pick<InboxReadApis, "mailMessages">,
   userId: string,
   query: InboxQuery,
   options: {
@@ -337,7 +343,7 @@ export async function warmInboxLabels(apis: InboxApis, userId: string) {
   return promise;
 }
 
-export async function refreshInboxUnreadCounts(apis: InboxApis, userId: string) {
+export async function refreshInboxUnreadCounts(apis: Pick<InboxReadApis, "mailInbox">, userId: string) {
   const inflight = unreadCountsInflight.get(userId);
   if (inflight) return inflight;
 

@@ -1,6 +1,7 @@
 import type { EmailMessageCommand, InboxMessageListItem, MailStatus } from "@/lib/types";
 import type { InboxReadState } from "../inbox-read-state";
-import { mailStatusForEmailCommand } from "./inbox-fallback-projection";
+import { mailStatusAfterEmailCommand } from "@/lib/email-command-status";
+import { getMessageTriage } from "./inbox-fallback-projection";
 
 type MarkerCommand = Extract<EmailMessageCommand, "flag" | "unflag" | "pin" | "unpin">;
 const isMarkerCommand = (command: EmailMessageCommand): command is MarkerCommand =>
@@ -49,7 +50,8 @@ export function createInboxMessageCommands<Snapshot>(ports: InboxMessageCommandP
     waitForSave = false,
   ): Promise<InboxMessageListItem | undefined> {
     const markerCommand = isMarkerCommand(command);
-    const targetMailStatus = mailStatusForEmailCommand(command);
+    // The same rule the server applies; Inbox commands always act on the whole conversation.
+    const targetMailStatus = mailStatusAfterEmailCommand(command, getMessageTriage(message), { conversation: true });
     const pinCommand = isPinCommand(command);
     if (pinCommand && ports.isPinPending(message.id)) return;
     if (pinCommand) {
