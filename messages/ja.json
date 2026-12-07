@@ -521,12 +521,12 @@
         "set": "欠落",
         "missing": "マネージャーアシスタンス"
       },
-      "assistance": "利用可能を確認しています...",
-      "checking": "AIアシスタンスはProに含まれています。",
-      "upgradeRequired": "ワークスペースをサポートする準備ができています。",
+      "assistance": "マネージャーアシスタンス",
+      "checking": "利用可能を確認しています...",
+      "upgradeRequired": "AIアシスタンスはProに含まれています。",
       "trialLimit": "トライアルのAI利用枠を使い切りました。手動の機能は引き続き使えます。",
-      "ready": "AIアシスタンスは一時的に利用できません。",
-      "unavailable": "再確認",
+      "ready": "ワークスペースをサポートする準備ができています。",
+      "unavailable": "AIは接続されていません。",
       "recheck": "再確認",
       "backgroundReady": "バックグラウンドタスクが利用可能になりました。作業を続けながらタスクを実行できます。",
       "backgroundUnavailable": "バックグラウンドタスクが一時的に利用できません。"
@@ -2325,6 +2325,11 @@
       "progress": "2件中{count}件を接続済み",
       "continue": "ワークスペースへ進む"
     },
+    "ai": {
+      "continue": "次へ",
+      "skip": "今はスキップ",
+      "skipHint": "AIは後から設定で接続できます。手動機能はAIなしでも使えます。"
+    },
     "voicePreview": {
       "label": "音声プレビュー",
       "strict_professional": "予約が15時に変更されました。変更後の時間でご都合が合うかご確認ください。",
@@ -2336,6 +2341,7 @@
     "steps": {
       "creator": "あなたについて",
       "goals": "目標",
+      "ai": "AI接続",
       "personalization": "あなたのマネージャー"
     },
     "screen": {

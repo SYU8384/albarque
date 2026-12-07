@@ -2,6 +2,7 @@
 import { useProductTransport } from "@/lib/product-transport/context";
 import { useEffect, useState } from "react";
 import { useLocale } from "next-intl";
+import Link from "next/link";
 import type { AiCapabilities } from "@/lib/ai-capabilities";
 
 export function useAiCapabilities(identity = "current", workflow?: "chat") {
@@ -27,10 +28,11 @@ export function useAiCapabilities(identity = "current", workflow?: "chat") {
 export function AiFeatureNotice({ ai }: { ai?: AiCapabilities }) {
   const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
   if (!ai || ai.available) return null;
-  return <p role="status" className="quiet">
+  return <p role="status" className="quiet" style={{ margin: 0, padding: "var(--space-2) var(--space-4)" }}>
     {ai.permitted
-      ? (interfaceLocale === "ja" ? "AIアシスタントは一時的に利用できません。手動機能は利用可能です。" : zh ? "AI 助手暂时不可用，手动功能仍可正常使用。" : "AI assistance is temporarily unavailable. Manual features remain available.")
+      ? (interfaceLocale === "ja" ? "AIは接続されていません。手動機能は利用可能です。" : zh ? "尚未连接 AI，手动功能仍可正常使用。" : "AI is not connected. Manual features remain available.")
       : (interfaceLocale === "ja" ? "手動機能は無料です。AIアシスタントは有料機能です。" : zh ? "手动功能免费使用。AI 助手为付费功能。" : "Manual features are free. AI assistance is a paid feature.")}
+    {ai.permitted ? <> <Link href={"/settings/runtime" as never}>{interfaceLocale === "ja" ? "AIを接続" : zh ? "连接 AI" : "Connect AI"}</Link></> : null}
     {!ai.permitted && ai.upgradeUrl ? <> <a href={ai.upgradeUrl}>{(interfaceLocale === "ja" ? "アップグレード" : zh ? "升级" : "Upgrade")}</a></> : null}
   </p>;
 }

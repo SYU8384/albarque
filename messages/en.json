@@ -523,7 +523,7 @@
       "upgradeRequired": "AI assistance is included with Pro.",
       "trialLimit": "Your trial has used its AI allowance. Manual features still work.",
       "ready": "Ready to help with your workspace.",
-      "unavailable": "AI assistance is temporarily unavailable.",
+      "unavailable": "AI is not connected.",
       "recheck": "Check again",
       "backgroundReady": "Background tasks are available while you continue working.",
       "backgroundUnavailable": "Background tasks are temporarily unavailable."
@@ -2314,6 +2314,11 @@
       "progress": "{count} of 2 connected",
       "continue": "Continue to workspace"
     },
+    "ai": {
+      "continue": "Continue",
+      "skip": "Skip for now",
+      "skipHint": "You can connect AI later in Settings. Manual features work without it."
+    },
     "voicePreview": {
       "label": "Voice preview",
       "strict_professional": "The appointment moved to 3 p.m. Please confirm whether the new time works.",
@@ -2325,6 +2330,7 @@
     "steps": {
       "creator": "About you",
       "goals": "Goals",
+      "ai": "AI",
       "personalization": "Your manager"
     },
     "screen": {
