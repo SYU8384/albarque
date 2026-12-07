@@ -8,6 +8,6 @@ In short: be kind and patient, assume good faith, and keep criticism about the w
 
 If someone's behaviour worries you, write to:
 
-> **Owner to complete:** conduct contact address.
+> [conduct@albarque.com](mailto:conduct@albarque.com)
 
 Reports are read only by the maintainers and kept confidential. Maintainers may remove comments, lock threads, or block people who break this code.

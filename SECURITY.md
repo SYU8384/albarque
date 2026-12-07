@@ -6,7 +6,7 @@ Albarque handles mail, mail passwords and AI keys, so security reports matter a 
 
 Please don't open a public issue for a security problem. Instead, report it privately through [GitHub's private vulnerability reporting](https://github.com/SYU8384/albarque/security/advisories/new), or by email to:
 
-> **Owner to complete:** security contact address.
+> [security@albarque.com](mailto:security@albarque.com)
 
 Include the version, your system, and the steps to show the problem. We'll reply within a week, keep you informed while we fix it, and credit you when the fix is released unless you'd rather we didn't.
 

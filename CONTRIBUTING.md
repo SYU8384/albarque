@@ -29,7 +29,9 @@ Read [DESIGN.md](DESIGN.md) before changing the interface, and [CONTEXT.md](CONT
 
 Before your first pull request is merged, you'll be asked to agree to the project's contributor licence agreement (CLA). You keep the copyright in your work. The agreement gives the project the right to distribute your contribution under the AGPL v3 and future licences.
 
-> **Owner to complete:** link the CLA text and the way contributors sign it (for example a CLA assistant check on pull requests).
+Read the [agreement](CLA.md) before you start. When you open your first pull request, the CLA assistant adds a comment with a link. Sign in with GitHub there and agree. It takes a minute, you do it once, and it covers all your later pull requests. The pull request can't be merged until you've signed.
+
+The agreement also commits the project to keep your contribution available under the AGPL v3 or a later version.
 
 ## Code of conduct
 
