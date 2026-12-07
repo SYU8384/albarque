@@ -11,6 +11,10 @@
 # Before running: raise "version" in package.json, land it on main, and run
 # the CI workflow on that commit. Start this with `gh workflow run
 # release.yml`. Run it once per version.
+#
+# Mail sign-in needs the repository secrets GOOGLE_CLIENT_ID,
+# GOOGLE_CLIENT_SECRET and MICROSOFT_CLIENT_ID. They are written into the
+# installers, not the source (scripts/write-oauth-clients.mjs).
 name: Release
 
 on:
@@ -72,6 +76,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Add the mail sign-in registrations
+        run: node scripts/write-oauth-clients.mjs
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       - name: Build the app
         run: npm run desktop:build
       - name: Build and upload the installers to the draft
