@@ -1,6 +1,6 @@
 import { fireEvent, within } from "@testing-library/react";
 vi.mock("@/components/manager-workspace/AiFeatureNotice", () => ({
-  useAiCapabilities: () => ({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
+  useAiCapabilities: () => ({ permitted: true, available: true, reason: "ready" }),
   AiFeatureNotice: () => null,
 }));
 import { screen, waitFor } from "@testing-library/react";

@@ -1,4 +1,5 @@
 import type { AgentMode, AgentResponsePayload } from "@/lib/types";
+import { agentBackend } from "@/lib/agent-backend";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 type SupabaseLike = ReturnType<typeof createSupabaseAdmin>;
@@ -48,7 +49,7 @@ export async function recordAgentUsageEvent(
   try {
     const { error } = await db.from("agent_usage_events").insert({
       user_id: input.userId,
-      runtime_id: input.runtimeId ?? (process.env.ALBARQUE_AGENT_RUNTIME==="native"?"native":"openclaw"),
+      runtime_id: input.runtimeId ?? agentBackend(),
       runtime_model: input.response?.runtimeMetadata?.model ?? input.runtimeModel ?? null,
       mode: input.mode,
       source: input.source,

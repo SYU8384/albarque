@@ -114,7 +114,7 @@ export async function executeProjectChat(job: { id: string; user_id: string; tur
   });
   let result = null;
   try { if (!response.error) result = parseProjectChatResult(JSON.parse(response.reply), milestones, now); } catch { /* Invalid model results never publish. */ }
-  await recordAgentUsageEvent({ userId: job.user_id, mode: "chat", source: "chat", response, success: !!result, runtimeId: process.env.ALBARQUE_AGENT_RUNTIME ?? "native" });
+  await recordAgentUsageEvent({ userId: job.user_id, mode: "chat", source: "chat", response, success: !!result });
   if (!result) throw new ProjectInputError("Manager could not finish this update. Your message is saved.", 503);
   const current = project.project_context;
   if (result.handoff && record(current) && date(current.reviewedMailThrough)) {

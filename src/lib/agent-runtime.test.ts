@@ -1,7 +1,7 @@
 vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/server/ai-capabilities")>(),
-  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
-  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
+  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
+  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("./server/model-call",async original=>({...await original<object>(),callModel:(await import("./server/model-call/testing")).modelCalls.callModel}));

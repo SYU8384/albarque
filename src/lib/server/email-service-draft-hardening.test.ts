@@ -1,7 +1,7 @@
 vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/server/ai-capabilities")>(),
-  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
-  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
+  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
+  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1077,7 +1077,7 @@ describe("email service draft hardening", () => {
       const planSpy = vi.mocked(getAiCapabilities);
       planSpy.mockClear();
       if (shadow) planSpy.mockResolvedValueOnce({
-        permitted: false, available: false, runtimeAvailable: true, reason: "upgrade_required",
+        permitted: false, available: false, reason: "not_entitled",
         plan: { tier: "free", source: "free", status: "expired", trialEndsAt: null },
       });
       const observation = vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -1196,7 +1196,7 @@ describe("email service draft hardening", () => {
     vi.stubEnv("ALBARQUE_INBOX_TRIAGE_MODE", "evidence");
     const { getAiCapabilities } = await import("./ai-capabilities");
     vi.mocked(getAiCapabilities).mockResolvedValueOnce({
-      permitted: false, available: false, runtimeAvailable: true, reason: "upgrade_required",
+      permitted: false, available: false, reason: "not_entitled",
       plan: { tier: "free", source: "free", status: "expired", trialEndsAt: null },
     });
     const { mailingListHeaders } = await import("./mailing-list-headers");

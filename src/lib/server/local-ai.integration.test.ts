@@ -7,7 +7,12 @@ import { isRoutableLlm } from "@/lib/llm-canonical";
 import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
 import { createLocalSupabaseClient } from "./local-db/client";
 import { aiCatalogProvider } from "./ai-catalog";
-import { LocalAiError, loadLocalAiProvider, localAiConfig, readLocalAiStatus, refreshLocalAiHealth, removeLocalAiProvider, saveLocalAiProvider } from "./local-ai";
+import { LocalAiError, localAiConfig, localAiTarget, readLocalAiStatus, refreshLocalAiHealth, removeLocalAiProvider, saveLocalAiProvider } from "./local-ai";
+import { resolveConnection } from "./model-call/connection";
+
+// A model call reads the saved provider through the server's own client: here, the test database.
+const local = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => local.db }));
 
 let database: LocalDatabase;
 let db: ReturnType<typeof createLocalSupabaseClient>;
@@ -15,12 +20,14 @@ let db: ReturnType<typeof createLocalSupabaseClient>;
 beforeAll(async () => {
   database = await openLocalDatabase({ migrationsDir: path.join(process.cwd(), "db/migrations") });
   db = createLocalSupabaseClient("service_role", async () => database);
+  local.db = db;
 }, 120_000);
 afterAll(async () => { await database?.close(); });
 beforeEach(() => {
   vi.stubEnv("ALBARQUE_DESKTOP", "1");
   vi.stubEnv("ALBARQUE_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
   vi.stubEnv("ALBARQUE_DIRECT_CONNECTIONS", "");
+  vi.stubEnv("ALBARQUE_RUNTIME_URL", ""); vi.stubEnv("ALBARQUE_RUNTIME_TOKEN", "");
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -45,7 +52,7 @@ describe("saving your own AI provider", () => {
       expect(candidates.map((c) => c.model.model_key), workflow).toEqual(["claude-example"]);
       expect(isRoutableLlm(candidates[0].connection.provider, candidates[0].model.model_key)).toBe(true);
     }
-    expect(JSON.parse(process.env.ALBARQUE_DIRECT_CONNECTIONS!)).toEqual({ "local-ai": { baseUrl: "https://api.anthropic.com/v1", apiKey: "sk-ant-secret-1234", protocol: "anthropic" } });
+    expect(await resolveConnection("local-ai", 1, "claude-example")).toEqual({ baseUrl: "https://api.anthropic.com/v1", apiKey: "sk-ant-secret-1234", protocol: "anthropic" });
   });
 
   it("stores the key only in encrypted form", async () => {
@@ -62,22 +69,21 @@ describe("saving your own AI provider", () => {
     const failing = vi.fn(async () => { throw new LocalAiError("authentication_failed"); });
     await expect(saveLocalAiProvider({ provider: "openai", apiKey: "sk-bad", model: "other-model" }, db, failing)).rejects.toMatchObject({ code: "authentication_failed" });
     expect(await readLocalAiStatus(db)).toMatchObject({ model: "gpt-6-luna" });
-    expect(JSON.parse(process.env.ALBARQUE_DIRECT_CONNECTIONS!)["local-ai"].apiKey).toBe("sk-good");
+    expect((await localAiTarget(db))?.connection.apiKey).toBe("sk-good");
   });
 
   it("keeps the saved key when the field is left blank, and moves every route to a new model", async () => {
     await saveLocalAiProvider({ provider: "openai", apiKey: "sk-keep-me", model: "gpt-6-luna" }, db, passes);
     await saveLocalAiProvider({ provider: "openai", model: "gpt-other" }, db, passes);
-    expect(JSON.parse(process.env.ALBARQUE_DIRECT_CONNECTIONS!)["local-ai"]).toMatchObject({ apiKey: "sk-keep-me", protocol: "openai-responses" });
+    expect((await localAiTarget(db))?.connection).toMatchObject({ apiKey: "sk-keep-me", protocol: "openai-responses" });
     const candidates = planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat"));
     expect(candidates.map((c) => c.model.model_key)).toEqual(["gpt-other"]);
   });
 
-  it("loads the saved provider when the server starts", async () => {
+  it("reads the saved provider for each call, and keeps nothing in the environment", async () => {
     await saveLocalAiProvider({ provider: "compatible", baseUrl: "http://localhost:11434/v1/", model: "llama-local" }, db, passes);
-    delete process.env.ALBARQUE_DIRECT_CONNECTIONS;
-    expect(await loadLocalAiProvider(db)).toBe(true);
-    expect(JSON.parse(process.env.ALBARQUE_DIRECT_CONNECTIONS!)).toEqual({ "local-ai": { baseUrl: "http://localhost:11434/v1", apiKey: "none", protocol: "openai" } });
+    expect(await resolveConnection("local-ai", 1, "llama-local")).toEqual({ baseUrl: "http://localhost:11434/v1", apiKey: "none", protocol: "openai" });
+    expect(process.env.ALBARQUE_DIRECT_CONNECTIONS).toBe("");
     expect(await readLocalAiStatus(db)).toMatchObject({ keyHint: null });
   });
 
@@ -85,7 +91,8 @@ describe("saving your own AI provider", () => {
     await saveLocalAiProvider({ provider: "openai", apiKey: "sk-remove", model: "gpt-6-luna" }, db, passes);
     await removeLocalAiProvider(db);
     expect(await readLocalAiStatus(db)).toEqual({ configured: false });
-    expect(process.env.ALBARQUE_DIRECT_CONNECTIONS).toBeUndefined();
+    // Nothing to call: the failure says the connection could not be resolved, before any model.
+    await expect(resolveConnection("local-ai", 1, "gpt-6-luna")).rejects.toMatchObject({ beforeInference: true, diagnostic: { stage: "connection_resolution" } });
     expect((await database.pg.query("select * from public.local_ai_credentials")).rows).toHaveLength(0);
     expect(planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat"))).toEqual([]);
     // A new provider can be added afterwards.

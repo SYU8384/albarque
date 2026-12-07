@@ -1,3 +1,4 @@
+import { agentBackend } from "./agent-backend";
 import { readUpdatesAssessmentOutput } from "@/lib/updates-assessment-output";
 import { buildAgentInput } from "./agent-runtime-prompt";
 import { recoverReadOnlyEmailOutput } from "./email-output-recovery";
@@ -45,12 +46,11 @@ export type RuntimeEnv = {
 export function selectAgentRuntime(
   env: RuntimeEnv = process.env as RuntimeEnv,
 ): AgentRuntime {
-  const backend = env.ALBARQUE_AGENT_RUNTIME?.trim() || "native";
+  const backend = agentBackend(env);
   if (backend === "native") return { id: "native", async run(payload, context) {
     const {createNativeAgentRuntime} = await import("./server/native-agent-runtime");
     return createNativeAgentRuntime().run(payload, context);
   }};
-  if (backend !== "openclaw") throw new Error("AGENT_RUNTIME_CONFIGURATION_INVALID");
   return createOpenClawRuntime(env);
 }
 

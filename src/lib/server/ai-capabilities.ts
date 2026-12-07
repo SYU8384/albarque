@@ -1,16 +1,72 @@
 import { summarizeAccountPlan, type AccountPlan } from "@/lib/account-plan";
-import type { AiCapabilities } from "@/lib/ai-capabilities";
+import { agentBackend } from "@/lib/agent-backend";
+import type { AiCapabilities, AiReadinessReason } from "@/lib/ai-capabilities";
+import { effectiveLlmHealth, requiredLlmCapabilities, type LlmSnapshot, type LlmWorkflow } from "@/lib/llm-admin";
+import { isRoutableLlm } from "@/lib/llm-canonical";
+import { routedModel } from "@/lib/llm-routing";
 import { getEmailMatchingEntitlement } from "./email-matching-entitlements";
+import { getLlmSnapshot } from "./llm-admin-store";
+import { brokerConfigured, configuredConnection, configuredConnections, LOCAL_AI_RUNTIME_REF } from "./model-call/connection";
 import { getTrialUsage, trialCapReached } from "./new-account-trial";
 import { createSupabaseAdmin } from "./supabase-admin";
 
-type DB = Pick<ReturnType<typeof createSupabaseAdmin>, "from"> & Partial<Pick<ReturnType<typeof createSupabaseAdmin>, "rpc">>;
+/**
+ * AI readiness: one answer to "is AI ready for this person (and workflow)?",
+ * with one reason when it is not. It is built from the plan's entitlement,
+ * the saved provider, a route with a model that could take the call, and that
+ * connection's health. Every place that gates AI reads it.
+ */
 
-export function aiRuntimeAvailable() {
-  return (!process.env.ALBARQUE_AGENT_RUNTIME||process.env.ALBARQUE_AGENT_RUNTIME==="native") ? Boolean(process.env.ALBARQUE_DIRECT_CONNECTIONS?.trim()||(process.env.ALBARQUE_RUNTIME_URL?.trim()&&process.env.ALBARQUE_RUNTIME_TOKEN?.trim())) : process.env.ALBARQUE_AGENT_RUNTIME==="openclaw"&&Boolean(process.env.OPENCLAW_GATEWAY_URL?.trim());
+type DB = Pick<ReturnType<typeof createSupabaseAdmin>, "from"> & Partial<Pick<ReturnType<typeof createSupabaseAdmin>, "rpc">>;
+type Env = Record<string, string | undefined>;
+export type ModelReadiness = Exclude<AiReadinessReason, "not_entitled">;
+
+/**
+ * Whether a routed model could take a call now, people aside. Without a
+ * workflow, any route counts. A connection counts only where this server can
+ * reach it: through the hosted broker, its own configuration, the provider
+ * saved in the desktop app, or the OpenClaw gateway when that runtime serves AI.
+ */
+export function connectionReadiness(snapshot: LlmSnapshot, options: { workflow?: LlmWorkflow; env?: Env; now?: number } = {}): ModelReadiness {
+  const { workflow, env = process.env, now = Date.now() } = options;
+  const backend = agentBackend(env);
+  const broker = brokerConfigured(env);
+  let configured: Record<string, unknown> = {};
+  try { configured = configuredConnections(env); } catch { /* A broken configuration reaches nothing. */ }
+  const reachable = (connection: LlmSnapshot["connections"][number]) => {
+    if (backend === "openclaw") return Boolean(env.OPENCLAW_GATEWAY_URL?.trim());
+    if (broker) return true;
+    if (Object.hasOwn(configured, connection.runtime_ref)) {
+      try { configuredConnection(configured[connection.runtime_ref]); return true; } catch { return false; }
+    }
+    return env.ALBARQUE_DESKTOP === "1" && connection.runtime_ref === LOCAL_AI_RUNTIME_REF && connection.credential_ready !== false;
+  };
+  const capabilities = workflow ? requiredLlmCapabilities(workflow) : ["json"];
+  let rejected = false, cooling = false;
+  for (const route of snapshot.routes) {
+    if (workflow && route.workflow !== workflow) continue;
+    for (const id of route.model_ids) {
+      const routed = routedModel(snapshot, id, capabilities);
+      if (!routed || !isRoutableLlm(routed.connection.provider, routed.model.model_key, env) || !reachable(routed.connection)) continue;
+      const { connection } = routed;
+      const health = effectiveLlmHealth(connection, now);
+      if (health === "authentication_failed" || health === "insufficient_balance") { rejected = true; continue; }
+      if ((connection.retry_after && Date.parse(connection.retry_after) > now) || health === "rate_limited" || health === "unreachable") { cooling = true; continue; }
+      // A connection not checked lately is still worth a call: the call itself finds out.
+      if (health === "working" || health === "degraded" || health === "untested") return "ready";
+    }
+  }
+  // A model that comes back by itself is the nearer answer than a key someone must fix.
+  return cooling ? "cooling_down" : rejected ? "key_rejected" : "not_connected";
 }
 
-export async function getAiCapabilities(userId: string, db?: DB): Promise<AiCapabilities & { plan: AccountPlan }> {
+/** connectionReadiness, from the stored connections and routes. */
+export async function modelReadiness(workflow?: LlmWorkflow, env: Env = process.env) {
+  return connectionReadiness(await getLlmSnapshot(true), { workflow, env });
+}
+
+/** Whether AI is ready for this person, for one workflow or for any. */
+export async function getAiCapabilities(userId: string, db?: DB, workflow?: LlmWorkflow): Promise<AiCapabilities & { plan: AccountPlan }> {
   const entitlement = await getEmailMatchingEntitlement(userId, db);
   const plan = summarizeAccountPlan(entitlement);
   // A new-account trial stops granting AI once its stored token cap is used, even before it ends.
@@ -18,22 +74,30 @@ export async function getAiCapabilities(userId: string, db?: DB): Promise<AiCapa
   const trialLimited = plan.tier === "pro" && plan.source === "temporary_trial" && plan.status === "trial" &&
     trialCapReached(await getTrialUsage(userId, db?.rpc ? db as Parameters<typeof getTrialUsage>[1] : undefined));
   const permitted = plan.tier === "pro" && !trialLimited;
-  const runtimeAvailable = aiRuntimeAvailable();
+  const reason: AiReadinessReason = permitted ? await modelReadiness(workflow) : "not_entitled";
   return {
-    plan, accessStartedAt: entitlement.accessStartedAt, permitted, runtimeAvailable, available: permitted && runtimeAvailable,
-    reason: trialLimited ? "trial_limit_reached" : !permitted ? "upgrade_required" : !runtimeAvailable ? "runtime_unavailable" : "available",
+    plan, reason, available: reason === "ready", permitted, accessStartedAt: entitlement.accessStartedAt,
+    ...(permitted ? {} : { entitlement: trialLimited ? "trial_limit_reached" as const : "upgrade_required" as const }),
+    ...(process.env.ALBARQUE_DESKTOP === "1" ? { ownProvider: true } : {}),
     ...(entitlement.upgradeUrl ? { upgradeUrl: entitlement.upgradeUrl } : {}),
   };
 }
+
+const ACCESS_MESSAGES: Record<Exclude<AiReadinessReason, "ready">, string> = {
+  not_entitled: "AI assistance requires a paid plan. Manual features remain available.",
+  not_connected: "AI is not connected. Manual features remain available.",
+  key_rejected: "The AI provider rejected the saved key. Manual features remain available.",
+  cooling_down: "The AI provider asked us to wait. Try again shortly.",
+};
 
 export class AiAccessError extends Error {
   readonly code: "AI_UPGRADE_REQUIRED" | "AI_RUNTIME_UNAVAILABLE";
   readonly status: number;
   constructor(readonly capabilities: AiCapabilities) {
-    super(capabilities.permitted ? "AI is not connected. Manual features remain available." : "AI assistance requires a paid plan. Manual features remain available.");
+    super(ACCESS_MESSAGES[capabilities.reason === "ready" ? "not_connected" : capabilities.reason]);
     this.name = "AiAccessError";
-    this.code = capabilities.permitted ? "AI_RUNTIME_UNAVAILABLE" : "AI_UPGRADE_REQUIRED";
-    this.status = capabilities.permitted ? 503 : 403;
+    this.code = capabilities.reason === "not_entitled" ? "AI_UPGRADE_REQUIRED" : "AI_RUNTIME_UNAVAILABLE";
+    this.status = capabilities.reason === "not_entitled" ? 403 : 503;
   }
 }
 
@@ -43,19 +107,19 @@ export async function requireAiAccess(userId: string, db?: DB) {
   return capabilities;
 }
 
-/** The queue error that defers a job while AI is permitted but no runtime is configured. */
+/** The queue error that defers a job while AI is permitted but not ready. */
 export const AI_RUNTIME_SETUP_REQUIRED = "LLM_BLOCKED: runtime_setup_required";
 
 /**
  * Whether a queued AI job runs now. "skip" consumes it without inference: AI is not permitted, or
- * the job was queued before the current access period began. "defer" means AI is permitted but no
- * runtime is configured (for example after a faulty deploy), so the job must wait, not be lost.
+ * the job was queued before the current access period began. "defer" means AI is permitted but not
+ * ready (no provider, a rejected key, or a provider asking us to wait), so the job waits, not lost.
  */
 export async function aiJobAdmission(userId: string, createdAt: string | undefined, db?: DB): Promise<"run" | "skip" | "defer"> {
   const ai = await getAiCapabilities(userId, db);
   if (!ai.permitted) return "skip";
   if (ai.accessStartedAt && !(typeof createdAt === "string" && Date.parse(createdAt) >= Date.parse(ai.accessStartedAt))) return "skip";
-  return ai.runtimeAvailable ? "run" : "defer";
+  return ai.available ? "run" : "defer";
 }
 
 /** Old queued jobs are consumed without inference after any access transition. */

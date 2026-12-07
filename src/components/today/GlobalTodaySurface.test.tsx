@@ -117,7 +117,7 @@ function futureGap(sourceId: string, title: string) {
 }
 
 function successResponse(url: string) {
-  if (url === "/api/workspace/capabilities?workflow=chat") return response({ ai: { available: true, permitted: true, runtimeAvailable: true, workflowReady: true, reason: "available" } });
+  if (url === "/api/workspace/capabilities?workflow=chat") return response({ ai: { available: true, permitted: true, reason: "ready" } });
   if(url.startsWith("/api/today/conversation?")){
     const params=new URL(url,"https://fixture.invalid").searchParams,id=params.get("id")!,kind=params.get("kind");
     if(kind==="update")return response({conversationId:"updates-conversation",message:updateFixtures.get(id),standalone:false});
@@ -391,7 +391,7 @@ describe("GlobalTodaySurface", () => {
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.includes("/api/workspace/capabilities")) return response({ ai: {
-        available: false, permitted: false, workflowReady: false, reason: "upgrade_required",
+        available: false, permitted: false, reason: "not_entitled",
       } });
       if (url === "/api/tasks/manual-due") return response({ taskNote: null });
       return successResponse(url);

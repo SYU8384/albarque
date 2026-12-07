@@ -22,7 +22,7 @@ import { retrieveEmailEvidence, evidencePacketCurrent, emailEvidenceAllowsClaims
 import { createSupabaseAdmin } from "./supabase-admin";
 import { getWorkspaceForUser } from "./workspace-store";
 import { resolveAgentInvocation } from "./agent-invocation";
-import { aiJobAdmission, aiRuntimeAvailable, canRunAiJob, requireAiJobAdmission } from "./ai-capabilities";
+import { aiJobAdmission, canRunAiJob, modelReadiness, requireAiJobAdmission } from "./ai-capabilities";
 import { recordAgentUsageEvent } from "./agent-usage";
 import { getGoogleCalendarAccessToken } from "./calendar-connector";
 import { mentionsCalendarTitle, scheduleNotice, updatesCalendarCheckGuidance } from "@/lib/updates-calendar-revision";
@@ -537,7 +537,9 @@ export type ConnectedAssessmentCapacity = { normal:number; backfill:number; samp
 export async function processDueConnectedPublications(db:DB=createSupabaseAdmin()){
  if(updatesMode()!=="on")return {mode:updatesMode(),published:0};
  const published=await updateData(db.rpc("om_publish_due_connected_updates",{
-  p_multi:multi(),p_runtime_available:aiRuntimeAvailable(),
+  // Unpublished findings are dropped as stale only when no AI is connected at all:
+ // a rejected key or a provider asking us to wait is put right without losing them.
+ p_multi:multi(),p_runtime_available:await modelReadiness()!=="not_connected",
  }));
  return {mode:"on",published};
 }

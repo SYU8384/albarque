@@ -1,3 +1,5 @@
+import { modelReadiness } from "./ai-capabilities";
+import { agentBackend } from "@/lib/agent-backend";
 import { sanitizeOpaqueTaskId } from "@/lib/task-spend";
 import { openClawGatewayFailure, postOpenClawChatCompletion } from "@/lib/openclaw-gateway";
 import type { RuntimeEnv } from "@/lib/agent-runtime";
@@ -25,14 +27,19 @@ type OpenClawChatCompletionResponse = {
   }>;
 };
 
-/** Runs administrator-only product feedback analysis through the OpenClaw gateway. */
+const FEEDBACK_NOT_READY = {
+  not_connected: "AI analysis is not configured. Connect a model for product feedback analysis and try again.",
+  key_rejected: "The AI provider rejected its key. Check the connection and try again.",
+  cooling_down: "The AI provider asked us to wait. Try again shortly.",
+};
+
+/** Runs administrator-only product feedback analysis on the routed model. */
 export async function runProductFeedbackAnalysis(
   input: ProductFeedbackAnalysisRuntimeInput,
   env: RuntimeEnv = process.env as RuntimeEnv,
 ) {
-  if (!env.OPENCLAW_GATEWAY_URL && !env.ALBARQUE_RUNTIME_URL && !env.ALBARQUE_DIRECT_CONNECTIONS) {
-    throw new ProductFeedbackAnalysisRuntimeError("AI analysis is not configured. Set up the OpenClaw gateway and try again.");
-  }
+  const readiness = await modelReadiness("product_feedback_analysis", env);
+  if (readiness !== "ready") throw new ProductFeedbackAnalysisRuntimeError(FEEDBACK_NOT_READY[readiness]);
   const prompt = input.prompt.trim();
   if (!prompt) throw new ProductFeedbackAnalysisRuntimeError("AI analysis needs feedback to analyze.");
 
@@ -50,7 +57,7 @@ export async function runProductFeedbackAnalysis(
       return {value:parsed,valid:true};
     };
     const routing={workflow:"product_feedback_analysis" as const,safeToRetry:true,usageContext:{purpose:"feedback_analysis",runId:feedbackTaskId},taskAttribution:{taskKind:"feedback_analysis" as const,taskId:feedbackTaskId},capabilities:imageUrls.length?["json","image"]:["json"]};
-    const routed=!env.ALBARQUE_AGENT_RUNTIME||env.ALBARQUE_AGENT_RUNTIME==="native"
+    const routed=agentBackend(env)==="native"
       ? await callModel({...routing,effort:"high",signal:AbortSignal.timeout(240000),messages:[{role:"user",content}],read:reply=>judge(reply.text)})
       : await callModel({...routing,converse:async({selection,record})=>{
     const gateway = await postOpenClawChatCompletion(env, {

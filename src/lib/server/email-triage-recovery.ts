@@ -1,4 +1,5 @@
 import { isValidAgentWorkflowOutput, parseAgentResponse, triageRejectionCode } from "../agent-policy";
+import { agentBackend } from "../agent-backend";
 import { canRunAiJob } from "./ai-capabilities";
 import { automaticRevision } from "./automatic-inference";
 import { assertEmailAutomationCurrent, withEmailAutomation } from "./email-account-policy";
@@ -11,7 +12,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
 const workflow = "triage_email_event";
 
 export async function probeDueTriageRoute() {
-  if (process.env.ALBARQUE_AGENT_RUNTIME && process.env.ALBARQUE_AGENT_RUNTIME !== "native") return;
+  if (agentBackend() !== "native") return;
   const db = createSupabaseAdmin();
   const { data, error } = await db.rpc("om_claim_triage_probe");
   if (error) throw new Error("TRIAGE_PROBE_CLAIM_FAILED");

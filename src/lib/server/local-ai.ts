@@ -1,6 +1,7 @@
 import { LLM_WORKFLOWS } from "@/lib/llm-admin";
 import { aiCatalogProvider, isLoopbackAddress, resolveCatalogModel } from "./ai-catalog";
 import { callConnection, LlmCallFailure, type ModelProtocol } from "./model-call";
+import { LOCAL_AI_RUNTIME_REF } from "./model-call/connection";
 import { decryptSecret, encryptSecret, maskSecret } from "./secret-crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 
@@ -12,10 +13,10 @@ import { createSupabaseAdmin } from "./supabase-admin";
  * (ai-catalog.ts), or "compatible" for any other OpenAI-compatible address.
  * The connection, model and routes are ordinary rows in the llm_*
  * tables, so routing works unchanged. The key is stored encrypted with the
- * master key, and loaded into ALBARQUE_DIRECT_CONNECTIONS for the provider
- * adapters, which already read it.
+ * master key; the model call module reads it from here for each call
+ * (model-call/connection.ts), and AI readiness reads the connection row.
  */
-export const LOCAL_AI_RUNTIME_REF = "local-ai";
+export { LOCAL_AI_RUNTIME_REF };
 
 /** A catalog provider id, such as "openai" or "opencode-go", or "compatible" for an address the user enters. */
 export type LocalAiProvider = string;
@@ -129,24 +130,10 @@ async function readStored(db: DB): Promise<{ connection: ConnectionRow; config: 
   }
 }
 
-/** Makes the provider adapters see the saved connection (or none). */
-function applyEnvironment(config: StoredConfig | null) {
-  if (config) process.env.ALBARQUE_DIRECT_CONNECTIONS = JSON.stringify({ [LOCAL_AI_RUNTIME_REF]: connectionOf(config) });
-  else delete process.env.ALBARQUE_DIRECT_CONNECTIONS;
-}
-
 /** The saved provider's connection and model, for features that call it directly (web search). */
 export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string } | null> {
   const stored = await readStored(db);
   return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model } : null;
-}
-
-/** At server start: load the saved provider, if any. */
-export async function loadLocalAiProvider(db: DB = createSupabaseAdmin()) {
-  requireDesktop();
-  const stored = await readStored(db);
-  applyEnvironment(stored?.config ?? null);
-  return Boolean(stored);
 }
 
 /**
@@ -206,7 +193,6 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
     { connection_id: connection.id, encrypted_config: encryptSecret(JSON.stringify(config)), updated_at: now },
     { onConflict: "connection_id" },
   ));
-  applyEnvironment(config);
   return readLocalAiStatus(db);
 }
 
@@ -222,7 +208,6 @@ export async function removeLocalAiProvider(db: DB = createSupabaseAdmin()) {
     // A deleted connection keeps its usage history; the runtime_ref is freed for a new one.
     await checked(db.from("llm_connections").update({ enabled: false, deleted_at: new Date().toISOString(), runtime_ref: `removed:${existing.id}` }).eq("id", existing.id));
   }
-  applyEnvironment(null);
 }
 
 export async function readLocalAiStatus(db: DB = createSupabaseAdmin()): Promise<LocalAiStatus> {

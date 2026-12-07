@@ -6,7 +6,7 @@ import {canStartAgentTask} from "@/lib/server/agent-task-routing";
 export const runtime="nodejs";export const maxDuration=300;
 const requestLocale = (request: NextRequest) => resolveLocale("auto", request.cookies.get("NEXT_LOCALE")?.value ?? request.headers.get("accept-language") ?? undefined);
 export const GET=withRouteAuth(async (user, request:NextRequest)=>{
- return NextResponse.json({tasks:await listAgentTasks(user.id,undefined,requestLocale(request)),canStart:canStartAgentTask(user.id)});
+ return NextResponse.json({tasks:await listAgentTasks(user.id,undefined,requestLocale(request)),canStart:await canStartAgentTask(user.id)});
 },{bearer:true});
 export const POST=withRouteAuth(async(user,request:NextRequest)=>{
  const locale=requestLocale(request);
