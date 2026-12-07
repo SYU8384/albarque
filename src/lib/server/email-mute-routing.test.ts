@@ -4,8 +4,11 @@ const mocks = vi.hoisted(() => ({
   inserted: undefined as Record<string, unknown> | undefined,
   enqueued: vi.fn(),
   admit: vi.fn(),
-  rule: vi.fn(),
   mute: vi.fn(),
+  settle: vi.fn(async (input: { classify?: (context: unknown) => Promise<unknown> }) => {
+    const candidate = await input.classify?.({});
+    return { message: { id: "msg-1" }, settledBy: candidate ? "classification" : "unchanged" };
+  }),
 }));
 vi.mock("./email-mute", () => ({ routeMutedConversationArrival: mocks.mute }));
 vi.mock("./email-calendar-invites", () => ({ persistEmailCalendarInvites: vi.fn(async () => 0) }));
@@ -14,12 +17,9 @@ vi.mock("./email-connectors", () => ({
   getFirstConfiguredConnector: vi.fn(),
 }));
 vi.mock("./email-conversation-lifecycle", () => ({ admitConversationEvent: mocks.admit }));
-vi.mock("./email-triage-rules", () => ({
-  applyExplicitEmailTriageRule: mocks.rule,
-  emailTriagePatchRespectingUserRules: (_m: unknown, patch: unknown) => patch,
-}));
-vi.mock("./organization-triage-rule-store", () => ({
-  applyActiveOrganizationTriageRules: vi.fn().mockResolvedValue({ matched: false }),
+vi.mock("./email-triage-settlement", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./email-triage-settlement")>(),
+  settleEmailTriage: mocks.settle,
 }));
 vi.mock("./email-triage", () => ({ enqueueEmailTriageJob: mocks.enqueued }));
 vi.mock("./email-triage-label-store", () => ({
@@ -62,7 +62,7 @@ describe("routeInboundEmail with a muted conversation", () => {
     mocks.inserted = undefined;
     mocks.enqueued.mockReset().mockResolvedValue({ enqueued: true, duplicate: false });
     mocks.admit.mockReset().mockResolvedValue(undefined);
-    mocks.rule.mockReset().mockResolvedValue({ matched: false });
+    mocks.settle.mockClear();
     mocks.mute.mockReset();
   });
 
@@ -72,7 +72,7 @@ describe("routeInboundEmail with a muted conversation", () => {
     expect(result).toEqual({ routed: true, duplicate: false, muted: true });
     expect(mocks.mute).toHaveBeenCalledWith("owner", expect.objectContaining({ id: "msg-1", direction: "incoming" }), expect.anything());
     expect(mocks.admit).not.toHaveBeenCalled();
-    expect(mocks.rule).not.toHaveBeenCalled();
+    expect(mocks.settle).not.toHaveBeenCalled();
     expect(mocks.enqueued).not.toHaveBeenCalled();
   });
 
@@ -81,6 +81,6 @@ describe("routeInboundEmail with a muted conversation", () => {
     const result = await routeInboundEmail(reply());
     expect(result).not.toHaveProperty("muted");
     expect(mocks.admit).toHaveBeenCalledWith("owner", "msg-1", expect.anything());
-    expect(mocks.rule).toHaveBeenCalled();
+    expect(mocks.settle).toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { requestLapse } from "@/lib/request-expiry";
 import { completionPhrase, confirmedRequestReason, confirmedRequestReasonPrefix, isStripeReceipt,
   readConfirmedRequestReason, settlingPhrase, stripeDocumentReceipt, stripeNotificationSender } from "@/lib/request-settlement";
 import type { CompletedEmailRequest } from "@/lib/email-types";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 /**
@@ -160,7 +160,7 @@ async function closeConfirmedRequests(userId: string, settled: ReturnType<typeof
   let closed = 0;
   for (const { id, reason, confirmationId, expectedUpdatedAt } of settled.slice(0, CLOSE_LIMIT)) {
     try {
-      await applyEmailTriageUpdate(userId, id, {
+      await writeEmailTriage(userId, id, {
         disposition: "archived",
         reason: confirmedRequestReason(reason, { confirmationId, completedAt: now.toISOString() }),
         expectedUpdatedAt,
@@ -222,7 +222,7 @@ export async function closeLapsedRequests(userId: string, now = new Date(), db: 
   let closed = 0;
   for (const { id, reason } of lapsed) {
     try {
-      await applyEmailTriageUpdate(userId, id, { disposition: "archived", reason: `Closed automatically: ${reason}.` }, "system", db);
+      await writeEmailTriage(userId, id, { disposition: "archived", reason: `Closed automatically: ${reason}.` }, "system", db);
       closed += 1;
     } catch {
       // Changed by the User or the lifecycle meanwhile; the next pass sees its new state.

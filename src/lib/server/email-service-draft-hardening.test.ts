@@ -860,7 +860,7 @@ describe("email service draft hardening", () => {
       }] });
       return makeChain({ array: [] });
     });
-    rpcMock.mockImplementation(async (name: string) => name === "om_apply_email_organization_triage_rules"
+    rpcMock.mockImplementation(async (name: string) => name === "om_apply_email_triage_update"
       ? { data: { ...matching, triage_priority: "high" }, error: null }
       : { data: null, error: null });
     const { routeInboundEmail } = await import("./email-inbound-routing");
@@ -872,7 +872,11 @@ describe("email service draft hardening", () => {
       receivedAt: "2026-11-14T00:00:00Z", attachments: []
     })).resolves.toMatchObject({ routed: true, duplicate: false });
 
-    expect(rpcMock).toHaveBeenCalledWith("om_apply_email_organization_triage_rules", expect.objectContaining({ p_queue: null, p_priority: "high" }));
+    // The Organization priority settles through the one triage write, leaving the route to classification.
+    expect(rpcMock).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
+      p_actor: "organization_rule",
+      p_patch: expect.objectContaining({ organizationRule: expect.objectContaining({ ruleIds: ["org-priority"], queue: null, priority: "high" }) })
+    }));
     expect(jobs.insert).toHaveBeenCalledWith(expect.objectContaining({ message_id: message.id, status: "pending" }));
   });
 

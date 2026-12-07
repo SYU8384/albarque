@@ -352,12 +352,21 @@ export async function processOrganizationTriageRuleRecentApplication(
   }
 }
 
-export async function applyActiveOrganizationTriageRules(
-  userId: string, messageId: string, db: Db = createSupabaseAdmin()
-): Promise<{ matched: false; reason?: string } | { matched: true; message: MessageRow; ruleIds: string[]; priorityOnly?: true }> {
-  const { data, error } = await db.from("email_messages").select("*").eq("user_id", userId).eq("id", messageId).single();
-  if (error || !data) throw new Error(error?.message ?? "Email message not found.");
-  const message = data as MessageRow;
+/** The Organization rule effect a message earns. */
+export type OrganizationTriageRuleMatch = {
+  matched: true; ruleIds: string[]; scope: string; queue: string | null; priority: EmailTriagePriority | null;
+  intent: string; source: OrganizationRuleSource; version: number; priorityOnly: boolean;
+};
+
+/**
+ * Which active Organization rules match a message, and the effect they agree on. Reads the
+ * message as given and writes nothing to it: triage settlement applies the effect, its audit
+ * event and the match counters in one transaction (ADR-0001). A previously unseen divergent
+ * overlap applies no effect and flags every matching rule for review.
+ */
+export async function matchOrganizationTriageRules(
+  message: MessageRow, db: Db = createSupabaseAdmin()
+): Promise<{ matched: false; reason?: string } | OrganizationTriageRuleMatch> {
   const reason = protectionReasonForMessage(message);
   if (reason) return { matched: false, reason };
   const rules = (await listOrganizationTriageRules({ status: "all", limit: 500 }, db))
@@ -376,13 +385,11 @@ export async function applyActiveOrganizationTriageRules(
   }
   const ruleIds = rules.map((rule) => rule.id);
   if (!first.effect.workflow) ruleIds.sort();
-  const { data: updated, error: updateError } = await db.rpc("om_apply_email_organization_triage_rules", {
-    p_organization_scope: first.organizationScope, p_user_id: userId, p_message_id: messageId,
-    p_rule_ids: ruleIds, p_queue: queueForWorkflow(first.effect.workflow), p_priority: first.effect.priority ?? null,
-    p_intent: first.intent, p_source: first.source, p_version: first.version
-  });
-  if (updateError || !updated) throw new Error(updateError?.message ?? "Could not apply organization rule.");
-  return { matched: true, message: updated as MessageRow, ruleIds, ...(!first.effect.workflow ? { priorityOnly: true } : {}) };
+  return {
+    matched: true, ruleIds, scope: first.organizationScope, queue: queueForWorkflow(first.effect.workflow) ?? null,
+    priority: first.effect.priority ?? null, intent: first.intent, source: first.source, version: first.version,
+    priorityOnly: !first.effect.workflow,
+  };
 }
 
 function mapRule(row: RuleRow): OrganizationTriageRule {

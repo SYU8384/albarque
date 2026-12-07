@@ -36,7 +36,7 @@ import { activeDraftStates, editableDraftStates, isEditableDraftState, inboundDr
 import { recordDraftFailureEvent } from "./draft-failure-telemetry";
 import { recordAgentUsageEvent } from "./agent-usage";
 import { buildEmailTriageFromRow } from "./email-triage-classification";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import { EmailServiceConflictError, EmailServiceNotFoundError, displayNameFromAddress, normalizeAddress, normalizeEmailContentId, normalizeEmailList } from "./email-service-types";
 import type { EmailAttachmentRow, EmailConnectorRow, EmailDraftAttachmentRow, EmailDraftRow, EmailDraftStateRow, EmailMessageRow, EmailSendClaimRow, EmailSendResult } from "./email-service-types";
 import { getFirstConfiguredConnector, getFirstConfiguredConnectorForUser } from "./email-connectors";
@@ -1875,7 +1875,7 @@ export async function sendEmailDraft(
   }
 
   if (claim.message_id && afterSend === "done") try {
-    await applyEmailTriageUpdate(
+    await writeEmailTriage(
       userId,
       claim.message_id,
       { disposition: "archived", reason: "Reply sent and email marked done." },
