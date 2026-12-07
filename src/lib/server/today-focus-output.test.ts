@@ -21,7 +21,7 @@ it.each([
   expect(contract.parse(text)).toEqual({ value: null, failure });
 });
 it("rejects truncated output even when its JSON is syntactically valid", () => {
-  expect(contract.parse('{"work":[],"mail":[]}', "length")).toEqual({ value: null, failure: "truncated" });
+  expect(contract.parse('{"work":[],"mail":[]}', "truncated")).toEqual({ value: null, failure: "truncated" });
 });
 it("accepts an empty selection without inventing priorities", () => {
   expect(contract.parse('{"work":[],"mail":[]}').value).toEqual({ work: [], mail: [] });

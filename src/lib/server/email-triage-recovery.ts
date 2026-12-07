@@ -1,12 +1,11 @@
 import { isValidAgentWorkflowOutput, parseAgentResponse, triageRejectionCode } from "../agent-policy";
 import { canRunAiJob } from "./ai-capabilities";
 import { automaticRevision } from "./automatic-inference";
-import { callDirectModel, resolveDirectConnection } from "./direct-provider";
 import { assertEmailAutomationCurrent, withEmailAutomation } from "./email-account-policy";
 import { RECENT_TRIAGE_JOB_REASON } from "./email-recent-triage";
 import { emailTriageJsonSchema } from "./email-triage-schema";
 import { getLlmSnapshot } from "./llm-admin-store";
-import { runWithLlmRouting } from "./llm-routing";
+import { callModel } from "./model-call";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 const workflow = "triage_email_event";
@@ -30,23 +29,19 @@ export async function probeDueTriageRoute() {
       }
     };
     const signal = AbortSignal.timeout(30_000);
-    await runWithLlmRouting({ workflow, userId: claim.owner_id, preferredModel: claim.model_id,
+    await callModel({ workflow, userId: claim.owner_id, preferredModel: claim.model_id,
       timeoutMs: 30_000, maxInferenceAttempts: 1, safeToRetry: true, allowVerifiedRecoveryProbe: true,
       beforeInference: verify, usageContext: {taskId: claim.token},
-      invoke: async ({connection, model}) => {
-        const direct = await resolveDirectConnection(connection.runtime_ref, connection.applied_version, model.model_key);
-        const response = await callDirectModel({connection: direct, model: model.model_key, capacityOwner: claim.owner_id,
-          capacityPriority: "background", reasoningEffort: "low", signal, jsonSchema: emailTriageJsonSchema(),
-          messages: [{role:"user", content:'Classify this synthetic email: "Please reply to confirm you received my report." Return the triage JSON envelope with no mutations.'}]});
-        const truncated = ["length","max_tokens"].includes(response.stopReason ?? "");
-        const validEnvelope = !truncated && isValidAgentWorkflowOutput(workflow, response.text);
-        const result = parseAgentResponse(response.text);
-        const valid = validEnvelope && !response.toolCalls.length && !result.proposedMutations.length &&
+      priority: "background", effort: "low", signal, output: emailTriageJsonSchema(),
+      messages: [{role:"user", content:'Classify this synthetic email: "Please reply to confirm you received my report." Return the triage JSON envelope with no mutations.'}],
+      read: reply => {
+        const truncated = reply.stopReason !== "end" && reply.stopReason !== "tool_use";
+        const validEnvelope = !truncated && isValidAgentWorkflowOutput(workflow, reply.text);
+        const result = parseAgentResponse(reply.text);
+        const valid = validEnvelope && !reply.toolCalls.length && !result.proposedMutations.length &&
           result.emailTriage?.queue === "needs_reply" && result.emailTriage.action === "reply";
-        return {value: true, valid, rejectionCode: valid ? undefined : response.toolCalls.length ? "unexpected_tool_call" :
-          validEnvelope ? "invalid_triage_fields" : triageRejectionCode(response.text, truncated, false),
-          responseId: response.id, inputTokens: response.usage?.prompt_tokens, outputTokens: response.usage?.completion_tokens,
-          usageLedgerIds: response.usageId ? [response.usageId] : []};
+        return {value: true, valid, rejectionCode: valid ? undefined : reply.toolCalls.length ? "unexpected_tool_call" :
+          validEnvelope ? "invalid_triage_fields" : triageRejectionCode(reply.text, truncated, false)};
       }});
     await verify();
     // A stale worker can become ineligible before the workflow reaches the pause threshold.

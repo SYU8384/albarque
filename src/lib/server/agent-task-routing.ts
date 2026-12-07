@@ -1,5 +1,5 @@
 import {openCodeTenant} from "./opencode-executor";
-import {directConnection} from "./direct-provider";
+import {configuredConnection} from "./model-call/connection";
 type ExecutionEnv={ALBARQUE_DESKTOP?:string;ALBARQUE_OPENCODE_TENANTS?:string;ALBARQUE_DIRECT_CONNECTIONS?:string;ALBARQUE_RUNTIME_URL?:string;ALBARQUE_RUNTIME_TOKEN?:string};
 /** Execution policy is server-owned. A configured tenant profile handles background work. */
 export function selectAgentTaskBackend(userId:string,env:ExecutionEnv=process.env as ExecutionEnv,model?:{provider:string;modelKey:string}):"native"|"opencode" {
@@ -18,7 +18,7 @@ export function selectAgentTaskBackend(userId:string,env:ExecutionEnv=process.en
   try{connections=JSON.parse(env.ALBARQUE_DIRECT_CONNECTIONS??"{}");}catch{throw new Error("TASK_EXECUTION_UNAVAILABLE");}
   if(connections&&typeof connections==="object"&&!Array.isArray(connections)){
     for(const key of Object.keys(connections)){
-      try{directConnection(key,env);return "native";}catch{/* Other registered connections may be configured. */}
+      try{configuredConnection((connections as Record<string,unknown>)[key]);return "native";}catch{/* Other registered connections may be configured. */}
     }
   }
   throw new Error("TASK_EXECUTION_UNAVAILABLE");

@@ -4,7 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
 import { createLocalSupabaseClient } from "./local-db/client";
 import { removeLocalAiProvider, saveLocalAiProvider } from "./local-ai";
-import { anthropicSearch, braveSearch, localWebSearch, readWebSearchStatus, removeWebSearchKey, saveWebSearchKey, tavilySearch, WebSearchError } from "./local-web-search";
+import { anthropicStream } from "./model-call/testing";
+import { braveSearch, localWebSearch, providerSearch, readWebSearchStatus, removeWebSearchKey, saveWebSearchKey, tavilySearch, WebSearchError } from "./local-web-search";
 
 let database: LocalDatabase;
 let db: ReturnType<typeof createLocalSupabaseClient>;
@@ -28,6 +29,12 @@ afterEach(async () => {
 const signal = () => AbortSignal.timeout(5_000);
 const passes = vi.fn(async () => {});
 type Call = { url: string; init: RequestInit };
+/** Replies to every request with this stream. */
+function streamFetch(reply: () => Response) {
+  const calls: Call[] = [];
+  const fetcher = (async (url: string | URL, init: RequestInit = {}) => { calls.push({ url: String(url), init }); return reply(); }) as typeof fetch;
+  return { fetcher, calls };
+}
 function fakeFetch(status: number, body: unknown) {
   const calls: Call[] = [];
   const fetcher = (async (url: string | URL, init: RequestInit = {}) => {
@@ -66,15 +73,15 @@ describe("search services", () => {
 
   const claude = { baseUrl: "https://api.anthropic.com/v1", apiKey: "sk-ant", protocol: "anthropic" as const };
   it("reads Anthropic search results with snippets from the citations", async () => {
-    const { fetcher, calls } = fakeFetch(200, { content: [
+    const { fetcher, calls } = streamFetch(() => anthropicStream([
       { type: "server_tool_use", id: "srv_1", name: "web_search", input: { query: "grant" } },
       { type: "web_search_tool_result", tool_use_id: "srv_1", content: [
         { type: "web_search_result", url: "https://a.example.com/", title: "A", encrypted_content: "x" },
         { type: "web_search_result", url: "https://b.example.com/", title: "B", encrypted_content: "y" },
       ] },
       { type: "text", text: "A says so.", citations: [{ type: "web_search_result_location", url: "https://a.example.com/", title: "A", cited_text: "The deadline is 1 March." }] },
-    ] });
-    expect(await anthropicSearch(claude, "claude-example", "grant", 5, signal(), fetcher)).toEqual([
+    ]));
+    expect(await providerSearch(claude, "claude-example", "grant", 5, signal(), fetcher)).toEqual([
       { title: "A", url: "https://a.example.com/", snippet: "The deadline is 1 March." },
       { title: "B", url: "https://b.example.com/", snippet: "" },
     ]);
@@ -84,10 +91,14 @@ describe("search services", () => {
   });
 
   it("treats an Anthropic search error object as a failed search, and no search block as unavailable", async () => {
-    await expect(anthropicSearch(claude, "claude-example", "q", 5, signal(), fakeFetch(200, { content: [
+    await expect(providerSearch(claude, "claude-example", "q", 5, signal(), streamFetch(() => anthropicStream([
       { type: "web_search_tool_result", tool_use_id: "srv_1", content: { type: "web_search_tool_result_error", error_code: "unavailable" } },
-    ] }).fetcher)).rejects.toMatchObject({ code: "unreachable", retryable: true });
-    await expect(anthropicSearch(claude, "claude-example", "q", 5, signal(), fakeFetch(200, { content: [{ type: "text", text: "I can't search." }] }).fetcher)).rejects.toMatchObject({ code: "search_unavailable" });
+    ])).fetcher)).rejects.toMatchObject({ code: "unreachable", retryable: true });
+    await expect(providerSearch(claude, "claude-example", "q", 5, signal(), streamFetch(() => anthropicStream([{ type: "text", text: "I can't search." }])).fetcher)).rejects.toMatchObject({ code: "search_unavailable" });
+  });
+
+  it("maps a rejected provider key the way a search service's is mapped", async () => {
+    await expect(providerSearch(claude, "claude-example", "q", 5, signal(), fakeFetch(401, {}).fetcher)).rejects.toMatchObject({ code: "authentication_failed", retryable: false });
   });
 });
 
@@ -102,7 +113,7 @@ describe("which search the app uses", () => {
     expect((await readWebSearchStatus(db)).mode).toBe("openai");
     await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-example" }, db, passes);
     expect((await readWebSearchStatus(db)).mode).toBe("anthropic");
-    const { fetcher, calls } = fakeFetch(200, { content: [{ type: "web_search_tool_result", tool_use_id: "s", content: [{ type: "web_search_result", url: "https://a.example.com/", title: "A" }] }] });
+    const { fetcher, calls } = streamFetch(() => anthropicStream([{ type: "web_search_tool_result", tool_use_id: "s", content: [{ type: "web_search_result", url: "https://a.example.com/", title: "A" }] }]));
     expect(await localWebSearch({ query: "q", count: 3, signal: signal(), db, fetcher })).toEqual({ query: "q", results: [{ title: "A", url: "https://a.example.com/", snippet: "" }] });
     expect(calls[0].url).toBe("https://api.anthropic.com/v1/messages");
     await saveLocalAiProvider({ provider: "compatible", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "", model: "llama" }, db, passes);

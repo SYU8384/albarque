@@ -4,18 +4,17 @@ vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
-vi.mock("./server/llm-routing",()=>({
- LlmCallFailure:class extends Error {constructor(public code:string){super(code);}},
- runWithLlmRouting:async(options:{preferredModel?:string;invoke:(selection:unknown)=>Promise<{value:unknown;valid:boolean}>})=>{
-  const selection={modelRef:options.preferredModel??"registry/primary",connection:{id:"connection",runtime_ref:"runtime-connection",applied_version:7},model:{id:"registered-model"},routeVersion:3};
-  const result=await options.invoke(selection);return {value:result.value,selection};
- }
-}));
-import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("./server/model-call",async original=>({...await original<object>(),callModel:(await import("./server/model-call/testing")).modelCalls.callModel}));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { modelCalls, TEST_SELECTION } from "./server/model-call/testing";
 import { buildOpenClawInput, resolveOpenClawSessionKeyForTest, selectAgentRuntime } from "./agent-runtime";
 import { initialWorkspace } from "./sample-workspace";
 import type { AgentRequestPayload } from "./types";
 
+beforeEach(() => {
+  modelCalls.reset();
+  modelCalls.selection = { ...TEST_SELECTION, modelRef: "registry/primary" };
+});
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -67,7 +66,8 @@ describe("agent runtime selection", () => {
 
     expect(result.reply).toBe("The agent could not respond. Check runtime configuration and try again.");
     expect(result.reply).not.toContain("OpenClaw");
-    expect(result.error).toBe("unreachable");
+    // Tools may have run before the gateway failed, so routing reports the outcome as uncertain.
+    expect(result.error).toBe("LLM_UNCERTAIN: unreachable");
   });
 
   it("uses OpenClaw when gateway config exists", () => {
@@ -218,16 +218,8 @@ describe("agent runtime selection", () => {
       workspaceSnapshot: initialWorkspace
     });
 
-    expect(result.runtimeMetadata?.usage).toEqual({
-      inputTokens: 101,
-      outputTokens: 23,
-      totalTokens: 124,
-      raw: {
-        prompt_tokens: 101,
-        completion_tokens: 23,
-        total_tokens: 124
-      }
-    });
+    expect(result.runtimeMetadata?.usage).toMatchObject({ inputTokens: 101, outputTokens: 23, totalTokens: 124 });
+    expect(JSON.stringify(result.runtimeMetadata?.usage)).not.toContain("must not be copied");
     expect(result.runtimeMetadata?.usageEstimate).toBeUndefined();
     expect(result.runtimeMetadata?.requestId).toBe("req-header-1");
     expect(result.runtimeMetadata?.responseId).toBe("chatcmpl-usage-1");

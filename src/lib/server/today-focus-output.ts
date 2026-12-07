@@ -1,4 +1,5 @@
 import { parseTodayFocus, type TodayContext } from "@/lib/today-context";
+import type { ModelStopReason } from "./model-call";
 
 /** Keep long presentation keys and record IDs out of the model's reference vocabulary. */
 export function todayFocusContract(context: TodayContext) {
@@ -16,8 +17,8 @@ export function todayFocusContract(context: TodayContext) {
     context: { ...context, sources },
     jsonSchema: { name: "today_focus", schema: { type: "object", additionalProperties: false,
       required: ["work", "mail"], properties: { work: list(false), mail: list(true) } } },
-    parse(text: string, stopReason?: string) {
-      if (["length", "max_tokens"].includes(stopReason ?? "")) return { value: null, failure: "truncated" };
+    parse(text: string, stopReason?: ModelStopReason) {
+      if (stopReason && stopReason !== "end") return { value: null, failure: "truncated" };
       let value;
       try { value = JSON.parse(text); } catch { return { value: null, failure: "invalid_json" }; }
       const parsed = parseTodayFocus(value, sources);

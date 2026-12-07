@@ -3,7 +3,7 @@ import { checkCalendarTransport } from "./calendar-transport";
 import {createManagerActionTools} from "./manager-action-tools";
 import {arithmeticTool,calculateExpression} from "./arithmetic-tool";
 import {createHash} from "node:crypto";
-import type {ModelTool} from "./direct-provider";
+import type {ModelTool} from "./model-call";
 import {retrieveEmailEvidence} from "./email-evidence";
 import {searchAgentMemoryDetailed,readAgentMemorySource,approvedAgentMemoryContext} from "./agent-memory";
 import {createSupabaseAdmin} from "./supabase-admin";

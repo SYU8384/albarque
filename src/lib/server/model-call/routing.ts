@@ -1,49 +1,49 @@
-import type { TriageRejectionCode } from "../agent-policy";
+import type { TriageRejectionCode } from "@/lib/agent-policy";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import {isRoutableLlm} from "../llm-canonical";
+import { isRoutableLlm } from "@/lib/llm-canonical";
 import { planLlmCandidates, type LlmSelection } from "@/lib/llm-routing";
 import { requiredLlmCapabilities, type LlmWorkflow } from "@/lib/llm-admin";
 import { estimateLunaCost, LUNA_COST_PRICING } from "@/lib/llm-cost";
 import { resolveTaskAttribution, type TaskAttribution } from "@/lib/task-spend";
 import type { AgentRuntimeUsage } from "@/lib/types";
-import { getLlmSnapshot } from "./llm-admin-store";
-import { createSupabaseAdmin } from "./supabase-admin";
-import { automaticGuard, automaticGuardError, automaticRevision, type AutomaticInference } from "./automatic-inference";
-import { hashTaskIdentity, recordTaskSpendStep } from "./task-spend-store";
+import { getLlmSnapshot } from "../llm-admin-store";
+import { createSupabaseAdmin } from "../supabase-admin";
+import { automaticGuard, automaticGuardError, automaticRevision, type AutomaticInference } from "../automatic-inference";
+import { hashTaskIdentity, recordTaskSpendStep } from "../task-spend-store";
+import { LlmCallFailure } from "./failure";
 
-export type LlmFailureCode = "capacity_request_too_large" | "capacity_wait" | "insufficient_balance" | "authentication_failed" | "rate_limited" | "unreachable" | "invalid_output" | "assessment_validation_failed";
-export type LlmFailureDiagnostic = { stage: "connection_resolution" | "provider_http" | "provider_stream" | "provider_response" | "runtime"; rejectionCode?: TriageRejectionCode; httpStatus?: number; requestId?: string; causeCode?: string; errorKind?: string };
-export class LlmCallFailure extends Error {
-  diagnostic?: LlmFailureDiagnostic;
-  activityUsage?: AgentRuntimeUsage;
-  usageLedgerIds?: string[];
-  constructor(public code: LlmFailureCode, public uncertain = false, public beforeInference = false) { super(code); }
-}
-class LlmRoutingFailure extends Error {
+/** A routing outcome other than success: LLM_BLOCKED or LLM_UNCERTAIN, with the last rejected value. */
+export class LlmRoutingFailure extends Error {
   constructor(message: string, public lastValue?: unknown) { super(message); }
 }
-type InferenceResult<T> = {
+export type InferenceResult<T> = {
   value: T; valid: boolean; rejectionCode?: TriageRejectionCode; validationFailure?: "assessment_validation_failed";
   inputTokens?: number; outputTokens?: number; usage?: AgentRuntimeUsage; activityUsage?: AgentRuntimeUsage;
   usageLedgerIds?: string[];
   requestId?: string; responseId?: string; promptBytes?: number;
 };
-type Routed<T> = { value: T; selection: LlmSelection; reused?: boolean };
+export type Routed<T> = { value: T; selection: LlmSelection; reused?: boolean };
 
 function safeNonNegativeCount(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
-export async function runWithLlmRouting<T>(options: {
+export type RoutingOptions = {
   workflow: LlmWorkflow; userId?: string; preferredModel?: string; preserveAssignment?: boolean;
   timeoutMs?: number; maxInferenceAttempts?: number; safeToRetry: boolean;
   capacityWaitSignal?: AbortSignal;
   beforeInference?: () => Promise<void>; usageContext?: Record<string, string | undefined>;
   taskAttribution?: TaskAttribution;
   capabilities?: string[]; allowVerifiedRecoveryProbe?: boolean; automaticInference?: AutomaticInference;
-  invoke: (selection: LlmSelection) => Promise<InferenceResult<T>>;
-}): Promise<Routed<T>> {
+};
+
+/**
+ * Leases a routed connection, runs one inference through `invoke`, records the
+ * activity row and task spend, settles automatic-inference accounting and
+ * updates connection health; then tries the next candidate when that is safe.
+ */
+export async function route<T>(options: RoutingOptions, invoke: (selection: LlmSelection) => Promise<InferenceResult<T>>): Promise<Routed<T>> {
   const db = createSupabaseAdmin();
   const snapshot = await getLlmSnapshot(true);
   if (options.automaticInference && !options.userId) throw new Error("LLM_BLOCKED: automatic_identity_required");
@@ -109,7 +109,7 @@ export async function runWithLlmRouting<T>(options: {
       let failure: LlmCallFailure | undefined;
       try {
         inferenceAttempts++;
-        observed = await options.invoke(selection);
+        observed = await invoke(selection);
         lastValue = observed.value;
         if (!observed.valid) {
           failure = new LlmCallFailure(observed.validationFailure ?? "invalid_output", !options.safeToRetry);
@@ -245,7 +245,7 @@ export async function runWithLlmRouting<T>(options: {
   if (blocked === "account_concurrency_limit" && inferenceAttempts === 0 && options.capacityWaitSignal) {
     await delay(2_000, undefined, { signal: options.capacityWaitSignal });
     options.capacityWaitSignal.throwIfAborted();
-    return runWithLlmRouting({ ...options, capacityWaitSignal: undefined });
+    return route({ ...options, capacityWaitSignal: undefined }, invoke);
   }
   throw new LlmRoutingFailure(`${uncertainOutcome ? "LLM_UNCERTAIN" : "LLM_BLOCKED"}: ${blocked}`, lastValue);
 }

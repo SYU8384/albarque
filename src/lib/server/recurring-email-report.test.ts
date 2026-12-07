@@ -2,9 +2,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { parseEmailReport, recurringEmailReport } from "./recurring-email-report";
 import { readRecurringRunEvidence } from "./recurring-run-evidence";
-const m = vi.hoisted(() => ({ resolve: vi.fn(), model: vi.fn(), route: vi.fn(), policy: vi.fn(), encrypt: vi.fn(), decrypt: vi.fn() }));
-vi.mock("./direct-provider", () => ({ callDirectModel: m.model, resolveDirectConnection: m.resolve }));
-vi.mock("./llm-routing", () => ({ runWithLlmRouting: m.route }));
+const m = vi.hoisted(() => ({ policy: vi.fn(), encrypt: vi.fn(), decrypt: vi.fn() }));
+vi.mock("./model-call", async original => ({ ...await original<object>(), callModel: (await import("./model-call/testing")).modelCalls.callModel }));
+import { modelCalls } from "./model-call/testing";
 vi.mock("./email-account-policy", async original => ({ ...await original<typeof import("./email-account-policy")>(), emailAccountPolicy: m.policy }));
 vi.mock("./user-data-keys", () => ({ encryptForUser: m.encrypt, decryptForUser: m.decrypt }));
 const id = "cccccccc-cccc-cccc-cccc-cccccccccccc";
@@ -29,8 +29,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.encrypt.mockResolvedValue("om_enc:v1:fixture");
   m.policy.mockResolvedValue(permitted);
-  m.route.mockImplementation(async options => { await options.beforeInference(); return options.invoke({ model: { model_key: "m" }, connection: { runtime_ref: "c", applied_version: 3 } }); });
-  m.model.mockResolvedValue({ text: JSON.stringify(reply), toolCalls: [], stopReason: "end_turn" });
+  modelCalls.reset().always({ text: JSON.stringify(reply) });
 });
 it("reads only owned incoming mail within the cursor and seals both the report and its verified references", async () => {
   const { db, reads } = database();
@@ -40,8 +39,8 @@ it("reads only owned incoming mail within the cursor and seals both the report a
   const saved = JSON.parse(m.encrypt.mock.calls[0][1]);
   expect(saved.report).toBe(reply.overview);
   expect(saved.matches[0]).toMatchObject({ url: "/inbox?message=" + id, title: "Appointment", summary: "A hiring update." });
-  expect(JSON.stringify(m.route.mock.calls[0][0].usageContext)).not.toContain("hiring");
-  expect(m.model.mock.calls[0][0].tools).toBeUndefined();
+  expect(JSON.stringify(modelCalls.requests[0].usageContext)).not.toContain("hiring");
+  expect(modelCalls.turns[0].tools).toBeUndefined();
   m.decrypt.mockResolvedValue(JSON.stringify(saved));
   const result = await readRecurringRunEvidence("owner", { id: "run", source: "email", outcome: "matched", created_at: input.until,
     matches: [], report_ciphertext: "om_enc:v1:fixture" }, db);
@@ -52,13 +51,13 @@ it("reads only owned incoming mail within the cursor and seals both the report a
 it("never infers from opted-out messages or represents a disconnected mailbox as an empty inbox", async () => {
   m.policy.mockResolvedValue({ ...permitted, ai_enabled: false });
   expect((await recurringEmailReport(input, database().db)).hasMatches).toBe(false);
-  expect(m.model).not.toHaveBeenCalled();
+  expect(modelCalls.turns).toHaveLength(0);
   await expect(recurringEmailReport(input, database([], []).db)).rejects.toThrow("MAILBOX_UNAVAILABLE");
 });
 it("stops if mailbox consent changes before inference or after inference", async () => {
   m.policy.mockResolvedValueOnce(permitted).mockResolvedValueOnce({ ...permitted, automation_revision: 2 });
   await expect(recurringEmailReport(input, database().db)).rejects.toThrow("policy changed");
-  expect(m.model).not.toHaveBeenCalled();
+  expect(modelCalls.turns).toHaveLength(0);
   m.policy.mockResolvedValueOnce(permitted).mockResolvedValueOnce(permitted).mockResolvedValueOnce({ ...permitted, enabled: false });
   await expect(recurringEmailReport(input, database().db)).rejects.toThrow("policy changed");
 });

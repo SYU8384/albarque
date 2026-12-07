@@ -1,7 +1,6 @@
 import { LLM_WORKFLOWS } from "@/lib/llm-admin";
 import { aiCatalogProvider, isLoopbackAddress, resolveCatalogModel } from "./ai-catalog";
-import { callDirectModel, type DirectConnection } from "./direct-provider";
-import { LlmCallFailure } from "./llm-routing";
+import { callConnection, LlmCallFailure, type ModelProtocol } from "./model-call";
 import { decryptSecret, encryptSecret, maskSecret } from "./secret-crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 
@@ -21,7 +20,7 @@ export const LOCAL_AI_RUNTIME_REF = "local-ai";
 /** A catalog provider id, such as "openai" or "opencode-go", or "compatible" for an address the user enters. */
 export type LocalAiProvider = string;
 export type LocalAiInput = { provider: LocalAiProvider; baseUrl?: string; apiKey?: string; model: string };
-type Protocol = NonNullable<DirectConnection["protocol"]>;
+type Protocol = ModelProtocol;
 type StoredConfig = { provider: LocalAiProvider; baseUrl: string; apiKey: string; model: string; protocol: Protocol };
 export type LocalAiStatus =
   | { configured: false }
@@ -91,22 +90,17 @@ function checkedAddress(address: string) {
   return url.toString().replace(/\/$/, "");
 }
 
-function connectionOf(config: StoredConfig): DirectConnection {
+function connectionOf(config: StoredConfig): { baseUrl: string; apiKey: string; protocol: ModelProtocol } {
   return { baseUrl: config.baseUrl, apiKey: config.apiKey, protocol: config.protocol };
 }
 
 /** One short request, so a wrong key or model is caught before any feature uses it. */
-export async function testLocalAiConfig(config: StoredConfig, call: typeof callDirectModel = callDirectModel) {
+export async function testLocalAiConfig(config: StoredConfig, call: typeof callConnection = callConnection) {
   try {
-    const result = await call({
-      connection: connectionOf(config),
-      model: config.model,
-      messages: [
-        { role: "system", content: "You are checking a connection. Reply with the JSON object {\"ok\": true} and nothing else." },
-        { role: "user", content: "Check." },
-      ],
-      signal: AbortSignal.timeout(45_000),
-    });
+    const result = await call(connectionOf(config), config.model, { messages: [
+      { role: "system", content: "You are checking a connection. Reply with the JSON object {\"ok\": true} and nothing else." },
+      { role: "user", content: "Check." },
+    ] });
     if (!result.text.trim() && !result.toolCalls.length) throw new LocalAiError("invalid_output");
   } catch (error) {
     if (error instanceof LocalAiError) throw error;
@@ -142,7 +136,7 @@ function applyEnvironment(config: StoredConfig | null) {
 }
 
 /** The saved provider's connection and model, for features that call it directly (web search). */
-export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: DirectConnection; model: string } | null> {
+export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string } | null> {
   const stored = await readStored(db);
   return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model } : null;
 }

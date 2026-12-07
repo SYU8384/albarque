@@ -3,22 +3,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseRankedFindings, rankRecurringFindings } from "./recurring-finding-ranking";
 import { searchAgentMemoryDetailed } from "./agent-memory";
 import { searchKnowledgeFilePassages } from "./knowledge-file-context";
-import { callDirectModel, resolveDirectConnection } from "./direct-provider";
+import { modelCalls } from "./model-call/testing";
 import { invokeProductWebTool } from "./product-web-tools";
 
 const db = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn(), eq: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn() }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => db }));
 vi.mock("./agent-memory", () => ({ searchAgentMemoryDetailed: vi.fn() }));
 vi.mock("./knowledge-file-context", () => ({ searchKnowledgeFilePassages: vi.fn() }));
-vi.mock("./direct-provider", () => ({ callDirectModel: vi.fn(), resolveDirectConnection: vi.fn() }));
+vi.mock("./model-call", async original => ({ ...await original<object>(), callModel: (await import("./model-call/testing")).modelCalls.callModel }));
 vi.mock("./product-web-tools", () => ({ invokeProductWebTool: vi.fn() }));
-vi.mock("./llm-routing", () => ({
-  runWithLlmRouting: async (options: { invoke: Function }) => options.invoke({
-    connection: { runtime_ref: "owned", applied_version: 2 }, model: { model_key: "model" },
-  }),
-}));
 
 beforeEach(() => {
+  modelCalls.reset();
   for (const method of [db.rpc, db.select, db.eq, db.or, db.order]) method.mockReturnValue(db);
   db.limit.mockResolvedValue({ data: [], error: null });
 });
@@ -34,8 +30,7 @@ it("retrieves owned knowledge for a public search and uses it only in a tool-fre
   vi.mocked(invokeProductWebTool).mockResolvedValue({ text: page.text });
   vi.mocked(searchAgentMemoryDetailed).mockResolvedValue({ sources: [], semantic: "disabled" });
   vi.mocked(searchKnowledgeFilePassages).mockResolvedValue([context]);
-  vi.mocked(resolveDirectConnection).mockResolvedValue({ baseUrl: "https://fixture.example", apiKey: "test" });
-  vi.mocked(callDirectModel).mockResolvedValue({ stopReason: "stop", text: JSON.stringify({ findings: [notice], excluded: [] }), toolCalls: [] });
+  modelCalls.reply({ text: JSON.stringify({ findings: [notice], excluded: [] }) });
   const [ranked] = await rankRecurringFindings(input, [hit]);
   expect(ranked).toMatchObject({ summary: notice.summary, recommendation: notice.recommendation, contextSources: [
     { kind: "file", id: "cv", title: "CV.docx", quote: "Comparative institutions" },
@@ -50,7 +45,7 @@ it("retrieves owned knowledge for a public search and uses it only in a tool-fre
   const publicRequest = vi.mocked(invokeProductWebTool).mock.calls[0][0];
   expect(publicRequest.args).toEqual({ url: hit.url, maxChars: 4500 });
   expect(JSON.stringify(publicRequest)).not.toContain(context.text);
-  const privateCall = vi.mocked(callDirectModel).mock.calls[0][0];
+  const privateCall = modelCalls.turns[0];
   expect(privateCall.tools).toBeUndefined();
   expect(privateCall.messages[1].content).toContain(context.text);
 });
@@ -73,7 +68,7 @@ it("skips empty searches and refuses to publish a failed read as an empty run", 
   vi.mocked(searchKnowledgeFilePassages).mockResolvedValue([]);
   vi.mocked(invokeProductWebTool).mockRejectedValue(new Error("unavailable"));
   await expect(rankRecurringFindings(input, [hit])).rejects.toThrow("RECURRING_SOURCE_UNAVAILABLE");
-  expect(callDirectModel).not.toHaveBeenCalled();
+  expect(modelCalls.turns).toHaveLength(0);
 });
 it("uses the owner's search instructions without adding a career profile", async () => {
   const query = "Track new park opening dates";
