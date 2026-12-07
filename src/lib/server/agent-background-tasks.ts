@@ -7,7 +7,7 @@ import {openCodeTenant,openCodeExecutor,openCodeTaskIds,openCodeProviderId} from
 import {createNativeAgentRuntime} from "./native-agent-runtime";
 import {resolveAgentInvocation} from "./agent-invocation";
 import {guardGeneratedEmailDrafts} from "./email-draft-quality";
-import {normalizeRuntimeUsage} from "../agent-usage-normalization";
+import {plainUsage,runtimeUsage} from "./model-usage";
 import {recordAgentUsageEvent} from "./agent-usage";
 import {recordTaskSpendStep} from "./task-spend-store";
 import {getWorkspaceForUser} from "./workspace-store";
@@ -133,7 +133,7 @@ export async function processClaimedAgentTask(job:TaskRow,db:DB=createSupabaseAd
       }
       const parsed=parseAgentResponse(state.text);
       const result=await guardGeneratedEmailDrafts(parsed,{mode:"chat",userMessage:job.prompt},async()=>({reply:"",citations:[],proposedMutations:[],error:"BACKGROUND_REVIEW_UNAVAILABLE"}),0);
-      result.runtimeMetadata={...result.runtimeMetadata,connectionId:job.runtime_config?.connectionId,modelId:job.runtime_config?.modelId,model:job.runtime_config?.id,usage:normalizeRuntimeUsage({input_tokens:state.usage?.input,output_tokens:state.usage?.output})};
+      result.runtimeMetadata={...result.runtimeMetadata,connectionId:job.runtime_config?.connectionId,modelId:job.runtime_config?.modelId,model:job.runtime_config?.id,usage:runtimeUsage(plainUsage(state.usage?.input,state.usage?.output))};
       await recordAgentUsageEvent({userId:job.user_id,mode:"chat",source:"chat",runtimeId:"opencode",contextIds:{jobId:job.id},response:result});
       const finishedAt=new Date().toISOString();
       const startedMs=Date.parse(job.runtime_prompt_started_at??job.created_at);

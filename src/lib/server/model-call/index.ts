@@ -1,6 +1,6 @@
 import type { LlmSelection } from "@/lib/llm-routing";
 import type { LlmWorkflow } from "@/lib/llm-admin";
-import { LlmCostMeter } from "@/lib/llm-cost";
+import { UsageMeter } from "../model-usage";
 import { formatTaskHeader, resolveTaskAttribution } from "@/lib/task-spend";
 import { ADAPTERS, modelCanSearchWeb, type Protocol, type ResolvedConnection } from "./adapters";
 import { resolveConnection } from "./connection";
@@ -59,18 +59,6 @@ export function workflowEffort(workflow: LlmWorkflow): ModelEffort {
   }
 }
 
-/** The provider-shaped counts the cost meter reads. */
-function meterUsage(usage: ModelUsage) {
-  const input = usage.freshInputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
-  const long = usage.cacheWrite12hTokens;
-  return {
-    prompt_tokens: input, completion_tokens: usage.outputTokens, total_tokens: input + usage.outputTokens,
-    prompt_tokens_details: { cached_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
-      ...(long !== undefined ? { cache_write_tokens_details: { ttl_30m_tokens: usage.cacheWriteTokens - long, ttl_12h_tokens: long } } : {}) },
-    completion_tokens_details: { reasoning_tokens: usage.reasoningTokens },
-  };
-}
-
 function addUsage(total: ModelUsage | undefined, next: ModelUsage): ModelUsage {
   if (!total) return { ...next };
   return {
@@ -88,7 +76,8 @@ type SessionOptions = {
 
 function openSession(options: SessionOptions) {
   const { selection } = options;
-  const meter = new LlmCostMeter(selection.model.model_key);
+  // Priced as each request arrives; the address, once resolved, tells whether the model runs on this computer.
+  const meter = new UsageMeter({ provider: selection.connection.provider, modelKey: selection.model.model_key });
   const ledger: string[] = [];
   let total: ModelUsage | undefined, complete = true, sends = 0, recorded = false, responseId: string | undefined;
   let connection: Promise<ResolvedConnection> | undefined;
@@ -100,6 +89,7 @@ function openSession(options: SessionOptions) {
       options.signal.throwIfAborted();
       connection ??= resolveConnection(selection.connection.runtime_ref, selection.connection.applied_version, selection.model.model_key);
       const resolved = await connection;
+      meter.target.baseUrl = resolved.baseUrl;
       if (turn.webSearch && !modelCanSearchWeb(resolved.protocol, selection.model.model_key)) {
         // This connection cannot serve the request at all: try another without touching its health.
         const failure = new LlmCallFailure("invalid_output", false, true);
@@ -133,7 +123,7 @@ function openSession(options: SessionOptions) {
     usage: () => complete ? total : undefined,
     record(usage) {
       recorded = true;
-      meter.add(usage ? meterUsage(usage) : undefined);
+      meter.add(usage);
       if (usage) total = addUsage(total, usage);
       else complete = false;
     },

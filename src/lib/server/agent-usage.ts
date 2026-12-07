@@ -1,5 +1,4 @@
 import type { AgentMode, AgentResponsePayload } from "@/lib/types";
-export { normalizeRuntimeUsage } from "@/lib/agent-usage-normalization";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 type SupabaseLike = ReturnType<typeof createSupabaseAdmin>;

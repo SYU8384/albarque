@@ -1,5 +1,5 @@
 import type { TriageRejectionCode } from "@/lib/agent-policy";
-import type { AgentRuntimeUsage } from "@/lib/types";
+import type { CallUsage } from "../model-usage";
 
 export type LlmFailureCode = "capacity_request_too_large" | "capacity_wait" | "insufficient_balance" | "authentication_failed" | "rate_limited" | "unreachable" | "invalid_output" | "assessment_validation_failed";
 export type LlmFailureDiagnostic = { stage: "connection_resolution" | "provider_http" | "provider_stream" | "provider_response" | "runtime"; rejectionCode?: TriageRejectionCode; httpStatus?: number; requestId?: string; causeCode?: string; errorKind?: string };
@@ -11,7 +11,7 @@ export type LlmFailureDiagnostic = { stage: "connection_resolution" | "provider_
  */
 export class LlmCallFailure extends Error {
   diagnostic?: LlmFailureDiagnostic;
-  activityUsage?: AgentRuntimeUsage;
+  activityUsage?: CallUsage;
   usageLedgerIds?: string[];
   constructor(public code: LlmFailureCode, public uncertain = false, public beforeInference = false) { super(code); }
 }

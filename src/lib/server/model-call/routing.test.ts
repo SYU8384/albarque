@@ -298,7 +298,7 @@ it("records metered paid usage even when a later tool-loop inference fails", asy
     return { value: "never", valid: true };
   } })).rejects.toThrow("LLM_UNCERTAIN: unreachable");
   expect(fetcher).toHaveBeenCalledTimes(2);
-  expect(mocks.writes.find(write => write.table === "llm_request_activity")?.value).toMatchObject({ user_id: "owner", outcome: "unreachable", input_tokens: 1000, output_tokens: 100, usage_details: { cost_priced_calls: 1, cost_unpriced_calls: 1 } });
+  expect(mocks.writes.find(write => write.table === "llm_request_activity")?.value).toMatchObject({ user_id: "owner", outcome: "unreachable", input_tokens: 1000, output_tokens: 100, cost_source: "unpriced", cost_nano_usd: null, usage_details: { priced_calls: 1, unpriced_calls: 1 } });
 });
 it("uses a configured alternative after an uncertain read-only transport failure while retaining the failed attempt",async()=>{
  const invoke=vi.fn().mockRejectedValueOnce(new LlmCallFailure("unreachable",true)).mockResolvedValueOnce({value:"recovered",valid:true});

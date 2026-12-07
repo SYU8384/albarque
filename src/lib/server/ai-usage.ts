@@ -1,13 +1,12 @@
 import { LOCAL_USER_ID } from "@/lib/local-user";
 import { createSupabaseAdmin } from "./supabase-admin";
-import { callCostUsd, modelPrice } from "./ai-pricing";
-import { LOCAL_AI_RUNTIME_REF, localAiTarget } from "./local-ai";
+import { storedCostUsd } from "./model-usage";
 
 /**
- * The AI usage page: tokens and an estimated cost for each task the assistant
- * ran, from the activity row written for every model call (llm-routing.ts).
- * Costs use list prices from the bundled catalog; a call to a model with no
- * known price counts as unpriced rather than free.
+ * The AI usage page: tokens and cost for each task the assistant ran, from the
+ * activity row written for every model call. The cost was priced when the row
+ * was written (model-usage.ts); a call with no known price counts as unpriced
+ * rather than free.
  */
 
 export const USAGE_PERIODS = [7, 30, 90] as const;
@@ -25,6 +24,8 @@ export type UsageActivityRow = {
   connection_id: string | null;
   context_ids: Record<string, unknown> | null;
   usage_details: Record<string, unknown> | null;
+  cost_nano_usd?: number | string | null;
+  cost_source?: string | null;
 };
 export type UsageModelRow = { id: string; model_key: string; name: string; connection_id: string };
 export type UsageConnectionRow = { id: string; provider: string; name: string; runtime_ref?: string | null };
@@ -34,16 +35,6 @@ export type { UsageDay, UsageModel, UsageSummary, UsageTask, UsageTotals };
 
 const zero = (): UsageTotals => ({ calls: 0, failedCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unpricedCalls: 0 });
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0);
-
-/** Cached prompt tokens, wherever the provider reports them. */
-export function cachedInputTokens(details: Record<string, unknown> | null | undefined) {
-  if (!details) return 0;
-  const nested = (key: string) => {
-    const value = details[key];
-    return value && typeof value === "object" ? count((value as Record<string, unknown>).cached_tokens) : 0;
-  };
-  return count(details.cost_cached_tokens) || count(details.cached_tokens) || count(details.cache_read_input_tokens) || nested("prompt_tokens_details") || nested("input_tokens_details");
-}
 
 function add(target: UsageTotals, call: { failed: boolean; input: number; output: number; cost: number | null }) {
   target.calls += 1;
@@ -62,8 +53,6 @@ export function summarizeUsage(input: {
   days: number;
   since: Date;
   truncated?: boolean;
-  /** The provider saved in Settings, whose address says whether its model runs on this computer. */
-  local?: { baseUrl: string; model: string } | null;
 }): UsageSummary {
   const models = new Map(input.models.map((model) => [model.id, model]));
   const connections = new Map(input.connections.map((connection) => [connection.id, connection]));
@@ -77,12 +66,7 @@ export function summarizeUsage(input: {
     const connection = connections.get(row.connection_id ?? model?.connection_id ?? "");
     const inputTokens = count(row.input_tokens);
     const outputTokens = count(row.output_tokens);
-    // A call stopped before it reached the model used nothing.
-    const reached = inputTokens + outputTokens > 0;
-    // Only for the model in use now: earlier ones may have been served elsewhere.
-    const current = connection?.runtime_ref === LOCAL_AI_RUNTIME_REF && input.local?.model === model?.model_key;
-    const price = model ? modelPrice(connection?.provider, model.model_key, current ? input.local?.baseUrl : undefined) : null;
-    const cost = !reached ? 0 : price ? callCostUsd(price, { inputTokens, outputTokens, cachedInputTokens: cachedInputTokens(row.usage_details), cacheWriteInputTokens: count(row.usage_details?.cost_cache_write_tokens) }) : null;
+    const cost = storedCostUsd(row, () => model ? { provider: connection?.provider, modelKey: model.model_key } : null);
     const call = { failed: row.outcome !== "success", input: inputTokens, output: outputTokens, cost };
     add(totals, call);
 
@@ -135,7 +119,7 @@ export async function getAiUsage(userId: string, days: UsagePeriod, db: Db = cre
   const owner = userId === LOCAL_USER_ID ? `user_id.eq.${userId},user_id.is.null` : `user_id.eq.${userId}`;
   const { data: rows, error } = await db
     .from("llm_request_activity")
-    .select("created_at,workflow,outcome,input_tokens,output_tokens,model_id,connection_id,context_ids,usage_details")
+    .select("created_at,workflow,outcome,input_tokens,output_tokens,model_id,connection_id,context_ids,usage_details,cost_nano_usd,cost_source")
     .or(owner)
     .gte("created_at", since.toISOString())
     .order("created_at", { ascending: false })
@@ -155,10 +139,7 @@ export async function getAiUsage(userId: string, days: UsagePeriod, db: Db = cre
     ? await db.from("llm_connections").select("id,provider,name,runtime_ref").in("id", connectionIds)
     : { data: [], error: null };
   if (connectionError) throw new Error(`Could not read AI connections: ${connectionError.message}`);
-  // Without a saved provider (or outside the desktop app) there is no address to read.
-  const target = await localAiTarget(db).catch(() => null);
   return summarizeUsage({
-    local: target ? { baseUrl: target.connection.baseUrl, model: target.model } : null,
     rows: activity,
     models: (models ?? []) as UsageModelRow[],
     connections: (connections ?? []) as UsageConnectionRow[],
