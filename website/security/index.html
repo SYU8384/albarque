@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security | Albarque</title>
+  <meta name="description" content="How Albarque protects mail and keys on your computer, and how to report a problem.">
+  <link rel="canonical" href="https://albarque.com/security/">
+  <link rel="icon" href="/assets/albarque-icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="plain-header">
+    <header class="nav wrap">
+      <a class="brand" href="/"><img src="/assets/albarque-icon-192.png" alt="" width="38" height="38">Albarque</a>
+      <a class="button button-sea" href="/#download">Download</a>
+    </header>
+  </div>
+  <main class="wrap">
+    <article class="text">
+      <h1>Security</h1>
+      <p class="updated">Effective 8 December 2026</p>
+<h2>How your data is protected</h2>
+<ul>
+  <li>Your data stays in a folder on your computer. Albarque has no server of its own.</li>
+  <li>Mail passwords, sign-in tokens and AI keys are encrypted with a key held in your system’s keychain (Windows Credential Manager, macOS Keychain or a Linux keyring). The app’s settings warn you when no keyring is available.</li>
+  <li>The app’s built-in server listens only on your computer and answers only the Albarque window.</li>
+  <li>Replies the Manager prepares are not sent without your approval.</li>
+</ul>
+<p>Encrypting passwords and keys does not encrypt the whole data folder. Use your system’s disk encryption and screen lock to protect the mail stored there.</p>
+
+<h2>Where the data folder is</h2>
+<table>
+  <tr><th>System</th><th>Folder</th></tr>
+  <tr><td>Windows</td><td><code>%APPDATA%\Albarque</code></td></tr>
+  <tr><td>macOS</td><td><code>~/Library/Application Support/Albarque</code></td></tr>
+  <tr><td>Linux</td><td><code>~/.config/Albarque</code></td></tr>
+</table>
+
+<h2>Reporting a problem</h2>
+<p>Please don’t post security problems in public. Email <a href="mailto:security@albarque.com">security@albarque.com</a> with the version, your system and the steps that show the problem. We’ll reply within a week, keep you informed while we fix it, and credit you in the release unless you’d rather we didn’t.</p>
+<p>Only the latest release gets security fixes.</p>
+    </article>
+  </main>
+  <footer class="footer wrap">
+    <span>© 2026 Albarque</span>
+    <nav aria-label="Legal and support">
+      <a href="mailto:support@albarque.com">Support</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+      <a href="/security/">Security</a>
+    </nav>
+  </footer>
+</body>
+</html>

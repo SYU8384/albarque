@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Albarque: email with an assistant, on your own computer</title>
+  <meta name="description" content="A desktop email client with an AI assistant that sorts mail, drafts replies and keeps track of what you owe people. Your mail stays on your computer. Windows, macOS and Linux.">
+  <link rel="canonical" href="https://albarque.com/">
+  <link rel="icon" href="/assets/albarque-icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/albarque-icon-192.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://albarque.com/">
+  <meta property="og:title" content="Albarque: email with an assistant, on your own computer">
+  <meta property="og:description" content="Sorts your mail, drafts replies and keeps track of what you owe people. Nothing is sent without your approval.">
+  <meta property="og:image" content="https://albarque.com/assets/albarque-icon-512.png">
+  <meta name="theme-color" content="#9c4328">
+  <link rel="preload" href="/assets/fraunces-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="sky">
+    <header class="nav wrap">
+      <a class="brand" href="/"><img src="/assets/albarque-icon-192.png" alt="" width="38" height="38">Albarque</a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#your-data">Your data</a>
+      </nav>
+      <a class="button button-sail" href="#download">Download</a>
+    </header>
+
+    <main id="main" class="hero wrap">
+      <div class="hero-copy">
+        <h1>Email that keeps track of what you owe people.</h1>
+        <p>Albarque is a desktop email client with an AI assistant called the Manager. It sorts new mail, drafts replies in your voice and turns messages into tasks, calendar entries and notes. Nothing is sent until you approve it.</p>
+        <div class="actions">
+          <a class="button button-sail" href="#download" data-download>Download Albarque</a>
+          <a class="button button-line" href="#how-it-works">See how it works</a>
+        </div>
+        <p class="note">For Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
+      </div>
+
+      <div class="scene" role="img" aria-label="Example: an email asking to move a workshop, the Manager's answer, and a reply draft, task and calendar hold waiting for approval">
+        <div class="sheet sheet-mail">
+          <div class="sheet-head"><span>Inbox</span><span>10:14</span></div>
+          <div class="mail">
+            <span class="avatar">MC</span>
+            <div><strong>Mia Chen</strong><span>Q4 workshop: schedule and materials</span><span>Could we move the workshop to Thursday? I attached the revised brief.</span></div>
+          </div>
+        </div>
+        <div class="sheet sheet-chat">
+          <div class="sheet-head"><span>Manager</span></div>
+          <p class="question">What needs my attention before Friday?</p>
+          <p class="answer">Confirm Thursday with Mia. I’ve drafted a reply and a calendar hold for you to check.</p>
+        </div>
+        <div class="sheet sheet-review">
+          <ul class="prepared">
+            <li>Reply draft <span>to Mia Chen</span></li>
+            <li>Task <span>Read the revised brief</span></li>
+            <li>Calendar hold <span>Thursday, 2:00 PM</span></li>
+          </ul>
+          <p class="approve">Waiting for your approval</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="sea">
+    <div class="promises wrap">
+      <div><strong>You decide</strong><p>The Manager proposes replies and changes. You approve, edit or reject them.</p></div>
+      <div><strong>Your computer holds it</strong><p>Mail, notes and settings live in a folder on your machine. There is no Albarque account.</p></div>
+      <div><strong>You pick the AI</strong><p>Use your own key with a hosted provider, or run a model locally.</p></div>
+    </div>
+  </div>
+
+  <section class="section wrap" id="how-it-works" aria-labelledby="how-title">
+    <div class="heading">
+      <h2 id="how-title">From one email to a finished reply</h2>
+      <p>Follow Mia’s message through the app.</p>
+    </div>
+    <div class="tour">
+      <div class="tabs" role="tablist" aria-label="Steps">
+        <button role="tab" id="tab-1" aria-controls="step-1" aria-selected="true">Arrives</button>
+        <button role="tab" id="tab-2" aria-controls="step-2" aria-selected="false" tabindex="-1">Sorted</button>
+        <button role="tab" id="tab-3" aria-controls="step-3" aria-selected="false" tabindex="-1">Ask</button>
+        <button role="tab" id="tab-4" aria-controls="step-4" aria-selected="false" tabindex="-1">Approve</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="step-1" aria-labelledby="tab-1">
+        <div><h3>The message lands in one inbox</h3><p>Gmail, Outlook and other IMAP accounts arrive together, so you don’t have to check each one.</p></div>
+        <div class="example"><div class="mail"><span class="avatar">MC</span><div><strong>Mia Chen</strong><span>Q4 workshop: schedule and materials</span><span>Could we move the workshop to Thursday? I attached the revised brief and need your confirmation.</span></div></div></div>
+      </div>
+      <div class="panel" role="tabpanel" id="step-2" aria-labelledby="tab-2" hidden>
+        <div><h3>It is marked as needing you</h3><p>Albarque sorts new mail and links the conversation to the person, the project and any dates in it.</p></div>
+        <div class="example"><ul class="prepared"><li>Status <span>Needs action</span></li><li>Person <span>Mia Chen</span></li><li>Project <span>Q4 workshop</span></li><li>Date found <span>Thursday</span></li></ul></div>
+      </div>
+      <div class="panel" role="tabpanel" id="step-3" aria-labelledby="tab-3" hidden>
+        <div><h3>Ask instead of rereading</h3><p>The Manager answers from your mail and work, and Today gives you a daily briefing.</p></div>
+        <div class="example"><p class="question">What am I waiting on, and what is waiting on me?</p><p class="answer">Mia needs your answer about Thursday. The revised brief is attached to the message.</p></div>
+      </div>
+      <div class="panel" role="tabpanel" id="step-4" aria-labelledby="tab-4" hidden>
+        <div><h3>Check it, then send</h3><p>The draft and the calendar entry wait for you. Change the wording or throw them away.</p></div>
+        <div class="example"><p>Hi Mia, Thursday works. Shall we start at 2:00? I’ll read the new brief before then.</p><p class="approve">Not sent. Waiting for your approval.</p></div>
+      </div>
+    </div>
+    <p class="fiction">An invented example. This page connects to no mailbox and calls no AI model.</p>
+  </section>
+
+  <section class="section wrap" id="features" aria-labelledby="features-title">
+    <div class="heading"><h2 id="features-title">What’s in the app</h2></div>
+    <ul class="features">
+      <li><h3>Mail</h3><div><p>Gmail, Outlook and other IMAP accounts in one inbox, with categories, rules, saved replies and scheduled sending.</p><p>Albarque runs on your computer, so a scheduled message goes out while the app is running.</p></div></li>
+      <li><h3>The Manager</h3><div><p>Ask about your mail and work, read a daily briefing on Today, and review the replies and changes it proposes.</p></div></li>
+      <li><h3>Projects, calendar and people</h3><div><p>Conversations are linked to projects, events are picked out of mail, and Albarque keeps a record of the people you write to.</p></div></li>
+      <li><h3>Your choice of AI</h3><div><p>Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model on your computer through Ollama or LM Studio.</p><p>Settings shows the tokens each task used and an estimate of what it cost. A hosted provider bills you directly.</p></div></li>
+      <li><h3>Updates itself</h3><div><p>Installed copies check for new releases and update themselves.</p><p>On Linux this works with the AppImage. The .deb package updates through your package manager.</p></div></li>
+    </ul>
+  </section>
+
+  <section class="data" id="your-data" aria-labelledby="data-title">
+    <div class="wrap">
+      <div class="heading">
+        <h2 id="data-title">Where your mail goes</h2>
+        <p>Albarque has no server of its own, so we never receive your mail, your notes or your keys.</p>
+      </div>
+      <div class="route">
+        <div class="computer">
+          <h3>Your computer</h3>
+          <p>Mail, notes and settings stay in Albarque’s data folder. Mail passwords and AI keys are encrypted with a key kept in your system’s keychain.</p>
+        </div>
+        <ul class="destinations">
+          <li><strong>Your mail provider</strong><span>to fetch and send mail</span></li>
+          <li><strong>The AI provider you choose</strong><span>the text needed for each AI task, or nothing if the model runs locally</span></li>
+          <li><strong>Services you connect</strong><span>such as a calendar or web search, only if you set them up</span></li>
+        </ul>
+      </div>
+      <p class="data-more">The app also downloads its own updates from GitHub and a public list of AI models and prices from models.dev. The <a href="/privacy/">privacy policy</a> and <a href="/security/">security page</a> give the details.</p>
+    </div>
+  </section>
+
+  <section class="section wrap" id="download" aria-labelledby="download-title">
+    <div class="heading">
+      <h2 id="download-title">Download Albarque</h2>
+      <p>Free software under the GNU Affero General Public License v3.0.</p>
+    </div>
+    <div class="platforms">
+      <div class="platform" data-os="windows">
+        <h3>Windows</h3>
+        <p>Installer (.exe)</p>
+        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for Windows</a>
+      </div>
+      <div class="platform" data-os="mac">
+        <h3>macOS</h3>
+        <p>Disk image (.dmg)</p>
+        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for macOS</a>
+      </div>
+      <div class="platform" data-os="linux">
+        <h3>Linux</h3>
+        <p>AppImage or .deb</p>
+        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for Linux</a>
+      </div>
+    </div>
+    <p class="unsigned">The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper will warn you the first time you open Albarque. Keep your own backups while it is in early development.</p>
+  </section>
+
+  <footer class="footer wrap">
+    <span>© 2026 Albarque</span>
+    <nav aria-label="Legal and support">
+      <a href="mailto:support@albarque.com">Support</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+      <a href="/security/">Security</a>
+    </nav>
+  </footer>
+
+  <script src="/main.js" defer></script>
+</body>
+</html>
