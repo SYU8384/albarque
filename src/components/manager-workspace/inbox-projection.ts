@@ -21,9 +21,9 @@ type InboxProjectionOptions = {
 };
 
 /**
- * Connects a mounted Inbox to its projection store. The store owns the pages, counts, read state and
- * requests; this hook hands it the surface's inputs, re-renders on its snapshots, and turns its
- * error events into toasts.
+ * Connects a mounted Inbox to its projection store. The store owns the pages, counts, read state,
+ * requests and commands; this hook hands it the surface's inputs, re-renders on its snapshots, and
+ * turns its error events into toasts. The surface sets the store's command host itself.
  */
 export function useInboxProjection({
   userId, active, readerMessageId, inboxPreferencesReady, mailSetupReady,
@@ -72,12 +72,7 @@ export function useInboxProjection({
     prefetchInboxPage: (query: InboxQuery) => store.prefetch(query),
     clearInboxCache: () => store.clearCache(),
     acceptStartupPage: store.acceptStartupPage.bind(store),
-    cancelPagination: () => store.cancelPagination(),
-    reconcileReadStateInPages: () => store.reconcileReadState(),
-    refreshExactInboxCountsWithoutCollapsingPages: () => store.refreshExactCounts(),
     refreshNavigationCounts: () => store.refreshNavigationCounts(),
-    fenceReadCaches: () => store.fenceReadCaches(),
-    publishNavigationCounts: store.publishNavigationCounts.bind(store),
     noteExternalMessageChange: () => store.noteExternalMessageChange(),
     setInboxLiveUpdateNotice: (value: boolean) => store.setLiveUpdateNotice(value),
     retryInbox: () => store.retry(),
@@ -96,6 +91,8 @@ export function useInboxProjection({
     inboxError: state.error,
     inboxCountError: state.countError,
     inboxLiveUpdateNotice: state.liveUpdateNotice,
+    pendingPinMessageIds: state.pendingPins,
+    bulkActionBusy: state.bulkActionBusy,
     inboxPageStore: store.pages,
     readState: store.readState,
     activeInboxQueryRef: store.activeQueryRef,
