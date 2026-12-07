@@ -154,7 +154,6 @@ import {
   type InboxQuery,
 } from "./inbox-cache";
 
-import { isCurrentInboxResponse, mergeInboxPage } from "./inbox-projection";
 
 function isCompactInboxViewport() {
   return (

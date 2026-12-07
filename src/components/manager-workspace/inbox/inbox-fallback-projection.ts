@@ -1,4 +1,4 @@
-import type { BulkEmailMessageAction, EmailTriageV2, EmailMessageCommand, InboxMessageListItem, InboxRecommendedAction, MailStatus, PendingEmailDraft, RoutedEmailMessage } from "@/lib/types";
+import type { EmailTriageV2, InboxMessageListItem, InboxRecommendedAction, MailStatus, PendingEmailDraft, RoutedEmailMessage } from "@/lib/types";
 import { emptyInboxCounts, type InboxPage } from "../inbox-cache";
 import { formatShortDate } from "./inbox-format";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -186,55 +186,6 @@ export function fallbackUrgencyReasons(triage: EmailTriageV2) {
   if (triage.dueAt && !reasons.some((reason) => reason.startsWith("Due ")))
     reasons.push(`Due ${formatShortDate(triage.dueAt)}`);
   return reasons;
-}
-
-export function mailStatusForEmailCommand(
-  command: EmailMessageCommand,
-): MailStatus | null {
-  switch (command) {
-    case "archive":
-      return "done";
-    case "restore":
-      return "important";
-    case "mark_suggestions":
-      return "suggestions";
-    case "mark_important":
-    case "not_spam":
-      return "important";
-    case "mark_fyi":
-      return "fyi";
-    case "mark_waiting":
-      return "waiting";
-    case "mark_spam":
-      return "spam";
-    case "mark_trash":
-      return "trash";
-    default:
-      return null;
-  }
-}
-
-export function mailStatusForBulkAction(
-  action: BulkEmailMessageAction,
-): MailStatus | null {
-  switch (action) {
-    case "move_suggestions":
-      return "suggestions";
-    case "move_important":
-      return "important";
-    case "move_waiting":
-      return "waiting";
-    case "move_fyi":
-      return "fyi";
-    case "move_done":
-      return "done";
-    case "mark_spam":
-      return "spam";
-    case "delete":
-      return "trash";
-    default:
-      return null;
-  }
 }
 
 export function getMessageTriage(message: RoutedEmailMessage): EmailTriageV2 {

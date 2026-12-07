@@ -44,7 +44,7 @@ describe("POST /api/email/messages/bulk", () => {
     }) as never);
 
     expect(response.status).toBe(200);
-    expect(mocks.applyBulkEmailMessageAction).toHaveBeenCalledWith("user-1", { action: "mark_read", selection });
+    expect(mocks.applyBulkEmailMessageAction).toHaveBeenCalledWith("user-1", { action: "mark_read", selection: { ...selection, query: { ...selection.query, sort: "newest" } } });
   });
 
   it("accepts a comma-separated legacy category string for query read selection", async () => {

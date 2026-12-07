@@ -102,8 +102,7 @@ describe("GET /api/email/messages", () => {
     expect(mocks.listInboxMessagesWithTiming).toHaveBeenCalledWith("u1", {
       workflows: ["suggestions"],
       action: undefined,
-      query: undefined,
-      sort: undefined,
+      sort: "newest",
       cursor: undefined,
       includeCounts: undefined,
       limit: undefined,
@@ -183,7 +182,7 @@ describe("GET /api/email/messages", () => {
     }));
   });
 
-  it("passes valid sort values to view mode and ignores invalid values", async () => {
+  it("passes valid sort values to view mode and rejects invalid values", async () => {
     const priorityResponse = await GET(
       new NextRequest("http://localhost/api/email/messages?view=suggestions&sort=priority")
     );
@@ -198,11 +197,8 @@ describe("GET /api/email/messages", () => {
       new NextRequest("http://localhost/api/email/messages?view=suggestions&sort=sender")
     );
 
-    expect(invalidResponse.status).toBe(200);
-    expect(mocks.listInboxMessagesWithTiming).toHaveBeenLastCalledWith("u1", expect.objectContaining({
-      sort: undefined,
-      workflows: ["suggestions"]
-    }));
+    expect(invalidResponse.status).toBe(400);
+    expect(mocks.listInboxMessagesWithTiming).toHaveBeenCalledTimes(1);
   });
 
   it("accepts category as a label alias for legacy list mode", async () => {
@@ -214,6 +210,18 @@ describe("GET /api/email/messages", () => {
     expect(mocks.listRoutedEmailMessages).toHaveBeenCalledWith("u1", expect.objectContaining({
       label: ["clients"]
     }));
+  });
+
+  it("passes the Snoozed and Muted views through the shared query", async () => {
+    const response = await GET(new NextRequest("http://localhost/api/email/messages?inbox=true&conversations=true&snoozed=true&muted=true"));
+    expect(response.status).toBe(200);
+    expect(mocks.listInboxMessagesWithTiming).toHaveBeenCalledWith("u1", expect.objectContaining({ conversations: true, snoozed: true, muted: true }));
+  });
+
+  it.each(["priority=urgent", "flag=marketing", "category=q:retired", "accountId=invalid"])("rejects %s before listing mail", async (params) => {
+    const response = await GET(new NextRequest(`http://localhost/api/email/messages?inbox=true&${params}`));
+    expect(response.status).toBe(400);
+    expect(mocks.listInboxMessagesWithTiming).not.toHaveBeenCalled();
   });
 
   it("rejects retired workflow values before listing mail", async () => {

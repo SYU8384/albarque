@@ -64,7 +64,7 @@ import { encodeEmailSearch } from "@/lib/email-search";
 describe("applyBulkEmailMessageAction query read selection", () => {
   it("resolves advanced search through the same exact predicate, without attachment truncation", async () => {
     const spec = { text: "合同", fileType: "pdf" as const };
-    await applyBulkEmailMessageAction("owner", { action: "mark_read", selection: { mode: "query", query: { workflows: ["important"], category: ["clients"], priority: "all", flag: "all", flagged: false, q: encodeEmailSearch(spec) }, excludedMessageIds: ["excluded-1", "excluded-2"] } });
+    await applyBulkEmailMessageAction("owner", { action: "mark_read", selection: { mode: "query", query: { workflows: ["important"], category: ["clients"], priority: "all", flag: "all", flagged: false, unread: false, sort: "newest", q: encodeEmailSearch(spec) }, excludedMessageIds: ["excluded-1", "excluded-2"] } });
     expect(mocks.operations).toContainEqual({ source: "admin", method: "rpc", args: ["om_search_inbox_messages", { p_user_id: "owner", p_workflows: ["important"], p_categories: ["clients"], p_spec: spec }] });
     expect(mocks.operations.some(entry => entry.method === "from" && entry.args[0] === "email_attachments")).toBe(false);
     expect(mocks.operations).toContainEqual({ source: "email_messages", method: "in", args: ["id", ["message-1", "message-2"]] });
@@ -79,7 +79,7 @@ describe("applyBulkEmailMessageAction query read selection", () => {
       action: "mark_read",
       selection: {
         mode: "query",
-        query: { accountIds: ["a", "b"], workflows: [], category: [], priority: "all", flag: "all", flagged: false, q: "" },
+        query: { accountIds: ["a", "b"], workflows: [], category: [], priority: "all", flag: "all", flagged: false, unread: false, sort: "newest", q: "" },
         excludedMessageIds: []
       }
     });
@@ -94,7 +94,7 @@ describe("applyBulkEmailMessageAction query read selection", () => {
     const accountIds=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"];
     mocks.operations.length=0;
     mocks.scopedMessageIds=["message-1"];
-    await applyBulkEmailMessageAction("owner",{action:"mark_read",selection:{mode:"query",query:{accountIds,workflows:[],category:[],priority:"all",flag:"all",flagged:false,q:""},excludedMessageIds:[]}});
+    await applyBulkEmailMessageAction("owner",{action:"mark_read",selection:{mode:"query",query:{accountIds,workflows:[],category:[],priority:"all",flag:"all",flagged:false,unread:false,sort:"newest",q:""},excludedMessageIds:[]}});
     expect(mocks.operations).toContainEqual({source:"rpc:om_inbox_scoped_messages",method:"in",args:["account_id",accountIds]});
     expect(mocks.operations).toContainEqual({source:"rpc:om_inbox_scoped_messages",method:"eq",args:["direction","incoming"]});
   });
@@ -109,7 +109,7 @@ describe("applyBulkEmailMessageAction query read selection", () => {
       action: "mark_read",
       selection: {
         mode: "query",
-        query: { workflows: ["fyi", "important"], category: [], priority: "high", flag: "risk", flagged: false, q: "" },
+        query: { workflows: ["fyi", "important"], category: [], priority: "high", flag: "risk", flagged: false, unread: false, sort: "newest", q: "" },
         excludedMessageIds: ["excluded-1", "excluded-2"]
       }
     });
@@ -136,7 +136,7 @@ describe("applyBulkEmailMessageAction query read selection", () => {
       action: "mark_unread",
       selection: {
         mode: "query",
-        query: { workflows: ["important"], category: [], priority: "all", flag: "all", flagged: true, unread: true, q: "" },
+        query: { workflows: ["important"], category: [], priority: "all", flag: "all", flagged: true, unread: true, sort: "newest", q: "" },
         excludedMessageIds: []
       }
     });
@@ -160,6 +160,8 @@ describe("applyBulkEmailMessageAction query read selection", () => {
           priority: "all",
           flag: "all",
           flagged: false,
+          unread: false,
+          sort: "newest",
           q: ""
         },
         excludedMessageIds: []
@@ -173,5 +175,26 @@ describe("applyBulkEmailMessageAction query read selection", () => {
     expect(idChunks.map((ids) => ids.length)).toEqual([100, 100, 50]);
     expect(result.updatedCount).toBe(250);
     expect(new Set(result.updated).size).toBe(250);
+  });
+});
+
+describe("all-matching read selection in the Snoozed and Muted views", () => {
+  const base = { workflows: ["suggestions", "important", "waiting", "fyi", "done"] as never[], category: [], priority: "all" as const, flag: "all" as const, flagged: false, unread: false, sort: "newest" as const, q: "", conversations: true, includeOutgoing: true };
+  beforeEach(() => {
+    vi.stubEnv("ALBARQUE_MULTI_ACCOUNT_EMAIL", "false");
+    mocks.operations.length = 0;
+    mocks.scopedMessageIds = ["message-1"];
+  });
+
+  it("selects only snoozed conversations, as the Snoozed list does", async () => {
+    await applyBulkEmailMessageAction("owner", { action: "mark_read", selection: { mode: "query", query: { ...base, snoozed: true }, excludedMessageIds: [] } });
+    const rpc = mocks.operations.find(entry => entry.method === "rpc");
+    expect(rpc?.args[0]).toBe("om_conversation_inbox_messages");
+    expect(rpc?.args[1]).toMatchObject({ p_spec: { snoozed: true } });
+  });
+
+  it("selects only muted conversations, as the Muted list does", async () => {
+    await applyBulkEmailMessageAction("owner", { action: "mark_read", selection: { mode: "query", query: { ...base, muted: true }, excludedMessageIds: [] } });
+    expect(mocks.operations).toContainEqual({ source: "rpc:om_conversation_inbox_messages", method: "not", args: ["user_muted_at", "is", null] });
   });
 });

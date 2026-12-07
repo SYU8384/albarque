@@ -1466,6 +1466,7 @@ describe("InboxRouteSurface", () => {
           q: "",
           unread: false,
           workflows: ["suggestions", "important", "waiting", "fyi", "done"],
+          sort: "newest",
           conversations: true, includeOutgoing: true,
         },
         excludedMessageIds: [],
