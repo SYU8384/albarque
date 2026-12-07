@@ -1,7 +1,7 @@
 import type { AgentRuntimeUsage } from "./types";
 
 const safeUsageKeys = new Set([
-  "cost_cached_tokens", "cost_write_30m_tokens", "cost_write_12h_tokens", "cost_reasoning_tokens", "cost_nano_usd", "cost_priced_calls", "cost_unpriced_calls", "cost_cache_unknown_calls", "cost_pricing_version",
+  "cost_cached_tokens", "cost_cache_write_tokens", "cost_write_30m_tokens", "cost_write_12h_tokens", "cost_reasoning_tokens", "cost_nano_usd", "cost_priced_calls", "cost_unpriced_calls", "cost_cache_unknown_calls", "cost_pricing_version",
   "prompt_tokens",
   "completion_tokens",
   "total_tokens",

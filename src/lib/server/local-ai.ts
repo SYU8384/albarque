@@ -64,7 +64,7 @@ export function localAiConfig(input: LocalAiInput, previous?: StoredConfig): Sto
   const catalogProvider = input.provider === "compatible" ? undefined : aiCatalogProvider(input.provider);
   if (input.provider !== "compatible" && !catalogProvider) throw new LocalAiError("invalid_provider");
   const model = typeof input.model === "string" ? input.model.trim() : "";
-  if (!/^[\w.:/@-]{1,120}$/.test(model)) throw new LocalAiError("invalid_model");
+  if (!/^[\w.:/@~-]{1,120}$/.test(model)) throw new LocalAiError("invalid_model");
   let address: string, protocol: Protocol;
   if (catalogProvider) {
     // A gateway may serve a model at another address and in another format (OpenCode Go does).
@@ -196,9 +196,10 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
   const model = await checked<{ id: string }>(
     db.from("llm_models").upsert({
       connection_id: connection.id, model_key: config.model, name: config.model,
-      // Every feature asks for JSON, and most for tools. A model without tool
-      // calls still answers, and its failures show in the connection status.
-      capabilities: ["json", "tools"], verified_at: now, verified_version: version, enabled: true,
+      // Every feature asks for JSON, most for tools, and attached pictures for
+      // images. This is the only model, so a request goes to it even if it can't
+      // do one of these, and the failure shows in the connection status.
+      capabilities: ["json", "tools", "image"], verified_at: now, verified_version: version, enabled: true,
     }, { onConflict: "connection_id,model_key" }).select("id").single(),
   );
   const routes = await checked<Array<{ workflow: string; version: number }>>(db.from("llm_workflow_routes").select("workflow,version"));

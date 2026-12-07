@@ -333,3 +333,13 @@ it("splits background prompts at data boundaries for prompt caching and forwards
  expect(isValidAgentWorkflowOutput("propose_workspace_updates_from_email", workProposalPayload)).toBe(true);
  expect(parseAgentResponse(workProposalPayload).emailWorkspaceProposal?.proposals[0].id).toBeUndefined();
 });
+
+it("tells the model about a failed tool call instead of dropping the reply", async () => {
+ m.call.mockResolvedValueOnce({text:"",toolCalls:[{id:"bad",type:"function",function:{name:"search_memory",arguments:'{"query":'}}]});
+ m.execute.mockRejectedValueOnce(new SyntaxError("Unexpected end of JSON input"));
+ const result=await createNativeAgentRuntime(env).run({workspaceSnapshot:initialWorkspace,mode:"chat",userMessage:"Find facts"},{userId:"owner"});
+ expect(result.reply).toBe("Done");
+ const history=m.call.mock.calls[1][0].messages;
+ expect(history.at(-2).tool_calls[0].function.arguments).toBe("{}");
+ expect(JSON.parse(history.at(-1).content)).toMatchObject({error:"TOOL_INVALID_ARGUMENTS"});
+});

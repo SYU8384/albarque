@@ -46,3 +46,9 @@ it.each([
 ])("leaves malformed or unknown write accounting unpriced", details => {
   expect(estimateLunaCost("gpt-6-luna", { input_tokens: 10, output_tokens: 1, input_tokens_details: details })).toBeNull();
 });
+
+it("keeps cache counts for models it does not price", () => {
+  const meter = new LlmCostMeter("claude-sonnet-5-5");
+  meter.add({ prompt_tokens: 100, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 60, cache_write_tokens: 30 } });
+  expect(meter.snapshot().raw).toMatchObject({ cost_cached_tokens: 60, cost_cache_write_tokens: 30, cost_unpriced_calls: 1 });
+});

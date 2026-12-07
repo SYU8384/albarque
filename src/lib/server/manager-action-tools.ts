@@ -39,7 +39,10 @@ export function createManagerActionTools(userId:string,executionId:string){
    if(!Array.isArray(args.mutations)||!args.mutations.length||args.mutations.length>12)throw new Error("TOOL_INVALID_ARGUMENTS");
    const parsed=parseAgentResponse(JSON.stringify({reply:"",citations:[],proposedMutations:args.mutations})).proposedMutations;
    if(parsed.length!==args.mutations.length||workspaceMutations.length+parsed.length>12)throw new Error("TOOL_INVALID_ARGUMENTS");
-   for(const mutation of parsed){const previous=workspaceMutations.find(m=>m.id===mutation.id);if(previous&&JSON.stringify(previous)!==JSON.stringify(mutation))throw new Error("MANAGER_ACTION_CONFLICT");if(!previous)workspaceMutations.push(mutation);}
+   // Queue all or none: a failed call is reported to the model as having changed nothing.
+   const added:typeof parsed=[];
+   for(const mutation of parsed){const previous=[...workspaceMutations,...added].find(m=>m.id===mutation.id);if(previous&&JSON.stringify(previous)!==JSON.stringify(mutation))throw new Error("MANAGER_ACTION_CONFLICT");if(!previous)added.push(mutation);}
+   workspaceMutations.push(...added);
    return {status:"prepared_not_executed",mutationIds:parsed.map(m=>m.id)};
   }
   if(name==="read_saved_email"){

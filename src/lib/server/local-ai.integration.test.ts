@@ -141,3 +141,11 @@ describe("localAiConfig", () => {
     expect(() => localAiConfig({ provider: "openai", apiKey: "k", model: "bad model name" })).toThrow(expect.objectContaining({ code: "invalid_model" }));
   });
 });
+
+describe("what the saved model is routed for", () => {
+  it("includes attached pictures, and model names with a tilde", async () => {
+    await saveLocalAiProvider({ provider: "compatible", baseUrl: "https://example.test/v1", apiKey: "k", model: "~claude-opus-latest" }, db, passes);
+    const candidates = planLlmCandidates(await snapshot(), "chat", undefined, ["json", "image"]);
+    expect(candidates.map((c) => c.model.model_key)).toEqual(["~claude-opus-latest"]);
+  });
+});

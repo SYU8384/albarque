@@ -44,3 +44,7 @@ describe("callCostUsd", () => {
     expect(callCostUsd(price, { inputTokens: 100, outputTokens: 0, cachedInputTokens: 1_000 })).toBeCloseTo(0.00005);
   });
 });
+
+it("bills cache writes at their own price", () => {
+  expect(callCostUsd({ input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 }, { inputTokens: 1_000_000, outputTokens: 0, cachedInputTokens: 400_000, cacheWriteInputTokens: 200_000 })).toBeCloseTo(0.8 + 0.08 + 0.5);
+});

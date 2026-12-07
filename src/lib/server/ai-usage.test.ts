@@ -104,3 +104,9 @@ describe("getAiUsage", () => {
     expect(calls.some((call) => call.table === "llm_models")).toBe(false);
   });
 });
+
+describe("cache counts from the cost meter", () => {
+  it("are read back for the estimate", () => {
+    expect(cachedInputTokens({ cost_cached_tokens: 30 })).toBe(30);
+  });
+});

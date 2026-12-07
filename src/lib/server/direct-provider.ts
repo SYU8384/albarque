@@ -1,11 +1,23 @@
 import { LlmCallFailure } from "./llm-routing";
 import { diagnosedFailure, diagnosticFetch, httpFailure } from "./llm-failure-diagnostics";
+import { retryingFetch } from "./provider-retry";
 export type ModelJsonSchema = { name: string; schema: Record<string, unknown> };
 export type DirectConnection = { baseUrl: string; apiKey: string; protocol?: "openai" | "anthropic" | "openai-responses"; maxTokens?: number; authorization?: string };
 export type ModelMessage = {role: "system" | "user" | "assistant" | "tool"; content: string | Array<Record<string,unknown>> | null; tool_calls?: ModelToolCall[]; tool_call_id?: string; reasoning_content?: string; responsesContent?: Array<Record<string,unknown>>; anthropicContent?: Array<Record<string,unknown>>};
 export type ModelToolCall = {id: string; type: "function"; function: {name: string; arguments: string}};
 export type ModelTool = {type: "function"; function: {name: string; description: string; parameters: Record<string, unknown>}};
 export type DirectModelResult = {text: string; toolCalls: ModelToolCall[]; stopReason?:string; usage?: {prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; prompt_tokens_details?: Record<string, unknown>; completion_tokens_details?: Record<string, unknown>}; id?: string; usageId?: string; reasoningContent?: string; responsesContent?: Array<Record<string,unknown>>; anthropicContent?: Array<Record<string,unknown>>};
+/** Arguments as an object, or undefined when the model sent something else. */
+export function parseToolArguments(raw: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(raw || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  } catch { return undefined; }
+}
+/** A call to send back as history: providers reject arguments that aren't a JSON object. */
+export function replayableToolCall(call: ModelToolCall): ModelToolCall {
+  return parseToolArguments(call.function.arguments) ? call : { ...call, function: { ...call.function, arguments: "{}" } };
+}
 export function readUsageId(response: Response): string | undefined {
   const value = response.headers?.get?.("x-albarque-usage-id")?.trim();
   return value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
@@ -24,6 +36,8 @@ export function directConnection(runtimeRef: string, env: {ALBARQUE_DIRECT_CONNE
 export async function callDirectModel(input: {
   connection: DirectConnection; model: string; capacityOwner?:string; capacityPriority?:"foreground"|"background"; taskHeader?: string; reasoningEffort?: "low" | "medium" | "high"; messages: ModelMessage[]; tools?: ModelTool[]; jsonSchema?: ModelJsonSchema; signal: AbortSignal;
 }, fetcher: typeof fetch = fetch): Promise<DirectModelResult> {
+  // The hosted broker owns its own retries.
+  if(process.env.ALBARQUE_DESKTOP === "1") fetcher = retryingFetch(fetcher);
   if(input.connection.protocol === "openai-responses") { const {callResponsesModel} = await import("./responses-provider"); return callResponsesModel(input,fetcher); }
   if(input.connection.protocol === "anthropic") { const {callAnthropicModel} = await import("./anthropic-provider"); return callAnthropicModel(input,fetcher); }
   const response = await diagnosticFetch(fetcher, input.connection.baseUrl + "/chat/completions", {

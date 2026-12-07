@@ -60,7 +60,7 @@ it("includes cached input tokens and requires final output accounting",async()=>
  const fetcher=vi.fn().mockResolvedValue(events([
   {type:"message_start",message:{usage:{input_tokens:10,cache_read_input_tokens:20,cache_creation_input_tokens:3,output_tokens:0}}},
   {type:"message_delta",usage:{output_tokens:2}},{type:"message_stop"}]));
- expect((await callDirectModel(input,fetcher)).usage).toEqual({prompt_tokens:33,completion_tokens:2,total_tokens:35});
+ expect((await callDirectModel(input,fetcher)).usage).toEqual({prompt_tokens:33,completion_tokens:2,total_tokens:35,prompt_tokens_details:{cached_tokens:20,cache_write_tokens:3}});
  fetcher.mockResolvedValueOnce(events([{type:"message_start",message:{usage:{input_tokens:10,output_tokens:0}}},{type:"message_stop"}]));
  expect((await callDirectModel(input,fetcher)).usage).toBeUndefined();
 });
@@ -94,4 +94,30 @@ it("sends no temperature to current Claude models, which reject it", async () =>
  expect(JSON.parse(fetcher.mock.calls[0][1].body)).not.toHaveProperty("temperature");
  await callDirectModel(input, fetcher);
  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({ temperature: 0.3 });
+});
+
+it("gives Claude room to think, and sends effort and caching only to Anthropic itself", async () => {
+ const fetcher = vi.fn().mockImplementation(async () => events([{ type: "message_stop" }]));
+ const anthropic = { baseUrl: "https://api.anthropic.com/v1", apiKey: "k", protocol: "anthropic" as const };
+ const tools = [{ type: "function" as const, function: { name: "search_memory", description: "", parameters: {} } }];
+ const sent = async (patch: Partial<Parameters<typeof callDirectModel>[0]>) => {
+  await callDirectModel({ ...input, connection: anthropic, model: "claude-sonnet-5-5", reasoningEffort: "low", ...patch }, fetcher);
+  return JSON.parse(fetcher.mock.calls.at(-1)![1].body);
+ };
+ expect(await sent({ tools })).toMatchObject({ max_tokens: 16384, output_config: { effort: "low" }, cache_control: { type: "ephemeral" } });
+ expect(await sent({})).not.toHaveProperty("cache_control");
+ expect(await sent({ model: "claude-haiku-4-5-20251001" })).not.toHaveProperty("output_config");
+ const gateway = await sent({ connection: input.connection, model: "anthropic/claude-opus-5-5", tools });
+ for (const field of ["temperature", "output_config", "cache_control"]) expect(gateway).not.toHaveProperty(field);
+ expect(gateway.max_tokens).toBe(16384);
+});
+
+it("keeps a tool call whose arguments are not JSON, so the model can be told", async () => {
+ const fetcher = vi.fn().mockResolvedValue(events([
+  { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t", name: "search_memory", input: {} } },
+  { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{\"query\":" } },
+  { type: "message_stop" }]));
+ const result = await callDirectModel(input, fetcher);
+ expect(result.toolCalls[0].function.arguments).toBe("{\"query\":");
+ expect(result.anthropicContent?.[0]).toMatchObject({ type: "tool_use", input: {} });
 });
