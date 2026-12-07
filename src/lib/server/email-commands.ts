@@ -10,7 +10,8 @@ import { applyEmailTriageUpdate, runUserDraftFreshnessSync } from "./email-triag
 import { disableSpamRulesForMessage, recordEmailSenderSignal } from "./email-triage-rules";
 import { EmailServiceConflictError, EmailServiceNotFoundError, GmailMirrorFailedError } from "./email-service-types";
 import type { EmailMessageRow } from "./email-service-types";
-import { applyEmailFilters, createInboxScopedEmailMessagesQuery, mapEmailMessageRow, mapInboxMessageRows, resolveAttachmentSearchMessageIds } from "./email-inbox-projection";
+import { inboxScopedMessagesQuery, mapEmailMessageRow, mapInboxMessageRows, resolveAttachmentSearchMessageIds } from "./email-inbox-projection";
+import { inboxQueryFilters, type InboxQueryFilters } from "@/lib/inbox-query";
 
 export async function applyEmailMessageCommand(
   userId: string,
@@ -399,14 +400,16 @@ async function applyBulkEmailReadStateToQuery(
   action: "mark_read" | "mark_unread"
 ): Promise<BulkEmailMessageResult> {
   const supabase = createSupabaseAdmin();
-  const searchMessageIds = selection.query.q && !selection.query.conversations
-    ? await resolveAttachmentSearchMessageIds(userId, selection.query.q, supabase)
+  // The list route derives its scope the same way, so the selection is exactly what the list shows.
+  const filters = inboxQueryFilters(selection.query);
+  const searchMessageIds = filters.query && !filters.conversations
+    ? await resolveAttachmentSearchMessageIds(userId, filters.query, supabase)
     : undefined;
   const excluded = Array.from(new Set(selection.excludedMessageIds));
   const excludedSet = new Set(excluded);
   const scopedMessageIds = (await resolveInboxScopedMessageIds(
     userId,
-    selection.query,
+    filters,
     searchMessageIds,
     supabase
   )).filter((messageId) => !excludedSet.has(messageId));
@@ -451,31 +454,14 @@ async function applyBulkEmailReadStateToQuery(
 
 async function resolveInboxScopedMessageIds(
   userId: string,
-  querySelection: BulkEmailMessageQuerySelection["query"],
+  filters: InboxQueryFilters,
   searchMessageIds: string[] | undefined,
   db: ReturnType<typeof createSupabaseAdmin>
 ) {
   const pageSize = 1000;
   const ids = new Set<string>();
   for (let offset = 0; ; offset += pageSize) {
-    let query = createInboxScopedEmailMessagesQuery(
-      userId,
-      querySelection.workflows,
-      querySelection.category,
-      db,
-      querySelection.q,
-      querySelection.conversations
-    );
-    query = applyEmailFilters(query, {
-      accountId: querySelection.accountId,
-      accountIds: querySelection.accountIds,
-      priority: querySelection.priority === "all" ? undefined : querySelection.priority,
-      flag: querySelection.flag === "all" ? undefined : querySelection.flag,
-      flagged: querySelection.flagged,
-      unread: querySelection.unread,
-      query: querySelection.conversations ? undefined : querySelection.q
-    }, undefined, searchMessageIds);
-    if (!querySelection.includeOutgoing) query = query.eq("direction", "incoming");
+    const query = inboxScopedMessagesQuery(userId, filters, db, searchMessageIds);
     const { data, error } = await query
       .select("id")
       .order("id", { ascending: true })

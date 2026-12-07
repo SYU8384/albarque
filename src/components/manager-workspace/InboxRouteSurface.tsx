@@ -13,7 +13,7 @@ import { MailAccountPicker } from "@/components/email/MailAccountPicker";
 import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchTools";
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
-import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope } from "@/lib/inbox-query";
+import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens, normalizeInboxQuery } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
@@ -69,7 +69,7 @@ import { MailboxSearchSection, mailboxSearchAccounts, useMailboxSearch } from ".
 import { groupEmailDeliveries } from "@/lib/email-attention";
 import { InboxBulkActionBar } from "./inbox/bulk-action-bar";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { cycleInboxChip, inboxQueryForChipSelections, parseInboxFilterParams, splitPersistedInboxFilters, parseInboxPriority, parseInboxFlag, parseInboxSort } from "./inbox/inbox-filter-params";
+import { cycleInboxChip, inboxQueryForChipSelections } from "./inbox/inbox-filter-params";
 import { hasInboxFilterParams, readInboxChipSelections, saveInboxChipSelections, takeInboxPreferences } from "./inbox/inbox-startup";
 import { getEmailMessageActionModelV2 } from "./inbox/email-action-model";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -199,39 +199,26 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     const status = mailStatusFor(message.triage);
     return tQueues(`steps.${status === "waiting" ? "fyi" : status}`);
   };
-  const initialInboxFilters = parseInboxFilterParams(searchParams);
-  const [statusSelection, setStatusSelection] = useState<string[]>(() => [
+  // The address is read once, through the same parser the routes use; the controls own the query after that.
+  const [urlInboxQuery] = useState(() => readInboxQueryParams(searchParams));
+  const [statusSelection, setStatusSelection] = useState<string[]>(() => visibleInboxSelection([
     ...(searchParams.get("mailView") === "following" ? ["fyi"] :
-      searchParams.get("mailView") === "inbox" && !initialInboxFilters.workflows.length ? attentionWorkflows :
-      initialInboxFilters.workflows.filter(value => value !== "spam" && value !== "trash")),
+      searchParams.get("mailView") === "inbox" && !urlInboxQuery.workflows.length ? attentionWorkflows :
+      urlInboxQuery.workflows.filter(value => value !== "spam" && value !== "trash")),
     ...searchParams.getAll("excludeWorkflow").filter(value => visibleMailStatuses.some(status => status === value)).map(value => "!" + value),
-  ]);
+  ]));
   const mailStatusFilter = useMemo(() => specialWorkflow ? [specialWorkflow] : resolveInboxStatusSelection(statusSelection), [specialWorkflow, statusSelection]);
   const [priorityFilter, setPriorityFilter] = useState<
     EmailTriagePriority | "all"
-  >(() => parseInboxPriority(searchParams.get("priority")) ?? "all");
-  const [flagFilter, setFlagFilter] = useState<EmailTriageFlag | "all">(
-    () => parseInboxFlag(searchParams.get("flag")) ?? "all",
-  );
-  const [flaggedOnly, setFlaggedOnly] = useState(
-    () => searchParams.get("flagged") === "true",
-  );
-  const [unreadOnly, setUnreadOnly] = useState(
-    () => searchParams.get("unread") === "true",
-  );
-  const [sortOrder, setSortOrder] = useState<InboxSort>(
-    () => parseInboxSort(searchParams.get("sort")) ?? "newest",
-  );
-  const [categoryFilter, setCategoryFilter] = useState<string[]>(
-    () => initialInboxFilters.categories,
-  );
+  >(urlInboxQuery.priority);
+  const [flagFilter, setFlagFilter] = useState<EmailTriageFlag | "all">(urlInboxQuery.flag);
+  const [flaggedOnly, setFlaggedOnly] = useState(urlInboxQuery.flagged);
+  const [unreadOnly, setUnreadOnly] = useState(urlInboxQuery.unread);
+  const [sortOrder, setSortOrder] = useState<InboxSort>(urlInboxQuery.sort);
+  const [categoryFilter, setCategoryFilter] = useState<string[]>(urlInboxQuery.category);
   const queryCategories = useMemo(() => resolveInboxCategorySelection(mailStatusFilter, categoryFilter), [mailStatusFilter, categoryFilter]);
-  const [searchInput, setSearchInput] = useState(
-    () => searchParams.get("q") ?? "",
-  );
-  const [searchQuery, setSearchQuery] = useState(
-    () => searchParams.get("q") ?? "",
-  );
+  const [searchInput, setSearchInput] = useState(urlInboxQuery.q);
+  const [searchQuery, setSearchQuery] = useState(urlInboxQuery.q);
   const [selectedInboxMessageId, setSelectedInboxMessageId] = useState<
     string | null
   >(() => searchParams.get("message"));
@@ -263,7 +250,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
   const longPressTriggerRef = useRef<HTMLElement | null>(null);
   const longPressSheetRef = useRef<HTMLElement | null>(null);
-  const mailAccountFilterKey = [...new Set(searchParams.getAll("accountId"))].sort().join(",");
+  const mailAccountFilterKey = inboxAccountIds(readInboxQueryParams(searchParams)).join(",");
   const mailAccountFilter = useMemo(() => mailAccountFilterKey ? mailAccountFilterKey.split(",") : [], [mailAccountFilterKey]);
   const readChipSelections = (accountKey: string) => readInboxChipSelections(manager.userId, accountKey);
   function updateChipSelections(statuses: string[], categories: string[], accountKey = mailAccountFilterKey) {
@@ -877,8 +864,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         const migratedCategories = !saved && !categoryFilter.length ? startup?.migratedCategories : undefined;
         const labels = migratedCategories ? null : await (categorySettings ?? loadCategorySettings());
         if (cancelled || readChipSelections(mailAccountFilterKey)?.categoryDefaultsMigrated) return;
-        const persisted = splitPersistedInboxFilters(startup?.filters ?? []);
-        const statuses = saved?.statuses ?? (statusSelection.length ? statusSelection : persisted.workflows);
+        const persisted = splitLegacyStatusTokens(startup?.filters ?? []);
+        const statuses = saved?.statuses ?? (statusSelection.length ? statusSelection : persisted.statuses);
         const existingCategories = saved?.categories ?? (categoryFilter.length ? categoryFilter : persisted.categories);
         const categories = migratedCategories ?? (labels ? importLegacyInboxExclusions(existingCategories, labels) : existingCategories);
         if (migratedCategories || labels) saveInboxChipSelections(manager.userId, mailAccountFilterKey, statuses, categories);
@@ -1765,18 +1752,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     busy: Boolean(bulkActionBusy),
     visibleMessages,
     loadedMessages: () => inboxPageRef.current.messages,
-    querySelection: () => ({
-      ...inboxAccountScope(mailAccountFilter),
-      workflows: activeInboxQuery.workflows,
-      conversations: activeInboxQuery.conversations,
-      includeOutgoing: activeInboxQuery.includeOutgoing,
-      category: activeInboxQuery.category,
-      priority: activeInboxQuery.priority,
-      flag: activeInboxQuery.flag,
-      flagged: activeInboxQuery.flagged,
-      unread: activeInboxQuery.unread,
-      q: activeInboxQuery.q,
-    }),
+    // The selection carries the list query itself, so it covers exactly the messages the list shows.
+    querySelection: () => normalizeInboxQuery(activeInboxQuery),
     confirmDestructive: count => window.confirm(`Apply this action to ${count} selected email${count === 1 ? "" : "s"}?`),
     statusLeavesView: mailStatusChangeLeavesActiveScope,
     snoozeLeavesView: action => action === "snooze" ? !snoozedView : snoozedView,

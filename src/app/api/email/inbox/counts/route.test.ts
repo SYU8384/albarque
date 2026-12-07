@@ -57,7 +57,7 @@ describe("GET /api/email/inbox/counts", () => {
     expect(response.status).toBe(200);
     expect(mocks.getInboxCountBundle).toHaveBeenCalledWith("u1", {
       accountId, workflows: ["important"], label: ["research"], priority: "high",
-      flag: "vip", flagged: true, query: "paper", includeOutgoing: undefined
+      flag: "vip", flagged: true, query: "paper", includeOutgoing: false
     });
     expect(await response.json()).toMatchObject({unreadCounts: {important: 2}});
     expect(response.headers.get("Server-Timing")).toContain("inbox-counts;dur=");
