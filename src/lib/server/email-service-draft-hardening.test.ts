@@ -531,14 +531,6 @@ describe("email service draft hardening", () => {
     await expect(updateEmailDraft("user-1", "draft-1", { ccEmails: [], expectedUpdatedAt: "older" })).rejects.toThrow("Draft changed");
     expect(chain.update).not.toHaveBeenCalled();
   });
-  it.each(["gmail", "smtp", "resend"])("sends the approved custom recipients through %s", async provider => {
-    setupConnectorMock(provider === "gmail" ? gmailOAuthConnectorRow : provider === "smtp" ? connectorRow : resendConnectorRow);
-    setupSuccessfulSendRpc({ ...sendClaimRow, to_emails: ["one@example.com", "two@example.com"], cc_emails: ["cc@example.com"], bcc_emails: ["bcc@example.com"], reply_mode: "custom" });
-    sendGmailApiMessageMock.mockResolvedValue("sent"); sendThreadedReplyMock.mockResolvedValue("sent"); sendResendThreadedReplyMock.mockResolvedValue("sent");
-    const { sendEmailDraft } = await import("./email-drafts"); await sendEmailDraft("user-1", "draft-1");
-    const outbound = provider === "gmail" ? sendGmailApiMessageMock : provider === "smtp" ? sendThreadedReplyMock : sendResendThreadedReplyMock;
-    expect(outbound).toHaveBeenCalledWith(expect.objectContaining({ to: ["one@example.com", "two@example.com"], cc: ["cc@example.com"], bcc: ["bcc@example.com"] }));
-  });
   it("does not send after recipients are explicitly cleared", async () => {
     setupConnectorMock(resendConnectorRow); setupSuccessfulSendRpc({ ...sendClaimRow, to_emails: [], to_email: "" });
     const { sendEmailDraft } = await import("./email-drafts"); await expect(sendEmailDraft("user-1", "draft-1")).rejects.toThrow("To recipient is required");
@@ -2734,80 +2726,6 @@ describe("email service draft hardening", () => {
     expect(payload.text).toContain("A *literal* star and **two** here.");
     expect(payload.html).toContain("<strong>FYI</strong>");
     expect(payload.html).toContain('href="https://example.com/n"');
-  });
-
-  it("sends Gmail OAuth mail through the Gmail API instead of SMTP", async () => {
-    setupConnectorMock(gmailOAuthConnectorRow);
-    setupSuccessfulSendRpc({
-      ...sendClaimRow,
-      cc_emails: ["cc@example.com"],
-      bcc_emails: ["bcc@example.com"],
-      reply_mode: "reply_all"
-    });
-    sendGmailApiMessageMock.mockResolvedValue("gmail-api-message-1");
-
-    const { sendEmailDraft } = await import("./email-drafts");
-    await sendEmailDraft("user-1", "draft-1");
-
-    expect(sendGmailApiMessageMock).toHaveBeenCalledWith(expect.objectContaining({
-      accessToken: "access-token",
-      to: "sender@example.com",
-      cc: ["cc@example.com"],
-      bcc: ["bcc@example.com"]
-    }));
-    expect(sendThreadedReplyMock).not.toHaveBeenCalled();
-  });
-
-  it("never asks an OAuth-connected Gmail user for an app password", async () => {
-    setupConnectorMock(gmailOAuthConnectorRow);
-    setupSuccessfulSendRpc();
-    sendGmailApiMessageMock.mockRejectedValue(new Error("Invalid login"));
-
-    const { EmailServiceConfigError } = await import("./email-config");
-      const { sendEmailDraft } = await import("./email-drafts");
-    await expect(sendEmailDraft("user-1", "draft-1")).rejects.toMatchObject({
-      name: EmailServiceConfigError.name,
-      message: "Gmail rejected the Google authorization. Reconnect Gmail with Google; no app password is required."
-    });
-  });
-
-  it("passes claimed CC recipients to the outbound reply in reply-all mode", async () => {
-    setupConnectorMock(resendConnectorRow);
-    setupSuccessfulSendRpc({
-      ...sendClaimRow,
-      cc_emails: ["research-office@hollin.jp"],
-      bcc_emails: [],
-      reply_mode: "reply_all"
-    });
-    sendResendThreadedReplyMock.mockResolvedValue("resend-1");
-
-    const { sendEmailDraft } = await import("./email-drafts");
-    await sendEmailDraft("user-1", "draft-1");
-
-    expect(sendResendThreadedReplyMock).toHaveBeenCalledWith(expect.objectContaining({
-      to: "sender@example.com",
-      cc: ["research-office@hollin.jp"],
-      bcc: []
-    }));
-  });
-
-  it("keeps CC and BCC suppressed for sender-only replies", async () => {
-    setupConnectorMock(resendConnectorRow);
-    setupSuccessfulSendRpc({
-      ...sendClaimRow,
-      cc_emails: ["cc@example.com"],
-      bcc_emails: ["bcc@example.com"],
-      reply_mode: "sender_only"
-    });
-    sendResendThreadedReplyMock.mockResolvedValue("resend-1");
-
-    const { sendEmailDraft } = await import("./email-drafts");
-    await sendEmailDraft("user-1", "draft-1");
-
-    expect(sendResendThreadedReplyMock).toHaveBeenCalledWith(expect.objectContaining({
-      cc: [],
-      bcc: []
-    }));
   });
 
   it("allows only one concurrent sender to call the provider", async () => {

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendEmailDraft } from "./email-drafts";
 import { accountSendReceipt } from "@/lib/email-accounts";
+import type { EmailSendClaimRow } from "./email-service-types";
+import type { OutboundTransport } from "./outbound-sender";
+import { createSupabaseAdmin } from "./supabase-admin";
+import { draftSendingProvider, resolveOutboundSender } from "./outbound-sender-resolver";
 
 /**
  * Pins which transport sends a claimed draft in every supported configuration. The table drives the
@@ -129,9 +133,9 @@ const gmailAccount = (patch: Row = {}): Row => ({
   email: "owner@gmail.example", generation: 1, encrypted_credentials: JSON.stringify({ accessToken: "fixture" }), ...patch,
 });
 
-type Transport = "gmail_api" | "legacy_smtp" | "resend" | "mail_account" | "independent_smtp";
+type Transport = OutboundTransport;
 const transportMocks: Record<Transport, () => ReturnType<typeof vi.fn>> = {
-  gmail_api: () => mocks.gmailApi, legacy_smtp: () => mocks.smtpRelay, resend: () => mocks.resend,
+  gmail_connector: () => mocks.gmailApi, legacy_smtp: () => mocks.smtpRelay, resend: () => mocks.resend,
   mail_account: () => mocks.accountSend, independent_smtp: () => mocks.smtpSend,
 };
 
@@ -171,10 +175,10 @@ const outlookAccount = gmailAccount({
 /** Every configuration that can send, and the one transport that sends it. */
 const resolutionTable: Resolution[] = [
   { name: "a legacy Gmail OAuth connector with a refresh token", setup: { connector: legacyConnector(gmailOAuth("refresh")) },
-    transport: "gmail_api", method: "smtp", ...plainClaim, receipt: "gmail-api-id" },
+    transport: "gmail_connector", method: "smtp", ...plainClaim, receipt: "gmail-api-id" },
   // The attempt is recorded as "resend" because no refresh token is stored, although Gmail sends it.
   { name: "a legacy Gmail OAuth connector holding only an access token", setup: { connector: legacyConnector(gmailOAuth(null)) },
-    transport: "gmail_api", method: "resend", ...plainClaim, receipt: "gmail-api-id" },
+    transport: "gmail_connector", method: "resend", ...plainClaim, receipt: "gmail-api-id" },
   { name: "a legacy Gmail app-password connector", setup: { connector: legacyConnector(appPassword) },
     transport: "legacy_smtp", method: "smtp", ...plainClaim, receipt: "<smtp-relay-id@example>" },
   { name: "a legacy Outlook app-password connector", setup: {
@@ -269,8 +273,8 @@ describe("outbound envelopes", () => {
   it.each<[Transport, "reply" | "forward", Row]>([
     ["legacy_smtp", "reply", { to: "customer@example.net", ...replyThread }],
     ["legacy_smtp", "forward", { to: "customer@example.net", inReplyTo: "", references: [] }],
-    ["gmail_api", "reply", { from: "owner@gmail.example", accessToken: "cached-access", to: "customer@example.net", ...replyThread }],
-    ["gmail_api", "forward", { to: "customer@example.net", inReplyTo: undefined, references: [] }],
+    ["gmail_connector", "reply", { from: "owner@gmail.example", accessToken: "cached-access", to: "customer@example.net", ...replyThread }],
+    ["gmail_connector", "forward", { to: "customer@example.net", inReplyTo: undefined, references: [] }],
     ["resend", "reply", { fromEmail: "owner@gmail.example", to: "customer@example.net", ...replyThread }],
     ["resend", "forward", { to: "customer@example.net", inReplyTo: "", references: [] }],
     // Mailbox accounts and independent SMTP keep the original In-Reply-To even on a forward.
@@ -291,5 +295,34 @@ describe("outbound envelopes", () => {
     seed({ ...setupFor("resend"), draft: { reply_mode: "sender_only", cc_emails: ["cc@example.net"], bcc_emails: ["bcc@example.net"] } });
     await sendEmailDraft("alice", draftId);
     expect(mocks.resend).toHaveBeenCalledWith(expect.objectContaining({ cc: [], bcc: [] }));
+  });
+});
+
+describe("resolveOutboundSender", () => {
+  const claimFor = (): EmailSendClaimRow => {
+    const draft = rows.email_drafts[0];
+    return { ...draft, draft_id: draft.id, attempt_id: "attempt", after_send: "waiting" } as unknown as EmailSendClaimRow;
+  };
+
+  it.each(resolutionTable)("picks $transport for $name", async ({ setup, transport, method }) => {
+    seed(setup);
+    const { sender, identity } = await resolveOutboundSender({ userId: "alice", draftId, claim: claimFor() }, createSupabaseAdmin());
+    expect(sender).toMatchObject({ transport, sendMethod: method, sendsCalendarReplies: transport === "mail_account" });
+    const bound = rows.email_drafts[0].account_id as string | null;
+    expect(sender.accountId).toBe(transport === "mail_account" || transport === "independent_smtp" ? bound : null);
+    expect(identity.from_email.toLowerCase()).toBe(String(transport === "mail_account" ? rows.email_accounts[0].email : rows.email_drafts[0].from_email).toLowerCase());
+    for (const mock of Object.values(transportMocks)) expect(mock()).not.toHaveBeenCalled();
+  });
+});
+
+describe("draftSendingProvider", () => {
+  it.each<[Array<"gmail" | "outlook" | null | undefined>, string]>([
+    [["outlook", "gmail"], "outlook"],
+    [[undefined, "outlook"], "outlook"],
+    [[null, undefined, "outlook"], "outlook"],
+    [[undefined, null], "gmail"],
+    [[], "gmail"],
+  ])("takes the first provider that is set from %j, defaulting to Gmail", (candidates, expected) => {
+    expect(draftSendingProvider(...candidates)).toBe(expected);
   });
 });
