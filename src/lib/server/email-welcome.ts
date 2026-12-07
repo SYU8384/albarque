@@ -9,7 +9,8 @@ import { recordDraftFailureEvent } from "./draft-failure-telemetry";
 import { buildTriageInsertFields } from "./email-triage-classification";
 import type { EmailDraftRow, EmailMessageRow, EmailSendAttemptRow, WelcomeEmailDeliveryResult } from "./email-service-types";
 import { getFirstConfiguredConnector } from "./email-connectors";
-import { mapDraftRow, sendAttemptErrorPayload } from "./email-drafts";
+import { mapDraftRow } from "./email-drafts";
+import { sendAttemptErrorPayload } from "./email-send-workflow";
 
 const WELCOME_RESEND_ID_PREFIX = "welcome-";
 
