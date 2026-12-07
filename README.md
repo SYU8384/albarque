@@ -35,6 +35,8 @@ npm run desktop:start     # run it
 npm run desktop:package   # make an installer for this system in dist-desktop/
 ```
 
+While developing, `npm run dev:web` runs the app in your browser with hot reload; see [CONTRIBUTING.md](CONTRIBUTING.md#developing-in-the-browser).
+
 Run the tests with `npx vitest run` and the type check with `npx tsc --noEmit`.
 
 ## Where your data lives
