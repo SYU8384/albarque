@@ -4,7 +4,7 @@ import { ContextHelp } from "@/components/primitives/ContextHelp";
 import {useEffect,useState,useCallback} from "react";
 import {RefreshCw} from "lucide-react";
 import {useTranslations} from "next-intl";
-import { AiProviderSettings } from "@/components/settings/AiProviderSettings";
+import { AI_PROVIDER_CHANGED, AiProviderSettings } from "@/components/settings/AiProviderSettings";
 import { WebSearchSettings } from "@/components/settings/WebSearchSettings";
 type Status={available:boolean;canStart:boolean;reason:string};
 export default function RuntimeSettingsPage(){
@@ -16,7 +16,12 @@ export default function RuntimeSettingsPage(){
   try{const response=await app.runtime.status();if(!response.ok)throw new Error("unavailable");setStatus(await response.json());}
   catch{setError(true);setStatus(null);}finally{setBusy(false);}
  },[app]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  const reload=()=>void load();
+  reload();
+  window.addEventListener(AI_PROVIDER_CHANGED,reload);
+  return ()=>window.removeEventListener(AI_PROVIDER_CHANGED,reload);
+ },[load]);
  return <div>
   <h2 className="om-section-title">{t("title")}</h2>
   <p className="om-hint" style={{marginBottom:"var(--space-4)"}}>{t("description")}</p>

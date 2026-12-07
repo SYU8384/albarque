@@ -30,7 +30,7 @@ export class AiAccessError extends Error {
   readonly code: "AI_UPGRADE_REQUIRED" | "AI_RUNTIME_UNAVAILABLE";
   readonly status: number;
   constructor(readonly capabilities: AiCapabilities) {
-    super(capabilities.permitted ? "AI assistance is temporarily unavailable. Manual features remain available." : "AI assistance requires a paid plan. Manual features remain available.");
+    super(capabilities.permitted ? "AI is not connected. Manual features remain available." : "AI assistance requires a paid plan. Manual features remain available.");
     this.name = "AiAccessError";
     this.code = capabilities.permitted ? "AI_RUNTIME_UNAVAILABLE" : "AI_UPGRADE_REQUIRED";
     this.status = capabilities.permitted ? 503 : 403;

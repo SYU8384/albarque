@@ -523,7 +523,7 @@
       "upgradeRequired": "Pro 套餐包含 AI 助手功能。",
       "trialLimit": "试用的 AI 额度已用完。手动功能仍可使用。",
       "ready": "已准备好协助处理工作区事务。",
-      "unavailable": "AI 助手暂时不可用。",
+      "unavailable": "尚未连接 AI。",
       "recheck": "重新检查",
       "backgroundReady": "你可以在继续工作的同时运行后台任务。",
       "backgroundUnavailable": "后台任务暂时不可用。"
@@ -2314,6 +2314,11 @@
       "progress": "已连接 {count} 项，共 2 项",
       "continue": "进入工作区"
     },
+    "ai": {
+      "continue": "继续",
+      "skip": "暂时跳过",
+      "skipHint": "之后可以在设置中连接 AI。手动功能无需 AI 即可使用。"
+    },
     "voicePreview": {
       "label": "语气预览",
       "strict_professional": "预约已改到下午 3 点。请确认新时间是否合适。",
@@ -2325,6 +2330,7 @@
     "steps": {
       "creator": "关于你",
       "goals": "目标",
+      "ai": "连接 AI",
       "personalization": "你的助手"
     },
     "screen": {
