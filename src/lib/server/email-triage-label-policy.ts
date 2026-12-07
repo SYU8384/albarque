@@ -76,7 +76,7 @@ import {
   type JobLaneAdapter,
   type JobQueueAdapter,
 } from "./job-queue";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 
 export async function createEmailLabel(
   userId: string,
@@ -1057,7 +1057,7 @@ async function applyEmailLabelPolicyToMessage(
     return;
   }
 
-  await applyEmailTriageUpdate(userId, messageId, patch, "system", db);
+  await writeEmailTriage(userId, messageId, patch, "system", db);
 }
 
 export async function claimEmailLabelPolicyJobs(

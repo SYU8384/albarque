@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sendMock, fromMock } = vi.hoisted(() => ({
+const { sendMock, fromMock, rpcMock } = vi.hoisted(() => ({
   sendMock: vi.fn(),
-  fromMock: vi.fn()
+  fromMock: vi.fn(),
+  rpcMock: vi.fn()
 }));
 
 vi.mock("./resend-inbound", () => ({
@@ -22,7 +23,8 @@ vi.mock("./resend-inbound", () => ({
 
 vi.mock("./supabase-admin", () => ({
   createSupabaseAdmin: () => ({
-    from: fromMock
+    from: fromMock,
+    rpc: rpcMock
   })
 }));
 
@@ -154,6 +156,7 @@ describe("sendForwardingVerificationEmail", () => {
   beforeEach(() => {
     sendMock.mockReset();
     fromMock.mockReset();
+    rpcMock.mockReset().mockImplementation(async (_name: string, args: { p_message_id?: string }) => ({ data: { id: args?.p_message_id }, error: null }));
     sendMock.mockResolvedValue({ data: { id: "msg_resend_1" } });
     setupDefaultMocks();
     delete process.env.ALBARQUE_RESEND_FROM_EMAIL;
@@ -395,6 +398,11 @@ describe("Gmail forwarding confirmation", () => {
     }
 
     expect(draftInsert).not.toHaveBeenCalled();
+    // The setup placement goes through the one triage write, not a direct column update.
+    expect(rpcMock).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
+      p_user_id: baseRouteRow.user_id,
+      p_patch: expect.objectContaining({ queue: expect.any(String), copy: expect.objectContaining({ summary: expect.any(String) }) })
+    }));
   });
 
   it("deduplicates a legacy Gmail replay without changing another mailbox's stored copy", async () => {

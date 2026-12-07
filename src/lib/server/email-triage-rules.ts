@@ -37,7 +37,6 @@ import {
   listEmailLabels,
   getEmailLabel,
 } from "./email-triage-label-store";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
 import {
   asRecord,
   normalizeAddress,
@@ -348,22 +347,41 @@ export async function deleteEmailTriageRule(
   if (error) throw new Error(error.message);
 }
 
-export async function applyExplicitEmailTriageRule(
+/**
+ * The Personal rule placement a message earns, if any. Reads only: triage
+ * settlement persists the placement, its provenance and the match counters in
+ * the same transaction as the rest of the Triage Decision.
+ */
+export type PersonalTriageRuleMatch = {
+  matched: true;
+  rule: EmailTriageRuleSummary;
+  rules: EmailTriageRuleSummary[];
+  claimedFields: EmailTriageUserLockedField[];
+  neverSpam: boolean;
+  /** The rule claims queue or disposition, so it settles where the message stands. */
+  routesMail: boolean;
+  placement: {
+    queue?: EmailTriageQueue;
+    priority?: EmailTriagePriority;
+    disposition?: EmailTriageDisposition;
+    addLabelIds?: string[];
+    reason: string;
+    claimedFields: EmailTriageUserLockedField[];
+    neverSpam: boolean;
+    matchedRuleId: string | null;
+    classifierSource: "user_rule" | "system_rule";
+    evidence: Record<string, unknown>;
+    ruleIds: string[];
+    ruleSetIds: string[];
+  };
+};
+
+export async function evaluatePersonalTriageRules(
   userId: string,
-  messageId: string,
+  message: EmailMessageTriageRow,
   db: SupabaseLike = createSupabaseAdmin(),
-): Promise<
-  | { matched: false }
-  | {
-      matched: true;
-      message: EmailMessageTriageRow;
-      rule: EmailTriageRuleSummary;
-      rules: EmailTriageRuleSummary[];
-      claimedFields: EmailTriageUserLockedField[];
-      neverSpam: boolean;
-    }
-> {
-  const message = await getMessageForRule(userId, messageId, db);
+): Promise<{ matched: false } | PersonalTriageRuleMatch> {
+  const messageId = message.id;
   const matches = candidateRuleMatches(message);
   if (matches.length === 0) return { matched: false };
 
@@ -491,14 +509,6 @@ export async function applyExplicitEmailTriageRule(
     workflowTarget: workflowRule?.target,
     priorityTarget: priorityRule?.target,
   });
-  const updated = await applyEmailTriageUpdate(
-    userId,
-    messageId,
-    patch,
-    "system",
-    db,
-  );
-
   const primary = workflowRule ?? priorityRule ?? neverSpamRule ?? applied[0];
   if (!primary) return { matched: false };
   // Rule-set IDs are not valid email_triage_rules foreign keys. Keep the linked
@@ -506,60 +516,35 @@ export async function applyExplicitEmailTriageRule(
   const persistedMatchedRuleId = primary.rule.rule_set_id
     ? (primary.rule.legacy_rule_id ?? null)
     : primary.rule.id;
-  const priorEvidence = asRecord(updated.triage_decision_evidence);
-  const metadata = {
-    classifier_source:
-      primary.rule.source === "system" ? "system_rule" : "user_rule",
-    matched_rule_id: persistedMatchedRuleId,
-    llm_called: false,
-    triage_decision_evidence: {
-      ...priorEvidence,
-      userRules: {
-        matchedRuleIds: candidates.map((candidate) => candidate.id),
-        appliedRuleIds: applied.map((candidate) => candidate.rule.id),
-        claimedFields,
-        neverSpam: Boolean(neverSpamRule),
-        conflicts: emailTriageRuleRuntimeConflicts([...targets.filter((candidate) => candidate.target.kind !== "workflow"), ...workflowCandidates], [...applied, ...(workflowRule ? [workflowRule] : [])]),
-      },
-    },
-    updated_at: new Date().toISOString(),
-  };
-  const { data: copyUpdated, error: copyError } = await db
-    .from("email_messages")
-    .update({
-      classifier_source: metadata.classifier_source,
-      matched_rule_id: persistedMatchedRuleId,
-      matched_organization_rule_id: null,
-      llm_called: metadata.llm_called,
-      triage_decision_evidence: metadata.triage_decision_evidence,
-    })
-    .eq("user_id", userId)
-    .eq("id", messageId)
-    .select("*")
-    .single();
-  if (copyError || !copyUpdated)
-    throw new Error(copyError?.message ?? "Could not apply triage rule.");
-
-  for (const candidate of candidates) {
-    await db
-      .from(
-        candidate.rule_set_id ? "email_triage_rule_sets" : "email_triage_rules",
-      )
-      .update({
-        match_count: (candidate.match_count ?? 0) + 1,
-        last_matched_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId)
-      .eq("id", candidate.id);
-  }
+  const neverSpam = Boolean(neverSpamRule);
 
   return {
     matched: true,
-    message: copyUpdated as EmailMessageTriageRow,
     rule: mapEmailTriageRuleRow(primary.rule),
     rules: applied.map((candidate) => mapEmailTriageRuleRow(candidate.rule)),
     claimedFields,
-    neverSpam: Boolean(neverSpamRule),
+    neverSpam,
+    routesMail: claimedFields.some((field) => field === "queue" || field === "disposition"),
+    placement: {
+      ...(patch.queue ? { queue: patch.queue } : {}),
+      ...(patch.priority ? { priority: patch.priority } : {}),
+      ...(patch.disposition ? { disposition: patch.disposition } : {}),
+      ...(patch.addLabelIds?.length ? { addLabelIds: patch.addLabelIds } : {}),
+      reason: patch.reason ?? "Applied saved user triage rules.",
+      claimedFields,
+      neverSpam,
+      matchedRuleId: persistedMatchedRuleId,
+      classifierSource: primary.rule.source === "system" ? "system_rule" : "user_rule",
+      evidence: {
+        matchedRuleIds: candidates.map((candidate) => candidate.id),
+        appliedRuleIds: applied.map((candidate) => candidate.rule.id),
+        claimedFields,
+        neverSpam,
+        conflicts: emailTriageRuleRuntimeConflicts([...targets.filter((candidate) => candidate.target.kind !== "workflow"), ...workflowCandidates], [...applied, ...(workflowRule ? [workflowRule] : [])]),
+      },
+      ruleIds: candidates.filter((candidate) => !candidate.rule_set_id).map((candidate) => candidate.id),
+      ruleSetIds: candidates.filter((candidate) => candidate.rule_set_id).map((candidate) => candidate.id),
+    },
   };
 }
 
@@ -1888,22 +1873,6 @@ function userRuleDecisionFromMessage(message: EmailMessageTriageRow) {
       )
     : [];
   return { claimedFields, neverSpam: userRules.neverSpam === true };
-}
-
-export function emailTriagePatchRespectingUserRules(
-  message: EmailMessageTriageRow,
-  input: EmailTriagePatch,
-): EmailTriagePatch {
-  const patch = { ...input };
-  const decision = userRuleDecisionFromMessage(message);
-  if (decision.claimedFields.includes("queue")) delete patch.queue;
-  if (decision.claimedFields.includes("priority")) delete patch.priority;
-  if (decision.claimedFields.includes("disposition")) delete patch.disposition;
-  if (decision.claimedFields.includes("flags")) delete patch.flags;
-  if (decision.claimedFields.includes("due_at")) delete patch.dueAt;
-  if (decision.neverSpam && patch.disposition === "spam")
-    patch.disposition = "inbox";
-  return patch;
 }
 
 export function messageWithUserRuleClaims(

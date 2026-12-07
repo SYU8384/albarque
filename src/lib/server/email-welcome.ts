@@ -6,7 +6,7 @@ import { createResendClient } from "./resend-inbound";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { isEditableDraftState, inboundDraftState, redactEmails } from "./email-draft-lifecycle";
 import { recordDraftFailureEvent } from "./draft-failure-telemetry";
-import { buildTriageInsertFields } from "./email-triage-classification";
+import { triageInsertFields } from "./email-triage-settlement";
 import type { EmailDraftRow, EmailMessageRow, EmailSendAttemptRow, WelcomeEmailDeliveryResult } from "./email-service-types";
 import { getFirstConfiguredConnector } from "./email-connectors";
 import { mapDraftRow, sendAttemptErrorPayload } from "./email-drafts";
@@ -60,7 +60,7 @@ export async function createWelcomeDraft(
   let message = existingMessage as EmailMessageRow | null;
   if (!message) {
     const receivedAt = new Date().toISOString();
-    const triage = buildTriageInsertFields({
+    const triage = triageInsertFields({
       queue: "fyi",
       priority: "low",
       disposition: "inbox",

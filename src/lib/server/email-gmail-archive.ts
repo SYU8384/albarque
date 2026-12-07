@@ -1,5 +1,5 @@
 import { smtpSenderCheckPendingReason } from "@/lib/smtp-sender-check";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 /**
@@ -68,7 +68,7 @@ async function closeMailLeftInbox(userId: string, column: "gmail_message_id" | "
     for (const row of (data ?? []) as Array<{ id: string; triage_user_locked_fields: string[] | null; direction: string | null }>) {
       if (row.direction === "outgoing" || row.triage_user_locked_fields?.some(field => field === "queue" || field === "disposition")) continue;
       try {
-        await applyEmailTriageUpdate(userId, row.id, { disposition: "archived", reason }, "system", db);
+        await writeEmailTriage(userId, row.id, { disposition: "archived", reason }, "system", db);
         closed += 1;
       } catch {
         // Changed by the User or the lifecycle meanwhile; leave it as it now is.

@@ -5,6 +5,10 @@ const mocks = vi.hoisted(() => ({
   enqueued: vi.fn(),
   ownAccounts: [] as Array<{ email: string }>,
   invites: vi.fn(async () => 0),
+  settle: vi.fn(async (input: { classify?: (context: unknown) => Promise<unknown> }) => {
+    const candidate = await input.classify?.({});
+    return { message: { id: "msg-1" }, settledBy: candidate ? "classification" : "unchanged" };
+  }),
 }));
 vi.mock("./email-calendar-invites", () => ({ persistEmailCalendarInvites: mocks.invites }));
 
@@ -13,12 +17,10 @@ vi.mock("./email-connectors", () => ({
   getFirstConfiguredConnector: vi.fn(),
 }));
 vi.mock("./email-conversation-lifecycle", () => ({ admitConversationEvent: vi.fn() }));
-vi.mock("./email-triage-rules", () => ({
-  applyExplicitEmailTriageRule: vi.fn().mockResolvedValue({ matched: false }),
-  emailTriagePatchRespectingUserRules: (_m: unknown, patch: unknown) => patch,
-}));
-vi.mock("./organization-triage-rule-store", () => ({
-  applyActiveOrganizationTriageRules: vi.fn().mockResolvedValue({ matched: false }),
+// Precedence on arrival is exercised against the database in email-triage-settlement.integration.test.ts.
+vi.mock("./email-triage-settlement", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./email-triage-settlement")>(),
+  settleEmailTriage: mocks.settle,
 }));
 vi.mock("./email-triage", () => ({ enqueueEmailTriageJob: mocks.enqueued }));
 vi.mock("./email-triage-label-store", () => ({
@@ -128,6 +130,13 @@ describe("routeInboundEmail cross-account own-sent copies", () => {
       triage_disposition: "inbox",
       llm_called: false,
       triage_decision_evidence: { skippedLlm: true, evidence: ["recipient_scoped_sign_in_link"] },
+    });
+    // The deterministic placement is settled under the rules rather than written past them.
+    const classify = mocks.settle.mock.calls.at(-1)?.[0].classify;
+    await expect(classify?.({})).resolves.toMatchObject({
+      actor: "fallback",
+      patch: { queue: "review", priority: "medium", disposition: "inbox" },
+      copy: { llmCalled: false, evidence: { skippedLlm: true, evidence: ["recipient_scoped_sign_in_link"] } },
     });
     expect(mocks.enqueued).not.toHaveBeenCalled();
   });

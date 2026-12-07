@@ -16,13 +16,11 @@ import { getEmailDomain } from "./email-config";
 import { extractEmailAddress, findRouteKey } from "./email-routing";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { enqueueSentEmailLearning } from "./email-learning";
-import { applyActiveOrganizationTriageRules } from "./organization-triage-rule-store";
 import { enqueueEmailTriageJob } from "./email-triage";
-import { buildTriageInsertFields, deterministicBroadcastTriageDecision, fallbackEmailTriageV2, fallbackTriageSignals, shouldSkipLlmEmailTriage } from "./email-triage-classification";
+import { deterministicBroadcastTriageDecision, fallbackEmailTriageV2, fallbackTriageSignals, shouldSkipLlmEmailTriage } from "./email-triage-classification";
 import { deterministicAutoCategoryLabelIds } from "./email-triage-label-policy";
 import { ensureDefaultEmailLabels, getEmailLabelIdsForSlugs, hydrateEmailLabelsForMessages, listEmailLabels } from "./email-triage-label-store";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
-import { applyExplicitEmailTriageRule, emailTriagePatchRespectingUserRules } from "./email-triage-rules";
+import { settleEmailTriage, triageInsertFields, writeEmailTriage, type EmailTriageCandidate, type EmailTriageSettlement } from "./email-triage-settlement";
 import { isOwnSentCrossAccountCopy } from "./email-triage-message";
 import type { EmailMessageTriageRow } from "./email-triage-types";
 import { displayNameFromAddress, normalizeAddress, normalizeEmailContentId } from "./email-service-types";
@@ -233,7 +231,7 @@ export async function routeInboundEmail(
             fallbackSignals: fallbackTriageSignals(event, triage),
             ...(needsLlmConfirmation ? { needsLlmConfirmation: true } : {})
           },
-      ...buildTriageInsertFields(triage, now),
+      ...triageInsertFields(triage, now),
       card_preview: card.preview,
       card_content_flags: card.flags,
       card_updated_at: now,
@@ -311,12 +309,13 @@ export async function routeInboundEmail(
       verificationMatched: false,
       providerConfirmation: true
     });
-    await supabase
-      .from("email_messages")
-      .update({
-        ...buildTriageInsertFields(setupTriage, new Date().toISOString())
-      })
-      .eq("id", message.id);
+    await writeEmailTriage(route.user_id, message.id, {
+      queue: setupTriage.queue, priority: setupTriage.priority, disposition: setupTriage.disposition,
+      flags: setupTriage.flags, dueAt: setupTriage.dueAt ?? null, confidence: setupTriage.confidence ?? null,
+      reason: setupTriage.reason,
+    }, setupTriage.source === "agent" || setupTriage.source === "fallback" ? setupTriage.source : "system", supabase, {
+      summary: setupTriage.summary, suggestedAction: setupTriage.suggestedAction, systemReason: setupTriage.systemReason ?? null,
+    });
     return { routed: true as const, duplicate: false as const, providerConfirmation: true as const };
   }
 
@@ -352,110 +351,64 @@ export async function routeInboundEmail(
 
   await admitConversationEvent(route.user_id, message.id, supabase);
 
-  let currentMessageForPrecedence = message as EmailMessageTriageRow;
-  let matchedRuleId: string | undefined;
-  let userRuleRoutesMail = false;
-  let organizationPriorityApplied = false;
-  let ruleChecksSucceeded = true;
-  try {
-    const ruleMatch = await applyExplicitEmailTriageRule(route.user_id, message.id, supabase);
-    if (ruleMatch.matched) {
-      currentMessageForPrecedence = ruleMatch.message;
-      matchedRuleId = ruleMatch.rule.id;
-      userRuleRoutesMail = ruleMatch.claimedFields.some(field => field === "queue" || field === "disposition");
-    }
-  } catch (error) {
-    ruleChecksSucceeded = false;
-    console.error("[email-service] explicit email triage rule failed:", error);
-  }
-
-  if (matchedRuleId && (!useEvidence || userRuleRoutesMail)) {
-    return {
-      routed: true as const,
-      duplicate: false as const,
-      triageRuleMatched: true as const,
-      triageRuleId: matchedRuleId
-    };
-  }
-  if (ownSentCrossAccountCopy) {
-    return {
-      routed: true as const,
-      duplicate: false as const,
-      ...(matchedRuleId ? { triageRuleMatched: true as const, triageRuleId: matchedRuleId } : {})
-    };
-  }
-
-  try {
-    const organizationRuleMatch = await applyActiveOrganizationTriageRules(route.user_id, message.id, supabase);
-    if (organizationRuleMatch.matched && organizationRuleMatch.priorityOnly) {
-      currentMessageForPrecedence = organizationRuleMatch.message as EmailMessageTriageRow;
-      organizationPriorityApplied = true;
-    } else if (organizationRuleMatch.matched) {
-      return {
-        routed: true as const,
-        duplicate: false as const,
-        organizationRuleMatched: true as const,
-        organizationRuleIds: organizationRuleMatch.ruleIds
-      };
-    }
-  } catch (error) {
-    ruleChecksSucceeded = false;
-    console.error("[email-service] organization triage rule failed:", error);
-  }
-
-  if (ruleChecksSucceeded && !matchedRuleId && process.env.ALBARQUE_FREE_TRIAGE_SHADOW === "true") {
-    await observeFreeNewsletterShadow(event, currentMessageForPrecedence, supabase);
-  }
-
-  if (llmSkipDecision?.skip) {
-    const patch = emailTriagePatchRespectingUserRules(currentMessageForPrecedence, {
+  // The arrival's own classification, when it needs no model: settled under the rules below.
+  const deterministicCandidate: EmailTriageCandidate | undefined = !ownSentCrossAccountCopy && llmSkipDecision?.skip ? {
+    actor: "fallback",
+    patch: {
       queue: llmSkipDecision.classification.queue,
-      ...(organizationPriorityApplied ? {} : { priority: llmSkipDecision.classification.priority }),
+      priority: llmSkipDecision.classification.priority,
       disposition: llmSkipDecision.classification.disposition,
       flags: llmSkipDecision.classification.flags,
       dueAt: llmSkipDecision.classification.dueAt ?? null,
       confidence: llmSkipDecision.classification.confidence ?? null,
       reason: llmSkipDecision.classification.reason
+    },
+    copy: {
+      summary: llmSkipDecision.classification.summary,
+      suggestedAction: llmSkipDecision.classification.suggestedAction,
+      classifierSource: llmSkipDecision.classification.source,
+      llmCalled: false,
+      evidence: {
+        source: llmSkipDecision.classification.source,
+        reason: llmSkipDecision.reason,
+        evidence: llmSkipDecision.evidence,
+        ...(deterministicBroadcast ? { broadcastSignals: deterministicBroadcast.broadcast.signals } : {}),
+        skippedLlm: true,
+        skipReason: llmSkipDecision.reason
+      }
+    }
+  } : undefined;
+
+  let settlement: EmailTriageSettlement | undefined;
+  try {
+    settlement = await settleEmailTriage({
+      userId: route.user_id, messageId: message.id, db: supabase,
+      ...(deterministicCandidate ? { classify: async () => deterministicCandidate } : {})
     });
-    await applyEmailTriageUpdate(route.user_id, message.id, patch, "fallback", supabase);
-    const priorEvidence = currentMessageForPrecedence.triage_decision_evidence && typeof currentMessageForPrecedence.triage_decision_evidence === "object"
-      ? currentMessageForPrecedence.triage_decision_evidence as Record<string, unknown>
-      : {};
-    await supabase
-      .from("email_messages")
-      .update({
-        triage_summary: llmSkipDecision.classification.summary,
-        triage_suggested_action: llmSkipDecision.classification.suggestedAction,
-        classifier_source: matchedRuleId ? "user_rule" : llmSkipDecision.classification.source,
-        matched_rule_id: matchedRuleId ?? null,
-        matched_organization_rule_id: null,
-        llm_called: false,
-        triage_decision_evidence: {
-          ...priorEvidence,
-          source: llmSkipDecision.classification.source,
-          reason: llmSkipDecision.reason,
-          evidence: llmSkipDecision.evidence,
-          ...(deterministicBroadcast ? { broadcastSignals: deterministicBroadcast.broadcast.signals } : {}),
-          skippedLlm: true,
-          skipReason: llmSkipDecision.reason
-        }
-      })
-      .eq("user_id", route.user_id)
-      .eq("id", message.id);
-    return {
-      routed: true as const,
-      duplicate: false as const,
-      ...(matchedRuleId ? { triageRuleMatched: true as const, triageRuleId: matchedRuleId } : {})
-    };
+  } catch (error) {
+    console.error("[email-service] triage rules failed:", error);
+    // The background drain applies the rules again; a deterministic placement stands meanwhile.
+    if (deterministicCandidate) {
+      await writeEmailTriage(route.user_id, message.id, deterministicCandidate.patch, deterministicCandidate.actor, supabase, deterministicCandidate.copy);
+    }
   }
+  const matchedRuleId = settlement?.personalRule?.ruleId;
+  const ruleOutcome = matchedRuleId ? { triageRuleMatched: true as const, triageRuleId: matchedRuleId } : {};
+
+  if (settlement?.settledBy === "rules") {
+    return settlement.organizationRule
+      ? { routed: true as const, duplicate: false as const, organizationRuleMatched: true as const, organizationRuleIds: settlement.organizationRule.ruleIds }
+      : { routed: true as const, duplicate: false as const, ...ruleOutcome };
+  }
+  if (ownSentCrossAccountCopy) return { routed: true as const, duplicate: false as const, ...ruleOutcome };
+  if (settlement && !matchedRuleId && process.env.ALBARQUE_FREE_TRIAGE_SHADOW === "true") {
+    await observeFreeNewsletterShadow(event, settlement.message, supabase);
+  }
+  if (deterministicCandidate) return { routed: true as const, duplicate: false as const, ...ruleOutcome };
 
   await persistInboundQueue(route.user_id,message.id,options,supabase);
 
-  return {
-    routed: true as const,
-    duplicate: false as const,
-    ...(matchedRuleId ? { triageRuleMatched: true as const, triageRuleId: matchedRuleId } : {})
-  };
+  return { routed: true as const, duplicate: false as const, ...ruleOutcome };
 }
 
 async function recoverPendingInboundQueue(userId:string,row:{id:string;direction?:string;classifier_source?:string;triage_decision_evidence?:unknown},options:RouteInboundEmailOptions,db:ReturnType<typeof createSupabaseAdmin>){

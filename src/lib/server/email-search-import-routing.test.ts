@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   duplicate: null as Record<string, unknown> | null,
   enqueued: vi.fn(),
   admit: vi.fn(),
-  rule: vi.fn(),
+  settle: vi.fn(),
   mute: vi.fn(),
   rpc: vi.fn(),
   learning: vi.fn(),
@@ -17,12 +17,9 @@ vi.mock("./email-connectors", () => ({
   getFirstConfiguredConnector: vi.fn(),
 }));
 vi.mock("./email-conversation-lifecycle", () => ({ admitConversationEvent: mocks.admit }));
-vi.mock("./email-triage-rules", () => ({
-  applyExplicitEmailTriageRule: mocks.rule,
-  emailTriagePatchRespectingUserRules: (_m: unknown, patch: unknown) => patch,
-}));
-vi.mock("./organization-triage-rule-store", () => ({
-  applyActiveOrganizationTriageRules: vi.fn().mockResolvedValue({ matched: false }),
+vi.mock("./email-triage-settlement", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./email-triage-settlement")>(),
+  settleEmailTriage: mocks.settle,
 }));
 vi.mock("./email-triage", () => ({ enqueueEmailTriageJob: mocks.enqueued }));
 vi.mock("./email-triage-label-store", () => ({
@@ -70,7 +67,7 @@ describe("older mail imported by a whole-mailbox search", () => {
     mocks.duplicate = null;
     mocks.enqueued.mockReset().mockResolvedValue({ enqueued: true, duplicate: false });
     mocks.admit.mockReset().mockResolvedValue(undefined);
-    mocks.rule.mockReset().mockResolvedValue({ matched: false });
+    mocks.settle.mockReset();
     mocks.mute.mockReset().mockResolvedValue("none");
     mocks.rpc.mockReset().mockResolvedValue({ data: null, error: null });
   });
@@ -92,7 +89,7 @@ describe("older mail imported by a whole-mailbox search", () => {
     // Only the display preparation runs; never conversation admission, rules, triage or mute routing.
     expect(mocks.rpc).toHaveBeenCalledWith("om_prepare_conversation_presentation", { p_user: "owner", p_message: "msg-1" });
     expect(mocks.admit).not.toHaveBeenCalled();
-    expect(mocks.rule).not.toHaveBeenCalled();
+    expect(mocks.settle).not.toHaveBeenCalled();
     expect(mocks.enqueued).not.toHaveBeenCalled();
     expect(mocks.mute).not.toHaveBeenCalled();
   });

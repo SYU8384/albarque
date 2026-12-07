@@ -6,7 +6,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
 import { applyGmailLabelMutation, isGmailActionSyncEnabled, type GmailActionType } from "./gmail-actions";
 import { enqueueEmailTriageJob, reclassifyEmailMessage } from "./email-triage";
 import { hydrateEmailLabelsForMessages } from "./email-triage-label-store";
-import { applyEmailTriageUpdate, runUserDraftFreshnessSync } from "./email-triage-mutations";
+import { writeEmailTriage, runUserDraftFreshnessSync } from "./email-triage-settlement";
 import { disableSpamRulesForMessage, recordEmailSenderSignal } from "./email-triage-rules";
 import { EmailServiceConflictError, EmailServiceNotFoundError, GmailMirrorFailedError } from "./email-service-types";
 import type { EmailMessageRow } from "./email-service-types";
@@ -87,7 +87,7 @@ export async function applyEmailMessageCommand(
     updated = result.data as EmailMessageRow;
     await runUserDraftFreshnessSync(userId, targetId, "user", supabase);
   } else {
-    updated = await applyEmailTriageUpdate(userId, targetId, { ...patch, expectedUpdatedAt }, "user", supabase) as EmailMessageRow;
+    updated = await writeEmailTriage(userId, targetId, { ...patch, expectedUpdatedAt }, "user", supabase) as EmailMessageRow;
   }
 
   try {
@@ -508,7 +508,7 @@ export async function updateEmailMessageTriage(
     const restored = await supabase.rpc("om_restore_conversation_status", { p_user: userId, p_message: messageId, p_expected_head: input.expectedConversationHeadId, p_expected_updated: input.expectedUpdatedAt ?? null, p_patch: input });
     if (restored.error || !restored.data) throw new EmailServiceConflictError(restored.error?.message ?? "Conversation changed.");
     row = restored.data as EmailMessageRow;
-  } else row = await applyEmailTriageUpdate(userId, messageId, input, "user", supabase);
+  } else row = await writeEmailTriage(userId, messageId, input, "user", supabase);
   const labels = await hydrateEmailLabelsForMessages(userId, [messageId], supabase);
   return mapEmailMessageRow(row as EmailMessageRow, undefined, labels.get(messageId) ?? []);
 }

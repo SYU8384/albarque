@@ -1,4 +1,5 @@
 import { createSupabaseAdmin } from "./supabase-admin";
+import { triageInsertFields } from "./email-triage-settlement";
 
 /** Where older mail fetched by a whole-mailbox search lands: its mailbox in the provider. */
 export type SearchImportPlacement = "inbox" | "archived";
@@ -41,20 +42,20 @@ export function searchImportInsertFields(
       skipReason: "mailbox_search_import",
       needsLlmConfirmation: false,
     },
-    ...(event.direction === "outgoing" ? {} : {
-      triage_queue: "fyi",
-      triage_priority: "low",
-      triage_disposition: searchImport.placement,
-      triage_flags: [] as string[],
-      triage_due_at: null,
-      triage_confidence: null,
-      triage_reason: reason,
-      triage_source: "system",
-      triage_summary: event.subject,
-      triage_suggested_action: "",
-      triage_system_reason: null,
-      triage_updated_at: now,
-    }),
+    ...(event.direction === "outgoing" ? {} : triageInsertFields({
+      queue: "fyi",
+      priority: "low",
+      disposition: searchImport.placement,
+      flags: [],
+      dueAt: null,
+      confidence: null,
+      reason,
+      source: "system",
+      summary: event.subject,
+      suggestedAction: "",
+      labelSlugs: [],
+      systemReason: null,
+    }, now)),
   };
 }
 
