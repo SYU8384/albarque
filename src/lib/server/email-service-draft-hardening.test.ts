@@ -4,7 +4,7 @@ vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fromMock = vi.hoisted(() => vi.fn());
 const rpcMock = vi.hoisted(() => vi.fn());
@@ -46,6 +46,12 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+// The first import of email-drafts transforms its whole module graph: about 1.5 s on an idle machine and
+// past the 5 s test timeout under load. Pay that once here, not inside whichever test happens to run first.
+beforeAll(async () => {
+  await import("./email-drafts");
+}, 60_000);
 
 vi.mock("./supabase-admin", () => ({
   createSupabaseAdmin: () => ({
