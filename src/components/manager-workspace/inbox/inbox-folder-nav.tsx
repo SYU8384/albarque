@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useMemo, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { Pin, PinOff, Plus, RotateCcw, Settings2 } from "lucide-react";
+import { ChevronDown, Pin, PinOff, Plus, RotateCcw, Settings2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { EmailLabelWithCounts, InboxViewCounts, MailStatus } from "@/lib/types";
 import { MAX_INBOX_CATEGORIES, visibleMailStatuses } from "@/lib/inbox-query";
 import { cycleInboxChip } from "./inbox-filter-params";
+import { setSidebarSectionOpen, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
 
 /** The drag data type an Inbox row carries: a JSON array of message ids. */
 export const INBOX_MESSAGE_DRAG_TYPE = "application/x-albarque-message-ids";
@@ -46,9 +47,10 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   onIntent: (statuses: string[], categories: string[]) => void;
   onManage: (button: HTMLButtonElement) => void;
   onCreate: (button: HTMLButtonElement) => void;
-  onPin: (label: EmailLabelWithCounts) => void;
-  pendingPinIds: Set<string>;
-  onDropMessages: (label: EmailLabelWithCounts, messageIds: string[]) => void;
+  /** Pinning and dropping mail on a category are offered only on the Inbox page. */
+  onPin?: (label: EmailLabelWithCounts) => void;
+  pendingPinIds?: Set<string>;
+  onDropMessages?: (label: EmailLabelWithCounts, messageIds: string[]) => void;
 }) {
   const locale = useLocale();
   const copy = useTranslations("inboxFilters");
@@ -57,6 +59,8 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const [query, setQuery] = useState("");
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const idPrefix = useId();
+  const statusOpen = useSidebarSectionOpen("mailStatus");
+  const categoriesOpen = useSidebarSectionOpen("categories");
 
   const customLabels = useMemo(() => labels.filter(label => label.kind === "custom"), [labels]);
   const filtering = query.trim().length > 0;
@@ -77,7 +81,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   function entry(value: string, label: string, count: number | undefined, selections: string[], select: (event: ReactMouseEvent) => void, prefetch: () => void, extra?: { unread?: number; drop?: EmailLabelWithCounts; atLimit?: boolean }) {
     const included = selections.includes(value);
     const excluded = selections.includes("!" + value);
-    const drop = extra?.drop;
+    const drop = onDropMessages ? extra?.drop : undefined;
     return <button type="button" key={value}
       className={"om-inbox-folder" + (included ? " is-included" : "") + (excluded ? " is-excluded" : "") + (drop && dropTarget === drop.id ? " is-drop-target" : "")}
       aria-label={label}
@@ -100,7 +104,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
         setDropTarget(null);
         if (!ids.length) return;
         event.preventDefault();
-        onDropMessages(drop, ids);
+        onDropMessages?.(drop, ids);
       } : undefined}>
       <span className="om-inbox-folder-marker" aria-hidden="true">{included ? "+" : excluded ? "−" : ""}</span>
       <span className="om-inbox-folder-name">{label}</span>
@@ -115,12 +119,21 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
     </button> : null;
   }
 
+  function toggle(section: string, open: boolean, id: string, name: string) {
+    return <button type="button" className="om-inbox-folder-toggle" aria-expanded={open} aria-controls={`${idPrefix}-${section}`}
+      onClick={() => setSidebarSectionOpen(section, !open)}>
+      <ChevronDown size={13} aria-hidden="true" className="om-inbox-folder-chevron" />
+      <span id={id}>{name}</span>
+    </button>;
+  }
+
   return <div className="om-inbox-folders">
-    <div role="group" aria-labelledby="om-inbox-folders-status" className="om-inbox-folder-group">
+    <div role="group" aria-labelledby="om-inbox-folders-status" className="om-inbox-folder-group" data-open={statusOpen}>
       <div className="om-inbox-folder-heading">
-        <span id="om-inbox-folders-status">{copy("mailStatus")}</span>
+        {toggle("mailStatus", statusOpen, "om-inbox-folders-status", copy("mailStatus"))}
         {reset(statuses, () => onStatuses([]), copy("mailStatus"))}
       </div>
+      <div id={`${idPrefix}-mailStatus`} className="om-inbox-folder-list" hidden={!statusOpen}>
       {visibleMailStatuses.map(status => {
         const openNeedsAction = status === "suggestions" && openCounts && counts;
         const count = openNeedsAction ? openCounts.suggestions : status === "fyi" && counts ? counts.fyi + counts.waiting : counts?.[status as MailStatus];
@@ -129,10 +142,11 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
           () => onIntent(nextFolderSelection(statuses, status, false), categories),
           { unread: openNeedsAction ? counts.suggestions : undefined });
       })}
+      </div>
     </div>
-    <div role="group" aria-labelledby="om-inbox-folders-categories" className="om-inbox-folder-group">
+    <div role="group" aria-labelledby="om-inbox-folders-categories" className="om-inbox-folder-group" data-open={categoriesOpen}>
       <div className="om-inbox-folder-heading">
-        <span id="om-inbox-folders-categories">{copy("categories")}</span>
+        {toggle("categories", categoriesOpen, "om-inbox-folders-categories", copy("categories"))}
         {reset(categories, () => onCategories([]), copy("categories"))}
         <button type="button" className="om-icon-button om-inbox-folder-action" aria-label={copy("newCategory")} title={copy("newCategory")} onClick={event => onCreate(event.currentTarget)}>
           <Plus size={14} aria-hidden="true" />
@@ -141,6 +155,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
           <Settings2 size={14} aria-hidden="true" />
         </button>
       </div>
+      <div id={`${idPrefix}-categories`} className="om-inbox-folder-list" hidden={!categoriesOpen}>
       {customLabels.length >= FILTER_THRESHOLD ? <input type="search" className="om-input om-inbox-folder-filter" value={query} placeholder={copy("filterCategories")} aria-label={copy("filterCategories")} onChange={event => setQuery(event.target.value)} /> : null}
       {customLabels.length === 0 ? <p className="om-inbox-folder-empty">{copy("noCategoriesYet")}</p> : null}
       {filtering && shown.length === 0 ? <p className="om-inbox-folder-empty">{copy("noMatchingCategories")}</p> : null}
@@ -151,16 +166,17 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
             event => onCategories(nextFolderSelection(categories, label.slug, isCombine(event))),
             () => onIntent(statuses, nextFolderSelection(categories, label.slug, false)),
             { drop: label, atLimit: !selected && categories.length >= MAX_INBOX_CATEGORIES })}
-          <button type="button" className={"om-icon-button om-inbox-folder-pin" + (label.isPinned ? " is-pinned" : "")}
+          {onPin ? <button type="button" className={"om-icon-button om-inbox-folder-pin" + (label.isPinned ? " is-pinned" : "")}
             aria-label={copy("pinCategory", { category: label.name })} aria-pressed={label.isPinned}
-            disabled={pendingPinIds.has(label.id)} onClick={() => onPin(label)}>
+            disabled={pendingPinIds?.has(label.id)} onClick={() => onPin(label)}>
             {label.isPinned ? <Pin size={13} aria-hidden="true" /> : <PinOff size={13} aria-hidden="true" />}
-          </button>
+          </button> : null}
         </div>;
       })}
       {!filtering && (hiddenCount > 0 || expanded) && customLabels.length > 0 ? <button type="button" className="om-button om-button-quiet om-inbox-folder-more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         {expanded ? copy("showFewerCategories") : copy("showAllCategories", { count: customLabels.length })}
       </button> : null}
+      </div>
     </div>
   </div>;
 }

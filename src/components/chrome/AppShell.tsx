@@ -8,6 +8,8 @@ import { useAccountPlan } from "./use-account-plan";
 import { MobileDrawer } from "./MobileDrawer";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
+import { SidebarInboxSections } from "./SidebarInboxSections";
+import type { InboxViewCounts } from "@/lib/types";
 import { usePathname, useRouter } from "next/navigation";
 import { useOptionalManagerWorkspace } from "../manager-workspace/ManagerWorkspaceProvider";
 import {
@@ -126,7 +128,7 @@ export function AppShell({ children }: AppShellProps) {
     const stopUpdates = onChange("updates", refresh);
     return () => { active = false; stopPolling(); document.removeEventListener("visibilitychange", refresh); stopUpdates(); };
   }, [managerUserId, updates]);
-  const [inboxActions, setInboxActions] = useState<{ owner: string; count: number }>();
+  const [inboxActions, setInboxActions] = useState<{ owner: string; count: number; counts: InboxViewCounts; unreadCounts: InboxViewCounts }>();
   const active = useMemo(() => mapPathToNav(pathname), [pathname]);
   const counts = useMemo(
     () => ({
@@ -155,9 +157,9 @@ export function AppShell({ children }: AppShellProps) {
       const controller = new AbortController();
       request = controller;
       void transport.mailInbox.getInboxCountSnapshot(inboxActionQuery, controller.signal)
-        .then(({ unreadCounts }) => {
+        .then(({ counts: viewCounts, unreadCounts }) => {
           // The Inbox badge counts unread mail in Needs action and For review.
-          if (!controller.signal.aborted) setInboxActions({ owner: managerUserId, count: unreadCounts.suggestions + unreadCounts.important });
+          if (!controller.signal.aborted) setInboxActions({ owner: managerUserId, count: unreadCounts.suggestions + unreadCounts.important, counts: viewCounts, unreadCounts });
         })
         .catch(() => undefined);
     };
@@ -273,7 +275,10 @@ export function AppShell({ children }: AppShellProps) {
         menuLabel={tCommon("openMenu")}
         onMenuClick={handleMenuClick}
       />
-      <Sidebar active={active} collapsed={sidebarCollapsed} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect} />
+      <Sidebar active={active} collapsed={sidebarCollapsed} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect}
+        inboxSections={managerUserId && inboxForwardingVerified ? <SidebarInboxSections userId={managerUserId}
+          counts={inboxActions?.owner === managerUserId ? inboxActions.counts : null}
+          unreadCounts={inboxActions?.owner === managerUserId ? inboxActions.unreadCounts : null} /> : null} />
       <main className="om-main" id="om-main-content" tabIndex={-1}>
         {staging && <p className="om-web-update-banner">{localizedCopy(locale, "Staging environment", "预发布环境", "ステージング環境")}</p>}
         <WebUpdateBanner />

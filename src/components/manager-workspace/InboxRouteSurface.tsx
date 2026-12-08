@@ -14,7 +14,7 @@ import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchT
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
 import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
-import { useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
+import { onInboxSelectionRequest, setSidebarInboxClaimed, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -960,6 +960,17 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   // On desktop the mail status and category list sits in the sidebar under Inbox.
   const sidebarInboxSlot = useSidebarInboxSlot();
   const sidebarFolders = active && mailboxView === "inbox" ? sidebarInboxSlot : null;
+  const claimsSidebar = Boolean(sidebarFolders);
+  useEffect(() => {
+    setSidebarInboxClaimed(claimsSidebar);
+    return () => setSidebarInboxClaimed(false);
+  }, [claimsSidebar]);
+  // A status or category picked in the sidebar from another page or mailbox opens the Inbox on it.
+  const updateChipSelectionsRef = useRef(updateChipSelections);
+  updateChipSelectionsRef.current = updateChipSelections;
+  useEffect(() => onInboxSelectionRequest(({ statuses, categories }) => {
+    updateChipSelectionsRef.current(statuses, categories);
+  }), []);
   /** A dragged row carries the whole selection when it is part of it, otherwise only itself. */
   const startMessageDrag = (message: InboxMessageListItem, event: React.DragEvent<HTMLElement>) => {
     const ids = isBulkMessageSelected(message.id) && bulkSelection.mode === "ids" && bulkSelection.ids.size > 0

@@ -5211,7 +5211,8 @@ h3 {
 }
 
 /* Inbox mail status and categories, nested under Inbox in the desktop sidebar */
-.om-sidebar-inbox-folders:empty { display: none; }
+.om-sidebar-inbox-folders:empty,
+.om-sidebar-inbox-folders-slot:empty { display: none; }
 .om-inbox-folders {
   display: flex;
   flex-direction: column;
@@ -5233,7 +5234,31 @@ h3 {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.om-inbox-folder-heading > span { flex: 1; min-width: 0; }
+.om-inbox-folder-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-left: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.om-inbox-folder-toggle:hover { color: var(--ink); background: var(--panel-soft); }
+.om-inbox-folder-toggle > span { flex: 1; min-width: 0; }
+.om-inbox-folder-chevron { flex: none; transition: transform var(--duration-fast) var(--ease-out); }
+.om-inbox-folder-toggle[aria-expanded="false"] .om-inbox-folder-chevron { transform: rotate(-90deg); }
+.om-inbox-folder-list { display: flex; flex-direction: column; gap: 1px; }
+.om-inbox-folder-list[hidden] { display: none; }
 .om-inbox-folder-action.om-icon-button { width: 24px; height: 24px; min-height: 24px; color: var(--muted); }
 .om-inbox-folder-row { display: flex; align-items: center; }
 .om-inbox-folder-row > .om-inbox-folder { flex: 1; min-width: 0; }

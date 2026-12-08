@@ -36,3 +36,74 @@ function snapshot() {
 export function useSidebarInboxSlot() {
   return useSyncExternalStore(subscribe, snapshot, () => null);
 }
+
+/**
+ * Whether the Inbox page is showing its own mail status and category list in the slot. While it
+ * is not, the sidebar shows a list of its own that opens the Inbox.
+ */
+let claimed = false;
+const claimListeners = new Set<() => void>();
+
+export function setSidebarInboxClaimed(next: boolean) {
+  if (claimed === next) return;
+  claimed = next;
+  for (const listener of claimListeners) listener();
+}
+
+export function useSidebarInboxClaimed() {
+  return useSyncExternalStore(listener => {
+    claimListeners.add(listener);
+    return () => { claimListeners.delete(listener); };
+  }, () => claimed, () => false);
+}
+
+/** A mail status and category selection picked in the sidebar outside the Inbox page. */
+export type InboxSelectionRequest = { statuses: string[]; categories: string[] };
+const selectionListeners = new Set<(request: InboxSelectionRequest) => void>();
+
+/** Hands a sidebar selection to the Inbox page when it is already loaded. Returns whether one took it. */
+export function requestInboxSelection(request: InboxSelectionRequest) {
+  for (const listener of selectionListeners) listener(request);
+  return selectionListeners.size > 0;
+}
+
+export function onInboxSelectionRequest(listener: (request: InboxSelectionRequest) => void) {
+  selectionListeners.add(listener);
+  return () => { selectionListeners.delete(listener); };
+}
+
+/** Open or closed sidebar sections, remembered on this device. */
+const SECTIONS_KEY = "albarque.sidebar.closedSections";
+const sectionListeners = new Set<() => void>();
+let closedSections: string | null = null;
+
+function readClosedSections() {
+  if (closedSections !== null) return closedSections;
+  try {
+    closedSections = window.localStorage.getItem(SECTIONS_KEY) ?? "";
+  } catch {
+    closedSections = "";
+  }
+  return closedSections;
+}
+
+export function setSidebarSectionOpen(section: string, open: boolean) {
+  const current = new Set(readClosedSections().split(",").filter(Boolean));
+  if (open) current.delete(section); else current.add(section);
+  closedSections = Array.from(current).sort().join(",");
+  try {
+    window.localStorage.setItem(SECTIONS_KEY, closedSections);
+  } catch {
+    // Still applies for this session.
+  }
+  for (const listener of sectionListeners) listener();
+}
+
+/** Whether a collapsible sidebar section is open. Sections start open. */
+export function useSidebarSectionOpen(section: string) {
+  const closed = useSyncExternalStore(listener => {
+    sectionListeners.add(listener);
+    return () => { sectionListeners.delete(listener); };
+  }, readClosedSections, () => "");
+  return !closed.split(",").includes(section);
+}

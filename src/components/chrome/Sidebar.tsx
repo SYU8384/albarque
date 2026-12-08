@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { localizedCopy } from "@/lib/preferences";
-import { setSidebarInboxSlot } from "./sidebar-inbox-slot";
+import { setSidebarInboxSlot, useSidebarInboxClaimed } from "./sidebar-inbox-slot";
 
 type NavigationSectionsProps = {
   active: string;
@@ -19,6 +19,8 @@ type NavigationSectionsProps = {
   onSelect: (id: string) => void;
   /** Leaves room under Inbox for its mail status and category list. */
   inboxSlot?: boolean;
+  /** The mail status and category list to show while the Inbox page is not showing its own. */
+  inboxSections?: ReactNode;
 };
 
 export function NavigationSections({
@@ -27,8 +29,10 @@ export function NavigationSections({
   counts,
   onPrefetch,
   onSelect,
-  inboxSlot = false
+  inboxSlot = false,
+  inboxSections
 }: NavigationSectionsProps) {
+  const inboxClaimed = useSidebarInboxClaimed();
   const t = useTranslations("nav");
   const locale = useLocale();
   const NAV: { id: string; label: string; icon: ReactNode; badge?: number }[] = [
@@ -88,7 +92,10 @@ export function NavigationSections({
             </button>
           );
           const slot = item.id === "inbox" && inboxSlot
-            ? <div key="inbox-folders" ref={setSidebarInboxSlot} className="om-sidebar-inbox-folders" />
+            ? <div key="inbox-folders" className="om-sidebar-inbox-folders">
+              <div ref={setSidebarInboxSlot} className="om-sidebar-inbox-folders-slot" />
+              {inboxClaimed ? null : inboxSections}
+            </div>
             : null;
           return slot ? [navButton, slot] : navButton;
         })}
@@ -116,7 +123,7 @@ export function Sidebar(props: NavigationSectionsProps) {
   const t = useTranslations("nav");
   return (
     <aside className="om-sidebar" data-collapsed={props.collapsed ? "true" : "false"} aria-label={t("workspace")}>
-      <NavigationSections {...props} inboxSlot={props.active === "inbox" && !props.collapsed} />
+      <NavigationSections {...props} inboxSlot={!props.collapsed} />
     </aside>
   );
 }
