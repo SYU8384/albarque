@@ -3,18 +3,12 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { EmailAttachmentSummary } from "@/lib/types";
 import { uniqueEmailAttachments } from "@/lib/email-attachments";
+import { isInlineImageType } from "@/lib/email-inline-types";
 
 export { uniqueEmailAttachments };
 
 export type RenderAttachmentDownload = (messageId: string, attachment: EmailAttachmentSummary, label?: string) => ReactNode;
 
-const inlinePreviewImageTypes = new Set([
-  "image/avif",
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
 
 export function EmailAttachmentGallery({
   messageId,
@@ -26,11 +20,7 @@ export function EmailAttachmentGallery({
   renderAttachmentDownload?: RenderAttachmentDownload;
 }) {
   const t = useTranslations("emailConversation");
-  const images = attachments.filter((attachment) =>
-    inlinePreviewImageTypes.has(
-      (attachment.contentType.toLowerCase().split(";", 1)[0] ?? "").trim(),
-    ),
-  );
+  const images = attachments.filter((attachment) => isInlineImageType(attachment.contentType));
   if (images.length === 0) return null;
   return (
     <section

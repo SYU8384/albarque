@@ -3,15 +3,19 @@ import { emailApiErrorResponse } from "@/lib/server/email-api-error";
 import { getEmailAttachmentDownloadUrl } from "@/lib/server/email-inbox-projection";
 import { browserUrlForSignedFile, fetchSignedFile } from "@/lib/server/local-db/client";
 import { withRouteAuth } from "@/lib/server/route-envelope";
+import { isInlineViewableType } from "@/lib/email-inline-types";
 
 export const runtime = "nodejs";
 
 export const GET = withRouteAuth(async (user, request: NextRequest,
   context: { params: Promise<{ id: string; attachmentId: string }> }) => {
   const { id, attachmentId } = await context.params;
-  const inline = request.nextUrl.searchParams.get("disposition") === "inline";
-  const download = await getEmailAttachmentDownloadUrl(user.id, id, attachmentId, { inline });
-  if (inline) return NextResponse.redirect(new URL(browserUrlForSignedFile(download.url), request.url));
+  const askedInline = request.nextUrl.searchParams.get("disposition") === "inline";
+  const download = await getEmailAttachmentDownloadUrl(user.id, id, attachmentId, { inline: askedInline });
+  // Only images and PDF open inline; anything else from a sender (HTML, SVG) is downloaded so it
+  // can never run as the app.
+  if (askedInline && isInlineViewableType(download.contentType))
+    return NextResponse.redirect(new URL(browserUrlForSignedFile(download.url), request.url));
 
   // Storage's download header can corrupt Unicode names. Stream the owned file
   // through this route so the browser receives an explicit RFC 5987 filename.
@@ -29,7 +33,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest,
       "Content-Type": download.contentType,
       "Content-Disposition": `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`,
       "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff"
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'"
     }
   });
 }, { mappers: [emailApiErrorResponse] });

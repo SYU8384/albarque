@@ -18,6 +18,7 @@ import {
   type EmailDraftRow,
 } from "./email-service-types";
 import { createSupabaseAdmin } from "./supabase-admin";
+import { isInlineImageType } from "@/lib/email-inline-types";
 
 type DB = ReturnType<typeof createSupabaseAdmin>;
 
@@ -493,7 +494,7 @@ export async function loadEmailConversation(
     const inlineImageUrls: Record<string, string> = {};
     for (const a of files) {
       const cid = normalizeEmailContentId(a.content_id ?? undefined);
-      if (cid && a.storage_path && a.content_type.startsWith("image/"))
+      if (cid && a.storage_path && isInlineImageType(a.content_type))
         inlineImageUrls[cid] =
           `/api/email/messages/${m.id}/attachments/${a.id}?disposition=inline`;
     }

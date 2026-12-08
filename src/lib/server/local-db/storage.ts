@@ -8,6 +8,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Queryable } from "./postgrest/types";
+import { isInlineViewableType } from "@/lib/email-inline-types";
 
 export type StorageDatabase = { transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T> };
 export type StorageOptions = { filesDir: () => string };
@@ -129,13 +130,20 @@ async function serveFile(db: StorageDatabase, root: string, bucket: string, name
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return notFound();
     throw error;
   }
+  const mimetype = row.metadata?.mimetype || "application/octet-stream";
+  const viewable = isInlineViewableType(mimetype);
   const headers: Record<string, string> = {
-    "Content-Type": row.metadata?.mimetype || "application/octet-stream",
+    "Content-Type": mimetype,
     "Content-Length": String(bytes.length),
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff"
   };
-  if (download !== undefined && download !== null) {
+  // Chromium's PDF viewer will not load in a sandboxed document, so PDF keeps its default policy.
+  if (mimetype.toLowerCase().split(";", 1)[0]?.trim() !== "application/pdf")
+    headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
+  // Files are served from the app's own origin: anything but an image or PDF is always downloaded,
+  // so a sender's HTML or SVG can never open as a page here.
+  if ((download !== undefined && download !== null) || !viewable) {
     const filename = (download || name.split("/").at(-1) || "file").replace(/[\x00-\x1f\x7f/\\]/g, "_");
     const fallback = filename.replace(/[^\x20-\x7e]|[";]/g, "_");
     headers["Content-Disposition"] = `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`;

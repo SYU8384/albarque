@@ -26,6 +26,7 @@ import { mailAccountReadOnly } from "./mail-account-access";
 import { loadDraftAttachments, mapDraftRow } from "./email-drafts";
 import { loadEmailConversation, resolveCleanAttachmentFilenamesByHash } from "./email-conversation";
 import { emailDeliveryKey, loadEmailDeliveryCopies } from "./email-delivery-identity";
+import { isInlineImageType } from "@/lib/email-inline-types";
 
 function normalizeInboxCategories(categories?: string[]) {
   return Array.from(new Set(
@@ -619,7 +620,7 @@ async function getEmailInlineImageUrls(userId: string, messageId: string, db: Re
   const urls: Record<string, string> = {};
   for (const row of (data ?? []) as Array<Pick<EmailAttachmentRow, "id" | "content_type" | "content_id" | "storage_path">>) {
     const contentId = normalizeEmailContentId(row.content_id ?? undefined);
-    if (!contentId || !row.storage_path || !row.content_type.toLowerCase().startsWith("image/") || urls[contentId]) continue;
+    if (!contentId || !row.storage_path || !isInlineImageType(row.content_type) || urls[contentId]) continue;
     urls[contentId] = "/api/email/messages/" + encodeURIComponent(messageId) + "/attachments/" + encodeURIComponent(row.id) + "?disposition=inline";
   }
   return urls;

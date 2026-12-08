@@ -124,3 +124,11 @@ it("does not forward compressed wire lengths as decoded download sizes",async()=
  const response=await GET(new NextRequest("http://localhost/api/email/messages/m/attachments/a"),{params:Promise.resolve({id:"m",attachmentId:"a"})});
  expect(response.headers.get("Content-Length")).toBeNull();
 });
+
+it.each(["text/html", "image/svg+xml"])("downloads a %s attachment even when asked to show it inline", async (contentType) => {
+  mocks.getEmailAttachmentDownloadUrl.mockResolvedValue({ url: "https://storage.example.test/page", filename: "page", contentType });
+  const response = await GET(new NextRequest("http://localhost/api/email/messages/msg-1/attachments/attachment-1?disposition=inline"), { params: Promise.resolve({ id: "msg-1", attachmentId: "attachment-1" }) });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-disposition")).toMatch(/^attachment;/);
+  expect(response.headers.get("content-security-policy")).toContain("sandbox");
+});
