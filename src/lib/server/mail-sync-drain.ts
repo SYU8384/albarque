@@ -8,7 +8,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
  * is empty. Selection, the rollout gates and the mailing-list scan fallback live
  * here so the two callers cannot diverge.
  */
-const DUE_AFTER_MS = 120_000;
+const DUE_AFTER_MS = 60_000;
 /** Concurrent due mailboxes synced per drain step on the host. */
 export const MAIL_SYNC_BATCH_SIZE = 10;
 
@@ -53,7 +53,13 @@ export async function runMailSyncStep(env: Env = process.env, now: () => number 
 
   const results = await Promise.all(data.map(async (account): Promise<MailSyncStepResult> => {
     try {
-      return { id: account.id, ...(await syncMailAccount(account.user_id, account.id)) };
+      const result = await syncMailAccount(account.user_id, account.id);
+      // A first import or a burst: keep going at once instead of waiting for the next turn.
+      if (result.more) {
+        await createSupabaseAdmin().from("email_accounts").update({ last_sync_at: null })
+          .eq("id", account.id).eq("user_id", account.user_id).eq("status", "connected");
+      }
+      return { id: account.id, ...result };
     } catch {
       return { id: account.id, error: "retry_or_reconnect" };
     }

@@ -56,6 +56,11 @@ export function moveMessagesToFolder(folderId: string, messageIds: string[]): Pr
   return requestOutcome("/api/email/folders/move", jsonRequest("POST", { folderId, messageIds }));
 }
 
+/** Asks every connected account for new mail now. The sync runs in the background. */
+export function requestMailRefresh(): Promise<Outcome<{ accounts: number }>> {
+  return requestOutcome("/api/email/accounts/refresh", jsonRequest("POST", {}));
+}
+
 /** Tests start from an empty list. */
 export function resetMailFoldersForTests() {
   folders = null;

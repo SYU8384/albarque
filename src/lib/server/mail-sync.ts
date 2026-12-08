@@ -402,6 +402,8 @@ export async function syncMailAccount(userId: string, id: string) {
     const knownIds = async (providerIds: string[]) =>
       new Set((await loadExistingProviderMessageIds(userId, id, providerIds, db)).keys());
     let imported = 0;
+    // Mail still waiting when the pass ran out of time or batches: the account is due again at once.
+    let more = false;
     const arrived: ArrivedMail[] = [];
     for (const folder of plan) {
       try {
@@ -472,7 +474,8 @@ export async function syncMailAccount(userId: string, id: string) {
             try { await reopenMailBackInProviderInbox(userId, account.transport, backInInbox, db); }
             catch { console.error("[mail-sync] mail back in the provider inbox was not reopened", { accountId: id }); }
           }
-          if (!batch.more || Date.now() > deadline) break;
+          if (!batch.more) break;
+          if (round === MAX_BATCHES_PER_FOLDER - 1 || Date.now() > deadline) { more = true; break; }
         }
       } catch (error) {
         // One folder the server will not open must not stop the Inbox or the account.
@@ -517,7 +520,7 @@ export async function syncMailAccount(userId: string, id: string) {
             throw new Error("Sent confirmation could not be recorded.");
         }
     }
-    return { imported, folders: folders.length };
+    return { imported, folders: folders.length, more };
   } catch (error) {
     failure = error;
     console.error("[mail-sync] failed", { accountId: id, ...mailSyncFailureMetadata(phase, error) });

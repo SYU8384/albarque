@@ -77,8 +77,11 @@ type RunOptions = {
   onRunEnd?: (queue: string, outcome: DrainOutcome) => void;
 };
 
-const wakeWaiters = new Map<string, Set<() => void>>();
-const pendingWakes = new Set<string>();
+// Shared through globalThis: a page request and the drain can load this module in separate bundles.
+type WakeState = { waiters: Map<string, Set<() => void>>; pending: Set<string> };
+const wakeState = ((globalThis as typeof globalThis & { __albarqueDrainWakes?: WakeState }).__albarqueDrainWakes ??= { waiters: new Map(), pending: new Set() });
+const wakeWaiters = wakeState.waiters;
+const pendingWakes = wakeState.pending;
 
 /** Wakes a sleeping drain queue immediately, or records a pending wake if it is mid-run. */
 export function wakeBackgroundDrainQueue(name: string): void {
