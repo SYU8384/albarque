@@ -62,7 +62,7 @@ async function projectRow(userId: string, projectId: string, db: DB) {
   return data;
 }
 export async function submitProjectChat(userId: string, projectId: string, input: { requestId: string; message: string; locale: AppLocale; timeZone: string }, db: DB = createSupabaseAdmin()) {
-  await requireAiAccess(userId);
+  await requireAiAccess(userId, undefined, "chat");
   const { data: conversationId, error } = await db.rpc("om_project_chat_conversation", { p_user: userId, p_project: projectId });
   if (error || !conversationId) throw new ProjectInputError("Project is unavailable or archived.", 409);
   return enqueueManagerChat(userId, { mode: "chat", conversationId, clientTurnId: `project:${input.requestId}`, userMessage: input.message, locale: input.locale, clientTimeZone: input.timeZone, projectChat: { projectId } } as AgentRequestPayload, db);
@@ -88,7 +88,7 @@ export async function getProjectChat(userId: string, projectId: string, db: DB =
 }
 export async function executeProjectChat(job: { id: string; user_id: string; turn_id: string; conversation_id: string; payload: AgentRequestPayload; lease_token: string }, fence: (start?: boolean) => Promise<void>, db: DB = createSupabaseAdmin()) {
   const { projectId } = parseProjectChatContext(job.payload.projectChat);
-  await requireAiAccess(job.user_id);
+  await requireAiAccess(job.user_id, undefined, "chat");
   const project = await projectRow(job.user_id, projectId, db);
   if (project.status === "archived" || project.project_chat_conversation_id !== job.conversation_id) throw new ProjectInputError("Project chat changed.", 409);
   const [milestoneRows, history, emails] = await Promise.all([

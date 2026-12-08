@@ -41,7 +41,7 @@ export function taskInput(value:unknown){
   return {conversationId:p.conversationId,clientTaskId:p.clientTaskId,prompt:p.prompt,parentId:p.parentId as string|undefined};
 }
 export async function enqueueAgentTask(userId:string,input:unknown,db:DB=createSupabaseAdmin(),locale?:string){
-  await requireAiAccess(userId);const p=taskInput(input);
+  await requireAiAccess(userId, undefined, "chat");const p=taskInput(input);
   // Preserve the admitted executor on retries even after operator configuration changes.
   const saved=await checked(db.from("agent_background_tasks").select("backend").eq("user_id",userId).eq("client_task_id",p.clientTaskId).maybeSingle());
   const previous=saved as {backend:"native"|"opencode"}|null;
@@ -75,7 +75,7 @@ export async function processClaimedAgentTask(job:TaskRow,db:DB=createSupabaseAd
     Object.assign(job,patch);
   };
   try{
-    await requireAiAccess(job.user_id);
+    await requireAiAccess(job.user_id, undefined, "chat");
     const expired=Date.parse(job.deadline_at)<=Date.now();
     if(job.backend==="native"){
       if(job.status==="cancel_requested"||expired){await finish("canceled");return;}

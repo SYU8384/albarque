@@ -236,7 +236,7 @@ async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease
  if(!primary || primary.version!==c.version) {
   await skip("source_changed");return;
  }
- if((c.source_type==="calendar" || c.source_type==="email"&&await emailScheduleCandidate(c.user_id,c.source_id,primary,s.time_zone,db))&&await canRunAiJob(c.user_id,c.created_at,db))await scanScheduleUpdates(s,db,new Date(),{type:c.source_type as "calendar"|"email",id:c.source_id});
+ if((c.source_type==="calendar" || c.source_type==="email"&&await emailScheduleCandidate(c.user_id,c.source_id,primary,s.time_zone,db))&&await canRunAiJob(c.user_id, c.created_at, db, "chat"))await scanScheduleUpdates(s,db,new Date(),{type:c.source_type as "calendar"|"email",id:c.source_id});
  if(c.source_type==="calendar"){
   await updateData(db.rpc("om_finish_connected_update",{p_id:c.id,p_token:c.lease_token,p_assessment:{decision:"skip",reason:"schedule_checked"},p_sources:[documentSource(primary)],p_shadow:updatesMode()!=="on",p_multi:multi()}));return;
  }
@@ -277,7 +277,7 @@ async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease
   const packet=await retrieveEmailEvidence(c.user_id,{query:mail.subject+" "+relevantUpdatePassages(mail.text_body,1500),seedIds:[c.source_id],automatic:true,workspace},db);
   emailEvidence=packet;
   if(s.connected_preferences.sources.includes("calendar") &&
-      packet.sources.some(source=>source.id===c.source_id) && await canRunAiJob(c.user_id,c.created_at,db)) {
+      packet.sources.some(source=>source.id===c.source_id) && await canRunAiJob(c.user_id, c.created_at, db, "chat")) {
    if(!await evidencePacketCurrent(c.user_id,packet,true,db))throw new Error("UPDATES_EVIDENCE_CHANGED");
    const now=Date.now();
    const files=scheduleNotice.test(mail.subject+"\n"+mail.text_body.slice(0,3000))
@@ -331,7 +331,7 @@ async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease
   }
  }
  // A missing runtime throws a deferrable error; only a real access change finishes the job here.
- if(!await requireAiJobAdmission(c.user_id,c.created_at,db)){
+ if(!await requireAiJobAdmission(c.user_id, c.created_at, db, "chat")){
   await skip("access_changed");return;
  }
  const product=workspace.localePreference&&workspace.localePreference!=="auto"?workspace.localePreference:s.locale;
@@ -402,7 +402,7 @@ async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease
   }
  }
  // Event proximity alone does not authorize an urgent interruption.
- if(!await canRunAiJob(c.user_id,c.created_at,db))throw new Error("UPDATES_ACCESS_CHANGED");
+ if(!await canRunAiJob(c.user_id, c.created_at, db, "chat"))throw new Error("UPDATES_ACCESS_CHANGED");
  finding.relatedLinks=[];
  if(finding.decision==="surface") try {
   const cited=numbered.filter((_,index)=>finding.evidence?.some(e=>e.source===index));
@@ -414,7 +414,7 @@ async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease
   }
   const current=async()=>{
    if(lease?.signal.aborted)return false;
-   if(!await canRunAiJob(c.user_id,c.created_at,db))return false;
+   if(!await canRunAiJob(c.user_id, c.created_at, db, "chat"))return false;
    const settings=await connectedSettings(c.user_id,db);
    const workflow=await updateData<{paused_at:string|null}>(db.from("llm_automatic_workflows").select("paused_at").eq("user_id",c.user_id).eq("workflow","chat:email_summary").maybeSingle());
    if(settings.paused || workflow?.paused_at)return false;
@@ -509,7 +509,7 @@ export async function processConnectedUpdates(db:DB=createSupabaseAdmin(),includ
  const errors:string[]=[];let scanned=0;
  for(const raw of users)try {
   const s={...raw,connected_preferences:parseUpdatesPreferences(raw.connected_preferences)??defaultUpdatesPreferences} as unknown as ConnectedSettings;
-  if(!await canRunAiJob(s.user_id,new Date().toISOString(),db)){
+  if(!await canRunAiJob(s.user_id, new Date().toISOString(), db, "chat")){
    await updateData(db.from("manager_proactive_settings").update({connected_scanned_at:new Date().toISOString()}).eq("user_id",s.user_id));continue;
   }
   await scanUser(s,db);scanned++;
@@ -521,7 +521,7 @@ export async function processConnectedUpdates(db:DB=createSupabaseAdmin(),includ
  if(shouldPublish){
   const pending=await updateData(db.from("manager_update_findings").select("id,user_id,created_at,assessment").eq("shadow",false).is("delivered_message_id",null).is("dismissed_at",null).lte("publish_after",new Date().toISOString()).limit(20))??[];
   // Publishing needs no inference, so a missing runtime does not make an assessed finding stale.
-  for(const finding of pending)if(await aiJobAdmission(String(finding.user_id),String(finding.created_at),db)==="skip"||expiredScheduleFinding(finding.assessment)){
+  for(const finding of pending)if(await aiJobAdmission(String(finding.user_id), String(finding.created_at), db, "chat")==="skip"||expiredScheduleFinding(finding.assessment)){
    await updateData(db.from("manager_update_findings").update({dismissed_at:new Date().toISOString(),dismissal_reason:"stale"}).eq("id",String(finding.id)).eq("user_id",String(finding.user_id)));
   }
  }

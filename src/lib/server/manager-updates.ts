@@ -221,7 +221,7 @@ async function assessJob(job: ProactiveJob, db: DB) {
   const expiredCatchup = job.catchup && (s.catchup_count >= 3 || s.watch_after !== s.activated_at);
   // Admission is checked after the cheap exclusions, so a paused or muted source still finishes as skipped.
   // A missing runtime throws a deferrable error instead of finishing the job as ineligible.
-  if (source && !s.paused && !expiredCatchup && !s.muted_senders.includes((source.sender.match(/<([^>]+)>/)?.[1] ?? source.sender).trim().toLowerCase()) && !excluded && await requireAiJobAdmission(job.user_id, job.created_at, db) && await available(job.user_id, db)) {
+  if (source && !s.paused && !expiredCatchup && !s.muted_senders.includes((source.sender.match(/<([^>]+)>/)?.[1] ?? source.sender).trim().toLowerCase()) && !excluded && await requireAiJobAdmission(job.user_id, job.created_at, db, "chat") && await available(job.user_id, db)) {
     if (!sentReview) {
       const workspace=await getWorkspaceForUser(job.user_id);
       evidencePacket=await retrieveEmailEvidence(job.user_id,{query:`${source.subject} ${proactiveText(source).slice(0,3000)}`,seedIds:[source.id],automatic:true,workspace},db);
@@ -310,7 +310,7 @@ async function assessJob(job: ProactiveJob, db: DB) {
       if(snapshot)linkSources.push({type:"email",id,version:snapshot.version,title:String(snapshot.document.subject??"Email"),text:String(snapshot.document.text_body??""),html:typeof snapshot.document.html_body==="string"?snapshot.document.html_body:undefined,sender:String(snapshot.document.sender??"")});
     }
     const current=async()=>{
-      if(!await canRunAiJob(job.user_id,job.created_at,db) || !await canAutomateEmail(job.user_id,job.message_id,db,job.created_at))return false;
+      if(!await canRunAiJob(job.user_id, job.created_at, db, "chat") || !await canAutomateEmail(job.user_id,job.message_id,db,job.created_at))return false;
       const freshSettings=await settings(job.user_id,db);
       const workflow=await checked<{paused_at:string|null}>(db.from("llm_automatic_workflows").select("paused_at").eq("user_id",job.user_id).eq("workflow","chat:email_summary").maybeSingle());
       if(freshSettings.paused || workflow?.paused_at)return false;

@@ -72,7 +72,7 @@ export async function preserveCalendarGapUpdates(userId: string, conversationId:
       const current = async () => {
         const settings = await connectedSettings(userId, db);
         return await ownsLease() && !settings.paused && settings.connected_preferences.sources.includes("email") && settings.connected_preferences.sources.includes("calendar")
-          && await canRunAiJob(userId, started, db) && (await getConnectedUpdateSource(userId, "email", gap.id, db))?.version === source.version;
+          && await canRunAiJob(userId, started, db, "chat") && (await getConnectedUpdateSource(userId, "email", gap.id, db))?.version === source.version;
       };
       if (!await current()) continue;
       const invocation = await resolveAgentInvocation(userId);

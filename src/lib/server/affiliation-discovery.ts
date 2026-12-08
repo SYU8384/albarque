@@ -302,7 +302,7 @@ export async function discoverAffiliations(userId: string, db: Db = createSupaba
   result.cardText = await admitAffiliations(userId, fromCardText, labelOf, db);
   const coveredByText = new Set(fromCardText.map(item => item.personId));
 
-  if (options.useModel === false || !(await canRunAiJob(userId, undefined, db as never))) return result;
+  if (options.useModel === false || !(await canRunAiJob(userId, undefined, db as never, "manage_memory"))) return result;
   // Mail evidence: each person's own text, then lines of other mail that name them.
   const emailsByPerson = new Map<string, Set<string>>();
   const addEmail = (id: string, email: string | null) => { if (email?.trim()) emailsByPerson.set(id, (emailsByPerson.get(id) ?? new Set()).add(email.trim().toLowerCase())); };

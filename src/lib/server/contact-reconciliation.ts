@@ -193,7 +193,7 @@ export async function processContactReconciliation(limit=1,db:Db=createSupabaseA
   try {
    const snapshot=await loadContactSnapshot(job.user_id,job.mutation_id,db);
    if(!snapshot){await db.from("contact_reconciliation_jobs").update({status:"completed",lease_until:null}).eq("mutation_id",job.mutation_id).eq("lease_token",job.lease_token);continue;}
-   if (!await canRunAiJob(job.user_id, job.ai_queued_at, db)) {
+   if (!await canRunAiJob(job.user_id, job.ai_queued_at, db, "manage_memory")) {
     const initial=decideContactReconciliation(snapshot);
     if(initial.reconciliation.classification!=="new_person") {
      const committed=await db.rpc("om_commit_contact_reconciliation",{p_user_id:job.user_id,p_mutation_id:job.mutation_id,p_fingerprint:snapshot.fingerprint,p_result:initial,p_token:job.lease_token});

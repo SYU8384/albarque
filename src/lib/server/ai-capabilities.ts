@@ -101,8 +101,8 @@ export class AiAccessError extends Error {
   }
 }
 
-export async function requireAiAccess(userId: string, db?: DB) {
-  const capabilities = await getAiCapabilities(userId, db);
+export async function requireAiAccess(userId: string, db?: DB, workflow?: LlmWorkflow) {
+  const capabilities = await getAiCapabilities(userId, db, workflow);
   if (!capabilities.available) throw new AiAccessError(capabilities);
   return capabilities;
 }
@@ -115,21 +115,21 @@ export const AI_RUNTIME_SETUP_REQUIRED = "LLM_BLOCKED: runtime_setup_required";
  * the job was queued before the current access period began. "defer" means AI is permitted but not
  * ready (no provider, a rejected key, or a provider asking us to wait), so the job waits, not lost.
  */
-export async function aiJobAdmission(userId: string, createdAt: string | undefined, db?: DB): Promise<"run" | "skip" | "defer"> {
-  const ai = await getAiCapabilities(userId, db);
+export async function aiJobAdmission(userId: string, createdAt: string | undefined, db?: DB, workflow?: LlmWorkflow): Promise<"run" | "skip" | "defer"> {
+  const ai = await getAiCapabilities(userId, db, workflow);
   if (!ai.permitted) return "skip";
   if (ai.accessStartedAt && !(typeof createdAt === "string" && Date.parse(createdAt) >= Date.parse(ai.accessStartedAt))) return "skip";
   return ai.available ? "run" : "defer";
 }
 
 /** Old queued jobs are consumed without inference after any access transition. */
-export async function canRunAiJob(userId: string, createdAt: string | undefined, db?: DB) {
-  return await aiJobAdmission(userId, createdAt, db) === "run";
+export async function canRunAiJob(userId: string, createdAt: string | undefined, db?: DB, workflow?: LlmWorkflow) {
+  return await aiJobAdmission(userId, createdAt, db, workflow) === "run";
 }
 
 /** Like canRunAiJob, but throws the deferrable runtime error instead of returning false for "defer". */
-export async function requireAiJobAdmission(userId: string, createdAt: string | undefined, db?: DB) {
-  const admission = await aiJobAdmission(userId, createdAt, db);
+export async function requireAiJobAdmission(userId: string, createdAt: string | undefined, db?: DB, workflow?: LlmWorkflow) {
+  const admission = await aiJobAdmission(userId, createdAt, db, workflow);
   if (admission === "defer") throw new Error(AI_RUNTIME_SETUP_REQUIRED);
   return admission === "run";
 }

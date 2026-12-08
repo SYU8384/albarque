@@ -23,7 +23,7 @@ it("uses the authenticated owner's configured chat connection without tools", as
   expect(result.status).toBe(200);
   expect(result.headers.get("cache-control")).toBe("no-store");
   expect(await result.json()).toEqual({ suggestion: "Revised text" });
-  expect(m.access).toHaveBeenCalledWith("owner");
+  expect(m.access).toHaveBeenCalledWith("owner", undefined, "chat");
   expect(modelCalls.requests).toHaveLength(1);
   expect(modelCalls.requests[0]).toMatchObject({ workflow: "chat", userId: "owner", priority: "foreground" });
   expect(modelCalls.turns[0].tools).toBeUndefined();

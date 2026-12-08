@@ -68,7 +68,7 @@ export async function dispatchEmailActionJobs(
   input: { messageIds: string[]; actions: EmailActionType[]; instructions?: string },
   db: SupabaseLike = createSupabaseAdmin()
 ): Promise<{ jobs: EmailActionJob[] }> {
-  await requireAiAccess(userId, db);
+  await requireAiAccess(userId, db, "email_research");
   const messageIds = Array.from(new Set(input.messageIds));
   if (messageIds.length === 0) {
     throw new Error("Select at least one email.");
@@ -157,7 +157,7 @@ export async function processEmailActionJobs(
       return Boolean(claimed);
     },
     process: async (job) => {
-      if (!await canRunAiJob(job.user_id, job.created_at, db)) return;
+      if (!await canRunAiJob(job.user_id, job.created_at, db, "email_research")) return;
       const links = await runEmailActionJob(job, db);
       jobLinks.set(job.id, links);
     },

@@ -78,7 +78,7 @@ type ReplyOptions = {
 };
 
 export async function prepareRunReply({ userId, target, locale, instruction, matchUrl, turnKey, signal, fence }: ReplyOptions) {
-  await requireAiAccess(userId);
+  await requireAiAccess(userId, undefined, "chat");
   const db = createSupabaseAdmin();
   const { run, thread, selected, draftFor } = await openRunFollowUp(
     userId, target, locale, turnKey, matchUrl, fence, db,

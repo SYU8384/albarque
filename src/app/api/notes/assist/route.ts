@@ -17,7 +17,7 @@ const operations: Record<NoteAiAction, string> = {
 };
 
 export const POST = withRouteAuth(async (user, request) => {
-  await requireAiAccess(user.id);
+  await requireAiAccess(user.id, undefined, "chat");
   const stream = request.body?.getReader();
   if (!stream) return invalid();
   const chunks: Uint8Array[] = [];

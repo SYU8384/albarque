@@ -16,6 +16,7 @@ import {
 import { createSupabaseAdmin } from "./supabase-admin";
 import { createOpenClawMailPolicyAdapter } from "./email-policy-openclaw-adapter";
 import { reserveAiFirstAllowance, settleAiFirstAllowance } from "./email-matching-entitlements";
+import { modelReadiness } from "./ai-capabilities";
 
 type SupabaseLike = ReturnType<typeof createSupabaseAdmin>;
 
@@ -27,7 +28,9 @@ export type SmartEmailMatchingRequest = {
 };
 
 export async function evaluateSmartEmailMatching(input: SmartEmailMatchingRequest, db: SupabaseLike = createSupabaseAdmin()) {
-  if (!(process.env.ALBARQUE_RUNTIME_URL?.trim()||process.env.OPENCLAW_GATEWAY_URL?.trim()) || !input.entitlement.smartMatchingEnabled || (input.entitlement.status !== "trial" && input.entitlement.status !== "active")) {
+  // The same readiness every other AI check reads, for the workflow this evaluation routes to.
+  const entitled = input.entitlement.smartMatchingEnabled && (input.entitlement.status === "trial" || input.entitlement.status === "active");
+  if (!entitled || await modelReadiness("evaluate_email_policies") !== "ready") {
     return evaluateMessage({ message: input.message, policies: input.policies, entitlement: { ...input.entitlement, smartMatchingEnabled: false } }, createOpenClawMailPolicyAdapter(input.userId, db));
   }
   const cacheKey = policyEvaluationCacheKey({ message: input.message, policies: input.policies });

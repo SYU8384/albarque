@@ -151,7 +151,7 @@ export async function processCalendarReviews(db?: DB, now = new Date()) {
   if (mode === "off" || !owner) return {mode:"off", scanned:false, processed:0};
   db ??= createSupabaseAdmin();
   const s = await connectedSettings(owner,db);
-  if (!enabled(s) || !await canRunAiJob(owner,now.toISOString(),db)) return {mode, scanned:false, processed:0};
+  if (!enabled(s) || !await canRunAiJob(owner, now.toISOString(), db, "chat")) return {mode, scanned:false, processed:0};
   const workflow = await updateData<{paused_at:string|null}>(db.from("llm_automatic_workflows").select("paused_at")
     .eq("user_id",owner).eq("workflow","chat:email_summary").maybeSingle());
   if (workflow?.paused_at) return {mode, scanned:false, processed:0};
@@ -186,7 +186,7 @@ export async function assessCalendarReview(c: Job, db: DB) {
       status:"succeeded", assessment, lease_token:null, lease_expires_at:null, last_error:null,
     }).eq("id",c.id).eq("user_id",c.user_id).eq("lease_token",c.lease_token).gt("lease_expires_at",new Date().toISOString()));
   };
-  const pattern = enabled(s) && await canRunAiJob(c.user_id,c.created_at,db) ? await current() : undefined;
+  const pattern = enabled(s) && await canRunAiJob(c.user_id, c.created_at, db, "chat") ? await current() : undefined;
   const refs = pattern && [...pattern.current, ...(pattern.previous ? [pattern.previous] : [])];
   if (!pattern || !refs?.length) {
     await finish({decision:"skip",reason:"calendar_review_inactive"}); return;
@@ -229,7 +229,7 @@ export async function assessCalendarReview(c: Job, db: DB) {
     Boolean(await getConnectedUpdateSource(c.user_id,"email",row.id,db))))).every(Boolean);
   if (!await eligible()) { await finish({decision:"skip",reason:"calendar_review_email_policy"}); return; }
   const validate = async () => {
-    if (!enabled(await connectedSettings(c.user_id,db)) || !await canRunAiJob(c.user_id,c.created_at,db) ||
+    if (!enabled(await connectedSettings(c.user_id,db)) || !await canRunAiJob(c.user_id, c.created_at, db, "chat") ||
         !await current() || !await eligible() || !await evidencePacketCurrent(c.user_id,packet,true,db)) throw new Error("UPDATES_EVIDENCE_CHANGED");
   };
   await validate();

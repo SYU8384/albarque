@@ -88,7 +88,7 @@ export async function processProactiveActionJobs(db: DB=createSupabaseAdmin()) {
  return processJobQueue<Job>({name:"updates-actions",batchSize:{max:1},
   claim:async()=>await checked(db.rpc("om_claim_proactive_actions",{p_limit:1})) as unknown as Job[] ?? [],
   process:async job=>{
-   if (!await canRunAiJob(job.user_id, job.created_at, db)) {
+   if (!await canRunAiJob(job.user_id, job.created_at, db, "chat")) {
     await checked(db.from("manager_proactive_action_jobs").update({status:"succeeded",result_json:{skipped:"ai_unavailable"},lease_token:null,lease_expires_at:null,last_error:null}).eq("user_id",job.user_id).eq("id",job.id).eq("lease_token",job.lease_token));
     return {outcome:"skipped"};
    }

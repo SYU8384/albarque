@@ -47,7 +47,7 @@ export async function learnFromChangedNotes(userId?: string, db = createSupabase
   }
 
   try {
-    if (!await canRunAiJob(note.user_id, note.observed_at, db)) {
+    if (!await canRunAiJob(note.user_id, note.observed_at, db, "manage_memory")) {
       await finish([], [], true);
       return [{ ok: true, learned: 0 }];
     }

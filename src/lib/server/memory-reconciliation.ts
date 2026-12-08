@@ -186,7 +186,7 @@ export async function processMemoryReconciliationJobs(limit = 1, db: Db = create
       if (error) throw new Error(error.message); return (data ?? []) as Job[]; },
     // One model operation per claim keeps the 180s model deadline within the 240s lease.
     process: async (job) => {
-      if (!await canRunAiJob(job.user_id, job.ai_queued_at ?? job.created_at, db)) { progress.set(job.id, { anchor: job.anchor_cursor, candidate: job.candidate_cursor, done: true }); return; }
+      if (!await canRunAiJob(job.user_id, job.ai_queued_at ?? job.created_at, db, "manage_memory")) { progress.set(job.id, { anchor: job.anchor_cursor, candidate: job.candidate_cursor, done: true }); return; }
       progress.set(job.id,await reconcileMemoryBatch(job,db));
     },
     complete: (job) => finish(job), fail: (job, error) => finish(job, error.message),

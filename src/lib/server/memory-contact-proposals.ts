@@ -110,7 +110,7 @@ export async function processMemoryContactJobs(limit=1, db:Db=createSupabaseAdmi
  return processJobQueue<Job>({name:"memory-contacts",batchSize:{max:1,default:1},
  claim:async n=>{const {data,error}=await db.rpc("om_claim_memory_contact_enrichment",{p_limit:n});if(error)throw error;return data??[];},
  process:async job=>{
-  if (!await canRunAiJob(job.user_id, (job as Job & {created_at?:string}).created_at, db)) { await finish(job, [], undefined); return; }
+  if (!await canRunAiJob(job.user_id, (job as Job & {created_at?:string}).created_at, db, "manage_memory")) { await finish(job, [], undefined); return; }
   const {data:entry,error}=await db.from("canonical_memory_entries").select("*").eq("user_id",job.user_id).eq("id",job.entry_id).maybeSingle();if(error)throw error;
   if(!entry||entry.revision!==job.revision||!["suggested","active"].includes(entry.status)||entry.reconciliation?.recurringContext){await finish(job,[],undefined);return;}
   const body=String(entry.body_md);const deadline=Date.now()+240000;let calls=0;let lastValidation="";let feedback="";let memoryOnly=/LLM_BLOCKED:\s*(?:unreachable|invalid_output|assessment_validation_failed)\b/.test(job.last_error??"");

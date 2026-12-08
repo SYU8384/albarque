@@ -19,7 +19,7 @@ export const POST = withRouteAuth(async (user, request) => {
     scope = parseTodayScope(input); locale = isAppLocale(input.locale) ? input.locale : "en";
     timeZone = typeof input.timeZone === "string" && input.timeZone.length < 100 ? input.timeZone : "UTC";
   } catch { return NextResponse.json({ error: "Invalid Today scope." }, { status: 400 }); }
-  await requireAiAccess(user.id);
+  await requireAiAccess(user.id, undefined, "chat");
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
   try {
     // Canonical titles, brief summaries, dates and next steps only. No email bodies/threads.

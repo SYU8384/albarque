@@ -19,7 +19,7 @@ function failureMessage(code?: string | null, locale?: string) {
 }
 function view(value: Row | Row[]): ManagerChatRun { const row=Array.isArray(value)?value[0]:value;if(!row?.id||!row.status)throw new Error("CHAT_ADMISSION_FAILED");return {id:row.id,conversationId:row.conversation_id,clientTurnId:row.client_turn_id,status:row.status,updatedAt:row.updated_at,...(row.status==="running"&&isChatActivity(row.activity)?{activity:row.activity}:{}),...(row.workspace_changes?{workspaceChanges:row.workspace_changes}:{}),retryable:row.status==="failed"&&!row.execution_started_at,...(row.error_code?{error:row.status==="interrupted"?localizedCopy(row.locale ?? row.payload?.locale, "Execution was interrupted. Its outcome could not be confirmed; review the conversation before starting another request.", "执行已中断，结果无法确认。发起新请求前请查看对话。", "処理が中断され、結果を確認できませんでした。新しいリクエストを送る前に会話をご確認ください。"):failureMessage(row.failure_code, row.locale ?? row.payload?.locale)}:{})}; }
 export async function enqueueManagerChat(userId:string,payload:AgentRequestPayload,db:DB=createSupabaseAdmin()) {
- await requireAiAccess(userId);
+ await requireAiAccess(userId, undefined, "chat");
  if(!payload || typeof payload!=="object")throw new Error("CHAT_INVALID_INPUT");
  const action = normalizeUpdatesAction(payload);
  if (!action.valid) throw new Error("CHAT_INVALID_INPUT");
@@ -47,7 +47,7 @@ export async function listManagerChatRuns(userId:string,db:DB=createSupabaseAdmi
  const rows=await checked(q.order("created_at",{ascending:false}).limit(100));
  return ((rows??[]) as unknown as Row[]).map(view);
 }
-export async function retryManagerChat(userId:string,id:string,db:DB=createSupabaseAdmin()) {await requireAiAccess(userId);if(!isUuid(id))throw new Error("CHAT_INVALID_INPUT");const row=await checked(db.rpc("om_retry_manager_chat",{p_user_id:userId,p_id:id}));return view(row as unknown as Row);}
+export async function retryManagerChat(userId:string,id:string,db:DB=createSupabaseAdmin()) {await requireAiAccess(userId, undefined, "chat");if(!isUuid(id))throw new Error("CHAT_INVALID_INPUT");const row=await checked(db.rpc("om_retry_manager_chat",{p_user_id:userId,p_id:id}));return view(row as unknown as Row);}
 export async function processManagerChatRun(id?:string,db:DB=createSupabaseAdmin()) {
  const rows=await checked(db.rpc("om_claim_manager_chat",{p_id:id??null})) as unknown as Row[]|null;
  const job=rows?.[0];if(!job)return {processed:0};

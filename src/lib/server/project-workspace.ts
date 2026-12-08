@@ -33,7 +33,7 @@ export function parseProjectWorkspaceChange(input: unknown) {
   return { expected: input.expectedUpdatedAt, change, locale: isAppLocale(input.locale) ? input.locale : "en" as AppLocale };
 }
 async function overviewDraft(userId: string, projectId: string, locale: AppLocale, reviewRecentMail = false) {
-  await requireAiAccess(userId);
+  await requireAiAccess(userId, undefined, "chat");
   const db = createSupabaseAdmin();
   const [project, objectives, correspondence, reports, activity] = await Promise.all([
     db.from("workspace_plans").select("title,summary,project_context,project_overview,updated_at,status").eq("user_id", userId).eq("id", projectId).maybeSingle(),
