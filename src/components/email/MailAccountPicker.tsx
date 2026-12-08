@@ -20,6 +20,7 @@ type Props = {
 };
 
 function getAccountStatusText(account: MailAccount, locale: string, zh: boolean) {
+  const ja = locale.startsWith("ja");
   if (account.status !== "connected") {
     return locale === "ja" ? " · 再接続が必要" : zh ? " · 需重新连接" : " · Reconnect required";
   }
@@ -36,7 +37,7 @@ function getAccountStatusText(account: MailAccount, locale: string, zh: boolean)
 }
 
 export function MailAccountPicker({ accounts, selectedIds, primaryAccountId, onApply, onSync, onRefresh, emptyState, legacySyncStatus }: Props) {
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const [open, setOpen] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -113,7 +114,7 @@ export function MailAccountPicker({ accounts, selectedIds, primaryAccountId, onA
   async function apply(nextIds: string[]) {
     if (busy || syncing) return;
     if (!nextIds.length) {
-      setError(zh ? "请至少选择一个邮箱。" : "Select at least one account.");
+      setError((ja ? "アカウントを1つ以上選択してください。" : zh ? "请至少选择一个邮箱。" : "Select at least one account."));
       return;
     }
     const previousIds = ids;
@@ -125,7 +126,7 @@ export function MailAccountPicker({ accounts, selectedIds, primaryAccountId, onA
     try { await onApply(nextAll ? [] : nextIds, primaryAccountId); }
     catch (failure) {
       setIds(previousIds);
-      setError(failure instanceof Error ? failure.message : (zh ? "无法保存，请重试。" : "Unable to save. Try again."));
+      setError(failure instanceof Error ? failure.message : ((ja ? "保存できませんでした。もう一度お試しください。" : zh ? "无法保存，请重试。" : "Unable to save. Try again.")));
     }
     finally { setBusy(false); }
   }
@@ -137,7 +138,7 @@ export function MailAccountPicker({ accounts, selectedIds, primaryAccountId, onA
     try {
       await onSync();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : (zh ? "同步失败，请重试。" : "Sync failed. Try again."));
+      setError(failure instanceof Error ? failure.message : ((ja ? "同期に失敗しました。もう一度お試しください。" : zh ? "同步失败，请重试。" : "Sync failed. Try again.")));
     } finally {
       setSyncing(false);
     }

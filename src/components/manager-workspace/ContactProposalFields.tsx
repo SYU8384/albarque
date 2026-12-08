@@ -10,14 +10,14 @@ import type {ReviewPacketSummary} from "@/lib/types";
 import {ContactName} from "@/components/relationships/ContactName";
 import {contactNames,normalizeLocalizedLabels} from "@/lib/contact-names";
 export function ContactReconciliationLabel({value,name,entityType}:{value?:ContactReconciliation;name?:string;entityType?:string}) {
- const interfaceLocale = useLocale(), zh=interfaceLocale.startsWith("zh");const kind=value?.classification??"new_person";name??=value?.targetContactLabel;
+ const interfaceLocale = useLocale(), zh=interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");const kind=value?.classification??"new_person";name??=value?.targetContactLabel;
  if(entityType==="organization")return <span className="contact-reconciliation-label">{(interfaceLocale === "ja" ? "組織" : zh?"机构":"Organization")}</span>;
  return <span className={`contact-reconciliation-label contact-reconciliation-${kind}`}>{kind==="clarification" && actualContactConflicts(value?.conflicts??[]).length ? (interfaceLocale==="ja"?"相違点を確認":zh?"核对差异":"Review differences") : kind==="clarification"?((interfaceLocale === "ja" ? "身元確認" : zh?"需要确认":"Check identity")):kind==="existing_update"?(zh?`更新${name?` · ${name}`:""}`:`Update person${name?` · ${name}`:""}`):kind==="already_known"?((interfaceLocale === "ja" ? "既に知っている" : zh?"已记录":"Already known")):((interfaceLocale === "ja" ? "新しい人" : zh?"新联系人":"New person"))}</span>;
 }
 export function ContactProposalFields({packet,mutationId,onSaved,onEditingChange,focused=false,reviewContext,suggestionEvidence,actionBusy=false}:{focused?:boolean;reviewContext?:ReactNode;suggestionEvidence?:ReactNode;actionBusy?:boolean;packet:ReviewPacketSummary;mutationId?:string;onEditingChange:(editing:boolean)=>void;onSaved:(packet:ReviewPacketSummary)=>Promise<void>|void}) {
   const { workspaceOps } = useProductTransport();
   const { proposals } = useProductTransport();
- const manager=useManagerWorkspace(),locale=useLocale(),zh=locale.startsWith("zh");
+ const manager=useManagerWorkspace(),locale=useLocale(),zh=locale.startsWith("zh"), ja = locale.startsWith("ja");
  const mutation=packet.mutations.find(m=>(m.kind==="create_contact"||m.kind==="update_contact")&&(!mutationId||m.id===mutationId));
  const target=mutation?.kind==="update_contact"?manager.workspace.contacts.find(c=>c.id===mutation.contactId):undefined;
  const draft: {label?:string;localizedLabels?:Record<string,string>;email?:string;organization?:string;parentOrganizationId?:string|null;organizationParentName?:string;organizationRole?:string;entityType?:string;relationshipSummary?:string} = mutation?.kind==="create_contact"?(mutation.contact??{}):mutation?.kind==="update_contact"?{...mutation.reconciliationCandidate,...mutation.patch}:{};
@@ -74,9 +74,9 @@ export function ContactProposalFields({packet,mutationId,onSaved,onEditingChange
    const data = response.value;
    await reload();
    setNotice(data.receipt.status === "applied"
-    ? (zh ? "已更新联系人。" : "Relationship updated.")
+    ? ((ja ? "連絡先を更新しました。" : zh ? "已更新联系人。" : "Relationship updated."))
     : data.receipt.status === "new_person"
-      ? (zh ? "已确认是另一个人，请审核后添加。" : "Recorded as a different person. Review before adding.")
+      ? ((ja ? "別の人として記録しました。追加する前に確認してください。" : zh ? "已确认是另一个人，请审核后添加。" : "Recorded as a different person. Review before adding."))
       : (locale === "ja" ? "回答を受け取りましたが、まだ確認が必要です。回答は残してあります。内容を補足するか修正してください。"
         : zh ? "已收到你的回答，但仍需更多信息。你的回答已保留，请补充或修改。"
         : "Your answer was received, but it didn’t settle this suggestion yet. It’s kept below — add detail or edit it."));
@@ -114,7 +114,7 @@ export function ContactProposalFields({packet,mutationId,onSaved,onEditingChange
  const identityMeta = [fields.email, affiliation, draft.organizationRole].filter(Boolean).join(" · ");
  const candidateLinks = candidates.map(contact => (
   <p key={contact.id}>
-   {suggestionCard ? <span className="quiet">{zh ? "现有联系人" : "Existing contact"}{" "}</span> : null}
+   {suggestionCard ? <span className="quiet">{(ja ? "既存の連絡先" : zh ? "现有联系人" : "Existing contact")}{" "}</span> : null}
    <a href={"/relationships/" + contact.id}>
     {suggestionCard ? contactNames(contact, locale).primary : <ContactName contact={contact} locale={locale}/>}
    </a>

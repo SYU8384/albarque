@@ -11,7 +11,7 @@ export function MailAccountConnectDialog({ onClose, returnFocusRef, ...formProps
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;

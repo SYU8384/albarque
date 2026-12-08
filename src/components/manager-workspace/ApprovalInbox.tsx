@@ -72,7 +72,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
   const { workspaceOps } = useProductTransport();
   const { proposals } = useProductTransport();
   const locale = useLocale();
-  const zh = locale.startsWith("zh");
+  const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const pathname = useClientPathname(usePathname());
   const params = useClientSearchParams(useSearchParams());
   const labels = {suggested: (locale === "ja" ? "提案" : zh ? "建议" : "Suggested"), later: (locale === "ja" ? "後で" : zh ? "稍后" : "Later"), history: (locale === "ja" ? "履歴" : zh ? "历史" : "History")};
@@ -168,7 +168,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     if (openProposalId.current !== proposal.id) return;
     if (["approved", "superseded"].includes(proposal.status)) {
       close();
-      setNotice(zh ? "联系人已更新。" : "Relationship updated.");
+      setNotice((ja ? "連絡先を更新しました。" : zh ? "联系人已更新。" : "Relationship updated."));
       void load();
       return;
     }
@@ -426,7 +426,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           full.proposal.mutations.length !== detail.proposal.mutations.length ||
           (!proposalId && destination !== "knowledge" && full.proposal.knowledgeSuggestions?.some(k => k.status === "suggested"))
         )) {
-          setError(zh ? "请分别审核相关建议。" : "Review the related suggestions separately before changing the whole proposal.");
+          setError((ja ? "提案全体を変更する前に、関連する提案を個別に確認してください。" : zh ? "请分别审核相关建议。" : "Review the related suggestions separately before changing the whole proposal."));
           return;
         }
       }
@@ -461,7 +461,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           : action === "approve_selected"
             ? "Approved."
             : action === "suppress_similar"
-              ? (zh ? "已忽略。将阻止同一未变更来源的重复建议。" : "Dismissed. Repeats from the same unchanged source will be prevented.")
+              ? ((ja ? "無視しました。変更のない同じ情報源からの重複は表示されません。" : zh ? "已忽略。将阻止同一未变更来源的重复建议。" : "Dismissed. Repeats from the same unchanged source will be prevented."))
               : "Request updated.",
       );
       if (action === "suppress_similar") {
@@ -710,10 +710,10 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     <strong>{name ? <ContactName contact={name} locale={zh?"zh-CN":"en"}/> : item.title || "Untitled decision"}</strong>
                     {isContact && candidate ? <>
                       {reconciliation?.classification === "clarification" && !saved && reconciliation.candidateContactIds.length === 1 ? (
-                        <p>{zh ? "可能匹配" : "Possible match"} · {manager.workspace.contacts?.find(contact => contact.id === reconciliation.candidateContactIds[0])?.label ?? reconciliation.targetContactLabel}</p>
+                        <p>{(ja ? "一致の可能性" : zh ? "可能匹配" : "Possible match")} · {manager.workspace.contacts?.find(contact => contact.id === reconciliation.candidateContactIds[0])?.label ?? reconciliation.targetContactLabel}</p>
                       ) : null}
-                      {email ? <p>{changes?.email ? (zh ? "添加邮箱 · " : "Add email · ") : ""}{email}</p> : null}
-                      {changes?.organization ? <p>{zh ? "添加所属机构" : "Add affiliation"} · {changes.organization}</p> : null}
+                      {email ? <p>{changes?.email ? ((ja ? "メールを追加 · " : zh ? "添加邮箱 · " : "Add email · ")) : ""}{email}</p> : null}
+                      {changes?.organization ? <p>{(ja ? "所属を追加" : zh ? "添加所属机构" : "Add affiliation")} · {changes.organization}</p> : null}
                       {summary ? <p>{summary}</p> : null}
                     </> : <p>{item.reason}</p>}
                     <span className="quiet">

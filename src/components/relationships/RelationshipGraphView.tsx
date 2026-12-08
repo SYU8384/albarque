@@ -30,7 +30,7 @@ const nodeTypes = { relationship: RelationshipGraphNode };
 
 export function RelationshipGraphView() {
   const { relationships } = useProductTransport();
-  const t = useTranslations("route.relationships.graph"), locale = useLocale(), zh = locale.startsWith("zh");
+  const t = useTranslations("route.relationships.graph"), locale = useLocale(), zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const [data,setData] = useState<RelationshipMapData|null>(null), [error,setError] = useState<string|null>(null);
   const [loading,setLoading] = useState(true), [attempt,setAttempt] = useState(0);
   const [query,setQuery] = useState(""), [shared,setShared] = useState(true);
@@ -65,24 +65,24 @@ export function RelationshipGraphView() {
       const childCount = layout.children.get(node.id)?.length ?? 0;
       const org = byId.get(layout.preferredOrganization.get(node.id) ?? "");
       const subtitle = organization
-        ? [memberIds.size ? (zh ? `${memberIds.size} 位成员` : `${memberIds.size} ${memberIds.size === 1 ? "person" : "people"}`) : "",childCount ? (zh ? `${childCount} 个下属机构` : `${childCount} ${childCount === 1 ? "subunit" : "subunits"}`) : ""].filter(Boolean).join(" · ")
+        ? [memberIds.size ? ((ja ? `${memberIds.size} 人` : zh ? `${memberIds.size} 位成员` : `${memberIds.size} ${memberIds.size === 1 ? "person" : "people"}`)) : "",childCount ? ((ja ? `${childCount} 件の下部組織` : zh ? `${childCount} 个下属机构` : `${childCount} ${childCount === 1 ? "subunit" : "subunits"}`)) : ""].filter(Boolean).join(" · ")
         : org ? contactNames(org,locale).primary : "";
-      const typeLabel = organization ? (zh ? "机构" : "Organization") : (zh ? "联系人" : "Person");
+      const typeLabel = organization ? ((ja ? "組織" : zh ? "机构" : "Organization")) : ((ja ? "人物" : zh ? "联系人" : "Person"));
       return {
         id:node.id,type:"relationship",position:positions[node.id] ?? layout.positions.get(node.id) ?? {x:0,y:0},
         width:RELATIONSHIP_MAP_CARD_WIDTH,height:RELATIONSHIP_MAP_CARD_HEIGHT,
-        ariaRole:"button",ariaLabel:`${zh ? "打开" : "Open"} ${label}, ${typeLabel}`,
+        ariaRole:"button",ariaLabel:`${(ja ? "開く" : zh ? "打开" : "Open")} ${label}, ${typeLabel}`,
         data:{label,typeLabel,subtitle,organization,cssColor:resolveRelationshipFrameColor(node).cssColor,muted:Boolean(query.trim())&&!focus.visible.has(node.id),match:Boolean(query.trim())&&focus.matches.has(node.id)}
       };
     });
-  },[displayed,layout,focus,locale,zh,query,positions]);
+  },[displayed,layout,focus,locale,zh,ja,query,positions]);
   const edges: Edge[] = useMemo(() => {
     if (!layout || !focus) return [];
     return layout.validEdges.map(edge => {
       const inferred = edge.kind === "shared_source", parent = edge.kind === "organization_parent", former = edge.status === "former";
-      const label = parent ? (zh ? "隶属于" : "Part of") : inferred
-        ? (zh ? `${edge.count ?? 2} 封共同邮件` : `${edge.count ?? 2} shared emails`)
-        : [former ? (zh ? "曾任" : "Former") : "",edge.label || (zh ? "所属机构" : "Affiliation")].filter(Boolean).join(" · ");
+      const label = parent ? ((ja ? "所属先" : zh ? "隶属于" : "Part of")) : inferred
+        ? ((ja ? `共有メール ${edge.count ?? 2} 件` : zh ? `${edge.count ?? 2} 封共同邮件` : `${edge.count ?? 2} shared emails`))
+        : [former ? ((ja ? "以前" : zh ? "曾任" : "Former")) : "",edge.label || ((ja ? "所属" : zh ? "所属机构" : "Affiliation"))].filter(Boolean).join(" · ");
       const active = !query.trim() || focus.matches.has(edge.source) || focus.matches.has(edge.target);
       return {
         ...edge,type:"smoothstep",pathOptions:inferred ? {offset:64,borderRadius:18} : undefined,sourceHandle:inferred ? "shared-source" : "source",targetHandle:inferred ? "shared-target" : "target",
@@ -93,7 +93,7 @@ export function RelationshipGraphView() {
         labelStyle:{fill:"var(--muted)",fontSize:11,fontWeight:550},labelBgStyle:{fill:"var(--panel)",fillOpacity:.95},labelBgPadding:[7,4] as [number,number],labelBgBorderRadius:5
       };
     });
-  },[layout,focus,query,zh]);
+  },[layout,focus,query,zh, ja]);
 
   function fit(ids?:Set<string>) {
     const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
@@ -120,7 +120,7 @@ export function RelationshipGraphView() {
       <button className="om-relationship-map-fit" type="button" onClick={()=>fit()}><Scan size={16} aria-hidden="true"/>{(locale === "ja" ? "すべてを表示" : zh?"显示全部":"Fit all")}</button>
     </div>
     <div className="om-relationship-map-summary">
-      <span aria-live="polite">{query.trim() ? (zh ? `${focus?.matches.size ?? 0} 个匹配结果` : `${focus?.matches.size ?? 0} ${focus?.matches.size === 1 ? "match" : "matches"}`) : (zh ? `${people} 位联系人 · ${organizations} 个机构` : `${people} ${people===1?"person":"people"} · ${organizations} ${organizations===1?"organization":"organizations"}`)}</span>
+      <span aria-live="polite">{query.trim() ? ((ja ? `${focus?.matches.size ?? 0} 件一致` : zh ? `${focus?.matches.size ?? 0} 个匹配结果` : `${focus?.matches.size ?? 0} ${focus?.matches.size === 1 ? "match" : "matches"}`)) : ((ja ? `${people} 人 · ${organizations} 組織` : zh ? `${people} 位联系人 · ${organizations} 个机构` : `${people} ${people===1?"person":"people"} · ${organizations} ${organizations===1?"organization":"organizations"}`))}</span>
       {hasShared?<label><input type="checkbox" checked={shared} onChange={event=>setShared(event.target.checked)}/>{(locale === "ja" ? "共有メールアドレス" : zh?"共同邮件":"Shared emails")}</label>:null}
     </div>
     {query.trim() && focus?.matches.size ? <div className="om-relationship-map-results" aria-label={(locale === "ja" ? "検索結果" : zh?"搜索结果":"Search results")}>

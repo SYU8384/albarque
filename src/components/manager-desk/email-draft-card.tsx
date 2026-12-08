@@ -40,7 +40,7 @@ export function EmailDraftCard({
   ) => void;
 }) {
   const { desk, mailDrafts } = useProductTransport();
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const editable =
     draft.state === "draft" ||
     draft.state === "failed" ||
@@ -274,7 +274,7 @@ function EmailDraftStatusBadge({
 }: {
   state: PendingEmailDraft["state"];
 }) {
-  const zh = useLocale().startsWith("zh");
+  const locale = useLocale();
   const tone =
     state === "failed" ||
     state === "bounced" ||
@@ -284,7 +284,7 @@ function EmailDraftStatusBadge({
       : "draft_ready";
   return (
     <span className={`status-badge ${tone}`}>
-      {emailDeliveryStatus(state, zh).label}
+      {emailDeliveryStatus(state, locale).label}
     </span>
   );
 }
