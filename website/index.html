@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Albarque: email with an assistant, on your own computer</title>
-  <meta name="description" content="A desktop email client with an AI assistant that sorts mail, drafts replies and keeps track of what you owe people. Your mail stays on your computer. Windows, macOS and Linux.">
+  <title>Albarque: a desktop email client that keeps your mail on your computer</title>
+  <meta name="description" content="A desktop email client for Gmail, Outlook and IMAP that sorts your mail and keeps it on your computer. Works without AI, or add an AI assistant with your own provider. Windows, macOS and Linux.">
   <link rel="canonical" href="https://albarque.com/">
   <link rel="icon" href="/assets/albarque-icon-192.png">
   <link rel="apple-touch-icon" href="/assets/albarque-icon-192.png">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://albarque.com/">
-  <meta property="og:title" content="Albarque: email with an assistant, on your own computer">
-  <meta property="og:description" content="Sorts your mail, drafts replies and keeps track of what you owe people. Nothing is sent without your approval.">
+  <meta property="og:title" content="Albarque: email on your own computer, with or without AI">
+  <meta property="og:description" content="A desktop email client that sorts your mail and keeps it on your computer. Add an AI assistant if you want one. Nothing is sent without your approval.">
   <meta property="og:image" content="https://albarque.com/assets/albarque-icon-512.png">
   <meta name="theme-color" content="#9c4328">
   <link rel="preload" href="/assets/fraunces-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -25,6 +25,7 @@
       <a class="brand" href="/"><img src="/assets/albarque-icon-192.png" alt="" width="38" height="38">Albarque</a>
       <nav class="nav-links" aria-label="Page sections">
         <a href="#how-it-works">How it works</a>
+        <a href="#with-or-without-ai">With or without AI</a>
         <a href="#features">Features</a>
         <a href="#your-data">Your data</a>
       </nav>
@@ -34,15 +35,16 @@
     <main id="main" class="hero wrap">
       <div class="hero-copy">
         <h1>Email that keeps track of what you owe people.</h1>
-        <p>Albarque is a desktop email client with an AI assistant called the Manager. It sorts new mail, drafts replies in your voice and turns messages into tasks, calendar entries and notes. Nothing is sent until you approve it.</p>
+        <p>Albarque is a desktop email client for Gmail, Outlook and other IMAP accounts. It sorts new mail into what needs you, what to review and what is just for your information, and keeps everything on your computer.</p>
+        <p>It is a complete mail client without AI. Connect an AI provider and the Manager, its assistant, drafts replies and turns messages into tasks, calendar entries and notes. Nothing is sent until you approve it.</p>
         <div class="actions">
           <a class="button button-sail" href="#download" data-download>Download Albarque</a>
           <a class="button button-line" href="#how-it-works">See how it works</a>
         </div>
-        <p class="note">For Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
+        <p class="note">Free and open source, for Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
       </div>
 
-      <div class="scene" role="img" aria-label="Example: an email asking to move a workshop, the Manager's answer, and a reply draft, task and calendar hold waiting for approval">
+      <div class="scene" role="img" aria-label="Example with AI connected: an email asking to move a workshop, the Manager's answer, and a reply draft, task and calendar hold waiting for approval">
         <div class="sheet sheet-mail">
           <div class="sheet-head"><span>Inbox</span><span>10:14</span></div>
           <div class="mail">
@@ -51,7 +53,7 @@
           </div>
         </div>
         <div class="sheet sheet-chat">
-          <div class="sheet-head"><span>Manager</span></div>
+          <div class="sheet-head"><span>Manager</span><span>AI connected</span></div>
           <p class="question">What needs my attention before Friday?</p>
           <p class="answer">Confirm Thursday with Mia. I’ve drafted a reply and a calendar hold for you to check.</p>
         </div>
@@ -71,14 +73,14 @@
     <div class="promises wrap">
       <div><strong>You decide</strong><p>The Manager proposes replies and changes. You approve, edit or reject them.</p></div>
       <div><strong>Your computer holds it</strong><p>Mail, notes and settings live in a folder on your machine. There is no Albarque account.</p></div>
-      <div><strong>You pick the AI</strong><p>Use your own key with a hosted provider, or run a model locally.</p></div>
+      <div><strong>AI is your choice</strong><p>Use no AI at all, your own key with a hosted provider, or a model running on your computer.</p></div>
     </div>
   </div>
 
   <section class="section wrap" id="how-it-works" aria-labelledby="how-title">
     <div class="heading">
       <h2 id="how-title">From one email to a finished reply</h2>
-      <p>Follow Mia’s message through the app.</p>
+      <p>Follow Mia’s message through the app, with an AI provider connected.</p>
     </div>
     <div class="tour">
       <div class="tabs" role="tablist" aria-label="Steps">
@@ -93,7 +95,7 @@
         <div class="example"><div class="mail"><span class="avatar">MC</span><div><strong>Mia Chen</strong><span>Q4 workshop: schedule and materials</span><span>Could we move the workshop to Thursday? I attached the revised brief and need your confirmation.</span></div></div></div>
       </div>
       <div class="panel" role="tabpanel" id="step-2" aria-labelledby="tab-2" hidden>
-        <div><h3>It is marked as needing you</h3><p>Albarque sorts new mail and links the conversation to the person, the project and any dates in it.</p></div>
+        <div><h3>It is marked as needing you</h3><p>Albarque sorts new mail and links the conversation to the person, the project and any dates in it. Without AI, built-in checks still put a direct question like Mia’s in Needs action.</p></div>
         <div class="example"><ul class="prepared"><li>Status <span>Needs action</span></li><li>Person <span>Mia Chen</span></li><li>Project <span>Q4 workshop</span></li><li>Date found <span>Thursday</span></li></ul></div>
       </div>
       <div class="panel" role="tabpanel" id="step-3" aria-labelledby="tab-3" hidden>
@@ -108,13 +110,34 @@
     <p class="fiction">An invented example. This page connects to no mailbox and calls no AI model.</p>
   </section>
 
+  <section class="section wrap" id="with-or-without-ai" aria-labelledby="ai-title">
+    <div class="heading">
+      <h2 id="ai-title">Works with or without AI</h2>
+      <p>Albarque is a complete mail client on its own. Connecting an AI provider adds reading, sorting and drafting help on top. Until you connect one, none of your mail goes to an AI service. The app’s “With and without AI” page shows the same comparison.</p>
+    </div>
+    <div class="compare" role="region" aria-label="What changes with AI" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Feature</th><th scope="col">Without AI</th><th scope="col">With AI</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Mail status</th><td data-label="Without AI">Built-in checks sort new mail. A person asking you a question or replying to you goes to Needs action, newsletters and receipts go to FYI, the rest to For review. Your rules and your own moves override them.</td><td data-label="With AI">Albarque reads each email, decides whether it needs action, review or is just FYI, and says why.</td></tr>
+          <tr><th scope="row">Categories and rules</th><td data-label="Without AI">Build rules from conditions such as sender, domain, recipient, mailing list, subject, words or attachments, with exceptions. Add mail by hand or drag it onto a category.</td><td data-label="With AI">You can also describe a category or rule in plain words, and Albarque matches mail by meaning.</td></tr>
+          <tr><th scope="row">Reading, writing and search</th><td data-label="Without AI">Read, reply, forward, search, snooze, mute, pin and schedule mail across all your accounts.</td><td data-label="With AI">Adds summaries, suggested actions and drafted replies.</td></tr>
+          <tr><th scope="row">Today and calendar</th><td data-label="Without AI">Lists the mail, tasks and events for your day. View your calendars and add events yourself.</td><td data-label="With AI">Adds a suggested focus, and turns invitations and bookings in your mail into events.</td></tr>
+          <tr><th scope="row">Projects, contacts and notes</th><td data-label="Without AI">Create and edit them yourself.</td><td data-label="With AI">Suggests tasks, contacts and notes from your mail and keeps them up to date.</td></tr>
+          <tr><th scope="row">The Manager</th><td data-label="Without AI">Not available.</td><td data-label="With AI">Ask about your mail, calendar and projects, and have it draft, schedule or file things for your approval.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="section wrap" id="features" aria-labelledby="features-title">
     <div class="heading"><h2 id="features-title">What’s in the app</h2></div>
     <ul class="features">
-      <li><h3>Mail</h3><div><p>Gmail, Outlook and other IMAP accounts in one inbox, with categories, rules, saved replies and scheduled sending.</p><p>Albarque runs on your computer, so a scheduled message goes out while the app is running.</p></div></li>
-      <li><h3>The Manager</h3><div><p>Ask about your mail and work, read a daily briefing on Today, and review the replies and changes it proposes.</p></div></li>
+      <li><h3>Mail</h3><div><p>Gmail, Outlook and other IMAP accounts in one inbox, with saved replies, snoozing and scheduled sending.</p><p>Albarque runs on your computer, so a scheduled message goes out while the app is running.</p></div></li>
+      <li><h3>Status and categories</h3><div><p>The Mail section of the sidebar keeps Needs action, For review and FYI, and your categories, one click away from any page.</p><p>Categories fill themselves from rule conditions, so they work without AI. With AI, you can also describe one in plain words.</p></div></li>
+      <li><h3>The Manager</h3><div><p>With AI connected, ask about your mail and work, read a daily briefing on Today, and review the replies and changes it proposes.</p></div></li>
       <li><h3>Projects, calendar and people</h3><div><p>Conversations are linked to projects, events are picked out of mail, and Albarque keeps a record of the people you write to.</p></div></li>
-      <li><h3>Your choice of AI</h3><div><p>Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model on your computer through Ollama or LM Studio.</p><p>Settings shows the tokens each task used and an estimate of what it cost. A hosted provider bills you directly.</p></div></li>
+      <li><h3>Your choice of AI</h3><div><p>Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model on your computer through Ollama or LM Studio.</p><p>Or use none. Settings shows the tokens each task used and an estimate of what it cost. A hosted provider bills you directly.</p></div></li>
       <li><h3>Updates itself</h3><div><p>Installed copies check for new releases and update themselves.</p><p>On Linux this works with the AppImage. The .deb package updates through your package manager.</p></div></li>
     </ul>
   </section>
@@ -132,18 +155,30 @@
         </div>
         <ul class="destinations">
           <li><strong>Your mail provider</strong><span>to fetch and send mail</span></li>
-          <li><strong>The AI provider you choose</strong><span>the text needed for each AI task, or nothing if the model runs locally</span></li>
+          <li><strong>The AI provider you choose, if any</strong><span>the text needed for each AI task. Nothing if you use no AI or a model on your computer.</span></li>
           <li><strong>Services you connect</strong><span>such as a calendar or web search, only if you set them up</span></li>
         </ul>
       </div>
       <p class="data-more">The app also downloads its own updates from GitHub and a public list of AI models and prices from models.dev. The <a href="/privacy/">privacy policy</a> and <a href="/security/">security page</a> give the details.</p>
+
+      <div class="google" id="google">
+        <h3>If you connect a Gmail account</h3>
+        <p>When you add a Gmail account, Google asks you to let Albarque read, organise and send your Gmail, and, if you also connect Google Calendar, see and edit your calendar events and tasks. Albarque uses that access only to run the mail client and calendar on your computer:</p>
+        <ul>
+          <li>Your messages, labels and attachments are downloaded to your computer so you can read and search them.</li>
+          <li>Changes you make, such as archiving, labelling or marking as read, are sent back to Gmail.</li>
+          <li>Mail you write or approve is sent from your Gmail account.</li>
+          <li>If you connect an AI provider, the emails it works on are sent to that provider for the features you use. Without one, Gmail data goes nowhere but your computer.</li>
+        </ul>
+        <p>Your Google data is never sold, used for advertising or used to train AI models, and the people who make Albarque cannot read it. Albarque’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Read the <a href="/privacy/#google-user-data">privacy policy</a> for the full details.</p>
+      </div>
     </div>
   </section>
 
   <section class="section wrap" id="download" aria-labelledby="download-title">
     <div class="heading">
       <h2 id="download-title">Download Albarque</h2>
-      <p>Free software under the GNU Affero General Public License v3.0.</p>
+      <p>Free software under the GNU Affero General Public License v3.0. Each download takes you to the latest release, where you pick the file for your system.</p>
     </div>
     <div class="platforms">
       <div class="platform" data-os="windows">
@@ -162,17 +197,19 @@
         <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for Linux</a>
       </div>
     </div>
-    <p class="unsigned">The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper will warn you the first time you open Albarque. Keep your own backups while it is in early development.</p>
+    <p class="unsigned">The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper will warn you the first time you open Albarque. Keep your own backups while it is in early development. The <a href="https://github.com/SYU8384/albarque">source code</a> is on GitHub.</p>
   </section>
 
   <footer class="footer wrap">
     <span>© 2026 Albarque</span>
     <nav aria-label="Legal and support">
       <a href="mailto:support@albarque.com">Support</a>
+      <a href="https://github.com/SYU8384/albarque">Source code</a>
       <a href="/privacy/">Privacy</a>
       <a href="/terms/">Terms</a>
       <a href="/security/">Security</a>
     </nav>
+    <p class="trademarks">Albarque is an independent project and is not affiliated with or endorsed by Google or Microsoft. Gmail and Google Calendar are trademarks of Google LLC. Outlook is a trademark of Microsoft Corporation.</p>
   </footer>
 
   <script src="/main.js" defer></script>

@@ -1,6 +1,7 @@
 # albarque.com
 
-The public website: plain HTML, CSS and a little JavaScript, with no build step.
+The public website: plain HTML, CSS and a little JavaScript, with no build step
+and no third-party requests. Any static host can serve this folder as it is.
 
 Preview it from this folder:
 
@@ -8,11 +9,21 @@ Preview it from this folder:
 python -m http.server 4173
 ```
 
-To publish, upload this folder to Cloudflare Pages (the domain's DNS is already
-on Cloudflare), then add `albarque.com` and `www.albarque.com` as custom domains:
+| Path | Page |
+| --- | --- |
+| `/` | Home: what Albarque is, with and without AI, how it uses Gmail data, downloads |
+| `/privacy/` | Privacy policy, including the Google user data and Limited Use section |
+| `/terms/` | Terms of use |
+| `/security/` | Security and how to report a problem |
+| `404.html` | Not-found page (most static hosts pick it up by name) |
 
-```sh
-npx wrangler pages deploy . --project-name albarque
-```
+`_headers` sets security headers in the format Cloudflare Pages and Netlify
+read. On another host, set the same headers in its own configuration.
 
-The download buttons point to the repository's latest GitHub release.
+The download buttons point to the repository's latest GitHub release, so they
+only work for visitors once the repository is public.
+
+The privacy policy is the page Google's OAuth verification checks. Keep its
+Google user data section in step with the scopes the app requests
+(`src/lib/server/gmail-oauth.ts`, `src/lib/server/mail-oauth.ts`,
+`src/lib/server/calendar-connector.ts`), and update its date when it changes.

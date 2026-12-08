@@ -72,6 +72,7 @@ p { margin: 0; }
 .hero-copy { align-self: center; padding-bottom: 80px; }
 .hero-copy > p { margin-top: 22px; max-width: 34em; font-size: 1.1rem; color: var(--sail-soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.hero-copy > p + p { margin-top: 12px; }
 .hero-copy .note { margin-top: 16px; font-size: 0.87rem; }
 
 .scene { position: relative; padding-bottom: 0; isolation: isolate; color: var(--ink); font-size: 0.9rem; }
@@ -120,6 +121,17 @@ p { margin: 0; }
 .example .question { background: var(--paper-deep); }
 .fiction { margin-top: 12px; font-size: 0.84rem; color: var(--muted); }
 
+/* With or without AI */
+.compare { overflow-x: auto; border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
+.compare table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 0.95rem; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 18px 22px; border-bottom: 1px solid var(--rule); }
+.compare tbody tr:last-child > * { border-bottom: 0; }
+.compare thead th { background: var(--paper-deep); font-size: 0.85rem; letter-spacing: 0.02em; color: var(--muted); }
+.compare thead th:nth-child(3) { color: var(--sky); }
+.compare tbody th { font-family: var(--serif); font-size: 1.08rem; width: 22%; }
+.compare td { width: 39%; }
+.compare td:nth-child(3) { color: var(--muted); }
+
 /* Features */
 .features { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
 .features li { display: grid; grid-template-columns: 1fr 1.6fr; gap: 32px; padding-block: 28px; border-bottom: 1px solid var(--rule); }
@@ -139,6 +151,11 @@ p { margin: 0; }
 .destinations span { color: var(--sail-soft); font-size: 0.93rem; }
 .data-more { margin-top: 36px; max-width: 46em; color: var(--sail-soft); font-size: 0.95rem; }
 .data-more a { color: var(--sail); }
+.google { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--sea-line); max-width: 52em; }
+.google p { color: var(--sail-soft); margin-top: 12px; }
+.google ul { margin: 14px 0 0; padding-left: 20px; color: var(--sail-soft); }
+.google li + li { margin-top: 6px; }
+.google a { color: var(--sail); }
 
 /* Download */
 .platforms { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
@@ -152,6 +169,8 @@ p { margin: 0; }
 /* Footer */
 .footer { margin-top: clamp(64px, 9vw, 112px); border-top: 1px solid var(--rule); padding-block: 28px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 0.92rem; color: var(--muted); }
 .footer nav { display: flex; flex-wrap: wrap; gap: 22px; }
+.trademarks { flex-basis: 100%; font-size: 0.8rem; }
+.unsigned a { color: var(--sky); }
 
 /* Text pages */
 .plain-header { border-bottom: 1px solid var(--rule); }
@@ -163,6 +182,7 @@ p { margin: 0; }
 .text .updated { color: var(--muted); font-size: 0.9rem; margin-top: 10px; }
 .text a { color: var(--sky); }
 .text table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+.text h3 { font-family: var(--sans); font-size: 1rem; margin: 22px 0 8px; }
 .text th, .text td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); }
 
 @media (max-width: 900px) {
@@ -182,6 +202,16 @@ p { margin: 0; }
   .promises, .platforms, .features li { grid-template-columns: 1fr; }
   .promises { gap: 22px; }
   .features li { gap: 10px; }
+  .compare { overflow: visible; }
+  .compare table { min-width: 0; }
+  .compare thead { display: none; }
+  .compare tr, .compare tbody th, .compare td { display: block; width: auto; }
+  .compare tr { border-bottom: 1px solid var(--rule); padding: 18px 20px; }
+  .compare tbody tr:last-child { border-bottom: 0; }
+  .compare tbody th, .compare td { padding: 0; border: 0; }
+  .compare td { margin-top: 10px; }
+  .compare td::before { content: attr(data-label); display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  .compare td:nth-child(3)::before { color: var(--sky); }
   .platform + .platform { border-left: 0; border-top: 1px solid var(--rule); }
   .panel { padding: 22px; }
   .sheet-mail, .sheet-review { margin-right: 20px; }
