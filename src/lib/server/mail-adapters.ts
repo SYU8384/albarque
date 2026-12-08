@@ -305,6 +305,31 @@ export async function createMailAdapter(
     ? new GmailAdapter(token, senderEmail)
     : new GraphAdapter(token, account.email, credentialsReadOnly(credentials));
 }
+/** Known IMAP mail whose flags are read on each pass when the server has no CONDSTORE. */
+const IMAP_FLAG_WINDOW = 2000;
+const IMAP_FLAG_INTERVAL_MS = 50_000;
+/** UIDs as "1:40,42,50:51": a folder's known UIDs stay small in the stored cursor. */
+export function encodeUidRanges(uids: number[]) {
+  const sorted = [...new Set(uids)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    while (i + 1 < sorted.length && sorted[i + 1] === sorted[i] + 1) i++;
+    parts.push(start === sorted[i] ? String(start) : `${start}:${sorted[i]}`);
+  }
+  return parts.join(",");
+}
+export function decodeUidRanges(value: string) {
+  const uids: number[] = [];
+  for (const part of value.split(",")) {
+    if (!part) continue;
+    const [from, to] = part.split(":").map(Number);
+    if (!Number.isInteger(from)) continue;
+    const end = Number.isInteger(to) ? Math.min(to, from + 1_000_000) : from;
+    for (let uid = from; uid <= end; uid++) uids.push(uid);
+  }
+  return uids;
+}
 /** SMTP servers that file sent mail in the mailbox themselves. */
 const SERVERS_THAT_SAVE_SENT = new Set(["smtp.gmail.com", "smtp.office365.com", "smtp-mail.outlook.com", "smtp.mail.yahoo.com"]);
 /** Usual folder names, lower case, for servers that do not mark special-use folders. */
@@ -388,9 +413,9 @@ class ImapAdapter implements MailAdapter {
       const sameMailbox = cursor.uidValidity === validity;
       const all =
         (await client.search({ since: new Date(since) }, { uid: true })) || [];
-      const previous = Array.isArray(cursor.knownUids)
-        ? (cursor.knownUids as number[])
-        : [];
+      const previous = typeof cursor.knownRanges === "string"
+        ? decodeUidRanges(cursor.knownRanges)
+        : Array.isArray(cursor.knownUids) ? (cursor.knownUids as number[]) : [];
       // `after` is the highest UID already imported. Older cursors reset it to 0 once they had
       // caught up; their known UIDs say how far they got.
       let after = sameMailbox ? Number(cursor.after ?? 0) : 0;
@@ -442,10 +467,15 @@ class ImapAdapter implements MailAdapter {
       // Read and flag changes on mail already imported: flags only, never the message again.
       // With CONDSTORE only the messages changed since the last pass are asked for.
       const modseq = mailbox.highestModseq;
-      const known = all.filter((uid) => uid <= after);
-      const unchanged =
-        sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" &&
-        cursor.highestModseq !== "0" && String(modseq) === cursor.highestModseq;
+      const condstore = sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" && cursor.highestModseq !== "0";
+      // Without CONDSTORE every flag would be read again on every batch: read the newest mail's
+      // flags (older mail rarely changes) and at most once a minute.
+      const known = condstore
+        ? all.filter((uid) => uid <= after)
+        : all.filter((uid) => uid <= after).slice(-IMAP_FLAG_WINDOW);
+      const flagsAt = typeof cursor.flagsAt === "number" ? cursor.flagsAt : 0;
+      const flagsFresh = !condstore && sameMailbox && Date.now() - flagsAt < IMAP_FLAG_INTERVAL_MS;
+      const unchanged = (condstore && String(modseq) === cursor.highestModseq) || flagsFresh;
       if (known.length && !unchanged) {
         const changedSince =
           sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" && cursor.highestModseq !== "0"
@@ -466,7 +496,8 @@ class ImapAdapter implements MailAdapter {
         }
       }
       const reset = cursor.uidValidity && !sameMailbox;
-      for (const uid of previous.filter((uid) => reset || !all.includes(uid)))
+      const present = new Set(all);
+      for (const uid of previous.filter((uid) => reset || !present.has(uid)))
         items.push({
           id: itemId(uid, reset ? String(cursor.uidValidity) : validity),
           flags: [],
@@ -481,8 +512,9 @@ class ImapAdapter implements MailAdapter {
           uidValidity: validity,
           after: lastUid,
           caughtUp: remaining === 0,
-          knownUids: all,
+          knownRanges: encodeUidRanges(all),
           highestModseq: String(modseq ?? 0),
+          flagsAt: known.length && !unchanged ? Date.now() : flagsAt,
         },
       };
     } finally {

@@ -10,7 +10,7 @@ vi.mock("./mail-senders", () => ({ requireMailSender: async (_account: unknown, 
 vi.mock("./mail-imap-connection", () => ({ connectImap: async () => imap.client }));
 vi.mock("./mail-network", () => ({ resolveMailEndpoint: async (host: string, port: number) => ({ host, port, servername: host }) }));
 
-import { createMailAdapter, fromHeader } from "./mail-adapters";
+import { createMailAdapter, decodeUidRanges, encodeUidRanges, fromHeader } from "./mail-adapters";
 import type { StoredMailAccount } from "./mail-accounts";
 
 const account = { id: "account", user_id: "owner", provider: "imap", transport: "imap_smtp", email: "owner@example.com", status: "connected" } as StoredMailAccount;
@@ -94,6 +94,27 @@ describe("IMAP sync batches", () => {
     const adapter = await createMailAdapter(account);
     const batch = await adapter.batch(INBOX, { uidValidity: "7", after: 3, knownUids: [1, 2, 3], highestModseq: "10" }, "2026-11-01");
     expect(batch.items.filter(i => i.removed).map(i => i.id)).toEqual([folderId(2)]);
+  });
+});
+
+describe("IMAP sync cost", () => {
+  it("stores known UIDs as ranges", () => {
+    expect(encodeUidRanges([5, 1, 2, 3, 9, 10])).toBe("1:3,5,9:10");
+    expect(decodeUidRanges("1:3,5,9:10")).toEqual([1, 2, 3, 5, 9, 10]);
+    expect(decodeUidRanges("")).toEqual([]);
+  });
+
+  it("reads flags at most once a minute without CONDSTORE", async () => {
+    const client = fakeClient({ uids: [1, 2, 3], modseq: undefined as never });
+    (client.mailbox as { highestModseq?: bigint }).highestModseq = undefined;
+    imap.client = client;
+    const adapter = await createMailAdapter(account);
+    const first = await adapter.batch(INBOX, { uidValidity: "7", after: 3, knownUids: [1, 2, 3] }, "2026-11-01");
+    expect(client.fetches).toHaveLength(1);
+    expect(first.cursor).toMatchObject({ knownRanges: "1:3" });
+    client.fetches.length = 0;
+    await adapter.batch(INBOX, first.cursor, "2026-11-01");
+    expect(client.fetches).toEqual([]);
   });
 });
 
