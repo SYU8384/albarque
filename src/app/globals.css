@@ -5221,6 +5221,11 @@ h3 {
   padding-left: var(--space-2);
   border-left: 1px solid var(--line);
 }
+/* Pages and Settings stay put; a long Mail section scrolls on its own below Inbox. Short windows
+   still scroll the whole sidebar once the list is down to a few rows. */
+.om-sidebar-mail { flex: 1 1 auto; min-height: 0; }
+.om-sidebar-mail > .om-sidebar-inbox-folders { min-height: 160px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.om-sidebar-mail .om-inbox-folder-heading { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 /* In the sidebar's own Mail section the list lines up with Inbox instead of hanging under it. */
 .om-sidebar-mail .om-inbox-folders { margin: var(--space-2) 0 0; padding-left: 0; border-left: 0; gap: var(--space-3); }
 .om-sidebar-mail .om-inbox-folder-heading { padding-left: var(--space-3); }
