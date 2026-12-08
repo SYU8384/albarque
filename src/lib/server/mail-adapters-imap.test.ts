@@ -180,6 +180,13 @@ describe("IMAP mailbox actions", () => {
     expect(client.messageDelete).toHaveBeenCalledExactlyOnceWith("77,78", { uid: true });
   });
 
+  it("explains when the server can't search non-English text", async () => {
+    const client = fakeClient({ uids: [5] });
+    client.search.mockRejectedValue(Object.assign(new Error("Command failed"), { responseText: "[BADCHARSET (US-ASCII)] Unsupported charset" }));
+    imap.client = client;
+    await expect((await createMailAdapter(account)).search!("会议纪要", 10)).rejects.toMatchObject({ status: 422 });
+  });
+
   it("marks many messages read in one command per folder", async () => {
     const client = fakeClient({ uids: [5, 6] });
     imap.client = client;

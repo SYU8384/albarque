@@ -548,7 +548,16 @@ class ImapAdapter implements MailAdapter {
       try {
         if (!client.mailbox) continue;
         const validity = String(client.mailbox.uidValidity);
-        const uids = ((await client.search({ text }, { uid: true })) || [])
+        // imapflow sends non-English text with CHARSET UTF-8; a server without UTF-8 search refuses it.
+        let found: number[] | false | undefined;
+        try {
+          found = await client.search({ text }, { uid: true });
+        } catch (error) {
+          if (/[^\x00-\x7f]/.test(text) && /BADCHARSET|charset/i.test(String((error as { responseText?: unknown })?.responseText ?? (error as Error)?.message ?? "")))
+            throw new MailAccountError("This mail server can't search for text outside English letters. Try an English word, or search the mail already in Albarque.", 422);
+          throw error;
+        }
+        const uids = (found || [])
           .sort((a, b) => b - a)
           .slice(0, limit - items.length);
         if (!uids.length) continue;
