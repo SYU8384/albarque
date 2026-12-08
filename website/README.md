@@ -12,6 +12,7 @@ python -m http.server 4173
 | Path | Page |
 | --- | --- |
 | `/` | Home: what Albarque is, with and without AI, how it uses Gmail data, downloads |
+| `/download/` | Download page. Until the first public release it is a "coming soon" page |
 | `/privacy/` | Privacy policy, including the Google user data and Limited Use section |
 | `/terms/` | Terms of use |
 | `/security/` | Security and how to report a problem |
@@ -20,8 +21,10 @@ python -m http.server 4173
 `_headers` sets security headers in the format Cloudflare Pages and Netlify
 read. On another host, set the same headers in its own configuration.
 
-The download buttons point to the repository's latest GitHub release, so they
-only work for visitors once the repository is public.
+Every download button points to `/download/`, which says Albarque is coming
+soon. At launch, replace the "Coming soon" labels there with links to
+`https://github.com/SYU8384/albarque/releases/latest`, and add a source-code
+link to the footers once the repository is public.
 
 The privacy policy is the page Google's OAuth verification checks. Keep its
 Google user data section in step with the scopes the app requests

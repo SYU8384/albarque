@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Albarque: a desktop email client that keeps your mail on your computer</title>
-  <meta name="description" content="A desktop email client for Gmail, Outlook and IMAP that sorts your mail and keeps it on your computer. Works without AI, or add an AI assistant with your own provider. Windows, macOS and Linux.">
+  <meta name="description" content="A free desktop email client for Gmail, Outlook and IMAP. Fully local: your mail stays on your computer. Works without AI, or bring your own AI key. Windows, macOS and Linux.">
   <link rel="canonical" href="https://albarque.com/">
   <link rel="icon" href="/assets/albarque-icon-192.png">
   <link rel="apple-touch-icon" href="/assets/albarque-icon-192.png">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://albarque.com/">
   <meta property="og:title" content="Albarque: email on your own computer, with or without AI">
-  <meta property="og:description" content="A desktop email client that sorts your mail and keeps it on your computer. Add an AI assistant if you want one. Nothing is sent without your approval.">
+  <meta property="og:description" content="Free, fully local, and bring your own AI key. A desktop email client that sorts your mail and keeps it on your computer.">
   <meta property="og:image" content="https://albarque.com/assets/albarque-icon-512.png">
   <meta name="theme-color" content="#9c4328">
   <link rel="preload" href="/assets/fraunces-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,19 +29,24 @@
         <a href="#features">Features</a>
         <a href="#your-data">Your data</a>
       </nav>
-      <a class="button button-sail" href="#download">Download</a>
+      <a class="button button-sail" href="/download/">Download</a>
     </header>
 
     <main id="main" class="hero wrap">
       <div class="hero-copy">
+        <ul class="badges" aria-label="In short">
+          <li>Totally free</li>
+          <li>Totally local</li>
+          <li>Bring your own AI key</li>
+        </ul>
         <h1>Email that keeps track of what you owe people.</h1>
         <p>Albarque is a desktop email client for Gmail, Outlook and other IMAP accounts. It sorts new mail into what needs you, what to review and what is just for your information, and keeps everything on your computer.</p>
         <p>It is a complete mail client without AI. Connect an AI provider and the Manager, its assistant, drafts replies and turns messages into tasks, calendar entries and notes. Nothing is sent until you approve it.</p>
         <div class="actions">
-          <a class="button button-sail" href="#download" data-download>Download Albarque</a>
+          <a class="button button-sail" href="/download/" data-download>Download Albarque</a>
           <a class="button button-line" href="#how-it-works">See how it works</a>
         </div>
-        <p class="note">Free and open source, for Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
+        <p class="note">No account, no subscription, nothing to pay us. Open source, for Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
       </div>
 
       <div class="scene" role="img" aria-label="Example with AI connected: an email asking to move a workshop, the Manager's answer, and a reply draft, task and calendar hold waiting for approval">
@@ -71,9 +76,9 @@
 
   <div class="sea">
     <div class="promises wrap">
-      <div><strong>You decide</strong><p>The Manager proposes replies and changes. You approve, edit or reject them.</p></div>
-      <div><strong>Your computer holds it</strong><p>Mail, notes and settings live in a folder on your machine. There is no Albarque account.</p></div>
-      <div><strong>AI is your choice</strong><p>Use no AI at all, your own key with a hosted provider, or a model running on your computer.</p></div>
+      <div><strong>Totally free</strong><p>Every feature, for everyone. No subscription, no paid tier, no Albarque account. The app is open source.</p></div>
+      <div><strong>Totally local</strong><p>Your mail, notes and settings live in a folder on your computer. Albarque has no server, so we never see any of it.</p></div>
+      <div><strong>Bring your own key</strong><p>Use your own key with OpenAI, Anthropic or another provider, run a model on your computer, or use no AI at all. We never resell AI.</p></div>
     </div>
   </div>
 
@@ -137,7 +142,7 @@
       <li><h3>Status and categories</h3><div><p>The Mail section of the sidebar keeps Needs action, For review and FYI, and your categories, one click away from any page.</p><p>Categories fill themselves from rule conditions, so they work without AI. With AI, you can also describe one in plain words.</p></div></li>
       <li><h3>The Manager</h3><div><p>With AI connected, ask about your mail and work, read a daily briefing on Today, and review the replies and changes it proposes.</p></div></li>
       <li><h3>Projects, calendar and people</h3><div><p>Conversations are linked to projects, events are picked out of mail, and Albarque keeps a record of the people you write to.</p></div></li>
-      <li><h3>Your choice of AI</h3><div><p>Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model on your computer through Ollama or LM Studio.</p><p>Or use none. Settings shows the tokens each task used and an estimate of what it cost. A hosted provider bills you directly.</p></div></li>
+      <li><h3>Bring your own AI key</h3><div><p>Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model on your computer through Ollama or LM Studio. Albarque adds no markup and has no AI plan to sell you.</p><p>Or use none. Settings shows the tokens each task used and an estimate of what it cost. A hosted provider bills you directly.</p></div></li>
       <li><h3>Updates itself</h3><div><p>Installed copies check for new releases and update themselves.</p><p>On Linux this works with the AppImage. The .deb package updates through your package manager.</p></div></li>
     </ul>
   </section>
@@ -178,33 +183,32 @@
   <section class="section wrap" id="download" aria-labelledby="download-title">
     <div class="heading">
       <h2 id="download-title">Download Albarque</h2>
-      <p>Free software under the GNU Affero General Public License v3.0. Each download takes you to the latest release, where you pick the file for your system.</p>
+      <p>Free for everyone, with every feature. Albarque is free software under the GNU Affero General Public License v3.0.</p>
     </div>
     <div class="platforms">
       <div class="platform" data-os="windows">
         <h3>Windows</h3>
         <p>Installer (.exe)</p>
-        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for Windows</a>
+        <a class="button button-sea" href="/download/">Get it for Windows</a>
       </div>
       <div class="platform" data-os="mac">
         <h3>macOS</h3>
         <p>Disk image (.dmg)</p>
-        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for macOS</a>
+        <a class="button button-sea" href="/download/">Get it for macOS</a>
       </div>
       <div class="platform" data-os="linux">
         <h3>Linux</h3>
         <p>AppImage or .deb</p>
-        <a class="button button-sea" href="https://github.com/SYU8384/albarque/releases/latest">Get it for Linux</a>
+        <a class="button button-sea" href="/download/">Get it for Linux</a>
       </div>
     </div>
-    <p class="unsigned">The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper will warn you the first time you open Albarque. Keep your own backups while it is in early development. The <a href="https://github.com/SYU8384/albarque">source code</a> is on GitHub.</p>
+    <p class="unsigned">The installers are not signed yet, so Windows SmartScreen and macOS Gatekeeper will warn you the first time you open Albarque. Keep your own backups while it is in early development.</p>
   </section>
 
   <footer class="footer wrap">
     <span>© 2026 Albarque</span>
     <nav aria-label="Legal and support">
       <a href="mailto:support@albarque.com">Support</a>
-      <a href="https://github.com/SYU8384/albarque">Source code</a>
       <a href="/privacy/">Privacy</a>
       <a href="/terms/">Terms</a>
       <a href="/security/">Security</a>
