@@ -200,6 +200,8 @@ export type BulkMessageActionBody = {
   confirmed?: boolean;
   /** Snooze end time for the `snooze` action. */
   until?: string;
+  /** The category for the `add_category` and `remove_category` actions. */
+  labelId?: string;
 };
 
 export type BulkMessageActionResult = {

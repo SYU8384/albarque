@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { AlarmClock, AlarmClockOff, ArrowDownUp, Bell, BellOff, Flag, MoreHorizontal, Pin } from "lucide-react";
+import { AlarmClock, AlarmClockOff, ArrowDownUp, Bell, BellOff, Flag, MoreHorizontal, Pin, Tag } from "lucide-react";
 import type { BulkEmailMessageAction, MailStatus } from "@/lib/types";
 import type { InboxBulkSelection } from "./inbox-types";
 import { pinEligibleInboxViews } from "./inbox-format";
@@ -43,6 +43,8 @@ export function InboxBulkActionBar({
   snoozeAction,
   onSnooze,
   muteAction,
+  categories = [],
+  onCategoryAction,
 }: {
   mailStatusFilter: MailStatus[];
   selectedCount: number;
@@ -60,6 +62,9 @@ export function InboxBulkActionBar({
   onSnooze?: () => void;
   /** Mute or Unmute for the whole selection; left out when some selected conversation can't be muted. */
   muteAction?: "mute" | "unmute";
+  /** The categories a selection can be added to or removed from. */
+  categories?: Array<{ id: string; name: string }>;
+  onCategoryAction?: (action: "add_category" | "remove_category", labelId: string) => void;
 }) {
   const target = contextActionsTarget ?? actionsTarget;
   const selected = selectedCount > 0;
@@ -83,6 +88,30 @@ export function InboxBulkActionBar({
     </button>
   ) : null;
   const moveActions = bulkMailStatusMoveActions(mailStatusFilter);
+  // Adding a category by hand works with or without AI, so it sits beside Move.
+  const categoryMenu = selectionMode === "ids" && onCategoryAction && categories.length > 0 ? (
+    <ActionMenu
+      className="om-bulk-menu"
+      viewportAnchor={target ? "start" : undefined}
+      disabled={Boolean(busyAction)}
+      icon={<Tag size={14} />}
+      label={tInbox("messageActions.bulkCategory")}
+      items={[
+        ...categories.map((category) => ({
+          key: `add:${category.id}`,
+          label: tInbox("messageActions.bulkAddToCategory", { name: category.name }),
+          className: "om-button om-button-secondary om-email-card-action",
+          onSelect: () => onCategoryAction("add_category", category.id),
+        })),
+        ...categories.map((category) => ({
+          key: `remove:${category.id}`,
+          label: tInbox("messageActions.bulkRemoveFromCategory", { name: category.name }),
+          className: "om-button om-button-secondary om-email-card-action",
+          onSelect: () => onCategoryAction("remove_category", category.id),
+        })),
+      ]}
+    />
+  ) : null;
   const busyLabel =
     busyAction === "mark_read" || busyAction === "mark_unread"
       ? `Marking ${selectedCount}...`
@@ -116,6 +145,7 @@ export function InboxBulkActionBar({
               }))}
             />
           ) : null}
+          {categoryMenu}
           {snoozeButton}
           {muteButton}
           <ActionMenu

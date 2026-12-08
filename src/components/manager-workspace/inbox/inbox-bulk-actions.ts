@@ -58,7 +58,7 @@ export type InboxBulkActionPorts<Snapshot> = {
 export function createInboxBulkActions<Snapshot>(ports: InboxBulkActionPorts<Snapshot>) {
   const { readState } = ports;
 
-  async function run(action: BulkEmailMessageAction, options: { until?: string } = {}) {
+  async function run(action: BulkEmailMessageAction, options: { until?: string; labelId?: string } = {}) {
     if (ports.selectedCount === 0 || ports.busy) return;
     const { selection } = ports;
     // Only read changes can span a whole query; every other action needs the messages named.
@@ -79,6 +79,7 @@ export function createInboxBulkActions<Snapshot>(ports: InboxBulkActionPorts<Sna
       ? ports.statusLeavesView("done") || Boolean(ports.snoozeLeavesView?.("unsnooze"))
       : action === "unmute" && Boolean(ports.unmuteLeavesView?.());
     if (action === "snooze" && !options.until) return;
+    if ((action === "add_category" || action === "remove_category") && !options.labelId) return;
     const targetMailStatus = mailStatusForBulkAction(action);
     const priorReadMutations = new Map(readState.mutations);
     const priorReadRequests = readAction ? Array.from(readState.pending.values()) : [];
@@ -116,7 +117,7 @@ export function createInboxBulkActions<Snapshot>(ports: InboxBulkActionPorts<Sna
         }
       }
       if (!readState.active) return;
-      const payload = await ports.save({ action, ...requestSelection, confirmed: destructive || undefined, ...(options.until ? { until: options.until } : {}) });
+      const payload = await ports.save({ action, ...requestSelection, confirmed: destructive || undefined, ...(options.until ? { until: options.until } : {}), ...(options.labelId ? { labelId: options.labelId } : {}) });
       if (!readState.active) return;
       if (readAction) {
         const notUpdated = notUpdatedMessageIds(payload);

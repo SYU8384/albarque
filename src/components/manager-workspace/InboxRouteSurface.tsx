@@ -1134,6 +1134,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     displayedInboxPage?.counts ?? emptyInboxCounts(),
   ).reduce((sum, count) => sum + count, 0);
   const availableLabels = useMemo(() => availableInboxLabels(categoryLabels, displayedInboxPage?.messages ?? []), [displayedInboxPage?.messages, categoryLabels]);
+  const bulkCategoryOptions = useMemo(() => availableLabels.filter(label => label.kind === "custom").map(label => ({ id: label.id, name: label.name })), [availableLabels]);
 
   const emailConnected = hasConnectedEmailConnector(manager.workspace) || hasCanonicalMail;
   const usesForwarding = usesMailForwarding(manager.workspace);
@@ -2424,6 +2425,13 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                           snoozeAction={snoozedView ? "unsnooze" : "snooze"}
                           onSnooze={() => setSnoozeTarget("bulk")}
                           muteAction={bulkMuteAction}
+                          categories={bulkCategoryOptions}
+                          onCategoryAction={(action, labelId) => {
+                            if (contextPosition) closeLongPressActionSheet();
+                            void runBulkAction(action, { labelId }).catch((error) => {
+                              toast({ tone: "error", body: error instanceof Error ? error.message : String(error), durationMs: 6000 });
+                            });
+                          }}
                           actionsTarget={messageToolbar}
                           contextActionsTarget={contextPosition && longPressMessage && isBulkMessageSelected(longPressMessage.id) && selectedBulkCount > 1
                             ? contextBulkToolbar : null}

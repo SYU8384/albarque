@@ -265,3 +265,19 @@ describe("muting selected conversations", () => {
     expect(log).toEqual(["remove a,b", "busy mute", "restore remove-snapshot", "busy null"]);
   });
 });
+
+describe("adding or removing a category", () => {
+  it("sends the category with the named messages, keeps them on screen, then reloads", async () => {
+    const { bulk, requests, log } = setup({}, { updatedCount: 2 });
+    await bulk.run("add_category", { labelId: "label-1" });
+    expect(requests).toEqual([{ action: "add_category", messageIds: ["a", "b"], labelId: "label-1" }]);
+    expect(log.some(entry => entry.startsWith("remove"))).toBe(false);
+    expect(log).toContain("reload");
+  });
+
+  it("does nothing without a category", async () => {
+    const { bulk, requests } = setup();
+    await bulk.run("remove_category");
+    expect(requests).toEqual([]);
+  });
+});

@@ -1190,6 +1190,12 @@
         "categoryDefinition": "定义",
         "categoryDefinitionExample": "描述什么邮件应该归入这里。请具体说明对象、内容和原因。",
         "categoryCreateHint": "管家会基于此定义构建匹配规则，请尽量具体。",
+        "useAiMatching": "使用 AI 匹配",
+        "categoryConditions": "满足以下条件时将邮件加入此分类",
+        "categoryConditionsHint": "选择发件人、域名、邮件列表或关键词。符合条件的新邮件和近期邮件会被归入此分类。也可以留空，之后手动添加邮件。",
+        "manualCategoryHint": "Albarque 会按下面的规则将邮件加入此分类。你也可以手动添加邮件。",
+        "manualCategoryRules": "匹配规则",
+        "manualCategoryRulesHint": "符合任一规则的邮件都会加入此分类。",
         "cancel": "取消",
         "creatingCategory": "创建中...",
         "createCategory": "创建分类",
@@ -2947,6 +2953,9 @@
       "teachFuture": "为类似邮件设置邮件状态、下一步、优先级、到期日或标记行为。"
     },
     "messageActions": {
+      "bulkCategory": "分类",
+      "bulkAddToCategory": "添加到 {name}",
+      "bulkRemoveFromCategory": "从 {name} 移除",
       "respond": "回复和转发"
     },
     "queues": {

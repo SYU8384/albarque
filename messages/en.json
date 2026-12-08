@@ -1190,6 +1190,12 @@
         "categoryDefinition": "Definition",
         "categoryDefinitionExample": "Describe what should land here. Be specific about who, what, and why.",
         "categoryCreateHint": "The manager uses this definition to build matching rules. Be specific.",
+        "useAiMatching": "Use AI matching",
+        "categoryConditions": "Add mail to this category when",
+        "categoryConditionsHint": "Pick a sender, domain, mailing list or words to look for. Albarque sorts matching mail, new and recent, into this category. You can leave this empty and add emails by hand.",
+        "manualCategoryHint": "Albarque adds mail to this category with the rules below. You can also add emails by hand.",
+        "manualCategoryRules": "Matching rules",
+        "manualCategoryRulesHint": "Mail that matches any of these rules is added to this category.",
         "cancel": "Cancel",
         "creatingCategory": "Creating...",
         "createCategory": "Create category",
@@ -2947,6 +2953,9 @@
       "teachFuture": "Teach workflow, next-step, priority, due-date, or signal behavior for similar email."
     },
     "messageActions": {
+      "bulkCategory": "Category",
+      "bulkAddToCategory": "Add to {name}",
+      "bulkRemoveFromCategory": "Remove from {name}",
       "respond": "Reply and forward"
     },
     "queues": {

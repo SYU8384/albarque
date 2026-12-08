@@ -283,7 +283,7 @@ async function applyEmailMessageWorkQueueCommand(
 
 export async function applyBulkEmailMessageAction(
   userId: string,
-  input: { messageIds: string[]; action: BulkEmailMessageAction; until?: string } | { selection: BulkEmailMessageQuerySelection; action: "mark_read" | "mark_unread" }
+  input: { messageIds: string[]; action: BulkEmailMessageAction; until?: string; labelId?: string } | { selection: BulkEmailMessageQuerySelection; action: "mark_read" | "mark_unread" }
 ): Promise<BulkEmailMessageResult> {
   if ("selection" in input) {
     return applyBulkEmailReadStateToQuery(userId, input.selection, input.action);
@@ -382,6 +382,11 @@ export async function applyBulkEmailMessageAction(
           break;
         case "add_to_work_queue":
           await applyEmailMessageWorkQueueCommand(userId, id, input.action);
+          break;
+        case "add_category":
+        case "remove_category":
+          if (!input.labelId) throw new EmailServiceConflictError("Choose a category.");
+          await updateEmailMessageTriage(userId, id, input.action === "add_category" ? { addLabelIds: [input.labelId] } : { removeLabelIds: [input.labelId] });
           break;
       }
       updated.push(id);

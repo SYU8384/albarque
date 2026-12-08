@@ -23,6 +23,15 @@ beforeEach(() => {
 });
 
 describe("POST /api/email/messages/bulk", () => {
+  it("adds or removes a category on the named messages and requires the category", async () => {
+    const messageIds = ["11111111-1111-4111-8111-111111111111"];
+    const send = (body: unknown) => POST(new Request("http://localhost/api/email/messages/bulk", { method: "POST", body: JSON.stringify(body) }) as never);
+    const added = await send({ action: "add_category", messageIds, labelId: " label-1 " });
+    expect(added.status).toBe(200);
+    expect(mocks.applyBulkEmailMessageAction).toHaveBeenCalledWith("user-1", { action: "add_category", messageIds, labelId: "label-1" });
+    expect((await send({ action: "remove_category", messageIds })).status).toBe(400);
+  });
+
   it("preserves the selected account scope in all-matching actions", async () => {
     const accountIds=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"];
     const query={accountIds,workflows:[],category:[],priority:"all",flag:"all",flagged:false,q:""};

@@ -9,6 +9,8 @@ import { validSnoozeUntil } from "@/lib/snooze";
 export const runtime = "nodejs";
 
 const bulkActions = new Set<BulkEmailMessageAction>([
+  "add_category",
+  "remove_category",
   "mark_read",
   "mark_unread",
   "move_suggestions",
@@ -36,6 +38,7 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
     action?: BulkEmailMessageAction;
     confirmed?: boolean;
     until?: unknown;
+    labelId?: unknown;
   };
 
   if (!payload.action || !bulkActions.has(payload.action)) {
@@ -57,6 +60,12 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
     return NextResponse.json({ error: "Choose a snooze time within the next year." }, { status: 400 });
   }
 
+  const categoryAction = payload.action === "add_category" || payload.action === "remove_category";
+  const labelId = categoryAction && typeof payload.labelId === "string" ? payload.labelId.trim() : "";
+  if (categoryAction && !labelId) {
+    return NextResponse.json({ error: "Choose a category." }, { status: 400 });
+  }
+
   if (selection) {
     if (payload.action !== "mark_read" && payload.action !== "mark_unread") {
       return NextResponse.json({ error: "All-matching selection supports Read and Unread only." }, { status: 400 });
@@ -66,7 +75,8 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
   return NextResponse.json(await applyBulkEmailMessageAction(user.id, {
     action: payload.action,
     messageIds: (payload.messageIds as unknown[]).filter((id): id is string => typeof id === "string"),
-    ...(until ? { until } : {})
+    ...(until ? { until } : {}),
+    ...(labelId ? { labelId } : {})
   }));
 }, { mappers: [emailApiErrorResponse] });
 

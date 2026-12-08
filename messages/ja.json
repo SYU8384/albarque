@@ -1193,6 +1193,12 @@
         "categoryDefinition": "定義",
         "categoryDefinitionExample": "ここに何が届くべきかを具体的に説明してください。誰から、何について、なぜこのカテゴリに該当するのかを明確に。",
         "categoryCreateHint": "マネージャーがこの定義に基づいてマッチングルールを作成します。具体的に説明してください。",
+        "useAiMatching": "AIマッチングを使用",
+        "categoryConditions": "次の条件のメールをこのカテゴリに追加",
+        "categoryConditionsHint": "送信者、ドメイン、メーリングリスト、またはキーワードを指定してください。一致する新着メールと最近のメールがこのカテゴリに振り分けられます。空のままにして、手動でメールを追加することもできます。",
+        "manualCategoryHint": "以下のルールでメールをこのカテゴリに追加します。手動で追加することもできます。",
+        "manualCategoryRules": "マッチングルール",
+        "manualCategoryRulesHint": "いずれかのルールに一致するメールがこのカテゴリに追加されます。",
         "cancel": "キャンセル",
         "creatingCategory": "作成中...",
         "createCategory": "カテゴリを作成",
@@ -2962,6 +2968,9 @@
       "teachFuture": "ワークフロー、次のステップ、優先度、期限、またはシグナルの振る舞いを類似のメールに教える。"
     },
     "messageActions": {
+      "bulkCategory": "カテゴリ",
+      "bulkAddToCategory": "{name} に追加",
+      "bulkRemoveFromCategory": "{name} から削除",
       "respond": "返信と転送"
     },
     "queues": {

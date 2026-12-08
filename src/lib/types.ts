@@ -341,7 +341,9 @@ export type BulkEmailMessageAction =
   | "unsnooze"
   | "mute"
   | "unmute"
-  | "add_to_work_queue";
+  | "add_to_work_queue"
+  | "add_category"
+  | "remove_category";
 
 export type BulkEmailMessageQuerySelection = {
   mode: "query";
