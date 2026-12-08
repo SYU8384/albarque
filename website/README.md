@@ -17,6 +17,7 @@ python -m http.server 4173
 | `/terms/` | Terms of use |
 | `/security/` | Security and how to report a problem |
 | `404.html` | Not-found page (most static hosts pick it up by name) |
+| `/zh/…`, `/ja/…` | Simplified Chinese and Japanese copies of every page above |
 
 albarque.com is served by a Cloudflare Worker with static assets, configured
 in `wrangler.jsonc` at the repository root: Cloudflare's build runs
@@ -38,3 +39,15 @@ The hero picture is `assets/hero-*.webp` (800, 1200 and 1774 px wide) with
 `assets/hero-1774.jpg` as the fallback and social preview image. To change it,
 regenerate all four from one source and keep `--banner-sky` in `styles.css`
 matched to the colour at the picture's top edge.
+
+## Languages
+
+Every page exists in English (at the root), Simplified Chinese (`zh/`) and
+Japanese (`ja/`). The three copies are plain HTML, so a change to one page has
+to be made in all three. Each page lists its translations with `hreflang`
+links and has a language switcher in the header. `lang.js` sends a first-time
+visitor on an English page to the Chinese or Japanese copy when their browser
+prefers that language, and remembers a choice made with the switcher
+(localStorage `albarque.lang`). The privacy policy and terms say the English
+version prevails, and the privacy policy keeps Google's Limited Use sentence
+in English as well.

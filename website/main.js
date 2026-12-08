@@ -31,8 +31,14 @@ const os = /Android|iPhone|iPad/.test(agent) ? null
   : /Linux/.test(agent) ? "linux"
   : null;
 
+const systems = { windows: "Windows", mac: "macOS", linux: "Linux" };
+const label = {
+  "zh-CN": (name) => `下载 ${name} 版`,
+  ja: (name) => `${name} 版をダウンロード`,
+}[document.documentElement.lang] ?? ((name) => `Download for ${name}`);
+
 if (os) {
   const button = document.querySelector("[data-download]");
-  button.textContent = `Download for ${{ windows: "Windows", mac: "macOS", linux: "Linux" }[os]}`;
+  button.textContent = label(systems[os]);
   document.querySelector(`[data-os="${os}"]`).classList.add("is-yours");
 }

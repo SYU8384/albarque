@@ -1,8 +1,43 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://albarque.com/</loc></url>
-  <url><loc>https://albarque.com/download/</loc></url>
-  <url><loc>https://albarque.com/privacy/</loc></url>
-  <url><loc>https://albarque.com/terms/</loc></url>
-  <url><loc>https://albarque.com/security/</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://albarque.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albarque.com/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://albarque.com/zh/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://albarque.com/ja/"/>
+  </url>
+  <url>
+    <loc>https://albarque.com/download/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albarque.com/download/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://albarque.com/zh/download/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://albarque.com/ja/download/"/>
+  </url>
+  <url>
+    <loc>https://albarque.com/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albarque.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://albarque.com/zh/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://albarque.com/ja/privacy/"/>
+  </url>
+  <url>
+    <loc>https://albarque.com/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albarque.com/terms/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://albarque.com/zh/terms/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://albarque.com/ja/terms/"/>
+  </url>
+  <url>
+    <loc>https://albarque.com/security/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://albarque.com/security/"/>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://albarque.com/zh/security/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://albarque.com/ja/security/"/>
+  </url>
+  <url><loc>https://albarque.com/zh/</loc></url>
+  <url><loc>https://albarque.com/zh/download/</loc></url>
+  <url><loc>https://albarque.com/zh/privacy/</loc></url>
+  <url><loc>https://albarque.com/zh/terms/</loc></url>
+  <url><loc>https://albarque.com/zh/security/</loc></url>
+  <url><loc>https://albarque.com/ja/</loc></url>
+  <url><loc>https://albarque.com/ja/download/</loc></url>
+  <url><loc>https://albarque.com/ja/privacy/</loc></url>
+  <url><loc>https://albarque.com/ja/terms/</loc></url>
+  <url><loc>https://albarque.com/ja/security/</loc></url>
 </urlset>
