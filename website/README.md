@@ -18,8 +18,11 @@ python -m http.server 4173
 | `/security/` | Security and how to report a problem |
 | `404.html` | Not-found page (most static hosts pick it up by name) |
 
-`_headers` sets security headers in the format Cloudflare Pages and Netlify
-read. On another host, set the same headers in its own configuration.
+albarque.com is served by a Cloudflare Worker with static assets, configured
+in `wrangler.jsonc` at the repository root: Cloudflare's build runs
+`npx wrangler deploy` on every push to main. `_headers` sets the security
+headers (Workers, Pages and Netlify all read it), `.assetsignore` keeps this
+README off the site, and `not_found_handling` serves `404.html`.
 
 Every download button points to `/download/`, which says Albarque is coming
 soon. At launch, replace the "Coming soon" labels there with links to
