@@ -12,8 +12,10 @@
   <meta property="og:url" content="https://albarque.com/">
   <meta property="og:title" content="Albarque: email on your own computer, with or without AI">
   <meta property="og:description" content="Free, fully local, and bring your own AI key. A desktop email client that sorts your mail and keeps it on your computer.">
-  <meta property="og:image" content="https://albarque.com/assets/albarque-icon-512.png">
+  <meta property="og:image" content="https://albarque.com/assets/hero-1774.jpg">
+  <meta property="og:image:alt" content="An albatross over a sailing ship at sunset">
   <meta name="theme-color" content="#9c4328">
+  <link rel="preload" as="image" type="image/webp" imagesrcset="/assets/hero-800.webp 800w, /assets/hero-1200.webp 1200w, /assets/hero-1774.webp 1774w" imagesizes="100vw">
   <link rel="preload" href="/assets/fraunces-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -40,6 +42,8 @@
           <li>Bring your own AI key</li>
         </ul>
         <h1>Email that keeps track of what you owe people.</h1>
+      </div>
+      <div class="hero-more">
         <p>Albarque is a desktop email client for Gmail, Outlook and other IMAP accounts. It sorts new mail into what needs you, what to review and what is just for your information, and keeps everything on your computer.</p>
         <p>It is a complete mail client without AI. Connect an AI provider and the Manager, its assistant, drafts replies and turns messages into tasks, calendar entries and notes. Nothing is sent until you approve it.</p>
         <div class="actions">
@@ -48,30 +52,13 @@
         </div>
         <p class="note">No account, no subscription, nothing to pay us. Open source, for Windows, macOS and Linux. Albarque is in early development, so expect rough edges.</p>
       </div>
-
-      <div class="scene" role="img" aria-label="Example with AI connected: an email asking to move a workshop, the Manager's answer, and a reply draft, task and calendar hold waiting for approval">
-        <div class="sheet sheet-mail">
-          <div class="sheet-head"><span>Inbox</span><span>10:14</span></div>
-          <div class="mail">
-            <span class="avatar">MC</span>
-            <div><strong>Mia Chen</strong><span>Q4 workshop: schedule and materials</span><span>Could we move the workshop to Thursday? I attached the revised brief.</span></div>
-          </div>
-        </div>
-        <div class="sheet sheet-chat">
-          <div class="sheet-head"><span>Manager</span><span>AI connected</span></div>
-          <p class="question">What needs my attention before Friday?</p>
-          <p class="answer">Confirm Thursday with Mia. I’ve drafted a reply and a calendar hold for you to check.</p>
-        </div>
-        <div class="sheet sheet-review">
-          <ul class="prepared">
-            <li>Reply draft <span>to Mia Chen</span></li>
-            <li>Task <span>Read the revised brief</span></li>
-            <li>Calendar hold <span>Thursday, 2:00 PM</span></li>
-          </ul>
-          <p class="approve">Waiting for your approval</p>
-        </div>
-      </div>
     </main>
+    <div class="banner">
+      <picture>
+      <source type="image/webp" srcset="/assets/hero-800.webp 800w, /assets/hero-1200.webp 1200w, /assets/hero-1774.webp 1774w" sizes="100vw">
+      <img src="/assets/hero-1774.jpg" alt="An albatross glides over a sailing ship heading home across the sea at sunset" width="1774" height="887" fetchpriority="high">
+      </picture>
+    </div>
   </div>
 
   <div class="sea">

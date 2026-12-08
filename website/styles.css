@@ -9,6 +9,7 @@
 
 :root {
   --sky: #9c4328;
+  --banner-sky: #a93715; /* the top edge of the hero picture */
   --sea: #451d16;
   --sea-line: #6d3a2e;
   --sail: #f8e9c9;
@@ -66,13 +67,19 @@ p { margin: 0; }
 .nav .button { min-height: 40px; }
 
 /* Hero: sky above the horizon, sea below */
-.sky { background: var(--sky); color: var(--sail); overflow: hidden; }
+.sky { background: var(--banner-sky); color: var(--sail); overflow: hidden; }
 .sky .nav { border-bottom: 1px solid rgba(248, 233, 201, 0.22); }
-.hero { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 56px; align-items: end; padding-top: 72px; }
-.hero-copy { align-self: center; padding-bottom: 80px; }
-.hero-copy > p { margin-top: 22px; max-width: 34em; font-size: 1.1rem; color: var(--sail-soft); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.hero-copy > p + p { margin-top: 12px; }
+.hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 24px 64px; align-items: end; padding-top: 64px; position: relative; z-index: 1; }
+.hero-more > p { max-width: 34em; font-size: 1.05rem; color: var(--sail); }
+.hero-more > p + p { margin-top: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+
+/* The hero picture: its sky runs on from the header, its sea into the band below */
+.banner { position: relative; margin-top: -24px; }
+.banner img { display: block; width: 100%; height: auto; max-height: 820px; object-fit: cover; object-position: center 30%; }
+.banner::before, .banner::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; }
+.banner::before { top: 0; height: 14%; background: linear-gradient(var(--banner-sky) 15%, rgba(169, 55, 21, 0)); }
+.banner::after { bottom: 0; height: 16%; background: linear-gradient(rgba(69, 29, 22, 0), var(--sea)); }
 .badges { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding: 0; }
 .badges li { border: 1px solid rgba(248, 233, 201, 0.55); border-radius: 999px; padding: 5px 14px; font-size: 0.88rem; font-weight: 600; color: var(--sail); background: rgba(69, 29, 22, 0.28); }
 .badges li::before { content: "✓"; margin-right: 7px; color: var(--sun); }
@@ -83,20 +90,8 @@ p { margin: 0; }
 .waiting > p:not(.eyebrow) { margin-top: 22px; font-size: 1.12rem; color: var(--sail-soft); }
 .waiting .badges { justify-content: center; margin: 30px 0 0; }
 .soon { margin-top: auto; display: inline-block; border: 1px dashed var(--sky); color: var(--sky); border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 0.92rem; }
-.hero-copy .note { margin-top: 16px; font-size: 0.87rem; }
+.hero-more .note { margin-top: 16px; font-size: 0.87rem; color: var(--sail-soft); }
 
-.scene { position: relative; padding-bottom: 0; isolation: isolate; color: var(--ink); font-size: 0.9rem; }
-.scene::before {
-  /* the setting sun, resting on the horizon */
-  content: ""; position: absolute; z-index: -1; right: -40px; bottom: 0;
-  width: 340px; height: 170px; border-radius: 340px 340px 0 0; background: var(--sun);
-}
-.sheet { background: var(--paper); border-radius: 12px; padding: 18px 20px; box-shadow: 0 18px 40px rgba(60, 18, 8, 0.3); }
-.sheet-mail { margin-right: 56px; }
-.sheet-chat { margin: -14px 0 0 64px; position: relative; background: var(--sea); color: var(--sail); }
-.sheet-review { margin: -10px 36px 36px 0; position: relative; }
-.sheet-head { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 0.8rem; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--rule); }
-.sheet-chat .sheet-head { color: var(--sail-soft); border-color: var(--sea-line); }
 .mail { display: flex; gap: 12px; }
 .avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--sky); color: var(--sail); display: grid; place-items: center; font-weight: 700; font-size: 0.78rem; }
 .mail strong, .mail div span { display: block; }
@@ -197,10 +192,9 @@ p { margin: 0; }
 
 @media (max-width: 900px) {
   .hero, .route, .panel { grid-template-columns: 1fr; }
-  .hero { padding-top: 44px; gap: 8px; }
-  .hero-copy { padding-bottom: 36px; }
-  .scene { max-width: 520px; width: 100%; margin-inline: auto; }
-  .scene::before { right: -20px; width: 260px; height: 130px; }
+  .hero { padding-top: 40px; gap: 22px; }
+  .banner { margin-top: 8px; }
+  .banner img { height: 300px; object-position: 62% 60%; }
   .tour { grid-template-columns: 1fr; }
   .tabs { flex-direction: row; overflow-x: auto; }
   .tabs button { flex: 1; text-align: center; min-height: 44px; }
@@ -224,8 +218,6 @@ p { margin: 0; }
   .compare td:nth-child(3)::before { color: var(--sky); }
   .platform + .platform { border-left: 0; border-top: 1px solid var(--rule); }
   .panel { padding: 22px; }
-  .sheet-mail, .sheet-review { margin-right: 20px; }
-  .sheet-chat { margin-left: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

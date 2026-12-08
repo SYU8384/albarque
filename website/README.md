@@ -30,3 +30,8 @@ The privacy policy is the page Google's OAuth verification checks. Keep its
 Google user data section in step with the scopes the app requests
 (`src/lib/server/gmail-oauth.ts`, `src/lib/server/mail-oauth.ts`,
 `src/lib/server/calendar-connector.ts`), and update its date when it changes.
+
+The hero picture is `assets/hero-*.webp` (800, 1200 and 1774 px wide) with
+`assets/hero-1774.jpg` as the fallback and social preview image. To change it,
+regenerate all four from one source and keep `--banner-sky` in `styles.css`
+matched to the colour at the picture's top edge.
