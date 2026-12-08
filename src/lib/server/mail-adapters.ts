@@ -164,6 +164,32 @@ function isProviderRejection(error: unknown) {
   return error instanceof MailAccountError && typeof error.providerStatus === "number" &&
     error.providerStatus >= 400 && error.providerStatus < 500;
 }
+/** Graph requests are limited to 4 MB; the MIME draft (base64) keeps its files under this. */
+const GRAPH_MIME_ATTACHMENT_BYTES = 2.5 * 1024 * 1024;
+/** Files up to this size are added in one request; larger ones through an upload session. */
+const GRAPH_SIMPLE_ATTACHMENT_BYTES = 2.5 * 1024 * 1024;
+/** Upload session chunks must be multiples of 320 KiB and under 4 MB. */
+const GRAPH_UPLOAD_CHUNK_BYTES = 320 * 1024 * 10;
+/**
+ * Which files ride in the MIME draft (smallest first, while they fit) and which are added to the
+ * draft afterwards. Inline images stay in the MIME when they fit so the body keeps its cid links.
+ */
+export function splitGraphAttachments<T extends { content: Buffer; contentId?: string }>(attachments: T[]) {
+  const order = [...attachments.keys()].sort((a, b) =>
+    Number(!attachments[a].contentId) - Number(!attachments[b].contentId) || attachments[a].content.length - attachments[b].content.length);
+  const keep = new Set<number>();
+  let total = 0;
+  for (const index of order) {
+    const size = attachments[index].content.length;
+    if (total + size > GRAPH_MIME_ATTACHMENT_BYTES) continue;
+    keep.add(index);
+    total += size;
+  }
+  return {
+    inline: attachments.filter((_, index) => keep.has(index)),
+    deferred: attachments.filter((_, index) => !keep.has(index)),
+  };
+}
 /** Microsoft Graph accepts at most 20 requests in one JSON batch. */
 const GRAPH_BATCH_LIMIT = 20;
 const MAX_BATCH_BYTES = 25 * 1024 * 1024;
@@ -892,6 +918,9 @@ export class GraphAdapter implements MailAdapter {
 
   async send(m: MailSend, onPrepared?: (id: string) => Promise<void>) {
     if (this.readOnly) throw new MailAccountReadOnlyError();
+    // Graph takes at most 4 MB per request and the MIME draft is sent base64-encoded, so files that
+    // don't fit are added to the draft afterwards, the large ones through an upload session.
+    const { inline: mimeAttachments, deferred } = splitGraphAttachments(m.attachments);
     const transport = nodemailer.createTransport({
       streamTransport: true,
       buffer: true,
@@ -908,7 +937,7 @@ export class GraphAdapter implements MailAdapter {
       html: m.html,
       inReplyTo: m.inReplyTo,
       references: m.references,
-      attachments: m.attachments.map((a) => ({ ...a, cid: a.contentId })),
+      attachments: mimeAttachments.map((a) => ({ ...a, cid: a.contentId })),
         ...(m.icalEvent ? { icalEvent: m.icalEvent } : {}),
     });
     // Creating the draft never sends anything, so any failure up to the send request is a clean failure.
@@ -924,6 +953,12 @@ export class GraphAdapter implements MailAdapter {
       if (typeof draft?.id !== "string" || !draft.id) throw new Error("Provider draft identity missing.");
       draftId = draft.id;
     } catch (error) {
+      throw new MailSendNotSent(error instanceof MailAccountError ? error.providerStatus : undefined);
+    }
+    try {
+      for (const attachment of deferred) await this.attachToDraft(draftId, attachment);
+    } catch (error) {
+      await this.discardDraft(draftId);
       throw new MailSendNotSent(error instanceof MailAccountError ? error.providerStatus : undefined);
     }
     try {
@@ -945,6 +980,54 @@ export class GraphAdapter implements MailAdapter {
       throw new MailSendNotSent((error as MailAccountError).providerStatus);
     }
     return { id: draftId, accepted: true };
+  }
+  /** Adds one file to a draft: in one request when small, else in chunks through an upload session. */
+  private async attachToDraft(draftId: string, a: MailSend["attachments"][number]) {
+    const base = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draftId)}/attachments`;
+    const isInline = Boolean(a.contentId);
+    if (a.content.length <= GRAPH_SIMPLE_ATTACHMENT_BYTES) {
+      await api(this.token, base, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          "@odata.type": "#microsoft.graph.fileAttachment",
+          name: a.filename,
+          contentType: a.contentType ?? "application/octet-stream",
+          contentBytes: a.content.toString("base64"),
+          isInline,
+          ...(a.contentId ? { contentId: a.contentId } : {}),
+        }),
+      });
+      return;
+    }
+    const session = await (await api(this.token, base + "/createUploadSession", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ AttachmentItem: {
+        attachmentType: "file", name: a.filename, size: a.content.length, isInline,
+        ...(a.contentId ? { contentId: a.contentId } : {}),
+      } }),
+    })).json() as { uploadUrl?: unknown };
+    const uploadUrl = typeof session.uploadUrl === "string" ? new URL(session.uploadUrl) : undefined;
+    if (!uploadUrl || uploadUrl.protocol !== "https:" || !/(^|\.)(office\.com|office365\.com|outlook\.com|microsoft\.com)$/.test(uploadUrl.hostname))
+      throw new MailAccountError("Provider returned no upload address.", 503);
+    for (let start = 0; start < a.content.length; start += GRAPH_UPLOAD_CHUNK_BYTES) {
+      const chunk = a.content.subarray(start, Math.min(start + GRAPH_UPLOAD_CHUNK_BYTES, a.content.length));
+      // The upload address carries its own authorization; Microsoft refuses a bearer token on it.
+      const response = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-length": String(chunk.length),
+          "content-range": `bytes ${start}-${start + chunk.length - 1}/${a.content.length}`,
+        },
+        body: new Uint8Array(chunk),
+        signal: AbortSignal.timeout(60000),
+        redirect: "error",
+      });
+      if (!response.ok) throw new MailAccountError("Email provider request failed.", 503, undefined, undefined, response.status);
+      await response.body?.cancel();
+    }
   }
   /** Best effort: a refused send leaves no stray copy in Drafts. */
   private async discardDraft(id: string) {
