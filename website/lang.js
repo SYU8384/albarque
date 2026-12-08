@@ -27,3 +27,17 @@
     location.replace("/" + wanted + location.pathname + location.search + location.hash);
   }
 })();
+
+// Close the language menu on an outside click or Escape.
+document.addEventListener("click", function (event) {
+  document.querySelectorAll("details.lang[open]").forEach(function (menu) {
+    if (!menu.contains(event.target)) menu.removeAttribute("open");
+  });
+});
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll("details.lang[open]").forEach(function (menu) {
+    menu.removeAttribute("open");
+    menu.querySelector("summary").focus();
+  });
+});
