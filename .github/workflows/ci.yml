@@ -1,12 +1,19 @@
 # Checks and desktop builds (Phase 5c).
 #
-# Manual only while the repository is private, because Actions minutes cost
-# money until it is public. Run it from the Actions tab ("Run workflow") or
-# with `gh workflow run ci.yml`. Once the repository is public, add `push`
-# and `pull_request` triggers here.
+# The checks job runs on every push to main and on every pull request: it is
+# one Linux runner, the cheapest kind while the repository is private. The
+# desktop builds need Windows and macOS runners, which cost several times as
+# much, so they run only when started by hand: from the Actions tab ("Run
+# workflow") or with `gh workflow run ci.yml`. Run them before a release.
+# Pushes that change only prose skip the checks.
 name: CI
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".agents/loops/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**", ".agents/loops/**"]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +21,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its older run; every commit on main keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_VERSION: "24"
@@ -45,9 +53,20 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npx vitest run
+      # What the installed app ships. Build tooling advisories (electron-builder's
+      # own dependencies) are reported by the monthly audit instead, because their
+      # fixes need major-version upgrades of the packager.
+      - name: Audit shipped dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Check whitespace in the change
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git diff --check "origin/${{ github.base_ref }}" HEAD
 
   desktop:
     name: Desktop app (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
