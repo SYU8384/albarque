@@ -236,3 +236,13 @@ it.each(["//tracker.example/pixel", "&#x2f;&#x2f;tracker.example/pixel", "https&
   expect(result.hasBlockedRemoteImages).toBe(true);
   expect(result.blockedRemoteImageCount).toBe(1);
 });
+
+describe("email class names", () => {
+  it("keeps quote markers and drops a sender's other class names", () => {
+    const { html } = sanitizeEmailHtmlBody('<div class="gmail_quote connect-button om-inbox-refresh-button"><p class="heading">Hi</p></div>');
+    expect(html).toContain('class="gmail_quote"');
+    expect(html).not.toContain("connect-button");
+    expect(html).not.toContain("om-inbox-refresh-button");
+    expect(html).not.toContain("heading");
+  });
+});
