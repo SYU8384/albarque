@@ -70,22 +70,22 @@ p { margin: 0; }
 .sky { background: var(--banner-sky); color: var(--sail); overflow: hidden; }
 .sky .nav { border-bottom: 1px solid rgba(248, 233, 201, 0.22); }
 .hero { position: relative; z-index: 2; padding-block: 56px 64px; }
-.hero-copy { max-width: 540px; }
+.hero-copy { max-width: 540px; text-shadow: 0 1px 14px rgba(60, 18, 8, 0.45); }
+.hero-copy .button, .hero-copy .badges { text-shadow: none; }
 .hero-copy > p { margin-top: 18px; font-size: 1.05rem; color: var(--sail); }
 .hero-copy > p + p { margin-top: 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 
-/* The hero picture fills the top of the page behind the words. It is pinned to
-   the bottom right, so the bird and the ship stay in view; a wash of the
-   picture's own sky colour keeps the words readable on the left. */
+/* The hero picture fills the whole top of the page behind the words, centred
+   and cropped to fit. A light wash of its own sky colour on the left keeps the
+   words readable without hiding the picture. */
 .sky:has(.banner) { position: relative; display: flex; flex-direction: column; min-height: clamp(600px, 100svh - 56px, 860px); }
 .sky:has(.banner) .nav { position: relative; z-index: 2; }
 .sky:has(.banner) .hero { flex: 1; display: flex; align-items: center; }
-.banner { position: absolute; inset: 0; z-index: 1; overflow: hidden; container-type: size; }
-/* Right-aligned on wide screens; on narrower ones both edges are cropped evenly, keeping the ship in view and the bird clear of the words. */
-.banner img { position: absolute; right: min(0px, (100cqw - 200cqh) / 2); bottom: 0; height: 100%; width: auto; max-width: none; }
+.banner { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
+.banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .banner::before, .banner::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.banner::before { background: linear-gradient(90deg, var(--banner-sky) 0%, rgba(169, 55, 21, 0.94) 30%, rgba(169, 55, 21, 0.6) 46%, rgba(169, 55, 21, 0) 62%); }
+.banner::before { background: linear-gradient(90deg, rgba(169, 55, 21, 0.8) 0%, rgba(169, 55, 21, 0.62) 32%, rgba(169, 55, 21, 0.25) 46%, rgba(169, 55, 21, 0) 58%); }
 .banner::after { top: auto; height: 14%; background: linear-gradient(rgba(69, 29, 22, 0), var(--sea)); }
 .badges { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; padding: 0; }
 .badges li { border: 1px solid rgba(248, 233, 201, 0.55); border-radius: 999px; padding: 5px 14px; font-size: 0.88rem; font-weight: 600; color: var(--sail); background: rgba(69, 29, 22, 0.28); }
@@ -201,7 +201,7 @@ p { margin: 0; }
   .hero, .route, .panel { grid-template-columns: 1fr; }
   .sky:has(.banner) { display: block; min-height: 0; }
   .hero { padding-block: 40px 24px; }
-  .banner { position: relative; inset: auto; container-type: normal; }
+  .banner { position: relative; inset: auto; }
   .banner img { position: static; width: 100%; height: 300px; object-fit: cover; object-position: 62% 60%; }
   .banner::before { background: linear-gradient(var(--banner-sky), rgba(169, 55, 21, 0) 18%); }
   .tour { grid-template-columns: 1fr; }
