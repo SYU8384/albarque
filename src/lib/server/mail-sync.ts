@@ -10,6 +10,7 @@ import { routeInboundEmail } from "./email-inbound-routing";
 import { closeMailRemovedFromProviderInbox } from "./email-gmail-archive";
 import { notifyNewMail, type ArrivedMail } from "./mail-notifications";
 import { createMailAdapter, type MailItem } from "./mail-adapters";
+import { syncImportPlacement } from "./email-search-import";
 import {
   claimMailAccount,
   releaseMailAccount,
@@ -300,6 +301,17 @@ function leftProviderInbox(transport: string, role: string, item: MailItem) {
   return role === "inbox" && item.removed === true;
 }
 
+/**
+ * Incoming mail found outside the provider's Inbox (archived, or filed in a folder or label) is
+ * stored where it is instead of being sorted into Needs action as new mail. Sent mail is unchanged.
+ */
+export function filedImportOptions(transport: string, role: string, item: MailItem) {
+  if (role === "sent" || item.flags.includes("SENT")) return {};
+  return syncImportPlacement(transport, role, item.flags) === "archived"
+    ? { searchImport: { placement: "archived" as const, origin: "filed" as const } }
+    : {};
+}
+
 export async function syncMailAccount(userId: string, id: string) {
   requireMailAccounts();
   const { account, leaseId } = await claimMailAccount(userId, id);
@@ -369,7 +381,9 @@ export async function syncMailAccount(userId: string, id: string) {
       .order("last_sync_at", { ascending: true, nullsFirst: true });
     if (error) throw new Error("Unable to load folders.");
     // The Inbox is read on every pass; the other folders take turns behind it.
-    const isInbox = (folder: { role: string }) => folder.role === "inbox" || folder.role === "all";
+    // Gmail reads all mail through one "all" folder. An IMAP "All Mail" folder (\All) is not the Inbox.
+    const isInbox = (folder: { role: string }) =>
+      folder.role === "inbox" || (folder.role === "all" && account.transport === "gmail_api");
     const plan = [
       ...(stored ?? []).filter(isInbox),
       ...(stored ?? []).filter((folder) => !isInbox(folder)).slice(0, 1),
@@ -402,7 +416,7 @@ export async function syncMailAccount(userId: string, id: string) {
             // Flag-only items carry no message; one that was never imported has nothing to update.
             const messageId = item.removed || !item.raw
               ? old
-              : (old ?? (await importAccountMail(account, item, folder.role)));
+              : (old ?? (await importAccountMail(account, item, folder.role, filedImportOptions(account.transport, folder.role, item))));
             if (!messageId) continue;
             existing.set(item.id, messageId);
             mappings.push({
