@@ -55,3 +55,16 @@ it("combines the folder with the other conditions, and ignores it when absent", 
   expect(await matching({ text: "a3", folder: projects })).toEqual([]);
   expect(await matching({ text: "" })).toEqual(["a1", "a2", "a3", "a4"]);
 });
+
+it("searches the stored search text, HTML without its tags, and follows edits", async () => {
+  const id = "00000000-0000-4000-8000-0000000000a5";
+  await database.pg.query(
+    `insert into public.email_messages(id, user_id, route_key, resend_email_id, sender, subject, message_id, received_at, html_body)
+     values ($1::uuid, $2, 'route', $1, 'Bo <bo@example.com>', 'Plans', '<a5@example.com>', now(), '<p class="Quarterly">The <b>Lisbon</b> offsite</p>')`,
+    [id, user]);
+  expect(await matching({ text: "LISBON offsite" })).toEqual(["a5"]);
+  // Tag text is not message text.
+  expect(await matching({ text: "quarterly" })).toEqual([]);
+  await database.pg.query(`update public.email_messages set subject = 'Porto trip' where id = $1`, [id]);
+  expect(await matching({ text: "porto" })).toEqual(["a5"]);
+});
