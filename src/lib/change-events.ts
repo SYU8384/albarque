@@ -9,6 +9,8 @@ const names = {
   updates: "albarque:updates-changed",
   /** A mail conversation changed (a message arrived, was sent, or was marked). */
   emailConversation: "email-conversation-changed",
+  /** Mail was marked read or unread, or opened. Only unread counts depend on it. */
+  emailRead: "albarque:email-read-changed",
   /** A saved follow-up changed. */
   followUps: "email-follow-ups-changed",
   /** A review in a Update or in Knowledge was confirmed. */

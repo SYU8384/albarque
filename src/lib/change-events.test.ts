@@ -20,6 +20,7 @@ describe("announcing and subscribing to a change", () => {
     expect(changeEventName).toEqual({
       updates: "albarque:updates-changed",
       emailConversation: "email-conversation-changed",
+      emailRead: "albarque:email-read-changed",
       followUps: "email-follow-ups-changed",
       review: "contextual-review-changed",
       calendarReviewResolved: "albarque:calendar-review-resolved",

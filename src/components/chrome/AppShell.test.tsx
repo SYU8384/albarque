@@ -17,7 +17,7 @@ import { runBulkMessageAction, runEmailMessageCommand } from "@/lib/api/email-me
 import type { Workspace } from "@/lib/types";
 
 const commonMessages = enMessages.common;
-const inboxBadgeUrl = "/api/email/inbox/counts?workflow=suggestions&includeOutgoing=true&conversations=true&bundle=true";
+const inboxBadgeUrl = "/api/email/inbox/counts?workflow=suggestions&workflow=important&includeOutgoing=true&conversations=true&bundle=true";
 
 const navigationMocks = vi.hoisted(() => ({
   prefetch: vi.fn(),
@@ -267,7 +267,7 @@ describe("AppShell navigation toggle", () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/email/") && String(input) !== inboxBadgeUrl)).toBe(false);
   });
 
-  it("keeps read Needs Action conversations in both badges and refreshes after resolving them", async () => {
+  it("counts unread mail in Needs action and For review and refreshes after reads and moves", async () => {
     const user = userEvent.setup();
     let pending = 101;
     let unread = 3;
@@ -283,6 +283,7 @@ describe("AppShell navigation toggle", () => {
       }
       if (url === "/api/email/messages/message-1/commands") {
         pending--;
+        unread--;
         return Response.json({ message: { id: "message-1" } });
       }
       if (url === "/api/email/messages/message-2/commands") {
@@ -310,25 +311,23 @@ describe("AppShell navigation toggle", () => {
     }));
 
     const sidebar = container.querySelector(".om-app-shell > .om-sidebar") as HTMLElement;
-    const badgeName = "View Needs Action (101)";
-    expect(await within(sidebar).findByRole("link", { name: badgeName }))
-      .toHaveAttribute("href", "/inbox?workflow=suggestions");
-    expect(within(sidebar).getByRole("button", { name: enMessages.nav.inbox })).toBeInTheDocument();
+    const inboxName = (count: number) => `${enMessages.nav.inbox} · ${count} unread in Needs action and For review`;
+    // Unread in Needs action (3) plus For review (4), shown as a plain count with no filter link.
+    expect(await within(sidebar).findByRole("button", { name: inboxName(7) })).toBeInTheDocument();
+    expect(within(sidebar).queryByRole("link", { name: /Needs action/i })).toBeNull();
 
     await act(async () => { await runBulkMessageAction({ action: "mark_read", messageIds: ["message-1"] }); });
-    expect(within(sidebar).getByRole("link", { name: badgeName })).toBeInTheDocument();
-    expect(badgeRequests).toBe(1);
+    expect(await within(sidebar).findByRole("button", { name: inboxName(6) }, { timeout: 3000 })).toBeInTheDocument();
+    expect(badgeRequests).toBe(2);
 
     await user.click(screen.getByRole("button", { name: commonMessages.openMenu }));
     const drawer = within(container.querySelector(".om-drawer") as HTMLElement);
-    expect(drawer.getByRole("link", { name: badgeName })).toHaveAttribute("href", "/inbox?workflow=suggestions");
+    expect(drawer.getByRole("button", { name: inboxName(6) })).toBeInTheDocument();
 
     await act(async () => { await runEmailMessageCommand("message-1", "archive", undefined); });
-    expect(await drawer.findByRole("link", { name: "View Needs Action (100)" })).toBeInTheDocument();
+    expect(await drawer.findByRole("button", { name: inboxName(5) })).toBeInTheDocument();
     await expect(runEmailMessageCommand("message-2", "archive", undefined)).rejects.toThrow("Could not archive message.");
-    expect(drawer.getByRole("link", { name: "View Needs Action (100)" })).toBeInTheDocument();
-    await act(async () => { await runBulkMessageAction({ action: "archive", messageIds: ["message-2"] }); });
-    expect(await drawer.findByRole("link", { name: "View Needs Action (99)" })).toBeInTheDocument();
+    expect(drawer.getByRole("button", { name: inboxName(5) })).toBeInTheDocument();
     expect(badgeRequests).toBe(3);
     expect(container.querySelector(".om-mobile-tabs")).toBeNull();
   });

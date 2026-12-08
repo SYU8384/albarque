@@ -44,7 +44,6 @@ const body=["Dear Wen,", "", "Thank you for sharing the research proposal. The o
 const github={id:"label-0",slug:"category-0",name:"GitHub",kind:"custom",status:"active",assignmentState:"applied"};
 const triage={queue:"suggested",priority:"medium",disposition:"inbox",flags:[],reason:"Research collaboration",summary:"Discuss sources and coding.",suggestedAction:"Reply",labels:location.search.includes("filterExample=1")?[github]:[],suggestedLabels:[],dismissedLabels:[],source:"fallback",userLockedFields:[],version:2,reviewState:"ready"};
 const messages=Array.from({length:7},(_,i)=>({id:"m"+i,provider:"gmail",fromEmail:"morita@example.com",sender:"Daichi Morita",recipients:["wen@example.com"],subject:i===0?"Re: RA in projects on China":"Research follow-up "+i,preview:body,cardPreview:body,cardContentFlags:[],triage,workflowState:"suggestions",verificationMatched:false,attachments:[],receivedAt:"2026-07-23T13:01:00Z",isUnread:true}));
-if(sessionStorage.getItem("badgeLanding")) messages[0].isUnread=false;
 const countBundle=()=>({suggestions:messages.filter(m=>m.isUnread).length,important:0,waiting:0,fyi:0,done:0,spam:0,trash:0});
 const totalCounts={...countBundle(),suggestions:7};
 window.openRequests=[];
@@ -110,21 +109,10 @@ async function open(page: Page,index: number) {
   } else { await button.focus(); await page.keyboard.press("Enter"); }
 }
 async function finish(page: Page,id: string,ok=true) {await page.evaluate(({id,ok})=>window.finishOpen(id,ok),{id,ok});}
-test("the sidebar badge opens Needs Action across all accounts with read conversations",async({page})=>{
-  await mount(page,1280,"&badgeTest=1&unread=true&category=category-0");
-  await page.evaluate(()=>sessionStorage.setItem("badgeLanding","true"));
-  await page.getByRole("link",{name:"View Needs Action (7)"}).click();
-  await expect(page).toHaveURL("http://inbox.fixture/inbox?workflow=suggestions");
-  await page.addScriptTag({content:script});
-  await expect(page.getByRole("button",{name:"Needs action",exact:true})).toHaveAttribute("aria-pressed","true");
-  await expect(item(page,0)).not.toHaveClass(/unread/);
-  await expect(page.getByRole("listbox",{name:"Inbox messages"}).getByRole("option")).toHaveCount(7);
-  const queries=await page.evaluate(()=>window.accountQueries??[]);
-  expect(queries.some(value=>{
-    const params=new URL(value,"http://inbox.fixture").searchParams;
-    return params.get("workflow")==="suggestions" && params.get("conversations")==="true" &&
-      !params.has("unread") && !params.has("category") && !params.has("accountId");
-  })).toBe(true);
+test("the sidebar Inbox badge is a plain unread count, not a filter link",async({page})=>{
+  await mount(page,1280,"&badgeTest=1");
+  await expect(page.getByRole("button",{name:"Inbox · 7 unread in Needs action and For review"})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Needs Action/i})).toHaveCount(0);
 });
 test("unread chip counts update before save and roll back on failure",async({page})=>{
   await mount(page,1280,"&filterExample=1");

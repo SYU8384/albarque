@@ -189,7 +189,9 @@ export async function runEmailMessageCommand<TMessage = unknown>(
 export async function markEmailMessageOpened(id: string): Promise<{ openedAt: string }> {
   const response = await fetch(`/api/email/messages/${id}/open`, { method: "POST" });
   if (!response.ok) throw new ApiError(response.status, "Could not mark email opened.");
-  return response.json() as Promise<{ openedAt: string }>;
+  const result = await response.json() as { openedAt: string };
+  if (typeof window !== "undefined") announceChange("emailRead");
+  return result;
 }
 
 export type BulkMessageActionBody = {
@@ -220,9 +222,8 @@ export async function runBulkMessageAction(
     body,
     "Bulk action failed.",
   );
-  if (typeof window !== "undefined" && body.action !== "mark_read" && body.action !== "mark_unread"
-    && (result.updatedCount ?? result.updated?.length ?? 0) > 0) {
-    announceChange("emailConversation");
+  if (typeof window !== "undefined" && (result.updatedCount ?? result.updated?.length ?? 0) > 0) {
+    announceChange(body.action === "mark_read" || body.action === "mark_unread" ? "emailRead" : "emailConversation");
   }
   return result;
 }

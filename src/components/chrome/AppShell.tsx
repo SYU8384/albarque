@@ -84,7 +84,7 @@ function scheduleIdle(callback: () => void) {
 }
 
 const inboxActionQuery = {
-  ...defaultInboxQuery([inboxNeedsActionWorkflow]),
+  ...defaultInboxQuery([inboxNeedsActionWorkflow, "important"]),
   conversations: true,
   includeOutgoing: true,
 };
@@ -155,17 +155,26 @@ export function AppShell({ children }: AppShellProps) {
       const controller = new AbortController();
       request = controller;
       void transport.mailInbox.getInboxCountSnapshot(inboxActionQuery, controller.signal)
-        .then(({ counts }) => {
-          if (!controller.signal.aborted) setInboxActions({ owner: managerUserId, count: counts.suggestions });
+        .then(({ unreadCounts }) => {
+          // The Inbox badge counts unread mail in Needs action and For review.
+          if (!controller.signal.aborted) setInboxActions({ owner: managerUserId, count: unreadCounts.suggestions + unreadCounts.important });
         })
         .catch(() => undefined);
     };
     refresh();
     const stopPolling = startBackoffPolling(60_000, refresh);
     const stopMailChanges = onChange("emailConversation", refresh);
+    // Opening several messages in a row settles into one badge refresh.
+    let readTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopReadChanges = onChange("emailRead", () => {
+      clearTimeout(readTimer);
+      readTimer = setTimeout(refresh, 800);
+    });
     document.addEventListener("visibilitychange", refresh);
     return () => {
       request?.abort();
+      clearTimeout(readTimer);
+      stopReadChanges();
       stopPolling();
       stopMailChanges();
       document.removeEventListener("visibilitychange", refresh);
