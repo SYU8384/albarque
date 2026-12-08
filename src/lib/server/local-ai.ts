@@ -131,9 +131,10 @@ async function readStored(db: DB): Promise<{ connection: ConnectionRow; config: 
 }
 
 /** The saved provider's connection and model, for features that call it directly (web search). */
-export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string } | null> {
+export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string; connectionId: string; catalogProvider: string } | null> {
   const stored = await readStored(db);
-  return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model } : null;
+  return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model,
+    connectionId: stored.connection.id, catalogProvider: stored.connection.provider } : null;
 }
 
 /**

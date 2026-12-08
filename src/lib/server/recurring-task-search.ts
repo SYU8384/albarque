@@ -61,7 +61,8 @@ async function desktopRecurringSearch(input: { userId: string; runId: string; qu
     },
   });
   if (!phrase.value) throw new Error("RECURRING_SEARCH_INVALID_RESULT");
-  return recurringSearchMatches(await localWebSearch({ query: phrase.value, count: 10, signal }));
+  return recurringSearchMatches(await localWebSearch({ query: phrase.value, count: 10, signal,
+    requester: { userId: input.userId, workflow: "chat", usageContext: { surface: "recurring_task_search", runId: input.runId, taskKind: taskAttribution.taskKind, taskId: taskAttribution.taskId } } }));
 }
 
 export async function searchRecurringTask(input: { userId: string; runId: string; query: string; signal: AbortSignal }) {

@@ -110,7 +110,8 @@ async function invokeLocalWebTool(input: RestrictedToolInput) {
   let value: unknown;
   try {
     value = input.tool === "web_search"
-      ? await localWebSearch({ query: String(args.query), count: Number(args.count), signal })
+      ? await localWebSearch({ query: String(args.query), count: Number(args.count), signal,
+          requester: { userId: input.agentId.startsWith("product-user:") ? input.agentId.slice("product-user:".length) : undefined, usageContext: { sessionKey: input.sessionKey } } })
       : await fetchPublicPage({ url: String(args.url), maxChars: Number(args.maxChars), signal, allow: input.urlPolicy ? updateLinkCanFetch : undefined });
   } catch (error) {
     if (error instanceof WebFetchError) throw new ProductWebToolError(error.message, error.retryable);

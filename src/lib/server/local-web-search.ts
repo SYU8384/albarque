@@ -1,6 +1,7 @@
 import { localAiTarget } from "./local-ai";
 import { isFetchableUrl } from "./local-web-fetch";
-import { callConnection, LlmCallFailure, modelCanSearchWeb, type ModelProtocol, type SearchHit } from "./model-call";
+import type { LlmWorkflow } from "@/lib/llm-admin";
+import { callConnection, LlmCallFailure, modelCanSearchWeb, type ConnectionAccount, type ModelProtocol, type SearchHit } from "./model-call";
 import { decryptSecret, encryptSecret, maskSecret } from "./secret-crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 
@@ -95,12 +96,12 @@ const SEARCH_INSTRUCTION = "Run one web search for the user's query and list the
  * search and costs one search). Not routed: it runs inside a tool loop that
  * already holds the connection's lease.
  */
-export async function providerSearch(connection: { baseUrl: string; apiKey: string; protocol: ModelProtocol }, model: string, query: string, count: number, signal: AbortSignal, fetcher?: typeof fetch) {
+export async function providerSearch(connection: { baseUrl: string; apiKey: string; protocol: ModelProtocol }, model: string, query: string, count: number, signal: AbortSignal, fetcher?: typeof fetch, account?: ConnectionAccount) {
   if (!modelCanSearchWeb(connection.protocol, model)) throw new WebSearchError("search_unavailable");
   let reply;
   try {
     reply = await callConnection(connection, model, { messages: [{ role: "system", content: SEARCH_INSTRUCTION }, { role: "user", content: query }], webSearch: { maxResults: count } },
-      { signal, effort: "low", fetcher });
+      { signal, effort: "low", fetcher, account });
   } catch (error) {
     const code = error instanceof LlmCallFailure ? error.code : "unreachable";
     if (code === "authentication_failed" || code === "invalid_output") throw new WebSearchError(code);
@@ -126,7 +127,10 @@ export async function readWebSearchStatus(db: DB = createSupabaseAdmin()): Promi
   return { mode, keyProvider: null, keyHint: null };
 }
 
-export async function localWebSearch(input: { query: string; count: number; signal: AbortSignal; db?: DB; fetcher?: typeof fetch }) {
+/** Who a search through the AI provider is for, for its activity row. */
+export type WebSearchRequester = { userId?: string; workflow?: LlmWorkflow; usageContext?: Record<string, unknown> };
+
+export async function localWebSearch(input: { query: string; count: number; signal: AbortSignal; db?: DB; fetcher?: typeof fetch; requester?: WebSearchRequester }) {
   if (process.env.ALBARQUE_DESKTOP !== "1") throw new WebSearchError("not_desktop");
   const db = input.db ?? createSupabaseAdmin();
   const fetcher = input.fetcher ?? fetch;
@@ -139,7 +143,14 @@ export async function localWebSearch(input: { query: string; count: number; sign
   } else {
     const target = await localAiTarget(db);
     if (!target) throw new WebSearchError("search_unavailable");
-    hits = await providerSearch(target.connection, target.model, input.query, input.count, input.signal, input.fetcher);
+    // A search through the provider is a model request and is accounted like one.
+    const { data: modelRow } = await db.from("llm_models").select("id")
+      .eq("connection_id", target.connectionId).eq("model_key", target.model).maybeSingle();
+    hits = await providerSearch(target.connection, target.model, input.query, input.count, input.signal, input.fetcher, {
+      workflow: input.requester?.workflow ?? "chat", userId: input.requester?.userId, db,
+      connectionId: target.connectionId, modelId: (modelRow as { id?: string } | null)?.id, provider: target.catalogProvider,
+      usageContext: { ...input.requester?.usageContext, surface: "web_search" },
+    });
   }
   return { query: input.query, results: clean(hits, input.count) };
 }

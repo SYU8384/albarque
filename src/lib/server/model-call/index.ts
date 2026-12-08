@@ -157,18 +157,60 @@ export async function callModel<T>(request: ModelCallRequest<T>): Promise<ModelC
 }
 
 /**
- * One request to a connection outside routing: no lease and no accounting.
- * For checking a connection before it is saved (there is no row to account
- * against), and for the desktop's web search, which runs inside a tool loop
- * that already holds the connection's lease.
+ * Who an unrouted request is charged to. With an account the request writes
+ * one activity row, priced like a routed call; it still takes no lease.
+ */
+export type ConnectionAccount = {
+  workflow: LlmWorkflow;
+  userId?: string;
+  /** The saved connection and model rows, when there are any. */
+  connectionId?: string;
+  modelId?: string;
+  /** The catalog provider, for pricing. */
+  provider?: string;
+  usageContext?: Record<string, unknown>;
+  db?: { from(table: string): { insert(row: Record<string, unknown>): PromiseLike<{ error: unknown }> } };
+};
+
+/**
+ * One request to a connection outside routing, with no lease. For checking a
+ * connection before it is saved (there is no row to account against, so no
+ * account), and for the desktop's web search, which runs inside a tool loop
+ * that already holds the connection's lease and passes an account.
  */
 export async function callConnection(connection: { baseUrl: string; apiKey: string; protocol: Protocol }, model: string, turn: ModelTurn,
-  options: { signal?: AbortSignal; effort?: ModelEffort; fetcher?: typeof fetch } = {}) {
+  options: { signal?: AbortSignal; effort?: ModelEffort; fetcher?: typeof fetch; account?: ConnectionAccount } = {}) {
   const { transport } = modelTransport(options.fetcher ?? globalThis.fetch, process.env.ALBARQUE_DESKTOP === "1");
+  const meter = new UsageMeter({ provider: options.account?.provider, modelKey: model, baseUrl: connection.baseUrl });
+  const started = Date.now();
+  let reply: ModelReply;
   try {
-    return await ADAPTERS[connection.protocol]({ connection, model, turn, effort: options.effort ?? "low", headers: {},
+    reply = await ADAPTERS[connection.protocol]({ connection, model, turn, effort: options.effort ?? "low", headers: {},
       signal: options.signal ?? AbortSignal.timeout(45_000) }, transport);
   } catch (error) {
-    throw diagnosedFailure(error, "provider_stream");
+    const failure = diagnosedFailure(error, "provider_stream");
+    meter.failed(failure.beforeInference);
+    if (options.account) await recordUnrouted(options.account, meter, Date.now() - started, failure);
+    throw failure;
   }
+  meter.add(reply.usage);
+  if (options.account) await recordUnrouted(options.account, meter, Date.now() - started);
+  return reply;
+}
+
+/** The activity row of an unrouted request, in the same shape routing writes. */
+async function recordUnrouted(account: ConnectionAccount, meter: UsageMeter, latencyMs: number, failure?: LlmCallFailure) {
+  const usage = meter.snapshot();
+  const reached = usage.cost.pricedCalls + usage.cost.unpricedCalls > 0;
+  const db = account.db ?? (await import("../supabase-admin")).createSupabaseAdmin();
+  const { error } = await db.from("llm_request_activity").insert({
+    user_id: account.userId ?? null, workflow: account.workflow, context_ids: account.usageContext ?? {},
+    connection_id: account.connectionId ?? null, model_id: account.modelId ?? null,
+    latency_ms: latencyMs, outcome: failure?.code ?? "success",
+    input_tokens: reached ? usage.inputTokens : null, output_tokens: reached ? usage.outputTokens : null,
+    usage_details: { ...usage.raw, ...(failure?.diagnostic ? { failure: failure.diagnostic } : {}) },
+    cost_nano_usd: reached ? usage.cost.nanoUsd : 0, cost_source: reached ? usage.cost.source : "none",
+  });
+  // The request already ran; losing its row must not lose its result.
+  if (error) console.warn("[model-call] could not record an unrouted request", { workflow: account.workflow });
 }

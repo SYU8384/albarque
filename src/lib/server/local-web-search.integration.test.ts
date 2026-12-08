@@ -131,6 +131,34 @@ describe("which search the app uses", () => {
     expect(calls[0].url).toContain("api.search.brave.com");
   });
 
+  it("records a search through the AI provider as one priced model request", async () => {
+    await database.pg.exec("delete from public.llm_request_activity;");
+    await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-opus-5-5" }, db, passes);
+    const { fetcher } = streamFetch(() => anthropicStream(
+      [{ type: "web_search_tool_result", tool_use_id: "s", content: [{ type: "web_search_result", url: "https://a.example.com/", title: "A" }] }],
+      { usage: { input_tokens: 2_000, output_tokens: 300 } },
+    ));
+    await localWebSearch({ query: "q", count: 3, signal: signal(), db, fetcher,
+      requester: { userId: "00000000-0000-4000-8000-000000000001", usageContext: { taskKind: "chat_run", taskId: "run-1" } } });
+    const { rows } = await database.pg.query<Record<string, unknown>>("select * from public.llm_request_activity");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      user_id: "00000000-0000-4000-8000-000000000001", workflow: "chat", outcome: "success",
+      input_tokens: 2_000, output_tokens: 300, cost_source: "catalog",
+      context_ids: { surface: "web_search", taskKind: "chat_run", taskId: "run-1" },
+    });
+    expect(rows[0].connection_id).toEqual(expect.any(String));
+    expect(rows[0].model_id).toEqual(expect.any(String));
+    expect(Number(rows[0].cost_nano_usd)).toBeGreaterThan(0);
+  });
+
+  it("does not record a search that went to a search key", async () => {
+    await database.pg.exec("delete from public.llm_request_activity;");
+    await saveWebSearchKey({ provider: "brave", apiKey: "brave-secret-key-9876" }, db, fakeFetch(200, { web: { results: [] } }).fetcher);
+    await localWebSearch({ query: "q", count: 3, signal: signal(), db, fetcher: fakeFetch(200, braveBody).fetcher });
+    expect((await database.pg.query("select 1 from public.llm_request_activity")).rows).toHaveLength(0);
+  });
+
   it("refuses outside the desktop app", async () => {
     vi.stubEnv("ALBARQUE_DESKTOP", "");
     await expect(readWebSearchStatus(db)).rejects.toBeInstanceOf(WebSearchError);
