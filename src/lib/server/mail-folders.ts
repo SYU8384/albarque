@@ -2,6 +2,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
 import { claimMailAccount, loadMailAccount, MailAccountError, releaseMailAccount, requireMailAccounts } from "./mail-accounts";
 import { createMailAdapter, type MailFolder } from "./mail-adapters";
 import { writeEmailTriage } from "./email-triage-settlement";
+import { queueMailboxActions } from "./mail-actions";
 
 type Db = ReturnType<typeof createSupabaseAdmin>;
 
@@ -77,6 +78,17 @@ export async function withConversationMembers(userId: string, messageIds: string
   return [...messageIds, ...((incoming.data ?? []) as Array<{ id: string }>).map(row => row.id)];
 }
 
+/** Takes moved messages out of the Inbox here, as after Archive. */
+async function fileMovedMessages(userId: string, messageIds: string[], folderName: string, db: Db) {
+  for (const messageId of messageIds) {
+    try {
+      await writeEmailTriage(userId, messageId, { disposition: "archived", reason: `Moved to ${folderName}.` }, "user", db);
+    } catch {
+      // Changed meanwhile; the next sync settles it from the mailbox.
+    }
+  }
+}
+
 /**
  * Moves messages into one of their account's folders or labels in the mailbox itself, then takes
  * them out of the Inbox here (they are filed, as after Archive). The provider move happens first:
@@ -105,8 +117,18 @@ export async function moveMessagesToFolder(userId: string, messageIds: string[],
 
   const account = await loadMailAccount(userId, folder.account_id);
   requireMailAccounts(account.provider);
-  const leased = await claimMailAccount(userId, account.id);
   const moved: string[] = [];
+  let leased: Awaited<ReturnType<typeof claimMailAccount>>;
+  try {
+    leased = await claimMailAccount(userId, account.id);
+  } catch (error) {
+    // A sync holds the account: the move is queued for its next pass and applies here now.
+    if (!(error instanceof MailAccountError) || error.code !== "MAIL_ACCOUNT_LEASE_UNAVAILABLE") throw error;
+    await queueMailboxActions(userId, [...byMessage.keys()].map(messageId => ({ accountId: account.id, messageId, action: "move" as const, folderId: folder.id })), db);
+    moved.push(...byMessage.keys());
+    await fileMovedMessages(userId, moved, folder.name, db);
+    return { moved: moved.length, skipped: ids.length - moved.length, folder: { id: folder.id, name: folder.name }, queued: true };
+  }
   let adapter: Awaited<ReturnType<typeof createMailAdapter>> | undefined;
   try {
     adapter = await createMailAdapter(leased.account);
@@ -120,12 +142,6 @@ export async function moveMessagesToFolder(userId: string, messageIds: string[],
   } finally {
     try { await adapter?.close(); } finally { await releaseMailAccount(leased.account, leased.leaseId); }
   }
-  for (const messageId of moved) {
-    try {
-      await writeEmailTriage(userId, messageId, { disposition: "archived", reason: `Moved to ${folder.name}.` }, "user", db);
-    } catch {
-      // Changed meanwhile; the next sync settles it from the mailbox.
-    }
-  }
+  await fileMovedMessages(userId, moved, folder.name, db);
   return { moved: moved.length, skipped: ids.length - moved.length, folder: { id: folder.id, name: folder.name } };
 }

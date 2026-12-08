@@ -9,6 +9,7 @@ import { ensureEmailRoute } from "./email-connectors";
 import { routeInboundEmail } from "./email-inbound-routing";
 import { closeMailRemovedFromProviderInbox } from "./email-gmail-archive";
 import { notifyNewMail, type ArrivedMail } from "./mail-notifications";
+import { drainQueuedMailboxActions } from "./mail-actions";
 import { createMailAdapter, type MailItem } from "./mail-adapters";
 import { syncImportPlacement } from "./email-search-import";
 import {
@@ -327,6 +328,9 @@ export async function syncMailAccount(userId: string, id: string) {
       );
     adapter = await createMailAdapter(account);
     const db = createSupabaseAdmin();
+    // Changes made in Albarque while the account was busy go to the mailbox before it is read again.
+    phase = "queued_actions";
+    if (account.sync_actions) await drainQueuedMailboxActions(account, adapter, db);
     phase = "folders";
     const folders = await adapter.folders();
     phase = "folder_storage";

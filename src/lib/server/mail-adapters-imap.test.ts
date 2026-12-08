@@ -32,7 +32,7 @@ function fakeClient({ uids, modseq = BigInt(10), capabilities = ["MOVE"], folder
     fetches: [] as Array<{ range: number[]; query: Record<string, unknown>; options: Record<string, unknown> }>,
     list: vi.fn(async () => folders.map(f => ({ ...f, flags: new Set<string>() }))),
     getMailboxLock: vi.fn(async () => ({ release: () => {} })),
-    search: vi.fn(async () => messages.map(m => m.uid)),
+    search: vi.fn(async (_query?: unknown, _options?: unknown) => messages.map(m => m.uid)),
     fetch: vi.fn(function (range: number[], query: Record<string, unknown>, options: Record<string, unknown>) {
       client.fetches.push({ range, query, options });
       const selected = messages.filter(m => range.includes(m.uid));
@@ -119,6 +119,32 @@ describe("IMAP mailbox actions", () => {
     imap.client = client;
     await (await createMailAdapter(account)).action(INBOX, folderId(5), "flag");
     expect(client.messageFlagsAdd).toHaveBeenCalledWith("5", ["\\Flagged"], { uid: true });
+  });
+
+  it("returns where a trashed message landed, so Restore can find it", async () => {
+    const client = fakeClient({ uids: [5], capabilities: ["MOVE", "UIDPLUS"], folders: [{ path: "INBOX", name: "INBOX" }, { path: "Trash", name: "Trash", specialUse: "\\Trash" }] });
+    client.messageMove.mockResolvedValue({ uidValidity: BigInt(4), uidMap: new Map([[5, 90]]) });
+    imap.client = client;
+    const landed = await (await createMailAdapter(account)).action(INBOX, folderId(5), "trash");
+    expect(landed).toEqual({ id: Buffer.from("Trash").toString("base64url") + ":4:90", folderId: "Trash" });
+  });
+
+  it("restores from Trash by Message-ID when the stored copy still names the Inbox", async () => {
+    const client = fakeClient({ uids: [5], folders: [{ path: "INBOX", name: "INBOX" }, { path: "Trash", name: "Trash", specialUse: "\\Trash" }] });
+    client.search.mockImplementation(async (query: unknown) => (query as { header?: unknown }).header ? [77] : [5]);
+    imap.client = client;
+    await (await createMailAdapter(account)).action(INBOX, folderId(5), "restore", { messageIdHeader: "<m@example.com>" });
+    expect(client.search).toHaveBeenCalledWith({ header: { "message-id": "<m@example.com>" } }, { uid: true });
+    expect(client.messageMove).toHaveBeenCalledWith("77", "INBOX", { uid: true });
+  });
+
+  it("says the message is gone when Trash and Junk don't have it", async () => {
+    const client = fakeClient({ uids: [5], folders: [{ path: "INBOX", name: "INBOX" }, { path: "Junk", name: "Junk" }] });
+    client.search.mockImplementation(async () => []);
+    imap.client = client;
+    await expect((await createMailAdapter(account)).action(INBOX, folderId(5), "not_spam", { messageIdHeader: "<m@example.com>", removed: true }))
+      .rejects.toMatchObject({ status: 404 });
+    expect(client.messageMove).not.toHaveBeenCalled();
   });
 
   it("marks many messages read in one command per folder", async () => {

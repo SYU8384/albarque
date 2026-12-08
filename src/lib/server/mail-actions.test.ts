@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   account: {} as Record<string, unknown>,
   queries: [] as Array<{ table: string; column: string; value: unknown }>,
   claim: vi.fn(), load: vi.fn(), release: vi.fn(), action: vi.fn(), close: vi.fn(),
+  upserts: [] as unknown[],
 }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => ({
   from: (table: string) => {
@@ -29,6 +30,8 @@ vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => ({
       },
       range: async () => ({ data: mocks.bulkMappings, error: mocks.mappingError }),
       limit: () => builder,
+      lte: () => builder,
+      upsert: async (rows: unknown) => { mocks.upserts.push(rows); return { error: null }; },
       maybeSingle: async () => table === "email_messages"
         ? { data: openedAtFilter === undefined || mocks.message?.opened_at === openedAtFilter ? mocks.message : null, error: null }
         : { data: removedFilter !== undefined && mocks.mapping?.removed !== removedFilter ? null : mocks.mapping, error: mocks.mappingError },
@@ -57,6 +60,7 @@ beforeEach(() => {
   mocks.bulkMappings = [];
   mocks.batchReadState.mockReset().mockResolvedValue(undefined);
   mocks.queries.length = 0;
+  mocks.upserts.length = 0;
   mocks.load.mockImplementation(async () => mocks.account);
   mocks.claim.mockImplementation(async () => ({ account: mocks.account, leaseId: "lease" }));
   mocks.action.mockResolvedValue(undefined);
@@ -80,8 +84,8 @@ it.each(["read", "unread"] as const)("allows local %s for a retained message rem
 it("prefers an active folder mapping over a removed membership", async () => {
   await mirrorAccountMessageAction("owner", "message", "read");
   expect(mocks.queries).toContainEqual({ table: "email_provider_messages", column: "removed", value: { ascending: true } });
-  expect(mocks.action).toHaveBeenCalledWith({ id: "all", name: "Mail", role: "all" }, "native-id", "read");
-  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease");
+  expect(mocks.action).toHaveBeenCalledWith({ id: "all", name: "Mail", role: "all" }, "native-id", "read", expect.anything());
+  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease", undefined);
 });
 
 it("keeps an unknown provider mapping blocked", async () => {
@@ -109,11 +113,25 @@ it("preserves the action-sync opt-out", async () => {
   expect(mocks.claim).not.toHaveBeenCalled();
 });
 
+it("queues the change when the account is busy, so it applies here now", async () => {
+  mocks.claim.mockRejectedValue(new MailAccountError("busy", 409, undefined, "MAIL_ACCOUNT_LEASE_UNAVAILABLE"));
+  await expect(mirrorAccountMessageAction("owner", "message", "archive")).resolves.toEqual({ localOnly: false, queued: true });
+  expect(mocks.action).not.toHaveBeenCalled();
+  expect(mocks.upserts).toEqual([[expect.objectContaining({ account_id: "account", message_id: "message", action: "archive", action_group: "location" })]]);
+});
+
+it("queues the change when the mailbox can't be reached", async () => {
+  mocks.action.mockRejectedValue(new Error("socket hang up"));
+  await expect(mirrorAccountMessageAction("owner", "message", "trash")).resolves.toEqual({ localOnly: false, queued: true });
+  expect(mocks.upserts).toHaveLength(1);
+  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease", undefined);
+});
+
 it("propagates an active Gmail rejection and releases its lease", async () => {
-  mocks.action.mockRejectedValue(new Error("Gmail rejected the update"));
+  mocks.action.mockRejectedValue(new MailAccountError("Gmail rejected the update", 409));
   await expect(mirrorAccountMessageAction("owner", "message", "read")).rejects.toThrow("Gmail rejected the update");
   expect(mocks.close).toHaveBeenCalledOnce();
-  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease");
+  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease", undefined);
 });
 
 it.each(["read", "unread"] as const)("retries %s when another message holds the account lease", async (action) => {
@@ -149,7 +167,7 @@ it("keeps provider failures separate from retained local copies in a Gmail batch
     { message_id: "remote", provider_id: "gmail-1", removed: false },
     { message_id: "retained", provider_id: "removed", removed: true },
   ];
-  mocks.batchReadState.mockRejectedValueOnce(new Error("Provider unavailable"));
+  mocks.batchReadState.mockRejectedValueOnce(new MailAccountError("Provider refused", 400));
 
   const result = await mirrorBulkAccountReadState("owner", [
     { id: "remote", account_id: "account" },
@@ -158,6 +176,20 @@ it("keeps provider failures separate from retained local copies in a Gmail batch
 
   expect(result).toEqual(new Set(["retained"]));
   expect(mocks.release).toHaveBeenCalledExactlyOnceWith(mocks.account, "lease");
+});
+
+it("queues a Gmail batch read change the mailbox could not take now", async () => {
+  mocks.bulkMappings = [
+    { message_id: "remote", provider_id: "gmail-1", removed: false },
+    { message_id: "retained", provider_id: "removed", removed: true },
+  ];
+  mocks.batchReadState.mockRejectedValueOnce(new Error("Provider unavailable"));
+  const result = await mirrorBulkAccountReadState("owner", [
+    { id: "remote", account_id: "account" },
+    { id: "retained", account_id: "account" },
+  ], "read");
+  expect(result).toEqual(new Set(["remote", "retained"]));
+  expect(mocks.upserts).toEqual([[expect.objectContaining({ message_id: "remote", action: "read", action_group: "read" })]]);
 });
 
 it("skips a delayed read mirror if the message became unread while waiting for the lease", async () => {
@@ -171,7 +203,7 @@ it("skips a delayed read mirror if the message became unread while waiting for t
   await expect(mirrorAccountMessageAction("owner", "message", "read", { expectedOpenedAt: openedAt }))
     .resolves.toEqual({ localOnly: true });
   expect(mocks.action).not.toHaveBeenCalled();
-  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease");
+  expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease", undefined);
 });
 
 function setGraphAccount() {
@@ -186,7 +218,7 @@ it.each(["flag", "unflag", "spam", "not_spam", "restore"] as const)("mirrors %s 
     await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
   }
   expect(mocks.action).toHaveBeenCalledTimes(2);
-  expect(mocks.action).toHaveBeenLastCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action);
+  expect(mocks.action).toHaveBeenLastCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action, expect.anything());
 });
 
 it.each(["restore", "not_spam"] as const)("moves Gmail mail back by its message id after it left the synced mailbox (%s)", async (action) => {
@@ -199,7 +231,7 @@ it.each(["restore", "not_spam"] as const)("moves Gmail mail back by its message 
 it.each(["flag", "unflag", "spam", "not_spam", "restore"] as const)("mirrors %s to an Outlook account with mailbox actions on", async (action) => {
   setGraphAccount();
   await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
-  expect(mocks.action).toHaveBeenCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action);
+  expect(mocks.action).toHaveBeenCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action, expect.anything());
 });
 
 it("keeps Outlook commands local while mailbox actions are off", async () => {
@@ -213,7 +245,7 @@ it.each(["restore", "not_spam"] as const)("moves Outlook mail back with its immu
   setGraphAccount();
   mocks.mapping!.removed = true;
   await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
-  expect(mocks.action).toHaveBeenCalledWith(expect.anything(), "graph-id", action);
+  expect(mocks.action).toHaveBeenCalledWith(expect.anything(), "graph-id", action, expect.anything());
 });
 
 it("restores locally when the Outlook message no longer exists", async () => {

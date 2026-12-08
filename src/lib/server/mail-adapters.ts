@@ -74,6 +74,15 @@ export type MailSend = {
   icalEvent?: { method: "REPLY"; filename?: string; content: string };
 };
 export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore";
+/** What the caller knows about the message beyond its id, for providers whose ids change on a move. */
+export type MailActionHint = {
+  /** The message's Message-ID header, to find it again in Trash or Junk. */
+  messageIdHeader?: string | null;
+  /** The stored copy is known to have left the folder it was synced from. */
+  removed?: boolean;
+};
+/** Where a moved message now is, when its id changed (IMAP): its new id and the folder's provider id. */
+export type MailLanding = { id: string; folderId: string };
 export type MailingListBatch = {
  items: Array<{id:string; sender:string; receivedAt:string; messageHeaderId?:string; metadata:MailingListMetadata}>;
  cursor: Record<string,unknown>; complete:boolean;
@@ -92,7 +101,7 @@ export interface MailAdapter {
     message: MailSend,
     onPrepared?: (id: string) => Promise<void>,
   ): Promise<{ id: string; accepted: boolean }>;
-  action(folder: MailFolder, id: string, action: MailAction): Promise<void>;
+  action(folder: MailFolder, id: string, action: MailAction, hint?: MailActionHint): Promise<MailLanding | void>;
   /** Moves a message into one of the user's own folders (Gmail: adds the label and leaves the Inbox). */
   /** Returns the message's id in the destination when the mailbox gives it a new one and says which. */
   moveToFolder?(source: MailFolder, id: string, destination: MailFolder): Promise<string | void>;
@@ -565,7 +574,33 @@ class ImapAdapter implements MailAdapter {
     await client.messageDelete(uid, { uid: true });
     return copied;
   }
-  async action(folder: MailFolder, id: string, action: MailAction) {
+  /** The new id of a message moved with UIDPLUS, else undefined. */
+  private landing(result: Awaited<ReturnType<ImapAdapter["moveMessage"]>>, uid: string, destination: MailFolder): MailLanding | undefined {
+    const landed = result ? result.uidMap?.get(Number(uid)) : undefined;
+    if (!result || !landed || result.uidValidity === undefined) return undefined;
+    return { id: Buffer.from(destination.id).toString("base64url") + ":" + result.uidValidity + ":" + landed, folderId: destination.id };
+  }
+  /**
+   * Finds a message by its Message-ID header in Trash or Junk (where Restore and Not spam look
+   * for it) and moves it to the Inbox. IMAP ids change on a move, so the stored id may be stale.
+   */
+  private async moveBackByHeader(client: ImapFlow, header: string, roles: Array<"trash" | "junk">, inbox: MailFolder) {
+    for (const role of roles) {
+      const source = await this.folderFor(role);
+      if (!source || source.id === inbox.id) continue;
+      const lock = await client.getMailboxLock(source.id);
+      try {
+        const found = await client.search({ header: { "message-id": header } }, { uid: true });
+        const uid = found && found.length ? String(Math.max(...found)) : undefined;
+        if (!uid) continue;
+        return this.landing(await this.moveMessage(client, uid, inbox.id), uid, inbox) ?? { id: "", folderId: inbox.id };
+      } finally {
+        lock.release();
+      }
+    }
+    throw new MailAccountError("The message is no longer in Trash or Junk.", 404);
+  }
+  async action(folder: MailFolder, id: string, action: MailAction, hint: MailActionHint = {}) {
     const client = await this.connected();
     let destination: MailFolder | undefined;
     if (action === "archive" || action === "trash" || action === "spam" || action === "not_spam" || action === "restore") {
@@ -578,6 +613,12 @@ class ImapAdapter implements MailAdapter {
       }
       if (!destination)
         throw new MailAccountError("This mailbox has no folder for this action.", 409);
+      if (role === "inbox" && (destination.id === folder.id || hint.removed)) {
+        // The stored copy still names the Inbox (or is gone from it): the message is in Trash or Junk now.
+        if (!hint.messageIdHeader) throw new MailAccountError("The message is no longer in Trash or Junk.", 404);
+        const landed = await this.moveBackByHeader(client, hint.messageIdHeader, action === "not_spam" ? ["junk"] : ["trash", "junk"], destination);
+        return landed.id ? landed : undefined;
+      }
       if (destination.id === folder.id) return;
     }
     const lock = await client.getMailboxLock(folder.id);
@@ -592,7 +633,7 @@ class ImapAdapter implements MailAdapter {
       else if (action === "unread") await client.messageFlagsRemove(uid, ["\\Seen"], { uid: true });
       else if (action === "flag") await client.messageFlagsAdd(uid, ["\\Flagged"], { uid: true });
       else if (action === "unflag") await client.messageFlagsRemove(uid, ["\\Flagged"], { uid: true });
-      else await this.moveMessage(client, uid, destination!.id);
+      else return this.landing(await this.moveMessage(client, uid, destination!.id), uid, destination!);
     } finally {
       lock.release();
     }
@@ -605,11 +646,8 @@ class ImapAdapter implements MailAdapter {
       const [, validity, uid] = id.split(":");
       if (!client.mailbox || String(client.mailbox.uidValidity) !== validity)
         throw new MailAccountError("Mailbox changed. Synchronize before retrying.", 409);
-      const result = await this.moveMessage(client, uid, destination.id);
       // With UIDPLUS the server says where the message landed, so the copy is known before the next sync.
-      const landed = result ? result.uidMap?.get(Number(uid)) : undefined;
-      if (result && landed && result.uidValidity !== undefined)
-        return Buffer.from(destination.id).toString("base64url") + ":" + result.uidValidity + ":" + landed;
+      return this.landing(await this.moveMessage(client, uid, destination.id), uid, destination)?.id;
     } finally {
       lock.release();
     }

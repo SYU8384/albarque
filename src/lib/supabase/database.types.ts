@@ -3692,6 +3692,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      "email_mailbox_actions": {
+        Row: {
+          "id": string;
+          "user_id": string;
+          "account_id": string;
+          "message_id": string;
+          "action_group": string;
+          "action": string;
+          "folder_id": string | null;
+          "attempts": number;
+          "last_error": string | null;
+          "next_attempt_at": string;
+          "created_at": string;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "user_id": string;
+          "account_id": string;
+          "message_id": string;
+          "action_group": string;
+          "action": string;
+          "folder_id"?: string | null;
+          "attempts"?: number;
+          "last_error"?: string | null;
+          "next_attempt_at"?: string;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "user_id"?: string;
+          "account_id"?: string;
+          "message_id"?: string;
+          "action_group"?: string;
+          "action"?: string;
+          "folder_id"?: string | null;
+          "attempts"?: number;
+          "last_error"?: string | null;
+          "next_attempt_at"?: string;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Relationships: [];
+      };
       "email_provider_messages": {
         Row: {
           "id": string;
