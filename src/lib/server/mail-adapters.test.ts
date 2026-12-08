@@ -16,7 +16,7 @@ const account = {
 } as StoredMailAccount;
 describe("provider adapter checkpoints", () => {
   afterEach(() => vi.unstubAllGlobals());
-  it("Graph scans unfiltered metadata and fetches MIME only inside import window", async () => {
+  it("Graph asks only for the import window and fetches MIME only inside it", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(
@@ -37,7 +37,7 @@ describe("provider adapter checkpoints", () => {
         {},
         "2026-10-01",
       );
-    expect(fetch.mock.calls[0][0]).not.toContain("$filter");
+    expect(decodeURIComponent(fetch.mock.calls[0][0])).toContain("$filter=receivedDateTime ge 2026-10-01T00:00:00.000Z");
     expect(fetch.mock.calls[0][1].headers.Prefer).toContain("ImmutableId");
     expect(batch.items).toHaveLength(1);
     expect(batch.items[0].id).toBe("new");
@@ -203,7 +203,27 @@ describe("Gmail bounded history continuation", () => {
   });
 });
 
-it.each(["DRAFT","SPAM","TRASH"])("skips Gmail %s history records and still advances the checkpoint",async label=>{
+it.each(["SPAM","TRASH"])("marks Gmail %s history records as removed and still advances the checkpoint",async label=>{
+ const fetch=vi.fn(async(url:string)=>url.includes("/history?")?Response.json({history:[{messages:[{id:"excluded"},{id:"sent"}]}],historyId:"finished"}):Response.json(url.includes("/messages/excluded?")?{raw:Buffer.from("From: owner@example.com\r\n\r\nExcluded body").toString("base64url"),labelIds:[label],internalDate:String(Date.parse("2026-10-17"))}:{raw:Buffer.from("From: owner@example.com\r\n\r\nSent reply").toString("base64url"),labelIds:["SENT"],internalDate:String(Date.parse("2026-10-17"))}));
+ vi.stubGlobal("fetch",fetch);
+ try{
+  const adapter=await createMailAdapter({...account,provider:"gmail",transport:"gmail_api"});
+  const batch=await adapter.batch({id:"all",name:"Mail",role:"all"},{historyId:"before"},"2026-10-01");
+  expect(batch.items.map(m=>[m.id,m.removed===true,Boolean(m.raw)])).toEqual([["excluded",true,false],["sent",false,true]]);
+  expect(batch.cursor).toEqual({historyId:"finished"});
+ }finally{vi.unstubAllGlobals();}
+});
+it("asks Gmail only for labels of mail already stored",async()=>{
+ const fetch=vi.fn(async(url:string)=>url.includes("/history?")?Response.json({history:[{messages:[{id:"stored"}]}],historyId:"finished"}):Response.json({labelIds:["INBOX"],threadId:"t1",internalDate:String(Date.parse("2026-10-17"))}));
+ vi.stubGlobal("fetch",fetch);
+ try{
+  const adapter=await createMailAdapter({...account,provider:"gmail",transport:"gmail_api"});
+  const batch=await adapter.batch({id:"all",name:"Mail",role:"all"},{historyId:"before"},"2026-10-01",async()=>new Set(["stored"]));
+  expect(fetch.mock.calls.some(([url])=>String(url).includes("/messages/stored?format=minimal"))).toBe(true);
+  expect(batch.items).toEqual([{id:"stored",flags:["INBOX"],read:true,threadId:"t1"}]);
+ }finally{vi.unstubAllGlobals();}
+});
+it.each(["DRAFT"])("skips Gmail %s history records and still advances the checkpoint",async label=>{
  const fetch=vi.fn(async(url:string)=>url.includes("/history?")?Response.json({history:[{messages:[{id:"excluded"},{id:"sent"}]}],historyId:"finished"}):Response.json(url.includes("/messages/excluded?")?{raw:Buffer.from("From: owner@example.com\r\n\r\nExcluded body").toString("base64url"),labelIds:[label],internalDate:String(Date.parse("2026-10-17"))}:{raw:Buffer.from("From: owner@example.com\r\n\r\nSent reply").toString("base64url"),labelIds:["SENT"],internalDate:String(Date.parse("2026-10-17"))}));
  vi.stubGlobal("fetch",fetch);
  try{

@@ -1,4 +1,14 @@
 {
+  "mailboxViews": {
+    "inbox": "受信トレイ",
+    "drafts": "下書き",
+    "sent": "送信済み",
+    "spam": "迷惑メール",
+    "trash": "ゴミ箱",
+    "emptyTrash": "ゴミ箱を空にする",
+    "pickerLabel": "メールボックスの表示：{view}",
+    "views": "メールボックスの表示"
+  },
   "mute": {
     "mute": "ミュート",
     "unmute": "ミュートを解除",

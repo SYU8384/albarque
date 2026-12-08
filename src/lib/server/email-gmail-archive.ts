@@ -57,6 +57,18 @@ export async function closeMailRemovedFromOutlookInbox(userId: string, messageId
   return closeMailLeftInbox(userId, "id", messageIds, "Moved out of the Inbox in Outlook.", db);
 }
 
+/**
+ * Mail that left the provider's Inbox in the provider's own apps, for any connected account:
+ * Gmail (lost the INBOX label, or went to Trash or Spam), Outlook (removed from the Inbox folder)
+ * and IMAP (gone from INBOX). The ids are Albarque message ids.
+ */
+export async function closeMailRemovedFromProviderInbox(userId: string, transport: string, messageIds: string[], db: Db = createSupabaseAdmin()) {
+  const reason = transport === "gmail_api" ? "Archived in Gmail."
+    : transport === "graph" ? "Moved out of the Inbox in Outlook."
+    : "Moved out of the Inbox in another email app.";
+  return closeMailLeftInbox(userId, "id", messageIds, reason, db);
+}
+
 async function closeMailLeftInbox(userId: string, column: "gmail_message_id" | "id", ids: string[], reason: string, db: Db) {
   let closed = 0;
   for (let offset = 0; offset < ids.length; offset += CHUNK) {

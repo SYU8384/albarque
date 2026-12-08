@@ -5,6 +5,7 @@ import { mailCapabilities, type MailCapabilities } from "@/lib/email-accounts";
 import type { ImapFlow } from "imapflow";
 import { connectImap } from "./mail-imap-connection";
 import nodemailer from "nodemailer";
+import { randomUUID } from "node:crypto";
 import { resolveMailEndpoint } from "./mail-network";
 import {
   accountCredentials,
@@ -38,8 +39,18 @@ export function mailSearchText(query: string) {
   return query.replace(/["\\\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200).trim();
 }
 /** `oversized` counts messages left out because they exceed the import size limit. */
-export type MailBatch = { items: MailItem[]; cursor: Record<string, unknown>; oversized?: number };
+export type MailBatch = {
+  items: MailItem[];
+  cursor: Record<string, unknown>;
+  oversized?: number;
+  /** More mail is waiting in this folder right now; another batch can follow straight away. */
+  more?: boolean;
+};
+/** Which provider IDs are already stored, so their MIME is not downloaded again. */
+export type KnownMailIds = (ids: string[]) => Promise<Set<string>>;
 export type MailSend = {
+  /** The name shown beside the address in From. */
+  fromName?: string | null;
   highPriority?: boolean;
   to: string[];
   cc: string[];
@@ -62,7 +73,6 @@ export type MailSend = {
    */
   icalEvent?: { method: "REPLY"; filename?: string; content: string };
 };
-/** flag, unflag, spam, not_spam and restore are mirrored only for Outlook (Graph) accounts. */
 export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore";
 export type MailingListBatch = {
  items: Array<{id:string; sender:string; receivedAt:string; messageHeaderId?:string; metadata:MailingListMetadata}>;
@@ -76,6 +86,7 @@ export interface MailAdapter {
     folder: MailFolder,
     cursor: Record<string, unknown>,
     since: string,
+    known?: KnownMailIds,
   ): Promise<MailBatch>;
   send(
     message: MailSend,
@@ -140,11 +151,6 @@ export class MailSendNotSent extends Error {
 function isProviderRejection(error: unknown) {
   return error instanceof MailAccountError && typeof error.providerStatus === "number" &&
     error.providerStatus >= 400 && error.providerStatus < 500;
-}
-const BASIC_MAIL_ACTIONS = new Set<MailAction>(["read", "unread", "archive", "trash"]);
-function requireBasicMailAction(action: MailAction) {
-  if (!BASIC_MAIL_ACTIONS.has(action))
-    throw new MailAccountError("This mailbox does not support this action.", 409);
 }
 /** Microsoft Graph accepts at most 20 requests in one JSON batch. */
 const GRAPH_BATCH_LIMIT = 20;
@@ -261,6 +267,20 @@ export async function createMailAdapter(
     ? new GmailAdapter(token, senderEmail)
     : new GraphAdapter(token, account.email, credentialsReadOnly(credentials));
 }
+/** SMTP servers that file sent mail in the mailbox themselves. */
+const SERVERS_THAT_SAVE_SENT = new Set(["smtp.gmail.com", "smtp.office365.com", "smtp-mail.outlook.com", "smtp.mail.yahoo.com"]);
+/** Usual folder names, lower case, for servers that do not mark special-use folders. */
+const IMAP_FOLDER_NAMES: Record<"archive" | "trash" | "junk" | "inbox", string[]> = {
+  archive: ["archive", "archives", "已归档", "归档", "アーカイブ"],
+  trash: ["trash", "deleted items", "deleted messages", "deleted", "已删除", "ゴミ箱"],
+  junk: ["junk", "spam", "junk e-mail", "junk email", "bulk mail", "垃圾邮件", "迷惑メール"],
+  inbox: ["inbox"],
+};
+/** The From header: the account's name when one is set, else the bare address. */
+export function fromHeader(address: string, name?: string | null) {
+  const trimmed = name?.replace(/[\r\n]+/g, " ").trim();
+  return trimmed ? { name: trimmed, address } : address;
+}
 class ImapAdapter implements MailAdapter {
   capabilities = mailCapabilities("imap_smtp");
   private client?: ImapFlow;
@@ -327,15 +347,22 @@ class ImapAdapter implements MailAdapter {
       const mailbox = client.mailbox;
       if (!mailbox) throw new Error("Mailbox unavailable.");
       const validity = String(mailbox.uidValidity);
+      const sameMailbox = cursor.uidValidity === validity;
       const all =
         (await client.search({ since: new Date(since) }, { uid: true })) || [];
-      const after =
-        cursor.uidValidity === validity ? Number(cursor.after ?? 0) : 0;
-      const next = all
-        .filter((uid) => uid > after)
-        .sort((a, b) => a - b)
-        .slice(0, 20);
+      const previous = Array.isArray(cursor.knownUids)
+        ? (cursor.knownUids as number[])
+        : [];
+      // `after` is the highest UID already imported. Older cursors reset it to 0 once they had
+      // caught up; their known UIDs say how far they got.
+      let after = sameMailbox ? Number(cursor.after ?? 0) : 0;
+      if (sameMailbox && !after && cursor.caughtUp !== false && previous.length)
+        after = Math.max(...previous);
+      const pending = all.filter((uid) => uid > after).sort((a, b) => a - b);
+      const next = pending.slice(0, 20);
       const items: MailItem[] = [];
+      const itemId = (uid: number, uidValidity = validity) =>
+        Buffer.from(folder.id).toString("base64url") + ":" + uidValidity + ":" + uid;
       let totalBytes = 0,
         oversized = 0,
         lastUid = after;
@@ -354,7 +381,7 @@ class ImapAdapter implements MailAdapter {
           // One oversized message must not hold back everything after it.
           if (message.source.length >= 25 * 1024 * 1024) {
             oversized++;
-            lastUid = message.uid;
+            lastUid = Math.max(lastUid, message.uid);
             continue;
           }
           if (
@@ -363,14 +390,9 @@ class ImapAdapter implements MailAdapter {
           )
             break;
           totalBytes += message.source.length;
-          lastUid = message.uid;
+          lastUid = Math.max(lastUid, message.uid);
           items.push({
-            id:
-              Buffer.from(folder.id).toString("base64url") +
-              ":" +
-              validity +
-              ":" +
-              message.uid,
+            id: itemId(message.uid),
             raw: message.source,
             flags: [...(message.flags ?? [])],
             read: message.flags ? message.flags.has("\\Seen") : undefined,
@@ -379,33 +401,50 @@ class ImapAdapter implements MailAdapter {
               : undefined,
           });
         }
-      const previous = Array.isArray(cursor.knownUids)
-        ? (cursor.knownUids as number[])
-        : [];
-      const reset = cursor.uidValidity && cursor.uidValidity !== validity;
+      // Read and flag changes on mail already imported: flags only, never the message again.
+      // With CONDSTORE only the messages changed since the last pass are asked for.
+      const modseq = mailbox.highestModseq;
+      const known = all.filter((uid) => uid <= after);
+      const unchanged =
+        sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" &&
+        cursor.highestModseq !== "0" && String(modseq) === cursor.highestModseq;
+      if (known.length && !unchanged) {
+        const changedSince =
+          sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" && cursor.highestModseq !== "0"
+            ? BigInt(cursor.highestModseq)
+            : undefined;
+        const knownSet = new Set(known);
+        for await (const message of client.fetch(
+          known,
+          { flags: true, uid: true },
+          { uid: true, ...(changedSince !== undefined ? { changedSince } : {}) },
+        )) {
+          if (!knownSet.has(message.uid)) continue;
+          items.push({
+            id: itemId(message.uid),
+            flags: [...(message.flags ?? [])],
+            read: message.flags ? message.flags.has("\\Seen") : undefined,
+          });
+        }
+      }
+      const reset = cursor.uidValidity && !sameMailbox;
       for (const uid of previous.filter((uid) => reset || !all.includes(uid)))
         items.push({
-          id:
-            Buffer.from(folder.id).toString("base64url") +
-            ":" +
-            (reset ? String(cursor.uidValidity) : validity) +
-            ":" +
-            uid,
+          id: itemId(uid, reset ? String(cursor.uidValidity) : validity),
           flags: [],
           removed: true,
         });
+      const remaining = pending.filter((uid) => uid > lastUid).length;
       return {
         items,
         ...(oversized ? { oversized } : {}),
+        more: remaining > 0,
         cursor: {
           uidValidity: validity,
-          after:
-            next.length &&
-            (next.length === 20 || lastUid < next[next.length - 1])
-              ? lastUid
-              : 0,
+          after: lastUid,
+          caughtUp: remaining === 0,
           knownUids: all,
-          highestModseq: String(mailbox.highestModseq ?? 0),
+          highestModseq: String(modseq ?? 0),
         },
       };
     } finally {
@@ -456,29 +495,90 @@ class ImapAdapter implements MailAdapter {
   }
   async send(m: MailSend) {
     const smtp = await smtpClient(this.credentials);
+    const message = {
+      from: fromHeader(this.email, m.fromName),
+      to: m.to,
+      cc: m.cc,
+      bcc: m.bcc,
+      subject: m.subject,
+      ...(m.highPriority ? { priority: "high" as const } : {}),
+      text: m.text,
+      html: m.html,
+      inReplyTo: m.inReplyTo,
+      references: m.references,
+      attachments: m.attachments.map((a) => ({ ...a, cid: a.contentId })),
+      ...(m.icalEvent ? { icalEvent: m.icalEvent } : {}),
+      messageId: `<${randomUUID()}@${this.email.split("@")[1] || "albarque.invalid"}>`,
+      date: new Date(),
+    };
+    let id: string;
     try {
-      const result = await smtp.sendMail({
-        from: this.email,
-        to: m.to,
-        cc: m.cc,
-        bcc: m.bcc,
-        subject: m.subject,
-        ...(m.highPriority ? { priority: "high" as const } : {}),
-        text: m.text,
-        html: m.html,
-        inReplyTo: m.inReplyTo,
-        references: m.references,
-        attachments: m.attachments.map((a) => ({ ...a, cid: a.contentId })),
-        ...(m.icalEvent ? { icalEvent: m.icalEvent } : {}),
-      });
-      return { id: result.messageId, accepted: true };
+      const result = await smtp.sendMail(message);
+      id = result.messageId;
     } finally {
       smtp.close();
     }
+    // SMTP never files a copy in Sent; most IMAP hosts expect the client to. Best effort only:
+    // the message has already gone, so a failure here must not read as a failed send.
+    try {
+      await this.saveToSent(message);
+    } catch {
+      console.warn("[mail-send] Sent copy was not saved to the mailbox.");
+    }
+    return { id, accepted: true };
+  }
+  /** Files a copy of a sent message in the Sent folder unless the server already did. */
+  private async saveToSent(message: Parameters<ReturnType<typeof nodemailer.createTransport>["sendMail"]>[0] & { messageId: string }) {
+    if (SERVERS_THAT_SAVE_SENT.has((this.credentials.smtpHost ?? "").toLowerCase())) return;
+    const client = await this.connected();
+    const sent = (await this.folders()).find((folder) => folder.role === "sent");
+    if (!sent) return;
+    // Some servers file SMTP mail themselves; give them a moment, then look before adding a second copy.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const lock = await client.getMailboxLock(sent.id);
+    try {
+      const found = await client.search({ header: { "message-id": message.messageId } }, { uid: true });
+      if (found && found.length) return;
+      const built = await nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" }).sendMail(message);
+      await client.append(sent.id, built.message as Buffer, ["\\Seen"], message.date as Date);
+    } finally {
+      lock.release();
+    }
+  }
+  /** The folder for a role, by special-use flag first, then by its usual names. */
+  private async folderFor(role: "archive" | "trash" | "junk" | "inbox") {
+    const folders = await this.folders();
+    const byRole = folders.find((f) => f.role === role || (role === "junk" && f.role === "spam"));
+    if (byRole) return byRole;
+    const names = IMAP_FOLDER_NAMES[role];
+    return folders.find((f) => names.includes(f.name.toLowerCase()) || names.includes(f.id.toLowerCase().replace(/^inbox[./]/, "")));
+  }
+  private async moveMessage(client: ImapFlow, uid: string, destination: string) {
+    if (client.capabilities.has("MOVE")) {
+      await client.messageMove(uid, destination, { uid: true });
+      return;
+    }
+    // Without MOVE: copy, then remove only this message from the source folder.
+    if (!client.capabilities.has("UIDPLUS"))
+      throw new MailAccountError("This mailbox does not support this action safely.", 409);
+    await client.messageCopy(uid, destination, { uid: true });
+    await client.messageDelete(uid, { uid: true });
   }
   async action(folder: MailFolder, id: string, action: MailAction) {
-    requireBasicMailAction(action);
     const client = await this.connected();
+    let destination: MailFolder | undefined;
+    if (action === "archive" || action === "trash" || action === "spam" || action === "not_spam" || action === "restore") {
+      const role = action === "archive" ? "archive" : action === "trash" ? "trash" : action === "spam" ? "junk" : "inbox";
+      destination = await this.folderFor(role);
+      if (!destination && role === "archive") {
+        // Many hosts have no Archive folder until a client makes one.
+        try { await client.mailboxCreate("Archive"); } catch { /* It may already exist under another case. */ }
+        destination = await this.folderFor("archive");
+      }
+      if (!destination)
+        throw new MailAccountError("This mailbox has no folder for this action.", 409);
+      if (destination.id === folder.id) return;
+    }
     const lock = await client.getMailboxLock(folder.id);
     try {
       const [, validity, uid] = id.split(":");
@@ -487,22 +587,37 @@ class ImapAdapter implements MailAdapter {
           "Mailbox changed. Synchronize before retrying.",
           409,
         );
-      if (action === "read" || action === "unread") {
-        if (action === "read")
-          await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
-        else await client.messageFlagsRemove(uid, ["\\Seen"], { uid: true });
-      } else {
-        const role = action === "trash" ? "trash" : "archive";
-        const destination = (await this.folders()).find((f) => f.role === role);
-        if (!destination || !client.capabilities.has("MOVE"))
-          throw new MailAccountError(
-            "This mailbox does not support this action safely.",
-            409,
-          );
-        await client.messageMove(uid, destination.id, { uid: true });
-      }
+      if (action === "read") await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+      else if (action === "unread") await client.messageFlagsRemove(uid, ["\\Seen"], { uid: true });
+      else if (action === "flag") await client.messageFlagsAdd(uid, ["\\Flagged"], { uid: true });
+      else if (action === "unflag") await client.messageFlagsRemove(uid, ["\\Flagged"], { uid: true });
+      else await this.moveMessage(client, uid, destination!.id);
     } finally {
       lock.release();
+    }
+  }
+  async batchReadState(ids: string[], action: "read" | "unread") {
+    const client = await this.connected();
+    const byFolder = new Map<string, { validity: string; uids: string[] }>();
+    for (const id of ids) {
+      const [encoded, validity, uid] = id.split(":");
+      const folder = Buffer.from(encoded, "base64url").toString();
+      const entry = byFolder.get(folder) ?? { validity, uids: [] };
+      if (entry.validity !== validity) throw new MailAccountError("Mailbox changed. Synchronize before retrying.", 409);
+      entry.uids.push(uid);
+      byFolder.set(folder, entry);
+    }
+    for (const [folder, entry] of byFolder) {
+      const lock = await client.getMailboxLock(folder);
+      try {
+        if (!client.mailbox || String(client.mailbox.uidValidity) !== entry.validity)
+          throw new MailAccountError("Mailbox changed. Synchronize before retrying.", 409);
+        const range = entry.uids.join(",");
+        if (action === "read") await client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
+        else await client.messageFlagsRemove(range, ["\\Seen"], { uid: true });
+      } finally {
+        lock.release();
+      }
     }
   }
   async close() {
@@ -553,12 +668,20 @@ export class GraphAdapter implements MailAdapter {
       "junkemail",
       "drafts",
     ]) {
-      const data = await (
-        await api(
-          this.token,
-          `https://graph.microsoft.com/v1.0/me/mailFolders/${role}?$select=id`,
-        )
-      ).json();
+      let data: { id?: string };
+      try {
+        data = await (
+          await api(
+            this.token,
+            `https://graph.microsoft.com/v1.0/me/mailFolders/${role}?$select=id`,
+          )
+        ).json();
+      } catch (error) {
+        // A mailbox can lack a well-known folder (often Archive) until it is first used.
+        if (error instanceof MailAccountError && error.status === 404) continue;
+        throw error;
+      }
+      if (!data.id) continue;
       roles[data.id] =
         (
           {
@@ -607,8 +730,11 @@ export class GraphAdapter implements MailAdapter {
     folder: MailFolder,
     cursor: Record<string, unknown>,
     since: string,
+    known?: KnownMailIds,
   ): Promise<MailBatch> {
-    const initial = `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(folder.id)}/messages/delta?$select=id,receivedDateTime,isRead,internetMessageId&$top=20`;
+    // Only the import window: without the filter a first sync pages through the whole folder.
+    const sinceFilter = encodeURIComponent(`receivedDateTime ge ${new Date(since).toISOString()}`);
+    const initial = `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(folder.id)}/messages/delta?$select=id,receivedDateTime,isRead,internetMessageId&$filter=${sinceFilter}&$top=20`;
     let messages: Array<{
       id: string;
       receivedDateTime?: string;
@@ -648,7 +774,19 @@ export class GraphAdapter implements MailAdapter {
     let processed = 0,
       oversized = 0,
       totalBytes = 0;
+    const stored = known ? await known(messages.filter((message) => !message["@removed"]).map((message) => message.id)) : new Set<string>();
     for (const message of messages) {
+      if (!message["@removed"] && stored.has(message.id)) {
+        // A change to mail already imported (read state, a move back): the delta row says enough.
+        processed++;
+        items.push({
+          id: message.id,
+          flags: message.isRead ? ["\\Seen"] : [],
+          read: typeof message.isRead === "boolean" ? message.isRead : undefined,
+          receivedAt: message.receivedDateTime,
+        });
+        continue;
+      }
       if (message["@removed"]) {
         items.push({ id: message.id, flags: [], removed: true });
         processed++;
@@ -688,6 +826,7 @@ export class GraphAdapter implements MailAdapter {
     return {
       items,
       ...(oversized ? { oversized } : {}),
+      more: processed < messages.length || typeof resume.url === "string" && !resume.url.includes("deltatoken="),
       cursor:
         processed < messages.length
           ? { pendingMessages: messages.slice(processed), resume }
@@ -703,7 +842,7 @@ export class GraphAdapter implements MailAdapter {
       newline: "windows",
     });
     const mime = await transport.sendMail({
-      from: this.email,
+      from: fromHeader(this.email, m.fromName),
       to: m.to,
       cc: m.cc,
       bcc: m.bcc,
@@ -860,6 +999,18 @@ export class GraphAdapter implements MailAdapter {
   }
   async close() {}
 }
+/** The label changes that carry each mailbox action to Gmail. */
+const GMAIL_ACTION_LABELS: Record<MailAction, { addLabelIds: string[]; removeLabelIds: string[] }> = {
+  read: { addLabelIds: [], removeLabelIds: ["UNREAD"] },
+  unread: { addLabelIds: ["UNREAD"], removeLabelIds: [] },
+  archive: { addLabelIds: [], removeLabelIds: ["INBOX"] },
+  trash: { addLabelIds: ["TRASH"], removeLabelIds: [] },
+  flag: { addLabelIds: ["STARRED"], removeLabelIds: [] },
+  unflag: { addLabelIds: [], removeLabelIds: ["STARRED"] },
+  spam: { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] },
+  not_spam: { addLabelIds: ["INBOX"], removeLabelIds: ["SPAM"] },
+  restore: { addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] },
+};
 class GmailAdapter implements MailAdapter {
   capabilities = mailCapabilities("gmail_api");
   constructor(
@@ -890,6 +1041,7 @@ class GmailAdapter implements MailAdapter {
     _folder: MailFolder,
     cursor: Record<string, unknown>,
     since: string,
+    known?: KnownMailIds,
   ): Promise<MailBatch> {
     const base = "https://gmail.googleapis.com/gmail/v1/users/me";
     let ids: string[] = [],
@@ -945,13 +1097,15 @@ class GmailAdapter implements MailAdapter {
     let processed = 0,
       oversized = 0,
       totalBytes = 0;
+    const stored = known ? await known(ids.slice(0, 20)) : new Set<string>();
     for (const id of ids.slice(0, 20)) {
       let msg;
       try {
+        // Mail already imported only needs its labels; the message itself is not downloaded again.
         msg = await (
           await api(
             this.token,
-            base + `/messages/${encodeURIComponent(id)}?format=raw`,
+            base + `/messages/${encodeURIComponent(id)}?format=${stored.has(id) ? "minimal" : "raw"}`,
           )
         ).json();
       } catch (error) {
@@ -962,8 +1116,19 @@ class GmailAdapter implements MailAdapter {
         }
         throw error;
       }
-      // History and resumed IDs can include drafts/spam/trash despite the initial query.
-      if ((msg.labelIds ?? []).some((label: string) => ["DRAFT", "SPAM", "TRASH"].includes(label))) {
+      const labels: string[] = msg.labelIds ?? [];
+      // Mail moved to Trash or Spam in Gmail leaves the mailbox here too. Drafts are never imported.
+      if (labels.includes("SPAM") || labels.includes("TRASH")) {
+        items.push({ id, flags: labels, removed: true });
+        processed++;
+        continue;
+      }
+      if (labels.includes("DRAFT")) {
+        processed++;
+        continue;
+      }
+      if (stored.has(id)) {
+        items.push({ id, flags: labels, read: gmailLabelsRead(labels), threadId: msg.threadId });
         processed++;
         continue;
       }
@@ -997,6 +1162,7 @@ class GmailAdapter implements MailAdapter {
     return {
       items,
       ...(oversized ? { oversized } : {}),
+      more: ids.length > processed || "page" in resume || "historyPage" in resume,
       cursor:
         ids.length > processed
           ? { pendingIds: ids.slice(processed), resume }
@@ -1006,9 +1172,9 @@ class GmailAdapter implements MailAdapter {
   async send(m: MailSend) {
     return {
       id: await sendGmailApiMessage({
+        ...(({ fromName: _name, ...rest }) => rest)(m),
         accessToken: this.token,
-        from: this.email,
-        ...m,
+        from: fromHeader(this.email, m.fromName),
       }),
       accepted: true,
     };
@@ -1066,11 +1232,7 @@ class GmailAdapter implements MailAdapter {
   }
 
   async action(_folder: MailFolder, id: string, action: MailAction) {
-    requireBasicMailAction(action);
-    const removeLabelIds =
-      action === "read" ? ["UNREAD"] : action === "archive" ? ["INBOX"] : [];
-    const addLabelIds =
-      action === "unread" ? ["UNREAD"] : action === "trash" ? ["TRASH"] : [];
+    const { addLabelIds, removeLabelIds } = GMAIL_ACTION_LABELS[action];
     await api(
       this.token,
       `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`,

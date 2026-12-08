@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { ensureEmailRoute } from "./email-connectors";
 import { routeInboundEmail } from "./email-inbound-routing";
-import { closeMailRemovedFromOutlookInbox } from "./email-gmail-archive";
+import { closeMailRemovedFromProviderInbox } from "./email-gmail-archive";
+import { notifyNewMail, type ArrivedMail } from "./mail-notifications";
 import { createMailAdapter, type MailItem } from "./mail-adapters";
 import {
   claimMailAccount,
@@ -281,6 +282,24 @@ export async function loadExistingProviderMessageIds(userId: string, accountId: 
   }
   return existing;
 }
+/** A pass ends its extra batches here, well inside the 90-second mailbox lease. */
+const SYNC_TIME_BUDGET_MS = 40_000;
+/** Batches in a row for one folder while it still has mail waiting (a first import, a burst). */
+const MAX_BATCHES_PER_FOLDER = 5;
+
+/** Errors that concern the whole account, not one folder: sign-in, a lost lease, a limit. */
+function accountWideFailure(error: unknown) {
+  if (error instanceof MailAccountError && [401, 403, 429].includes(error.status)) return true;
+  if (typeof error === "object" && error !== null && "authenticationFailed" in error && error.authenticationFailed === true) return true;
+  return error instanceof Error && error.message === "Mailbox batch commit rejected.";
+}
+
+/** Mail already stored that the provider says is no longer in its Inbox. */
+function leftProviderInbox(transport: string, role: string, item: MailItem) {
+  if (transport === "gmail_api") return item.removed === true || !item.flags.includes("INBOX");
+  return role === "inbox" && item.removed === true;
+}
+
 export async function syncMailAccount(userId: string, id: string) {
   requireMailAccounts();
   const { account, leaseId } = await claimMailAccount(userId, id);
@@ -347,59 +366,91 @@ export async function syncMailAccount(userId: string, id: string) {
       .eq("user_id", userId)
       .eq("account_id", id)
       .not("role", "in", "(trash,junk,spam,drafts,removed)")
-      .order("last_sync_at", { ascending: true, nullsFirst: true })
-      .limit(1);
+      .order("last_sync_at", { ascending: true, nullsFirst: true });
     if (error) throw new Error("Unable to load folders.");
+    // The Inbox is read on every pass; the other folders take turns behind it.
+    const isInbox = (folder: { role: string }) => folder.role === "inbox" || folder.role === "all";
+    const plan = [
+      ...(stored ?? []).filter(isInbox),
+      ...(stored ?? []).filter((folder) => !isInbox(folder)).slice(0, 1),
+    ];
+    const deadline = Date.now() + SYNC_TIME_BUDGET_MS;
+    const knownIds = async (providerIds: string[]) =>
+      new Set((await loadExistingProviderMessageIds(userId, id, providerIds, db)).keys());
     let imported = 0;
-    for (const folder of stored ?? []) {
-      phase = "batch_read";
-      const batch = await adapter.batch(
-        { id: folder.provider_id, name: folder.name, role: folder.role },
-        folder.cursor,
-        account.import_since,
-      );
-      // The message stays in the provider mailbox; say so instead of stalling the folder on it.
-      if (batch.oversized) console.warn("[mail-sync] oversized messages skipped", { accountId: id, count: batch.oversized });
-      phase = "message_lookup";
-      const existing = await loadExistingProviderMessageIds(userId, id, batch.items.map(item => item.id), db);
-      const mappings = [];
-      for (const item of batch.items) {
-        phase = "message_import";
-        const old = existing.get(item.id);
-        const messageId = item.removed
-          ? old
-          : (old ??
-            (await importAccountMail(account, item, folder.role)));
-        if (!messageId) continue;
-        existing.set(item.id, messageId);
-        mappings.push({
-          provider_id: item.id,
-          message_id: messageId,
-          flags: item.flags,
-          // om_commit_mail_batch follows later read changes for accounts with mailbox actions on.
-          read: item.removed ? null : (item.read ?? null),
-          removed: item.removed ?? false,
-        });
-        if (!old && !item.removed) imported++;
-      }
-      phase = "batch_commit";
-      const { error: commitError } = await db.rpc("om_commit_mail_batch", {
-        p_account_id: id,
-        p_user_id: userId,
-        p_lease_id: leaseId,
-        p_generation: account.generation,
-        p_folder_id: folder.id,
-        p_cursor: batch.cursor,
-        p_mappings: mappings,
-      });
-      if (commitError) throw new Error("Mailbox batch commit rejected.");
-      if (account.transport === "graph" && folder.role === "inbox") {
-        const leftInbox = mappings.filter(mapping => mapping.removed).map(mapping => mapping.message_id);
-        if (leftInbox.length) {
-          try { await closeMailRemovedFromOutlookInbox(userId, leftInbox, db); }
-          catch { console.error("[mail-sync] Outlook inbox removals were not closed", { accountId: id }); }
+    const arrived: ArrivedMail[] = [];
+    for (const folder of plan) {
+      try {
+        let cursor = folder.cursor as Record<string, unknown>;
+        for (let round = 0; round < MAX_BATCHES_PER_FOLDER; round++) {
+          phase = "batch_read";
+          const batch = await adapter.batch(
+            { id: folder.provider_id, name: folder.name, role: folder.role },
+            cursor ?? {},
+            account.import_since,
+            knownIds,
+          );
+          // The message stays in the provider mailbox; say so instead of stalling the folder on it.
+          if (batch.oversized) console.warn("[mail-sync] oversized messages skipped", { accountId: id, count: batch.oversized });
+          phase = "message_lookup";
+          const existing = await loadExistingProviderMessageIds(userId, id, batch.items.map(item => item.id), db);
+          const mappings = [];
+          const leftInbox: string[] = [];
+          for (const item of batch.items) {
+            phase = "message_import";
+            const old = existing.get(item.id);
+            // Flag-only items carry no message; one that was never imported has nothing to update.
+            const messageId = item.removed || !item.raw
+              ? old
+              : (old ?? (await importAccountMail(account, item, folder.role)));
+            if (!messageId) continue;
+            existing.set(item.id, messageId);
+            mappings.push({
+              provider_id: item.id,
+              message_id: messageId,
+              flags: item.flags,
+              // om_commit_mail_batch follows later read changes for accounts with mailbox actions on.
+              read: item.removed ? null : (item.read ?? null),
+              removed: item.removed ?? false,
+            });
+            if (!old && !item.removed) {
+              imported++;
+              if (isInbox(folder) && (folder.role !== "all" || item.flags.includes("INBOX")))
+                arrived.push({ messageId, receivedAt: item.receivedAt });
+            }
+            if (old && leftProviderInbox(account.transport, folder.role, item)) leftInbox.push(messageId);
+          }
+          phase = "batch_commit";
+          const { error: commitError } = await db.rpc("om_commit_mail_batch", {
+            p_account_id: id,
+            p_user_id: userId,
+            p_lease_id: leaseId,
+            p_generation: account.generation,
+            p_folder_id: folder.id,
+            p_cursor: batch.cursor,
+            p_mappings: mappings,
+          });
+          if (commitError) throw new Error("Mailbox batch commit rejected.");
+          cursor = batch.cursor;
+          if (leftInbox.length) {
+            // Mail archived, deleted or junked in the provider's own apps is handled; it leaves Needs action here too.
+            try { await closeMailRemovedFromProviderInbox(userId, account.transport, leftInbox, db); }
+            catch { console.error("[mail-sync] provider inbox removals were not closed", { accountId: id }); }
+          }
+          if (!batch.more || Date.now() > deadline) break;
         }
+      } catch (error) {
+        // One folder the server will not open must not stop the Inbox or the account.
+        if (isInbox(folder) || accountWideFailure(error)) throw error;
+        console.warn("[mail-sync] folder skipped", { accountId: id, ...mailSyncFailureMetadata(phase, error) });
+        await db.from("email_account_folders").update({ last_sync_at: new Date().toISOString() })
+          .eq("id", folder.id).eq("account_id", id).eq("user_id", userId);
       }
+      if (Date.now() > deadline) break;
+    }
+    if (arrived.length) {
+      try { await notifyNewMail(userId, account, arrived, db); }
+      catch { console.warn("[mail-sync] new-mail notification failed", { accountId: id }); }
     }
     phase = "sent_reconciliation";
     if (adapter.confirmSent) {

@@ -38,6 +38,8 @@ export type StoredMailAccount = MailAccount & {
   lease_until: string | null;
   legacy_connector_id: string | null;
   failure_count?: number;
+  display_name?: string | null;
+  notify_new_mail?: boolean | null;
 };
 export class MailAccountError extends Error {
   constructor(
@@ -138,6 +140,12 @@ export function accountCredentials(
     decryptSecret(account.encrypted_credentials),
   ) as MailCredentials;
 }
+/** A From name: one line, at most 120 characters, or nothing. */
+export function cleanDisplayName(value: unknown) {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120).trim();
+  return name || null;
+}
 export async function saveMailAccount(
   userId: string,
   provider: MailProvider,
@@ -145,6 +153,8 @@ export async function saveMailAccount(
   credentials: MailCredentials,
   accountId?: string,
   preferences?: MailAccountConnectPreferences,
+  /** The provider's name for the person, used as the From name until they choose another. */
+  providerName?: string,
 ) {
   requireMailAccounts(provider);
   email = email.trim().toLowerCase();
@@ -181,6 +191,7 @@ export async function saveMailAccount(
       enabled: preferences?.enabled !== false,
       ai_enabled: preferences?.aiEnabled === true,
       learning_source_enabled: false,
+      ...(cleanDisplayName(providerName) ? { display_name: cleanDisplayName(providerName) } : {}),
       ...(preferences?.importDays === 7 || preferences?.importDays === 14 || preferences?.importDays === 30
         ? { import_since: new Date(Date.now() - preferences.importDays * 86_400_000).toISOString() }
         : {}),

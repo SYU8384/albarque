@@ -22,8 +22,6 @@ async function claimForMessageAction(userId: string, accountId: string, action: 
   return claimMailAccount(userId, accountId);
 }
 
-const GRAPH_ONLY_ACTIONS = new Set<MailAction>(["flag", "unflag", "spam", "not_spam", "restore"]);
-
 type ReadAction = Extract<MailAction, "read" | "unread">;
 type ReadMessage = { id: string; account_id?: string | null };
 
@@ -137,8 +135,6 @@ export async function mirrorAccountMessageAction(
   const account = await loadMailAccount(userId, message.account_id);
   if (account.enabled === false || !account.sync_actions || account.transport === "legacy_smtp")
     return { localOnly: true };
-  // Flags, spam and restore are mirrored for Outlook only; Gmail and IMAP keep them local here.
-  if (GRAPH_ONLY_ACTIONS.has(action) && account.transport !== "graph") return { localOnly: true };
   requireMailAccounts(account.provider);
   const { data: mapping, error: mapError } = await db
     .from("email_provider_messages")
@@ -160,9 +156,9 @@ export async function mirrorAccountMessageAction(
   // message left to update. Its read state still belongs to Albarque.
   if (mapping.removed) {
     if (action === "read" || action === "unread" || action === "flag" || action === "unflag") return { localOnly: true };
-    // Graph immutable IDs survive a move, so mail that left the Inbox (often for
-    // Junk or Deleted Items, which are not synchronized) can still be moved back.
-    if (!(account.transport === "graph" && (action === "restore" || action === "not_spam")))
+    // Graph immutable IDs and Gmail message IDs survive a move, so mail that left the Inbox
+    // (often for Junk or Trash, which are not synchronized) can still be moved back.
+    if (!((account.transport === "graph" || account.transport === "gmail_api") && (action === "restore" || action === "not_spam")))
       throw new MailAccountError(
         "Synchronize this account before applying mailbox actions.",
         409,

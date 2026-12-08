@@ -17,7 +17,7 @@ import { OutboundSendFailure, type OutboundMessage, type OutboundSender, type Ou
 import { sendResendThreadedReply } from "./resend-outbound";
 import { decryptSecret, encryptSecret } from "./secret-crypto";
 import { sendThreadedReply } from "./smtp-relay";
-import type { createSupabaseAdmin } from "./supabase-admin";
+import { createSupabaseAdmin } from "./supabase-admin";
 
 type Db = ReturnType<typeof createSupabaseAdmin>;
 
@@ -51,6 +51,17 @@ function accountEnvelope(message: OutboundMessage): MailSend {
   };
 }
 
+/** The From name: the account's own, else the name on the user's profile, else none. Never blocks a send. */
+async function accountFromName(userId: string, account: StoredMailAccount) {
+  if (account.display_name?.trim()) return account.display_name.trim();
+  try {
+    const { data } = await createSupabaseAdmin().from("profiles").select("display_name").eq("user_id", userId).maybeSingle();
+    return typeof data?.display_name === "string" && data.display_name.trim() ? data.display_name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The draft's connected mailbox account, sent through its MailAdapter while holding the mailbox lease. */
 export function mailAccountSender(input: { userId: string; account: StoredMailAccount; fromEmail: string }): OutboundSender {
   const { userId, account, fromEmail } = input;
@@ -73,8 +84,9 @@ export function mailAccountSender(input: { userId: string; account: StoredMailAc
       try {
         adapter = await createMailAdapter(leased.account, fromEmail);
         contacted = true;
+        const fromName = await accountFromName(userId, leased.account);
         const result = await adapter.send(
-          { ...accountEnvelope(message), ...(message.icalEvent ? { icalEvent: message.icalEvent } : {}) },
+          { ...accountEnvelope(message), fromName, ...(message.icalEvent ? { icalEvent: message.icalEvent } : {}) },
           async preparedId => {
             prepared = accountSendReceipt(account.id, preparedId);
             await hooks.onPrepared?.(prepared);

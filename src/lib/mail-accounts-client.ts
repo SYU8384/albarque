@@ -21,7 +21,7 @@ export type MailAccountsPayload = {
 /** A whole-mailbox search: the matching messages as Inbox rows, and how many were new. */
 export type MailboxSearchPayload = { messages?: import("./email-types").InboxMessageListItem[]; imported?: number };
 /** What may be changed on one account in one request. */
-export type MailAccountPatch = Partial<{ enabled: boolean; aiEnabled: boolean; syncActions: boolean; importSince: string; recentTriageDays: RecentTriageDays }> & Record<string, unknown>;
+export type MailAccountPatch = Partial<{ enabled: boolean; aiEnabled: boolean; syncActions: boolean; notifyNewMail: boolean; displayName: string | null; importSince: string; recentTriageDays: RecentTriageDays }> & Record<string, unknown>;
 export type GmailSenderRecoveryBatch = { nextCursor?: string | null; cutoff?: string; scanned: number; updated: number; unavailable: number; done?: boolean };
 
 export type SmtpProfileSummary = {

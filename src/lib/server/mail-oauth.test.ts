@@ -404,7 +404,7 @@ describe("Microsoft mailbox address resolution", () => {
     await expect(start()()).resolves.toBe("existing-account");
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1][0]).toBe(
-      "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName,proxyAddresses",
+      "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName,proxyAddresses,displayName",
     );
     expect(service.saveMailAccount).toHaveBeenCalledWith(
       "owner",

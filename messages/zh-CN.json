@@ -1,4 +1,14 @@
 {
+  "mailboxViews": {
+    "inbox": "收件箱",
+    "drafts": "草稿",
+    "sent": "已发送",
+    "spam": "垃圾邮件",
+    "trash": "垃圾箱",
+    "emptyTrash": "清空垃圾箱",
+    "pickerLabel": "邮箱视图：{view}",
+    "views": "邮箱视图"
+  },
   "mute": {
     "mute": "静音",
     "unmute": "取消静音",

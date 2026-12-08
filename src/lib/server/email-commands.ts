@@ -65,6 +65,7 @@ export async function applyEmailMessageCommand(
     ? current.triage_disposition === "spam" ? "not_spam" : "restore"
     : command;
   await mirrorEmailMessageCommandToGmail(userId, current, lifecycleCommand);
+  if (head) await mirrorConversationCommand(userId, head, lifecycleCommand);
 
   let updated: EmailMessageRow;
   if (head) {
@@ -488,13 +489,58 @@ export async function reclassifyRoutedEmailMessage(userId: string, messageId: st
 
 export { patchForEmailMessageCommand };
 
+/**
+ * A conversation action reaches every incoming message of the conversation in the mailbox, not only
+ * its newest, so the thread leaves the provider's Inbox as a whole. The head has already been
+ * mirrored by the caller, which surfaces its failure; the others are best effort.
+ */
+export async function mirrorConversationCommand(
+  userId: string,
+  head: Pick<EmailMessageRow, "id">,
+  command: EmailMessageCommand,
+  db = createSupabaseAdmin(),
+): Promise<{ mirrored: number; failed: number }> {
+  if (process.env.ALBARQUE_MULTI_ACCOUNT_EMAIL !== "true") return { mirrored: 0, failed: 0 };
+  const action = CONVERSATION_MAILBOX_ACTIONS[command];
+  if (!action) return { mirrored: 0, failed: 0 };
+  const membership = await db.from("email_conversation_members").select("conversation_id")
+    .eq("user_id", userId).eq("message_id", head.id).maybeSingle();
+  if (membership.error || !membership.data) return { mirrored: 0, failed: 0 };
+  const members = await db.from("email_conversation_members").select("message_id")
+    .eq("user_id", userId).eq("conversation_id", (membership.data as { conversation_id: string }).conversation_id).limit(500);
+  if (members.error) return { mirrored: 0, failed: 0 };
+  const ids = ((members.data ?? []) as Array<{ message_id: string }>).map(row => row.message_id).filter(id => id !== head.id);
+  if (!ids.length) return { mirrored: 0, failed: 0 };
+  const rows = await db.from("email_messages").select("id")
+    .eq("user_id", userId).in("id", ids).eq("direction", "incoming").not("account_id", "is", null);
+  if (rows.error) return { mirrored: 0, failed: 0 };
+  let mirrored = 0, failed = 0;
+  for (const row of (rows.data ?? []) as Array<{ id: string }>) {
+    try {
+      const result = await mirrorAccountMessageAction(userId, row.id, action);
+      if (!result.localOnly) mirrored++;
+    } catch {
+      failed++;
+    }
+  }
+  if (failed) console.warn("[email-commands] some conversation messages were not updated in the mailbox", { failed });
+  return { mirrored, failed };
+}
+
+const CONVERSATION_MAILBOX_ACTIONS: Partial<Record<EmailMessageCommand, MailAction>> = {
+  archive: "archive",
+  mark_trash: "trash",
+  mark_spam: "spam",
+  not_spam: "not_spam",
+  restore: "restore",
+};
+
 export async function mirrorEmailMessageCommandToGmail(
   userId: string,
   current: EmailMessageRow,
   command: EmailMessageCommand
 ): Promise<void> {
   if(current.account_id && process.env.ALBARQUE_MULTI_ACCOUNT_EMAIL === "true") {
-    // Spam and restore reach the mailbox only for Outlook accounts; mirrorAccountMessageAction keeps them local elsewhere.
     const accountActions: Partial<Record<EmailMessageCommand, MailAction>> = {
       archive: "archive",
       mark_trash: "trash",
@@ -531,7 +577,7 @@ async function mirrorEmailMessageMarkerCommandToGmail(
   command: EmailMessageMarkerCommand
 ): Promise<void> {
   if(current.account_id && process.env.ALBARQUE_MULTI_ACCOUNT_EMAIL === "true") {
-    // Flags reach the mailbox only for Outlook accounts; pins stay in Albarque.
+    // Flags reach the mailbox as Outlook flags, Gmail stars and IMAP \\Flagged; pins stay in Albarque.
     if (command === "flag" || command === "unflag") await mirrorAccountMessageAction(userId, current.id, command);
     return;
   }

@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { normalizeAccountDraftingOverrides } from "@/lib/email-account-preferences";
 import { parseRecentTriageDays, requestRecentMailTriage } from "@/lib/server/email-recent-triage";
 import {
+  cleanDisplayName,
   disconnectMailAccount,
   loadMailAccount,
   mailAccountError,
@@ -46,7 +47,11 @@ export const PATCH = withRouteAuth(
       return NextResponse.json({ ok: true });
     }
     const update: Record<string, unknown> = {};
-    for (const [input, column] of Object.entries({ syncActions: "sync_actions", enabled: "enabled", aiEnabled: "ai_enabled", learningSourceEnabled: "learning_source_enabled" })) {
+    if ("displayName" in body) {
+      if (body.displayName !== null && typeof body.displayName !== "string") throw new MailAccountError("The name must be text.");
+      update.display_name = cleanDisplayName(body.displayName);
+    }
+    for (const [input, column] of Object.entries({ syncActions: "sync_actions", enabled: "enabled", aiEnabled: "ai_enabled", learningSourceEnabled: "learning_source_enabled", notifyNewMail: "notify_new_mail" })) {
       if (!(input in body)) continue;
       if (typeof body[input] !== "boolean") throw new MailAccountError("Account switches must be true or false.");
       update[column] = body[input];

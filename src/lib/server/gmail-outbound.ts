@@ -28,7 +28,7 @@ export async function sendGmailApiMessage({
   icalEvent
 }: {
   accessToken: string;
-  from: string;
+  from: string | { name: string; address: string };
   to: string | string[];
   cc?: string[];
   bcc?: string[];

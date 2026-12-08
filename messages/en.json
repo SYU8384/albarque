@@ -1,4 +1,14 @@
 {
+  "mailboxViews": {
+    "inbox": "Inbox",
+    "drafts": "Drafts",
+    "sent": "Sent",
+    "spam": "Spam",
+    "trash": "Trash",
+    "emptyTrash": "Empty trash",
+    "pickerLabel": "Mailbox view: {view}",
+    "views": "Mailbox views"
+  },
   "mute": {
     "mute": "Mute",
     "unmute": "Unmute",

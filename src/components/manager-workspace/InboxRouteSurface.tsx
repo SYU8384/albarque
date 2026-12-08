@@ -54,7 +54,7 @@ import { StandaloneMailboxPanel } from "./inbox/mailbox-panel";
 import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft, buildFallbackInboxItems, getMessageTriage } from "./inbox/inbox-fallback-projection";
 import { mailStatusAfterEmailCommand } from "@/lib/email-command-status";
 import { V2InboxFilters } from "./inbox/inbox-filters";
-import { InboxMailboxPicker, inboxMailboxLabels, type InboxMailbox } from "./inbox/mailbox-picker";
+import { InboxMailboxPicker, type InboxMailbox } from "./inbox/mailbox-picker";
 import { SnoozeDialog } from "@/components/primitives/SnoozePicker";
 import { adjacentConversationId, availableInboxShortcuts, inboxRowDomId, type InboxShortcutHandlers } from "./inbox/inbox-shortcuts";
 import { useInboxShortcuts } from "./inbox/use-inbox-shortcuts";
@@ -120,6 +120,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const mailLocale = useLocale();
   const tSnooze = useTranslations("snooze");
   const tMute = useTranslations("mute");
+  const tMailboxViews = useTranslations("mailboxViews");
   const mailChinese = mailLocale === "zh-CN";
   const mailingListLabel = localizedCopy(mailLocale, "Mailing lists", "邮件订阅", "メールリスト");
   const manager = useManagerWorkspace();
@@ -2057,7 +2058,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
               mailboxFilters={mailboxFilters}
               mailboxFilterCount={Number(Boolean(mailboxAccount)) + Number(Boolean(mailboxRange.since))}
               phoneFilterCount={statusSelection.length + categoryFilter.length + Number(flaggedOnly) + Number(unreadOnly) + Number(sortOrder !== "newest") + Number(mailAccountFilter.length > 0)}
-              mailboxLabel={snoozedView ? tSnooze("view") : mutedView ? tMute("view") : inboxMailboxLabels[mailboxView]}
+              mailboxLabel={snoozedView ? tSnooze("view") : mutedView ? tMute("view") : tMailboxViews(mailboxView as Exclude<InboxMailbox, "snoozed" | "muted">)}
               advancedSearchRef={!outboundView ? setAdvancedSearchTarget : undefined}
               // Every mailbox uses the same toolbar, so switching mailboxes never moves a control.
               directAdvancedSearch

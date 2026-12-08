@@ -207,7 +207,7 @@ export async function completeMailOAuth(
   const profileResponse = await fetch(
     cfg.google
       ? "https://www.googleapis.com/oauth2/v3/userinfo"
-      : "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName,proxyAddresses",
+      : "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName,proxyAddresses,displayName",
     {
       headers: { authorization: `Bearer ${tokens.access_token}` },
       signal: AbortSignal.timeout(20000),
@@ -283,6 +283,8 @@ export async function completeMailOAuth(
     credentials,
     state.accountId,
     state.preferences,
+    // The provider's name for the person becomes the From name of a new account.
+    ...(typeof profile?.name === "string" ? [profile.name] : typeof profile?.displayName === "string" ? [profile.displayName] : []),
   ).catch(() => {
     throw new MailOAuthError("account_save_failed");
   });

@@ -150,11 +150,18 @@ describe("Graph mailbox actions", () => {
     expect(error.providerStatus).toBe(429);
   });
 
-  it("keeps Gmail to its existing actions", async () => {
-    const fetch = vi.fn();
+  it.each([
+    ["flag", ["STARRED"], []],
+    ["unflag", [], ["STARRED"]],
+    ["spam", ["SPAM"], ["INBOX"]],
+    ["not_spam", ["INBOX"], ["SPAM"]],
+    ["restore", ["INBOX"], ["TRASH", "SPAM"]],
+  ] as const)("carries %s to Gmail as label changes", async (action, addLabelIds, removeLabelIds) => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
-    await expect((await createMailAdapter(gmail)).action({ id: "all", name: "Mail", role: "all" }, "g1", "flag"))
-      .rejects.toMatchObject({ status: 409 });
-    expect(fetch).not.toHaveBeenCalled();
+    await (await createMailAdapter(gmail)).action({ id: "all", name: "Mail", role: "all" }, "g1", action);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/g1/modify");
+    expect(JSON.parse(String(init.body))).toEqual({ addLabelIds, removeLabelIds });
   });
 });
