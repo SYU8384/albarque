@@ -2954,6 +2954,7 @@
     "gmailApiConnectedBody": "Albarqueは、次の数秒でGmailの受信トレイからメールを同期します。このウィンドウを閉じていただいても構いません - 受信トレイは自動的に表示されます。"
   },
   "inbox": {
+    "makeRuleFromEmail": "このメールからルールを作成",
     "shortcuts": {
       "open": "キーボードショートカット",
       "title": "キーボードショートカット",

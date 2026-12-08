@@ -2943,6 +2943,7 @@
     "gmailApiConnectedBody": "Albarque 将在接下来几秒内同步你的 Gmail 收件箱。可以关闭此窗口 - 邮件会自动出现在收件箱里。"
   },
   "inbox": {
+    "makeRuleFromEmail": "根据此邮件创建规则",
     "shortcuts": {
       "open": "键盘快捷键",
       "title": "键盘快捷键",

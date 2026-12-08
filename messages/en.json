@@ -2943,6 +2943,7 @@
     "gmailApiConnectedBody": "Albarque will sync mail from your Gmail inbox over the next few seconds. You can close this window - the inbox will appear automatically."
   },
   "inbox": {
+    "makeRuleFromEmail": "Make a rule from this email",
     "shortcuts": {
       "open": "Keyboard shortcuts",
       "title": "Keyboard shortcuts",

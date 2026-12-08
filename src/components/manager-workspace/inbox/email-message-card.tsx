@@ -57,6 +57,22 @@ function openReviewRoute() {
   window.location.assign(`${localePrefix}/inbox`);
 }
 
+/**
+ * Opens the rule editor seeded from this email: its mailing list when it has one, else its sender,
+ * moving matches to the status the email is in now. Every part stays editable before saving.
+ */
+export function emailRuleHref(message: Pick<InboxMessageListItem, "listId" | "normalizedFromEmail" | "fromEmail" | "workflowState">, pathname: string, search: string) {
+  const params = new URLSearchParams(search);
+  for (const key of ["refine", "categoryPicker", "manageView"]) params.delete(key);
+  const listId = message.listId?.trim();
+  params.set("manage", "categories");
+  params.set("manageCategory", `workflow:${message.workflowState}`);
+  params.set("manageRule", "new");
+  params.set("ruleMatch", listId ? "list_id" : "exact_sender");
+  params.set("ruleValue", listId || message.normalizedFromEmail || message.fromEmail);
+  return `${pathname}?${params.toString()}`;
+}
+
 function manualReplyRecipients(message: InboxMessageListItem) {
   const parsed = toComposeRecipients([message.sender || ""]);
   const address = toComposeRecipients([message.fromEmail || ""]);
@@ -1816,6 +1832,12 @@ export function EmailMessageCard({
             className: "om-button om-button-secondary om-email-card-action",
             onSelect: () => navigateClient("/projects?email=" + encodeURIComponent(message.id)),
           },
+          ...(message.direction === "outgoing" ? [] : [{
+            key: "make-rule",
+            label: tInbox("makeRuleFromEmail"),
+            className: "om-button om-button-secondary om-email-card-action",
+            onSelect: () => navigateClient(emailRuleHref(message, window.location.pathname, window.location.search)),
+          }]),
           ...moreSupportActions.map((action) => ({
             key: action.label,
             label: outcomeButtonLabel(action),

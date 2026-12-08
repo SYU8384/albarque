@@ -3044,6 +3044,7 @@ describe("InboxRouteSurface", () => {
     expect(moreLabelsForSubject("Collab proposal")).toEqual([
       "Mute",
       "Start project from email",
+      "Make a rule from this email",
       "Triage details",
       "Mark as spam",
       "Delete",
@@ -6813,6 +6814,7 @@ describe("InboxRouteSurface", () => {
     expect(moreLabelsForSubject("Archived receipt")).toEqual([
       "Mute",
       "Start project from email",
+      "Make a rule from this email",
       "Triage details",
       "Delete",
     ]);
@@ -6832,6 +6834,7 @@ describe("InboxRouteSurface", () => {
     ]);
     expect(moreLabelsForSubject("Deleted receipt")).toEqual([
       "Start project from email",
+      "Make a rule from this email",
       "Triage details",
       "Delete forever",
     ]);
@@ -6926,6 +6929,7 @@ describe("InboxRouteSurface", () => {
     expect(moreLabelsForSubject("Domain verification failing")).toEqual([
       "Mute",
       "Start project from email",
+      "Make a rule from this email",
       "Triage details",
       "Mark as spam",
       "Delete",
@@ -7728,6 +7732,7 @@ describe("InboxRouteSurface", () => {
     expect(moreLabelsForSubject("Already sent")).toEqual([
       "Mute",
       "Start project from email",
+      "Make a rule from this email",
       "Triage details",
     ]);
     expect(actionLabelsForSubject("Already sent")).not.toContain("Draft reply");
