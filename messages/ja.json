@@ -64,6 +64,12 @@
     "failed": "{address} を検索できませんでした。もう一度お試しください。"
   },
   "inboxFilters": {
+    "folders": "フォルダ",
+    "providerFolderHint": "このフォルダのメールを表示します。メールをここにドラッグすると移動します。",
+    "moveToFolder": "フォルダに移動",
+    "movedToFolder": "{count} 件のメールを {name} に移動しました",
+    "moveFailed": "メールを移動できませんでした。もう一度お試しください。",
+    "folderSearch": "フォルダ",
     "mailStatus": "メールのステータス",
     "showAllCategories": "すべてのカテゴリを表示（{count}）",
     "showFewerCategories": "表示を減らす",

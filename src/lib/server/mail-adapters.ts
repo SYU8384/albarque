@@ -93,6 +93,9 @@ export interface MailAdapter {
     onPrepared?: (id: string) => Promise<void>,
   ): Promise<{ id: string; accepted: boolean }>;
   action(folder: MailFolder, id: string, action: MailAction): Promise<void>;
+  /** Moves a message into one of the user's own folders (Gmail: adds the label and leaves the Inbox). */
+  /** Returns the message's id in the destination when the mailbox gives it a new one and says which. */
+  moveToFolder?(source: MailFolder, id: string, destination: MailFolder): Promise<string | void>;
   batchReadState?(ids: string[], action: "read" | "unread"): Promise<void>;
   confirmSent?(id: string): Promise<boolean>;
   /**
@@ -554,15 +557,13 @@ class ImapAdapter implements MailAdapter {
     return folders.find((f) => names.includes(f.name.toLowerCase()) || names.includes(f.id.toLowerCase().replace(/^inbox[./]/, "")));
   }
   private async moveMessage(client: ImapFlow, uid: string, destination: string) {
-    if (client.capabilities.has("MOVE")) {
-      await client.messageMove(uid, destination, { uid: true });
-      return;
-    }
+    if (client.capabilities.has("MOVE")) return client.messageMove(uid, destination, { uid: true });
     // Without MOVE: copy, then remove only this message from the source folder.
     if (!client.capabilities.has("UIDPLUS"))
       throw new MailAccountError("This mailbox does not support this action safely.", 409);
-    await client.messageCopy(uid, destination, { uid: true });
+    const copied = await client.messageCopy(uid, destination, { uid: true });
     await client.messageDelete(uid, { uid: true });
+    return copied;
   }
   async action(folder: MailFolder, id: string, action: MailAction) {
     const client = await this.connected();
@@ -592,6 +593,23 @@ class ImapAdapter implements MailAdapter {
       else if (action === "flag") await client.messageFlagsAdd(uid, ["\\Flagged"], { uid: true });
       else if (action === "unflag") await client.messageFlagsRemove(uid, ["\\Flagged"], { uid: true });
       else await this.moveMessage(client, uid, destination!.id);
+    } finally {
+      lock.release();
+    }
+  }
+  async moveToFolder(source: MailFolder, id: string, destination: MailFolder) {
+    if (destination.id === source.id) return;
+    const client = await this.connected();
+    const lock = await client.getMailboxLock(source.id);
+    try {
+      const [, validity, uid] = id.split(":");
+      if (!client.mailbox || String(client.mailbox.uidValidity) !== validity)
+        throw new MailAccountError("Mailbox changed. Synchronize before retrying.", 409);
+      const result = await this.moveMessage(client, uid, destination.id);
+      // With UIDPLUS the server says where the message landed, so the copy is known before the next sync.
+      const landed = result ? result.uidMap?.get(Number(uid)) : undefined;
+      if (result && landed && result.uidValidity !== undefined)
+        return Buffer.from(destination.id).toString("base64url") + ":" + result.uidValidity + ":" + landed;
     } finally {
       lock.release();
     }
@@ -914,6 +932,15 @@ export class GraphAdapter implements MailAdapter {
         body: JSON.stringify({ destinationId: graphMoveDestination(action) }),
       });
   }
+  async moveToFolder(_source: MailFolder, id: string, destination: MailFolder) {
+    // Outlook gives a moved message a new id and returns it.
+    const moved = await (await api(this.token, `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}/move`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ destinationId: destination.id }),
+    })).json().catch(() => ({})) as { id?: unknown };
+    return typeof moved.id === "string" && moved.id ? moved.id : undefined;
+  }
   async batchReadState(ids: string[], action: "read" | "unread") {
     for (let offset = 0; offset < ids.length; offset += GRAPH_BATCH_LIMIT) {
       const chunk = ids.slice(offset, offset + GRAPH_BATCH_LIMIT);
@@ -1018,7 +1045,12 @@ class GmailAdapter implements MailAdapter {
     private email: string,
   ) {}
   async folders() {
-    return [{ id: "all", name: "Mail", role: "all" }];
+    // All mail is read through one "all" folder; the user's own labels are listed for browsing only.
+    const data = await (await api(this.token, "https://gmail.googleapis.com/gmail/v1/users/me/labels")).json();
+    const labels = ((data.labels ?? []) as Array<{ id?: string; name?: string; type?: string }>)
+      .filter((label) => label.type === "user" && label.id && label.name)
+      .map((label) => ({ id: label.id!, name: label.name!, role: "label" }));
+    return [{ id: "all", name: "Mail", role: "all" }, ...labels];
   }
   async mailingListBatch(cursor: Record<string,unknown>): Promise<MailingListBatch> {
     const base="https://gmail.googleapis.com/gmail/v1/users/me";
@@ -1231,6 +1263,14 @@ class GmailAdapter implements MailAdapter {
     });
   }
 
+  async moveToFolder(_source: MailFolder, id: string, destination: MailFolder) {
+    await api(this.token, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ addLabelIds: [destination.id], removeLabelIds: ["INBOX"] }),
+    });
+    return id;
+  }
   async action(_folder: MailFolder, id: string, action: MailAction) {
     const { addLabelIds, removeLabelIds } = GMAIL_ACTION_LABELS[action];
     await api(

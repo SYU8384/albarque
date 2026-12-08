@@ -19,6 +19,7 @@ import {
 } from "@/lib/email-search";
 import { inboxAccountIds, inboxAccountScope, normalizeSavedInboxQuery, type InboxQuery, type SavedInboxQuery } from "@/lib/inbox-query";
 import type { MailAccount } from "@/lib/email-accounts";
+import { useMailFolders } from "@/lib/mail-folders-client";
 import styles from "./EmailSearchTools.module.css";
 
 type SearchAvailability = "loading" | "available" | "unsupported" | "failed";
@@ -75,7 +76,10 @@ function SearchEditor({ userId, query, accounts, accountsLoaded, advancedTarget,
   const [accountIds, setAccountIds] = useState(inboxAccountIds(query));
   const [unread, setUnread] = useState(query.unread);
   const [priority, setPriority] = useState(query.priority);
-  const hasAdvancedCriteria = Boolean(applied?.structured && Object.keys(applied.spec).length > 1);
+  // A mailbox folder picked in the sidebar is shown in the summary but doesn't open the editor.
+  const hasAdvancedCriteria = Boolean(applied?.structured && Object.keys(applied.spec).filter(key => key !== "folder").length > 1);
+  const folderList = useMailFolders(Boolean(applied?.spec.folder));
+  const folderName = applied?.spec.folder ? folderList.find(folder => folder.id === applied.spec.folder)?.name ?? null : null;
   const [open, setOpen] = useState(hasAdvancedCriteria);
   const showAdvanced = directAdvancedSearch || open;
   const [availability, setAvailability] = useState<SearchAvailability>("loading");
@@ -295,8 +299,8 @@ function SearchEditor({ userId, query, accounts, accountsLoaded, advancedTarget,
         {clearSearch}
       </>}
     </form>
-    {hasAdvancedCriteria && applied && <p className={styles.summary} aria-live="polite">
-      {label("当前搜索", "Applied search", "現在の検索")} · {[applied.spec.text, applied.spec.from && `${label("发件人", "From", "送信者")}: ${applied.spec.from}`, applied.spec.subject && `${label("主题", "Subject", "件名")}: ${applied.spec.subject}`, applied.spec.after && `≥ ${localDateValue(applied.spec.after)}`, applied.spec.before && `≤ ${localDateValue(applied.spec.before, true)}`, applied.spec.filename && `${label("附件名", "Filename", "添付ファイル名")}: ${applied.spec.filename}`, applied.spec.fileType && fileNames[EMAIL_FILE_TYPES.indexOf(applied.spec.fileType)], applied.spec.hasAttachment && label("有附件", "Has attachment", "添付ファイルあり")].filter(Boolean).join(" · ")}
+    {(hasAdvancedCriteria || folderName) && applied && <p className={styles.summary} aria-live="polite">
+      {label("当前搜索", "Applied search", "現在の検索")} · {[folderName && `${label("文件夹", "Folder", "フォルダ")}: ${folderName}`, applied.spec.text, applied.spec.from && `${label("发件人", "From", "送信者")}: ${applied.spec.from}`, applied.spec.subject && `${label("主题", "Subject", "件名")}: ${applied.spec.subject}`, applied.spec.after && `≥ ${localDateValue(applied.spec.after)}`, applied.spec.before && `≤ ${localDateValue(applied.spec.before, true)}`, applied.spec.filename && `${label("附件名", "Filename", "添付ファイル名")}: ${applied.spec.filename}`, applied.spec.fileType && fileNames[EMAIL_FILE_TYPES.indexOf(applied.spec.fileType)], applied.spec.hasAttachment && label("有附件", "Has attachment", "添付ファイルあり")].filter(Boolean).join(" · ")}
     </p>}
     {advancedTarget && createPortal(advancedSearch, advancedTarget)}
   </section>;

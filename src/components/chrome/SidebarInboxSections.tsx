@@ -7,6 +7,8 @@ import { useProductTransport } from "@/lib/product-transport/context";
 import type { EmailLabelWithCounts, InboxViewCounts } from "@/lib/types";
 import { getCachedInboxLabels, warmInboxLabels } from "../manager-workspace/inbox-cache";
 import { InboxFolderNav } from "../manager-workspace/inbox/inbox-folder-nav";
+import { ProviderFolderNav } from "../manager-workspace/inbox/provider-folder-nav";
+import { folderSearchQuery } from "@/lib/mail-folders-client";
 import { saveInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
 import { requestInboxSelection } from "./sidebar-inbox-slot";
 
@@ -52,11 +54,19 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     navigateClient(requestInboxSelection({ statuses, categories }) ? "/inbox" : inboxSelectionHref(statuses, categories));
   }
 
+  function openFolder(folderId: string | null) {
+    if (!folderId) return;
+    const q = folderSearchQuery(folderId);
+    saveInboxChipSelections(userId, "", [], []);
+    navigateClient(requestInboxSelection({ statuses: [], categories: [], q }) ? "/inbox" : `/inbox?q=${encodeURIComponent(q)}`);
+  }
+
   function manage(category?: string) {
     navigateClient(category ? `/inbox?manage=categories&manageCategory=${encodeURIComponent(category)}` : "/inbox?manage=categories");
   }
 
-  return <InboxFolderNav
+  return <>
+  <InboxFolderNav
     statuses={[]}
     categories={[]}
     labels={labels}
@@ -67,5 +77,7 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     onIntent={() => undefined}
     onManage={() => manage()}
     onCreate={() => manage("new")}
-  />;
+  />
+  <ProviderFolderNav activeFolderId={null} onPick={openFolder} />
+  </>;
 }

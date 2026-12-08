@@ -5,16 +5,19 @@ export type EmailFileType = typeof EMAIL_FILE_TYPES[number];
 export type EmailSearchSpec = {
   text: string; from?: string; subject?: string; after?: string; before?: string;
   hasAttachment?: boolean; filename?: string; fileType?: EmailFileType;
+  /** One of the provider's own folders or Gmail labels: an email_account_folders id. */
+  folder?: string;
 };
 export function normalizeEmailSearchSpec(value: unknown): EmailSearchSpec | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  if (Object.keys(v).some(key => !["text", "from", "subject", "after", "before", "hasAttachment", "filename", "fileType"].includes(key))) return null;
+  if (Object.keys(v).some(key => !["text", "from", "subject", "after", "before", "hasAttachment", "filename", "fileType", "folder"].includes(key))) return null;
   const string = (key: string, limit: number) => v[key] === undefined ? "" : typeof v[key] === "string" && v[key].length <= limit ? v[key].trim() : null;
   const text = string("text", 300), from = string("from", 160), subject = string("subject", 160), filename = string("filename", 160);
   if (text === null || from === null || subject === null || filename === null) return null;
   if (v.hasAttachment !== undefined && typeof v.hasAttachment !== "boolean") return null;
   if (v.fileType !== undefined && !EMAIL_FILE_TYPES.includes(v.fileType as EmailFileType)) return null;
+  if (v.folder !== undefined && (typeof v.folder !== "string" || !/^[0-9a-f-]{36}$/i.test(v.folder))) return null;
   for (const key of ["after", "before"]) if (v[key] !== undefined && (typeof v[key] !== "string" || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d\d:\d\d)$/.test(v[key] as string) || !Number.isFinite(Date.parse(v[key] as string)))) return null;
   for (const key of ["after", "before"]) if (v[key]) {
     const day = (v[key] as string).slice(0, 10);
@@ -23,7 +26,7 @@ export function normalizeEmailSearchSpec(value: unknown): EmailSearchSpec | null
   const after = v.after ? new Date(v.after as string).toISOString() : undefined;
   const before = v.before ? new Date(v.before as string).toISOString() : undefined;
   if (after && before && Date.parse(after) >= Date.parse(before)) return null;
-  return { text, ...(from ? { from } : {}), ...(subject ? { subject } : {}), ...(after ? { after } : {}), ...(before ? { before } : {}), ...(v.hasAttachment ? { hasAttachment: true } : {}), ...(filename ? { filename } : {}), ...(v.fileType && v.fileType !== "all" ? { fileType: v.fileType as EmailFileType } : {}) };
+  return { text, ...(from ? { from } : {}), ...(subject ? { subject } : {}), ...(after ? { after } : {}), ...(before ? { before } : {}), ...(v.hasAttachment ? { hasAttachment: true } : {}), ...(filename ? { filename } : {}), ...(v.fileType && v.fileType !== "all" ? { fileType: v.fileType as EmailFileType } : {}), ...(v.folder ? { folder: (v.folder as string).toLowerCase() } : {}) };
 }
 export function decodeEmailSearch(query: string): { structured: boolean; spec: EmailSearchSpec } | null {
   if (query.length > MAX_EMAIL_SEARCH_QUERY) return null;

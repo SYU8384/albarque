@@ -365,7 +365,7 @@ export async function syncMailAccount(userId: string, id: string) {
       .select("*")
       .eq("user_id", userId)
       .eq("account_id", id)
-      .not("role", "in", "(trash,junk,spam,drafts,removed)")
+      .not("role", "in", "(trash,junk,spam,drafts,removed,label)")
       .order("last_sync_at", { ascending: true, nullsFirst: true });
     if (error) throw new Error("Unable to load folders.");
     // The Inbox is read on every pass; the other folders take turns behind it.

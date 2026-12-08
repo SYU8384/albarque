@@ -129,6 +129,29 @@ describe("IMAP mailbox actions", () => {
   });
 });
 
+describe("IMAP Move to folder", () => {
+  it("moves the message and returns where it landed when the server says", async () => {
+    const client = fakeClient({ uids: [5], capabilities: ["MOVE", "UIDPLUS"] });
+    client.messageMove.mockResolvedValue({ path: "INBOX", destination: "Projects", uidValidity: BigInt(9), uidMap: new Map([[5, 41]]) });
+    imap.client = client;
+    const landed = await (await createMailAdapter(account)).moveToFolder!(INBOX, folderId(5), { id: "Projects", name: "Projects", role: "custom" });
+    expect(client.messageMove).toHaveBeenCalledWith("5", "Projects", { uid: true });
+    expect(landed).toBe(Buffer.from("Projects").toString("base64url") + ":9:41");
+  });
+
+  it("leaves the new id to the next sync when the server doesn't say", async () => {
+    const client = fakeClient({ uids: [5] });
+    client.messageMove.mockResolvedValue({ path: "INBOX", destination: "Projects" });
+    imap.client = client;
+    await expect((await createMailAdapter(account)).moveToFolder!(INBOX, folderId(5), { id: "Projects", name: "Projects", role: "custom" })).resolves.toBeUndefined();
+  });
+
+  it("refuses when the folder was reset since the last sync", async () => {
+    imap.client = fakeClient({ uids: [5] });
+    await expect((await createMailAdapter(account)).moveToFolder!(INBOX, folderId(5, "3"), { id: "Projects", name: "Projects", role: "custom" })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
 describe("From header", () => {
   it("adds the name when there is one and keeps it to one line", () => {
     expect(fromHeader("a@example.com", " Alice\r\nExample ")).toEqual({ name: "Alice Example", address: "a@example.com" });
