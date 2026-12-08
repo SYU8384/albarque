@@ -19,9 +19,11 @@ export function useChatSessionWorkflow(core: WorkspaceCore) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [core.hydrationRevision, core.workspace?.onboardingComplete]);
 
-  async function persistContinuousChatSession(target: Workspace) {
+  async function persistContinuousChatSession(target: Workspace, saved: Workspace) {
     const session = target.sessions.find((s) => s.kind === "continuous_chat");
-    if (!session) return;
+    // A chat session made here only now is saved with the first chat message; before that the
+    // server has no row to update.
+    if (!session || !saved.sessions.some((s) => s.id === session.id)) return;
     try {
       await desk.workspace.patchSessions({
           sessionId: session.id,
@@ -64,7 +66,7 @@ export function useChatSessionWorkflow(core: WorkspaceCore) {
       core.updateWorkspaceState(current => ({ ...current, sessions: ensureContinuousChatSession(current.sessions, {
         lastRotatedAt: data.lastRotatedAt, messageCount: data.messageCount, doctorWarnings: [],
       }) }));
-      await persistContinuousChatSession(updated);
+      await persistContinuousChatSession(updated, base);
       core.setAgentStatus("Recent context refreshed. Saved history and memory are preserved.");
     } catch (error) {
       core.setAgentStatus(error instanceof Error ? error.message : String(error));
@@ -90,7 +92,7 @@ export function useChatSessionWorkflow(core: WorkspaceCore) {
       core.updateWorkspaceState(current => ({ ...current, sessions: ensureContinuousChatSession(current.sessions, {
         messageCount: data.messageCount, doctorWarnings: data.doctorWarnings,
       }) }));
-      await persistContinuousChatSession(updated);
+      await persistContinuousChatSession(updated, base);
     } catch {
       // Quiet: state polling is best-effort.
     }

@@ -36,9 +36,9 @@ export function SuggestionIdentityReview({group, onDecided, onOpenEmail, onRefre
   const evidence=Array.from(new Set(group.members.flatMap(m=>m.evidence??[]).map(q=>q.trim())));
   return <section className="relationship-review-section suggestion-identity-review" aria-label={(interfaceLocale === "ja" ? "重複提案のレビュー" : zh ? "重复建议审核" : "Duplicate suggestion review")}>
     <h3>{(interfaceLocale === "ja" ? "これらは同じですか？" : zh ? "这些建议是否相同？" : "Are these the same?")}</h3>
-    <p>{zh ? "姓名或别名重叠，但尚不能确定身份。请核对来源，再选择“相同”或“保持独立”。决定前无法批准。" : group.explanation}</p>
+    <p>{ja ? "名前や別名が重なっていますが、同一人物かはまだ分かりません。情報源を確認して「同じ」か「別のまま」を選んでください。決めるまで承認できません。" : zh ? "姓名或别名重叠，但尚不能确定身份。请核对来源，再选择“相同”或“保持独立”。决定前无法批准。" : group.explanation}</p>
     <p className="quiet">{(interfaceLocale === "ja" ? "このグループは1つの提案としてカウントされます。承認はまだ行われていません。" : zh ? "此组只计为一条待审核建议，尚未批准任何内容。" : "This group counts as one suggestion. Nothing has been approved.")}</p>
-    {group.savedRecords?.map(record=><article key={record.id} className="relationship-review-section"><h4>{record.title} <span className="quiet">{zh?"已保存":"Already saved"}</span></h4><p>{String(record.value.email??"")}</p><p>{String(record.value.notes??"")}</p></article>)}
+    {group.savedRecords?.map(record=><article key={record.id} className="relationship-review-section"><h4>{record.title} <span className="quiet">{ja?"保存済み":zh?"已保存":"Already saved"}</span></h4><p>{String(record.value.email??"")}</p><p>{String(record.value.notes??"")}</p></article>)}
     {group.members.map(member => {
       const value = member.description?.value;
       const shown = new Set<string>();
@@ -50,7 +50,7 @@ export function SuggestionIdentityReview({group, onDecided, onOpenEmail, onRefre
       </article>;
     })}
     {showSources&&sources.length?<div><h4>{(interfaceLocale === "ja" ? "ソース" : zh?"来源":"Sources")}</h4>{sources.map(s=><p key={s.sourceKey}>{s.emailMessageId&&onOpenEmail?<button className="om-button om-button-ghost" onClick={()=>onOpenEmail(s.emailMessageId!)}>{s.label}</button>:s.sourceKey.startsWith("memory:")?<a href={`/knowledge?view=memory&memoryView=review&memoryEntry=${encodeURIComponent(s.sourceId)}`}>{s.label}</a>:s.label}</p>)}{evidence.map(q=><blockquote key={q}>{q}</blockquote>)}</div>:null}
-    {error ? <p role="alert">{zh ? "审核已变更或无法保存。请刷新审核后重试，已有修改仍保留。" : error}</p> : null}
+    {error ? <p role="alert">{ja ? "レビューが変更されたか、保存できませんでした。レビューを更新してからもう一度お試しください。変更内容は残っています。" : zh ? "审核已变更或无法保存。请刷新审核后重试，已有修改仍保留。" : error}</p> : null}
     {error&&onRefresh?<button className="om-button om-button-secondary" disabled={busy} onClick={()=>void onRefresh()}>{(interfaceLocale === "ja" ? "レビューを更新" : zh?"刷新审核":"Refresh review")}</button>:null}
     <div className="suggestion-identity-actions">
       <button className="om-button om-button-secondary" disabled={busy} onClick={() => void decide("separate")}>{(interfaceLocale === "ja" ? "別々に保持" : zh ? "保持独立" : "Keep separate")}</button>

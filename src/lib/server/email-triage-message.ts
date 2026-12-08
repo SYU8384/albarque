@@ -93,8 +93,17 @@ function senderDisplayName(sender: string) {
   return (angle > 0 ? sender.slice(0, angle) : "").replace(/["']/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+/** An image shown inside the message (a signature logo, newsletter art), not a file sent along. */
+function isEmbeddedImage(item: unknown) {
+  if (!item || typeof item !== "object") return false;
+  const { contentType, contentId, disposition } = item as { contentType?: unknown; contentId?: unknown; disposition?: unknown };
+  if (typeof contentType !== "string" || !contentType.toLowerCase().startsWith("image/")) return false;
+  return (typeof contentId === "string" && contentId.trim() !== "") ||
+    (typeof disposition === "string" && /^\s*inline\b/i.test(disposition));
+}
+
 function hasAttachments(value: unknown) {
-  return Array.isArray(value) && value.length > 0;
+  return Array.isArray(value) && value.some(item => !isEmbeddedImage(item));
 }
 
 /**

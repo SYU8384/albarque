@@ -40,6 +40,11 @@ describe("literal rule conditions", () => {
     expect(literalConditionHolds(message(), { matchType: "sender_name_contains", matchValue: "hollin" })).toBe(false);
     expect(literalConditionHolds(message(), { matchType: "has_attachment", matchValue: "yes" })).toBe(true);
     expect(literalConditionHolds(message({ attachment_summaries: [] }), { matchType: "has_attachment", matchValue: "yes" })).toBe(false);
+    // Images shown inside the message are not files sent along.
+    const logo = { filename: "logo.png", contentType: "image/png", contentId: "logo@x" };
+    const banner = { filename: "art.jpg", contentType: "image/jpeg", disposition: "inline; filename=art.jpg" };
+    expect(literalConditionHolds(message({ attachment_summaries: [logo, banner] }), { matchType: "has_attachment", matchValue: "yes" })).toBe(false);
+    expect(literalConditionHolds(message({ attachment_summaries: [logo, { filename: "photo.jpg", contentType: "image/jpeg" }] }), { matchType: "has_attachment", matchValue: "yes" })).toBe(true);
   });
 
   it("keeps the older condition types working", () => {

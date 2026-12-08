@@ -413,7 +413,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     if (action === "reject" && detail.proposal.mutations.length) {
       action = "reject_selected";
       selectedMutationIds = detail.proposal.selectedMutationIds;
-      if(!selectedMutationIds.length){setError(zh?"请选择要忽略的建议。":"Select suggestions to dismiss.");return;}
+      if(!selectedMutationIds.length){setError(ja?"無視する提案を選択してください。":zh?"请选择要忽略的建议。":"Select suggestions to dismiss.");return;}
     }
     proposalActionInFlight.current = true;
     setBusy(true);
@@ -657,14 +657,14 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           <div className="approval-empty">
             <CheckCheck size={32} />
             <h2>
-              {zh ? "暂无建议" : view === "history" ? "No history yet" : view === "later" ? "Nothing postponed" : "No suggestions"}
+              {ja ? (view === "history" ? "履歴はまだありません" : view === "later" ? "後回しの提案はありません" : "提案はありません") : zh ? "暂无建议" : view === "history" ? "No history yet" : view === "later" ? "Nothing postponed" : "No suggestions"}
             </h2>
             <p>
               {search || type
-                ? "Try changing your filters."
+                ? (ja ? "フィルターを変更してみてください。" : zh ? "请尝试调整筛选条件。" : "Try changing your filters.")
                 : view === "attention"
-                  ? "New actionable decisions will appear here. Optional ideas stay in Suggestions."
-                  : "Your decisions and their history stay organized here."}
+                  ? (ja ? "対応が必要な新しい判断がここに表示されます。任意のアイデアは提案に残ります。" : zh ? "新的待决定事项会显示在这里，可选的想法保留在建议中。" : "New actionable decisions will appear here. Optional ideas stay in Suggestions.")
+                  : (ja ? "判断とその履歴はここにまとめて残ります。" : zh ? "你的决定及其历史都整理在这里。" : "Your decisions and their history stay organized here.")}
             </p>
           </div>
         )}
@@ -704,10 +704,10 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                 >
                   <div>
                     {isContact ? <ContactReconciliationLabel value={reconciliation} entityType={contact?.entityType}/> : (
-                      <span className="approval-row-kind">{zh ? "建议" : item.item_type.replaceAll("_", " ")}</span>
+                      <span className="approval-row-kind">{ja ? "提案" : zh ? "建议" : item.item_type.replaceAll("_", " ")}</span>
                     )}
-                    {item.duplicate_group?<span className="quiet">{zh?"需要确认身份 · ":"Identity review · "}{item.duplicate_group.members.length+(item.duplicate_group.savedRecords?.length??0)}</span>:null}
-                    <strong>{name ? <ContactName contact={name} locale={zh?"zh-CN":"en"}/> : item.title || "Untitled decision"}</strong>
+                    {item.duplicate_group?<span className="quiet">{ja?"本人確認が必要 · ":zh?"需要确认身份 · ":"Identity review · "}{item.duplicate_group.members.length+(item.duplicate_group.savedRecords?.length??0)}</span>:null}
+                    <strong>{name ? <ContactName contact={name} locale={ja?"ja":zh?"zh-CN":"en"}/> : item.title || "Untitled decision"}</strong>
                     {isContact && candidate ? <>
                       {reconciliation?.classification === "clarification" && !saved && reconciliation.candidateContactIds.length === 1 ? (
                         <p>{(ja ? "一致の可能性" : zh ? "可能匹配" : "Possible match")} · {manager.workspace.contacts?.find(contact => contact.id === reconciliation.candidateContactIds[0])?.label ?? reconciliation.targetContactLabel}</p>
@@ -811,7 +811,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           queueActions={(!focusedContact || !!detail.proposal.reviewDependencies?.length || !!error) ? (
             <div className="approval-bulk">
               {destination === "relationships" && !focusedContact ? detail.proposal.mutations.filter(m=>m.kind === "create_contact" || m.kind === "update_contact").map(m=><ContactProposalFields key={m.id} mutationId={m.id} packet={detail.proposal!} onEditingChange={editing=>setContactEditingIds(ids=>editing?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))} onSaved={saveContactProposal}/>) : null}
-              {detail.proposal.reviewDependencies?.map(d=><p key={d.mutationId}>{zh?"需要先审核：":"Review required change first: "}<a href={reviewHref(d.destination,detail.proposal!.id)}>{d.title}</a></p>)}
+              {detail.proposal.reviewDependencies?.map(d=><p key={d.mutationId}>{ja?"先に確認が必要な変更：":zh?"需要先审核：":"Review required change first: "}<a href={reviewHref(d.destination,detail.proposal!.id)}>{d.title}</a></p>)}
               {error && <p role="alert">{error}</p>}
             </div>
           ) : undefined}

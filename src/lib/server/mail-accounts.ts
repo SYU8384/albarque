@@ -227,12 +227,13 @@ export async function saveMailAccount(
         .or(`lease_until.is.null,lease_until.lte.${new Date().toISOString()}`)
     : db.from("email_accounts").insert(row);
   const { data: written, error } = await write.select("id");
+  // A failed write is a database problem, not a busy account.
+  if (error) throw new MailAccountError("Unable to save email account.", 503);
   if (!written?.length)
     throw new MailAccountError(
       "Account changed or is busy. Retry shortly.",
       409,
     );
-  if (error) throw new MailAccountError("Unable to save email account.", 503);
   if (!existing) await recordProductEvent(userId, "mailbox_connected", db);
   // Only a new account with Automatic AI on asks for older mail to be sorted.
   if (!existing && row.ai_enabled === true)

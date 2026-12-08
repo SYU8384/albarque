@@ -5,7 +5,7 @@ import { renderWithIntl } from "../../../tests/utils/renderWithIntl";
 import { emptyBootstrapAnswers } from "./shared";
 import { BootstrapScreen } from "./bootstrap";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 function renderSetup(capabilities: () => Response) {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL) =>
@@ -17,6 +17,17 @@ function renderSetup(capabilities: () => Response) {
 it("starts setup with the AI connection and lets you skip it", async () => {
   renderSetup(() => Response.json({ ai: { reason: "not_connected", available: false, permitted: true, ownProvider: true } }));
   await userEvent.setup().click(await screen.findByRole("button", { name: "Skip for now" }));
+  expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+});
+
+it("stays past the AI step after a reload once you skipped it", async () => {
+  const notConnected = () => Response.json({ ai: { reason: "not_connected", available: false, permitted: true, ownProvider: true } });
+  renderSetup(notConnected);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Skip for now" }));
+  document.body.innerHTML = "";
+  renderSetup(notConnected);
+  expect(await screen.findByRole("button", { name: /AI$/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Skip for now" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
 });
 
