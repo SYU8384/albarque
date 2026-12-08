@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { ensureEmailRoute } from "./email-connectors";
 import { routeInboundEmail } from "./email-inbound-routing";
-import { closeMailRemovedFromProviderInbox } from "./email-gmail-archive";
+import { closeMailRemovedFromProviderInbox, reopenMailBackInProviderInbox } from "./email-gmail-archive";
 import { notifyNewMail, type ArrivedMail } from "./mail-notifications";
 import { drainQueuedMailboxActions } from "./mail-actions";
 import { createMailAdapter, type MailItem } from "./mail-adapters";
@@ -313,6 +313,12 @@ export function filedImportOptions(transport: string, role: string, item: MailIt
     : {};
 }
 
+/** Stored or new mail the provider has in its Inbox. */
+function inProviderInbox(transport: string, role: string, item: MailItem) {
+  if (transport === "gmail_api") return item.flags.includes("INBOX");
+  return role === "inbox";
+}
+
 export async function syncMailAccount(userId: string, id: string) {
   requireMailAccounts();
   const { account, leaseId } = await claimMailAccount(userId, id);
@@ -414,6 +420,8 @@ export async function syncMailAccount(userId: string, id: string) {
           const existing = await loadExistingProviderMessageIds(userId, id, batch.items.map(item => item.id), db);
           const mappings = [];
           const leftInbox: string[] = [];
+          const placements = new Map<string, "trash" | "spam">();
+          const backInInbox: string[] = [];
           for (const item of batch.items) {
             phase = "message_import";
             const old = existing.get(item.id);
@@ -436,7 +444,11 @@ export async function syncMailAccount(userId: string, id: string) {
               if (isInbox(folder) && (folder.role !== "all" || item.flags.includes("INBOX")))
                 arrived.push({ messageId, receivedAt: item.receivedAt });
             }
-            if (old && leftProviderInbox(account.transport, folder.role, item)) leftInbox.push(messageId);
+            if (old && leftProviderInbox(account.transport, folder.role, item)) {
+              leftInbox.push(messageId);
+              if (item.flags.includes("TRASH")) placements.set(messageId, "trash");
+              else if (item.flags.includes("SPAM")) placements.set(messageId, "spam");
+            } else if (!item.removed && inProviderInbox(account.transport, folder.role, item)) backInInbox.push(messageId);
           }
           phase = "batch_commit";
           const { error: commitError } = await db.rpc("om_commit_mail_batch", {
@@ -452,8 +464,13 @@ export async function syncMailAccount(userId: string, id: string) {
           cursor = batch.cursor;
           if (leftInbox.length) {
             // Mail archived, deleted or junked in the provider's own apps is handled; it leaves Needs action here too.
-            try { await closeMailRemovedFromProviderInbox(userId, account.transport, leftInbox, db); }
+            try { await closeMailRemovedFromProviderInbox(userId, account.transport, leftInbox, db, placements); }
             catch { console.error("[mail-sync] provider inbox removals were not closed", { accountId: id }); }
+          }
+          if (backInInbox.length) {
+            // Mail moved back into the Inbox in the provider's own apps returns to the Inbox here.
+            try { await reopenMailBackInProviderInbox(userId, account.transport, backInInbox, db); }
+            catch { console.error("[mail-sync] mail back in the provider inbox was not reopened", { accountId: id }); }
           }
           if (!batch.more || Date.now() > deadline) break;
         }
