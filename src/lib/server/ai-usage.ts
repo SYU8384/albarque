@@ -1,6 +1,8 @@
 import { LOCAL_USER_ID } from "@/lib/local-user";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { storedCostUsd } from "./model-usage";
+import { localAiTarget } from "./local-ai";
+import { LOCAL_AI_RUNTIME_REF } from "./model-call/connection";
 
 /**
  * The AI usage page: tokens and cost for each task the assistant ran, from the
@@ -53,6 +55,8 @@ export function summarizeUsage(input: {
   days: number;
   since: Date;
   truncated?: boolean;
+  /** The provider saved in Settings, whose address says whether an old row ran on this computer. */
+  local?: { baseUrl: string; model: string } | null;
 }): UsageSummary {
   const models = new Map(input.models.map((model) => [model.id, model]));
   const connections = new Map(input.connections.map((connection) => [connection.id, connection]));
@@ -66,7 +70,9 @@ export function summarizeUsage(input: {
     const connection = connections.get(row.connection_id ?? model?.connection_id ?? "");
     const inputTokens = count(row.input_tokens);
     const outputTokens = count(row.output_tokens);
-    const cost = storedCostUsd(row, () => model ? { provider: connection?.provider, modelKey: model.model_key } : null);
+    // Only the model in use now gets the saved address: earlier ones may have been served elsewhere.
+    const current = connection?.runtime_ref === LOCAL_AI_RUNTIME_REF && input.local?.model === model?.model_key;
+    const cost = storedCostUsd(row, () => model ? { provider: connection?.provider, modelKey: model.model_key, baseUrl: current ? input.local?.baseUrl : undefined } : null);
     const call = { failed: row.outcome !== "success", input: inputTokens, output: outputTokens, cost };
     add(totals, call);
 
@@ -139,7 +145,11 @@ export async function getAiUsage(userId: string, days: UsagePeriod, db: Db = cre
     ? await db.from("llm_connections").select("id,provider,name,runtime_ref").in("id", connectionIds)
     : { data: [], error: null };
   if (connectionError) throw new Error(`Could not read AI connections: ${connectionError.message}`);
+  // Only old rows need the address. Without a saved provider (or outside the desktop app) there is none.
+  const legacy = activity.some((row) => !row.cost_source);
+  const target = legacy ? await localAiTarget(db).catch(() => null) : null;
   return summarizeUsage({
+    local: target ? { baseUrl: target.connection.baseUrl, model: target.model } : null,
     rows: activity,
     models: (models ?? []) as UsageModelRow[],
     connections: (connections ?? []) as UsageConnectionRow[],

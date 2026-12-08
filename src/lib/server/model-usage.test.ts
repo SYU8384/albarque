@@ -121,3 +121,40 @@ describe("the cost of a model call", () => {
     expect(spend).toMatchObject({ p_nano_usd: row.cost_nano_usd, p_pricing_version: expect.any(Number) });
   });
 });
+
+describe("rows written before costs were stored", () => {
+  const old = (patch: Partial<UsageActivityRow>): UsageActivityRow => ({
+    created_at: "2026-12-05T10:00:00.000Z", workflow: "chat", outcome: "success", input_tokens: 1_000_000, output_tokens: 0,
+    model_id: "m-1", connection_id: "c-1", context_ids: null, usage_details: null, ...patch,
+  });
+  const page = (rows: UsageActivityRow[], connection: { provider: string; runtime_ref?: string }, modelKey: string, local?: { baseUrl: string; model: string }) =>
+    summarizeUsage({
+      rows, days: 30, since: new Date("2026-11-06T00:00:00.000Z"), local,
+      models: [{ id: "m-1", model_key: modelKey, name: modelKey, connection_id: "c-1" }],
+      connections: [{ id: "c-1", name: "Saved", ...connection }],
+    });
+
+  it("discount cache reads wherever the caller stored the count", () => {
+    const anthropic = { provider: "anthropic" };
+    const fresh = page([old({})], anthropic, "claude-opus-5-5").totals.costUsd;
+    expect(fresh).toBeGreaterThan(0);
+    for (const usage_details of [
+      { cost_cached_tokens: 800_000 },
+      { cached_tokens: 800_000 },
+      { cache_read_input_tokens: 800_000 },
+      { prompt_tokens_details: { cached_tokens: 800_000 } },
+      { input_tokens_details: { cached_tokens: 800_000 } },
+    ]) {
+      expect(page([old({ usage_details })], anthropic, "claude-opus-5-5").totals.costUsd).toBeLessThan(fresh);
+    }
+  });
+
+  it("are free when they ran on the provider saved at a loopback address", () => {
+    const saved = { provider: "openai-compatible", runtime_ref: "local-ai" };
+    expect(page([old({})], saved, "mystery-1", { baseUrl: "http://127.0.0.1:8080/v1", model: "mystery-1" }).totals)
+      .toMatchObject({ costUsd: 0, unpricedCalls: 0 });
+    // Another model on that connection may have been served elsewhere, so it stays unpriced.
+    expect(page([old({})], saved, "other-1", { baseUrl: "http://127.0.0.1:8080/v1", model: "mystery-1" }).totals)
+      .toMatchObject({ unpricedCalls: 1 });
+  });
+});

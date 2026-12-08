@@ -270,11 +270,6 @@ begin
   c_has_flags := p_patch ? 'flags';
   c_has_due := p_patch ? 'dueAt';
 
-  if c_disposition = 'trash' and p_actor not in ('user', 'provider', 'personal_rule') then
-    c_disposition := 'archived';
-    trash_guarded := true;
-  end if;
-
   if p_actor <> 'user' then
     if 'queue' = any(locked) then c_queue := null; end if;
     if 'priority' = any(locked) then c_priority := null; end if;
@@ -297,6 +292,13 @@ begin
     if 'flags' = any(claims) then c_has_flags := false; end if;
     if 'due_at' = any(claims) then c_has_due := false; end if;
     if never_spam and c_disposition = 'spam' then c_disposition := 'inbox'; end if;
+  end if;
+
+  -- The Trash guard, once locks and claims have had their say: only a Trash
+  -- this actor would actually write becomes Archived.
+  if c_disposition = 'trash' and p_actor not in ('user', 'provider', 'personal_rule') then
+    c_disposition := 'archived';
+    trash_guarded := true;
   end if;
 
   next_queue := coalesce(c_queue, before_row.triage_queue);
@@ -328,6 +330,11 @@ begin
     if personal ? 'queue' and not ('queue' = any(locked)) then next_queue := personal->>'queue'; end if;
     if personal ? 'priority' and not ('priority' = any(locked)) then next_priority := personal->>'priority'; end if;
     if personal ? 'disposition' and not ('disposition' = any(locked)) then next_disposition := personal->>'disposition'; end if;
+  end if;
+
+  -- A later layer may have placed the message elsewhere; then nothing was archived.
+  if trash_guarded and next_disposition <> 'archived' then
+    trash_guarded := false;
   end if;
 
   next_reason := coalesce(

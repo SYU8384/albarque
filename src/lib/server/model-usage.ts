@@ -130,9 +130,24 @@ export function storedCostUsd(row: StoredRow, legacyTarget: () => PriceTarget | 
   // A call stopped before it reached the model used nothing.
   if (!input && !output) return 0;
   const target = legacyTarget();
-  const price = target ? modelPrice(target.provider, target.modelKey) : null;
+  // The address makes a saved provider on this computer free, as it was when these rows were read before.
+  const price = target ? modelPrice(target.provider, target.modelKey, target.baseUrl) : null;
   if (!price) return null;
   const details = row.usage_details ?? {};
-  const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
-  return callCostUsd(price, { inputTokens: input, outputTokens: output, cachedInputTokens: number(details.cost_cached_tokens), cacheWriteInputTokens: number(details.cost_cache_write_tokens) });
+  return callCostUsd(price, { inputTokens: input, outputTokens: output, cachedInputTokens: legacyCachedTokens(details), cacheWriteInputTokens: positiveCount(details.cost_cache_write_tokens) });
+}
+
+const positiveCount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+
+/**
+ * Cached prompt tokens in an old row. Before the meter wrote cost_cached_tokens,
+ * each caller stored the provider's own field, so read every place one could be.
+ */
+export function legacyCachedTokens(details: Record<string, unknown>): number {
+  const nested = (key: string) => {
+    const value = details[key];
+    return value && typeof value === "object" ? positiveCount((value as Record<string, unknown>).cached_tokens) : 0;
+  };
+  return positiveCount(details.cost_cached_tokens) || positiveCount(details.cached_tokens) ||
+    positiveCount(details.cache_read_input_tokens) || nested("prompt_tokens_details") || nested("input_tokens_details");
 }

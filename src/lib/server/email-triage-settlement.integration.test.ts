@@ -216,11 +216,27 @@ describe("Trash by actor", () => {
     ["provider", "trash"],
     ["user", "trash"],
   ] as const)("stores %s Trash as %s", async (actor, disposition) => {
-    const { writeEmailTriage } = await settlement();
+    const { mayPlaceTrash, triageInsertFields, writeEmailTriage } = await settlement();
     const row = await message();
     const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, actor, db);
     expect(after.triage_disposition).toBe(disposition);
     expect(after.triage_reason?.includes("archived this message instead")).toBe(disposition === "archived");
+    // The first placement, applied in TypeScript, agrees with the database.
+    expect(mayPlaceTrash(actor)).toBe(disposition === "trash");
+    const source = actor === "provider" ? "gmail_label" : actor;
+    expect(triageInsertFields({
+      queue: "fyi", priority: "low", disposition: "trash", flags: [], labelSlugs: [], reason: "Gone.", source, summary: "", suggestedAction: "",
+    }).triage_disposition).toBe(disposition);
+  });
+
+  it("leaves a message whose disposition the User locked alone, with no Trash note", async () => {
+    const { writeEmailTriage } = await settlement();
+    const row = await message();
+    await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "inbox" }, "user", db);
+    const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, "agent", db);
+    expect(after.triage_disposition).toBe("inbox");
+    expect(after.triage_reason ?? "").not.toContain("archived this message instead");
+    expect(after.triage_decision_evidence ?? {}).not.toHaveProperty("trashGuard");
   });
 
   it("lets a Personal rule move mail to Trash", async () => {

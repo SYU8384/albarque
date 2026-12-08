@@ -99,6 +99,16 @@ export type EmailTriageSettlement = {
 const TRASH_GUARD_NOTE = "Trash is the User's decision, so the Manager archived this message instead.";
 
 /**
+ * Who may put a message in Trash: the User, the provider mirroring its own
+ * Trash, and a Personal rule the User wrote. Anyone else's Trash is stored as
+ * Archived. om_apply_email_triage_update (migration 0010) enforces the same
+ * list; the Trash-by-actor integration test keeps the two in step.
+ */
+export function mayPlaceTrash(actor: EmailTriageActor | "personal_rule" | "organization_rule") {
+  return actor === "user" || actor === "provider" || actor === "personal_rule";
+}
+
+/**
  * Resolves the Triage Decision for a message and persists it in one transaction.
  *
  * `classify` runs only when no rule settled the route. It receives the rules that
@@ -197,8 +207,8 @@ export function triageInsertFields(
   classification: EmailTriageClassification,
   now = new Date().toISOString(),
 ) {
-  const guarded = classification.disposition === "trash" &&
-    classification.source !== "user" && classification.source !== "gmail_label";
+  const actor = classification.source === "gmail_label" ? "provider" : classification.source;
+  const guarded = classification.disposition === "trash" && !mayPlaceTrash(actor);
   return {
     triage_queue: classification.queue,
     triage_priority: classification.priority,
