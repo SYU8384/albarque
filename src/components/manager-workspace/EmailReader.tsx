@@ -14,15 +14,11 @@ import type { EmailLabelWithCounts, InboxMessageDetail, InboxMessageListItem } f
 import { getCachedInboxLabels, type InboxQuery } from "./inbox-cache";
 import { useInboxProjection } from "./inbox-projection";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { adjustCategoryUnread, reconcileCommandResult, reconcileMessageDrafts, reconcileSavedLabels } from "./inbox/inbox-command-effects";
+import { adjustCategoryUnread, reconcileMessageDrafts, reconcileSavedLabels } from "./inbox/inbox-command-effects";
 import { availableInboxLabels, refreshCategoryLabels } from "./inbox/inbox-category-labels";
 import { createInboxDraftActions } from "./inbox/inbox-draft-actions";
 import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft } from "./inbox/inbox-fallback-projection";
-import { createInboxMessageCommands } from "./inbox/inbox-message-commands";
-import { createInboxReadChanges } from "./inbox/inbox-read-changes";
 import { createInboxTriageSaves } from "./inbox/inbox-triage-saves";
-import type { InboxBulkSelection } from "./inbox/inbox-types";
-import { runInboxCommand } from "./inbox/run-inbox-command";
 import { saveEmailFollowUp } from "./inbox/save-follow-up";
 import { useAccountDrafting } from "./inbox/use-account-drafting";
 import { useManagerWorkspace } from "./ManagerWorkspaceProvider";
@@ -57,8 +53,7 @@ export function EmailReader({ messageId, message }: { messageId: string; message
   const mailSetupReady = isMailSetupReady(manager.workspace) || hasCanonicalMail;
   const query = useMemo(readerQuery, []);
   const {
-    inboxPageRef, inboxPageStore, readState, displayedInboxPage, loadInboxRef, loadInbox, clearInboxCache,
-    cancelPagination, reconcileReadStateInPages, fenceReadCaches,
+    inboxPageRef, inboxPageStore, readState, displayedInboxPage, loadInbox, clearInboxCache, inboxStore, pendingPinMessageIds,
   } = useInboxProjection({
     userId: manager.userId, active: true, readerMessageId: messageId, inboxPreferencesReady: true, mailSetupReady,
     initialInboxQuery: query, activeInboxQuery: query, emailMessages: manager.workspace.emailMessages,
@@ -74,8 +69,6 @@ export function EmailReader({ messageId, message }: { messageId: string; message
   const [loaded, setLoaded] = useState<InboxMessageDetail | null>(
     () => readClientResource<InboxMessageDetail>(manager.userId, `email-message-detail:${messageId}`) ?? null,
   );
-  const [pendingPinIds, setPendingPinIds] = useState<Set<string>>(() => new Set());
-  const pendingPinRef = useRef(new Set<string>());
 
   // The message is the cached Inbox row when there is one, else the one loaded for this reader, else the one the caller had.
   const cachedRow = (displayedInboxPage?.messages ?? []).find(row => row.id === messageId) ?? null;
@@ -111,64 +104,23 @@ export function EmailReader({ messageId, message }: { messageId: string; message
     setLoaded(current => current?.id === id ? reconcile(current) : current);
   }
 
-  const snapshot = () => ({
-    ...inboxPageStore.snapshot(),
-    bulkSelection: { mode: "ids", ids: new Set<string>() } as InboxBulkSelection,
-    selectedId: null as string | null,
-  });
-
-  const readChanges = createInboxReadChanges({
-    readState,
-    fenceCaches: fenceReadCaches,
-    reconcilePages: reconcileReadStateInPages,
-    refresh: () => { void loadInboxRef.current({ background: true }); },
+  // The reader has no list, selection or animation; the store's commands only need its copy of the
+  // message, the category badges and toasts.
+  inboxStore.setHost({
+    view: { statuses: query.workflows, snoozed: false, muted: false },
+    captureSelection: () => () => undefined,
+    messagesLeftView: () => undefined,
+    messageDroppedInPlace: () => undefined,
+    captureLayout: () => undefined,
+    reconcileOutsidePages: (id, reconcile) => {
+      updateClientResource<InboxMessageDetail>(manager.userId, `email-message-detail:${id}`, reconcile);
+      setLoaded(current => current?.id === id ? reconcile(current) : current);
+    },
     refreshCategoryCounts,
     adjustCategoryUnread: (target, delta) => setCategoryLabels(labels => adjustCategoryUnread(labels, target, delta)),
-    // The reader does not listen to realtime events, so there is no echo to hold back.
-    holdRealtimeEcho: () => undefined,
-    releaseRealtimeEcho: () => undefined,
-    saveOpened: mailMessages.markEmailMessageOpened,
-    saveReadState: (action, messageIds) => mailMessages.runBulkMessageAction({ action, messageIds }),
-    reportOpenFailed: () => toast({ tone: "error", body: "Could not mark email as read. Try opening it again.", durationMs: 6000 }),
-  });
-
-  const commands = createInboxMessageCommands<ReturnType<typeof snapshot>>({
-    readState,
-    isPinPending: id => pendingPinRef.current.has(id),
-    setPinPending: (id, pending) => {
-      if (pending) pendingPinRef.current.add(id); else pendingPinRef.current.delete(id);
-      setPendingPinIds(new Set(pendingPinRef.current));
-    },
-    captureLayout: () => undefined,
-    applyMarker: (target, command) => {
-      const before = command === "pin" || command === "unpin" ? null : snapshot();
-      cancelPagination();
-      inboxPageStore.applyMarkerCommand(target, command);
-      return before;
-    },
-    removeMessages: ids => { const before = snapshot(); inboxPageStore.removeMessages(ids); return before; },
-    restore: before => {
-      if (!readState.active) return;
-      if (!inboxPageStore.restore(before)) {
-        void loadInboxRef.current({ background: true });
-        refreshCategoryCounts();
-      }
-    },
-    restorePin: target => inboxPageStore.restorePin(target),
-    statusLeavesView: status => !query.workflows.includes(status),
-    send: (message, command, statusSource) => runInboxCommand(mailMessages, message, command, statusSource),
-    holdRealtimeEcho: () => undefined,
-    reconcileMarker: saved => inboxPageStore.reconcileMarkerMessage(saved),
-    mergeStatusResult: (target, saved, headId) => {
-      const reconcile = <T extends InboxMessageListItem>(current: T): T => reconcileCommandResult(current, saved, headId);
-      inboxPageStore.applyPageTransform(page => ({
-        ...page, messages: page.messages.map(row => row.id === headId ? reconcile(row) : row),
-      }));
-      updateClientResource<InboxMessageDetail>(manager.userId, `email-message-detail:${target.id}`, reconcile);
-      setLoaded(current => current?.id === target.id ? reconcile(current) : current);
-    },
-    clearCache: clearInboxCache,
-    reloadInBackground: () => { void loadInbox({ background: true }); },
+    confirmDestructive: () => false,
+    clearSelection: () => undefined,
+    notify: message => toast(message),
   });
 
   const triageSaves = createInboxTriageSaves({
@@ -239,7 +191,7 @@ export function EmailReader({ messageId, message }: { messageId: string; message
     const key = `${manager.userId}:${messageId}`;
     if (openedRef.current === key) return;
     openedRef.current = key;
-    readChanges.open(shown);
+    inboxStore.openMessage(shown);
   });
 
   if (!shown) {
@@ -275,9 +227,9 @@ export function EmailReader({ messageId, message }: { messageId: string; message
       showReceivingAccount={mailAccounts.accounts.length > 1}
       compactAction={undefined}
       onCompactActionHandled={() => undefined}
-      pinBusy={pendingPinIds.has(shown.id)}
-      onReadStateChange={isUnread => readChanges.change(shown, isUnread)}
-      onCommand={async (command, statusSource, waitForSave) => await commands.run(shown, command, statusSource, waitForSave)}
+      pinBusy={pendingPinMessageIds.has(shown.id)}
+      onReadStateChange={isUnread => inboxStore.changeReadState(shown, isUnread)}
+      onCommand={async (command, statusSource, waitForSave) => await inboxStore.runMessageCommand(shown, command, { statusSource, waitForSave })}
       onDraft={async (instructions, signal) => {
         const result = await manager.generateDraftForEmailMessage(shown.id, instructions, signal);
         if (signal?.aborted) return result;

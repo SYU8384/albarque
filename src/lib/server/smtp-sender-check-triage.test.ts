@@ -3,7 +3,7 @@ import { smtpSenderCheckPendingReason, smtpSenderCheckSubject } from "@/lib/smtp
 import { reconcileRecentSmtpSenderChecks, smtpSenderCheckKind, smtpSenderCheckText } from "./smtp-sender-check-triage";
 
 const apply = vi.hoisted(() => vi.fn());
-vi.mock("./email-triage-mutations", () => ({ applyEmailTriageUpdate: apply }));
+vi.mock("./email-triage-settlement", () => ({ writeEmailTriage: apply }));
 const key = "fixture-only";
 const owner = "owner";
 const sender = "privacy@example.org";

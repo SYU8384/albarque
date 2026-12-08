@@ -1,14 +1,12 @@
 import { mergeSmtpSenderOptions, suggestReplySender, type ReplySenderSuggestion } from "@/lib/smtp-sender-options";
 import { admitConversationEvent } from "./email-conversation-lifecycle";
 import { hydrateSentFollowUpContext } from "./email-sent-follow-up-context";
-import { assertLegacyMailEnabled } from "./legacy-mail-account-policy";
 import { mergeAccountDraftingPreferences } from "@/lib/email-account-preferences";
-import { accountSendReceipt, nativeSendId } from "@/lib/email-accounts";
-import { MailAccountError, MailAccountReadOnlyError, connectorForAccount, loadMailAccount, claimMailAccount, releaseMailAccount, listMailAccounts, mailAccountReadOnly } from "./mail-accounts";
+import { nativeSendId } from "@/lib/email-accounts";
+import { MailAccountReadOnlyError, connectorForAccount, loadMailAccount, listMailAccounts, mailAccountReadOnly } from "./mail-accounts";
 import { gmailMailSenders, requireMailSender } from "./mail-senders";
-import { authorizedSmtpSender, submitIndependentMail, SmtpSubmissionRejected } from "./independent-smtp";
+import { authorizedSmtpSender } from "./independent-smtp";
 import { assertSameSmtpDraftSender, bindSmtpDraftSender } from "./email-draft-sender";
-import { createMailAdapter, MailSendNotSent } from "./mail-adapters";
 import { profileSelfEmails } from "@/lib/email-self-identities";
 import { prepareReplyPresentation, renderReplyPresentation, normalizeReplyGreeting } from "@/lib/email-reply-presentation";
 import { validateRecipientAddresses } from "@/lib/email-draft-recipients";
@@ -31,23 +29,21 @@ import { extractEmailAddress } from "./email-routing";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { listMailboxSentMessages } from "./email-sent-mailbox";
 import { decryptForUser, encryptForUser } from "./user-data-keys";
-import { decryptSecret, encryptSecret } from "./secret-crypto";
-import { GMAIL_OAUTH_REAUTH_ERROR, GmailOAuthReauthRequiredError, refreshGmailAccessToken } from "./gmail-oauth";
-import { sendThreadedReply } from "./smtp-relay";
-import { sendResendThreadedReply } from "./resend-outbound";
-import { GmailApiSendError, sendGmailApiMessage } from "./gmail-outbound";
 import { storeWorkingMemoryWrites, type MemoryWriteServerSource } from "./memory-writes";
 import { enqueueSentEmailLearning, getEmailWritingProfileGuidance } from "./email-learning";
 import { getWorkspaceForUser } from "./workspace-store";
-import { activeDraftStates, editableDraftStates, isEditableDraftState, inboundDraftState, inboxVisibleDraftStates, redactEmails, rejectDraftUpdate, saveDraftUpdate } from "./email-draft-lifecycle";
+import { activeDraftStates, editableDraftStates, isEditableDraftState, inboundDraftState, inboxVisibleDraftStates, rejectDraftUpdate, saveDraftUpdate } from "./email-draft-lifecycle";
 import { recordDraftFailureEvent } from "./draft-failure-telemetry";
 import { recordAgentUsageEvent } from "./agent-usage";
 import { buildEmailTriageFromRow } from "./email-triage-classification";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
-import { EmailServiceConflictError, EmailServiceDeliveryError, EmailServiceNotFoundError, displayNameFromAddress, normalizeAddress, normalizeEmailContentId } from "./email-service-types";
-import type { EmailAttachmentRow, EmailConnectorRow, EmailDraftAttachmentRow, EmailDraftRow, EmailDraftStateRow, EmailMessageRow, EmailSendAfter, EmailSendAttemptRow, EmailSendClaimRow, EmailSendMethod, EmailSendResult } from "./email-service-types";
-import { getConnector, getFirstConfiguredConnector, getFirstConfiguredConnectorForUser } from "./email-connectors";
+import { writeEmailTriage } from "./email-triage-settlement";
+import { EmailServiceConflictError, EmailServiceNotFoundError, displayNameFromAddress, normalizeAddress, normalizeEmailContentId, normalizeEmailList } from "./email-service-types";
+import type { EmailAttachmentRow, EmailConnectorRow, EmailDraftAttachmentRow, EmailDraftRow, EmailDraftStateRow, EmailMessageRow, EmailSendClaimRow, EmailSendResult } from "./email-service-types";
+import { getFirstConfiguredConnector, getFirstConfiguredConnectorForUser } from "./email-connectors";
 import { applySentCalendarReply, calendarReplyForDraft } from "./calendar-invite-reply";
+import { claimDraftSend, deliverClaimedSend, emailSendWorkflowError, failClaimedEmailSend } from "./email-send-workflow";
+import { OutboundSendFailure, type OutboundMessage, type OutboundSender } from "./outbound-sender";
+import { draftSendingProvider, resolveOutboundSender, type ResolvedOutboundSender } from "./outbound-sender-resolver";
 
 type DraftRecipients = {
   toEmail: string;
@@ -83,16 +79,6 @@ function draftRecipientsForMessage(
     bccEmails: [],
     replyMode
   };
-}
-
-function normalizeEmailList(values: string[]) {
-  const seen = new Set<string>();
-  return values.flatMap((value) => {
-    const email = normalizeAddress(extractEmailAddress(value) || value);
-    if (!email || seen.has(email)) return [];
-    seen.add(email);
-    return email;
-  });
 }
 
 function isAlbarqueRouteAddress(email?: string) {
@@ -348,7 +334,7 @@ export async function generateDraftForEmailMessage(
   }
   assertReceivingAccountKnown(row);
   const connector = row.account_id ? await connectorForAccount(userId,row.account_id) : await getFirstConfiguredConnector(userId);
-  const provider = row.provider ?? connector?.provider ?? "gmail";
+  const provider = draftSendingProvider(row.provider, connector?.provider);
   const selfEmails = [...(row.direction === "outgoing" ? profileSelfEmails((await getWorkspaceForUser(userId)).canonicalMemoryEntries) : []),...(row.account_id ? (await listMailAccounts(userId)).map(account=>account.email) : [])];
   // Keep a saved transport pinned even if a different transport is now preferred for this address.
   const saved = existingDraft as (EmailDraftRow & {smtp_identity_id?: string | null; smtp_profile_revision?: string | null}) | null;
@@ -548,7 +534,7 @@ export async function suggestReplyCompletionForEmailMessage(
 
   assertReceivingAccountKnown(row);
   const connector = row.account_id ? await connectorForAccount(userId,row.account_id) : await getFirstConfiguredConnector(userId);
-  const provider = row.provider ?? connector?.provider ?? "gmail";
+  const provider = draftSendingProvider(row.provider, connector?.provider);
   const invocation = await resolveAgentInvocation(userId);
   const workspace = invocation.workspace;
   const completionLanguage = detectEmailLanguage({ subject: row.subject, text: `${row.text_body ?? ""}\n${currentText}` }, workspace.localePreference === "ja" ? "ja" : workspace.localePreference === "zh-CN" ? "zh" : "en");
@@ -1242,7 +1228,7 @@ export async function savePendingEmailDraftFromManual(input: {
     .filter((email) => !recipientExclusions.has(normalizeAddress(email) ?? "") && !isAlbarqueRouteAddress(email));
   const bccEmails = normalizeEmailList(input.bccEmails ?? [])
     .filter((email) => !recipientExclusions.has(normalizeAddress(email) ?? "") && !ccEmails.includes(email) && !isAlbarqueRouteAddress(email));
-  const provider = sourceConnector?.provider ?? input.provider ?? legacyConnector?.provider ?? "gmail";
+  const provider = draftSendingProvider(sourceConnector?.provider, input.provider, legacyConnector?.provider);
   const defaultSignature = smtp?.signature ?? input.composeSignature ?? (sourceConnector ? normalizeEmailDraftSignature(await resolveEmailDraftingPreferences(input.userId, await getWorkspaceForUser(input.userId, supabase), sourceConnector, supabase)) : undefined);
   const subject = replySubjectForEmail(input.subject ?? messageRow.subject);
 
@@ -1398,7 +1384,7 @@ export async function savePendingEmailDraftFromForward(input: {
   const fromEmail = smtp ? String(smtp.fromEmail) : input.fromEmail && messageRow.account_id ? await requireMailSender(await loadMailAccount(input.userId,messageRow.account_id),input.fromEmail) : sourceConnector?.from_email ?? input.connectorFromEmail ?? (await getFirstConfiguredConnector(input.userId))?.from_email ?? "";
   const defaultSignature = smtp?.signature ?? input.composeSignature ?? (sourceConnector ? normalizeEmailDraftSignature(await resolveEmailDraftingPreferences(input.userId, await getWorkspaceForUser(input.userId, supabase), sourceConnector, supabase)) : undefined);
   if (!smtp && sourceConnector && messageRow.account_id && fromEmail.toLowerCase() !== sourceConnector.from_email.toLowerCase()) await rememberNativeAlias(input.userId,messageRow.account_id,fromEmail);
-  const provider = sourceConnector?.provider ?? input.provider ?? messageRow.provider ?? "gmail";
+  const provider = draftSendingProvider(sourceConnector?.provider, input.provider, messageRow.provider);
   const subject = messageRow.subject.toLowerCase().startsWith("fwd:")
     ? messageRow.subject
     : `Fwd: ${messageRow.subject || "(no subject)"}`;
@@ -1723,6 +1709,10 @@ export async function rejectEmailDraft(userId: string, draftId: string) {
   }
 }
 
+/**
+ * Sends a draft once. The draft is claimed, checked and composed here; the outbound sender chosen by
+ * `resolveOutboundSender` delivers it, and the send workflow records the attempt.
+ */
 export async function sendEmailDraft(
   userId: string,
   draftId: string,
@@ -1739,7 +1729,7 @@ export async function sendEmailDraft(
   const afterSend = options.afterSend === "done" ? "done" : "waiting";
   let claim: EmailSendClaimRow;
   try {
-    claim = await claimEmailDraftSend(userId, draftId, afterSend, supabase, options.expectedUpdatedAt, Boolean(smtpIdentityId));
+    claim = await claimDraftSend(userId, draftId, afterSend, supabase, options.expectedUpdatedAt, Boolean(smtpIdentityId));
   } catch (error) {
     throw emailSendWorkflowError(error);
   }
@@ -1762,62 +1752,26 @@ export async function sendEmailDraft(
     await failClaimedEmailSend(claim, error, supabase);
     throw error;
   }
-  let connector: EmailConnectorRow | null;
-  const {data:accountDraft,error:accountDraftError} = await supabase.from("email_drafts")
-    .select("account_id,smtp_identity_id,smtp_profile_revision").eq("id",draftId).eq("user_id",userId).single();
-  if(accountDraftError) {await failClaimedEmailSend(claim,new Error("Account lookup failed."),supabase);throw new EmailServiceConflictError("Sending account could not be verified.");}
-  let sendingAccount: Awaited<ReturnType<typeof loadMailAccount>> | null = null;
-  try {if(accountDraft?.account_id && (accountDraft.smtp_identity_id || process.env.ALBARQUE_MULTI_ACCOUNT_EMAIL === "true"))sendingAccount=await loadMailAccount(userId,accountDraft.account_id);}
-  catch(error){await failClaimedEmailSend(claim,error,supabase);throw error;}
-  if (sendingAccount?.enabled === false) {
-    const error = new EmailServiceConflictError("Enable this email account before sending.");
-    await failClaimedEmailSend(claim, error, supabase);
-    throw error;
-  }
-  if (sendingAccount && !accountDraft?.smtp_identity_id && mailAccountReadOnly(sendingAccount)) {
-    const error = new EmailServiceConflictError(new MailAccountReadOnlyError().message);
-    await failClaimedEmailSend(claim, error, supabase);
-    throw error;
-  }
-  if(sendingAccount && sendingAccount.provider!==claim.provider) {await failClaimedEmailSend(claim,new Error("Account identity mismatch."),supabase);throw new EmailServiceConflictError("Sending identity changed. Review the draft.");}
+  let sender: OutboundSender;
+  let identity: ResolvedOutboundSender["identity"];
   try {
-    connector = accountDraft?.smtp_identity_id ? {
-      user_id:userId,provider:claim.provider,from_email:claim.from_email,smtp_host:"",smtp_port:465,smtp_secure:true,encrypted_smtp_username:null,encrypted_smtp_password:null,status:"configured",last_error:null,updated_at:""
-    } : sendingAccount ? await connectorForAccount(userId,sendingAccount.id) : await getConnector(userId, claim.provider);
+    ({ sender, identity } = await resolveOutboundSender({ userId, draftId, claim }, supabase));
   } catch (error) {
-    await failClaimedEmailSend(claim,error,supabase);
-    throw emailSendWorkflowError(error);
+    if (!(error instanceof OutboundSendFailure)) throw error;
+    await failClaimedEmailSend(claim, error.recordedError, supabase);
+    throw error.userError;
   }
-
-  if (!connector) {
-    const error = new EmailServiceConfigError(
-      `No configured ${claim.provider === "gmail" ? "Gmail" : "Outlook"} sender is available. Reconnect your email in Settings.`
-    );
-    await failClaimedEmailSend(claim, error, supabase);
-    throw error;
-  }
-
-  if(!sendingAccount && connector.from_email.toLowerCase()!==claim.from_email.toLowerCase()){
-    const error=new EmailServiceConflictError("Sending identity changed. Review this draft with its original account.");
-    await failClaimedEmailSend(claim,error,supabase);throw error;
-  }
-  if (!sendingAccount && !accountDraft?.smtp_identity_id) await assertLegacyMailEnabled(userId, String(connector.provider), supabase, connector.from_email);
-  const hasStoredCredentials = sendingAccount || accountDraft?.smtp_identity_id ? true : connector.auth_method === "oauth"
-    ? Boolean(connector.encrypted_oauth_refresh_token)
-    : Boolean(connector.encrypted_smtp_username && connector.encrypted_smtp_password);
-  const sendWithGmailApi = connector.provider === "gmail" && connector.auth_method === "oauth";
-  const sendMethod: EmailSendMethod = hasStoredCredentials ? "smtp" : "resend";
-  const { workspace, draftPresentation, preferences, attachments } = await (async () => {
+  const { draftPresentation, preferences, attachments } = await (async () => {
     try {
       const [workspace, draftPresentation] = await Promise.all([
         getWorkspaceForUser(userId, supabase),
         getDraftPresentationForClaim(userId, draftId, supabase)
       ]);
       const [preferences, attachments] = await Promise.all([
-        resolveEmailDraftingPreferences(userId, workspace, connector, supabase),
+        resolveEmailDraftingPreferences(userId, workspace, identity, supabase),
         loadDraftAttachmentContent(userId, draftId, supabase)
       ]);
-      return { workspace, draftPresentation, preferences, attachments };
+      return { draftPresentation, preferences, attachments };
     } catch (error) {
       await failClaimedEmailSend(claim,error,supabase);
       throw emailSendWorkflowError(error);
@@ -1828,7 +1782,7 @@ export async function sendEmailDraft(
   if (calendarReply) {
     try {
       // An invite reply goes out only from its receiving mailbox account (step 7d).
-      if (!sendingAccount || accountDraft?.smtp_identity_id) throw new EmailServiceConflictError("Responses can be sent only from a connected mailbox account.");
+      if (!sender.sendsCalendarReplies) throw new EmailServiceConflictError("Responses can be sent only from a connected mailbox account.");
       icalEvent = await calendarReplyForDraft(userId, draftId, supabase);
     } catch (error) {
       await failClaimedEmailSend(claim, error, supabase);
@@ -1845,7 +1799,6 @@ export async function sendEmailDraft(
   const signature = sendSource.slice(draftBody.length).trim();
   const plainBody = formatted && forward ? joinForwardDraft(formatted.text, forward.original) : formatted?.text ?? draftBody;
   const sendText = formatted ? [plainBody, signature].filter(Boolean).join("\n\n") : sendSource;
-  const sendClaim = { ...claim, high_priority: draftPresentation.highPriority, draft_kind: draftPresentation.draftKind, suggested_reply: sendText };
   let html: string;
   if (draftPresentation.draftKind === "forward" && draftPresentation.forwardHtmlBody) {
     const originalHtml = draftPresentation.forwardHtmlBody;
@@ -1860,100 +1813,30 @@ export async function sendEmailDraft(
   } else {
     html = renderEmailReplyHtml(sendText, preferences);
   }
+  const presentedClaim = { ...claim, draft_kind: draftPresentation.draftKind };
+  const message: OutboundMessage = {
+    kind: draftPresentation.draftKind,
+    to: claim.to_emails?.length ? claim.to_emails : [claim.to_email],
+    cc: outboundEmailsForClaim(presentedClaim, claim.cc_emails),
+    bcc: outboundEmailsForClaim(presentedClaim, claim.bcc_emails),
+    subject: claim.subject,
+    text: sendText,
+    html,
+    highPriority: draftPresentation.highPriority,
+    attachments,
+    original: { messageId: claim.original_message_id, references: claim.original_references_header },
+    ...(icalEvent ? { icalEvent } : {}),
+  };
   const preparedAt = performance.now();
-  let sentMessageId: string;
-  let accountProviderAttempted=false;
-  let smtpSnapshot: Record<string,unknown> | undefined;
 
-  try {
-    if (!draftPresentation.composeSignature && sendSource !== claim.suggested_reply) {
-      await updateClaimedDraftSuggestedReply(claim, sendSource, supabase);
-    }
-    await markEmailSendAttemptSending(claim.attempt_id, sendMethod, supabase);
-    if (accountDraft?.smtp_identity_id) {
-      const smtp = await authorizedSmtpSender(userId,accountDraft.smtp_identity_id,accountDraft.account_id ?? null,claim.from_email,accountDraft.smtp_profile_revision);
-      accountProviderAttempted=true;
-      const message = {
-        to:validateRecipientAddresses(sendClaim.to_emails?.length ? sendClaim.to_emails : [sendClaim.to_email],"To"),
-        cc:outboundEmailsForClaim(sendClaim,sendClaim.cc_emails),bcc:outboundEmailsForClaim(sendClaim,sendClaim.bcc_emails),
-        subject:sendClaim.subject,text:sendClaim.suggested_reply,html,attachments,highPriority:sendClaim.high_priority,
-        inReplyTo:sendClaim.original_message_id ?? undefined,references:sendClaim.original_references_header ?? []
-      };
-      const result = await submitIndependentMail(smtp, message);
-      smtpSnapshot = {messageId:result.id,from:{name:smtp.identity.display_name,address:smtp.identity.email},replyTo:smtp.identity.reply_to ?? null,
-        to:message.to,cc:message.cc,bcc:message.bcc,inReplyTo:message.inReplyTo ?? null,references:message.references,text:message.text,html};
-      sentMessageId = sendingAccount ? accountSendReceipt(sendingAccount.id,result.id) : result.id;
-    } else if(sendingAccount) {
-      const leased=await claimMailAccount(userId,sendingAccount.id);
-      let adapter:Awaited<ReturnType<typeof createMailAdapter>>|undefined;
-      try {
-        adapter=await createMailAdapter(leased.account, claim.from_email);
-        accountProviderAttempted=true;
-        const result=await adapter.send({highPriority:sendClaim.high_priority,to:validateRecipientAddresses(sendClaim.to_emails?.length?sendClaim.to_emails:[sendClaim.to_email],"To"),cc:outboundEmailsForClaim(sendClaim,sendClaim.cc_emails),bcc:outboundEmailsForClaim(sendClaim,sendClaim.bcc_emails),subject:sendClaim.subject,text:sendClaim.suggested_reply,html,attachments,inReplyTo:sendClaim.original_message_id??undefined,references:sendClaim.original_references_header??[],...(icalEvent?{icalEvent}:{})},async preparedId=>{
-          sentMessageId=accountSendReceipt(sendingAccount.id,preparedId);
-          const {error}=await supabase.from("email_send_attempts").update({provider_message_id:sentMessageId}).eq("id",claim.attempt_id).eq("user_id",userId).eq("account_id",sendingAccount.id);
-          if(error)throw new Error("Unable to record provider draft identity.");
-        });
-        // Graph's 202 is the same acceptance Gmail's send returns, so it finalizes here like Gmail. Only a
-        // timeout, network error or 5xx on the send request leaves the attempt unknown for sync to confirm.
-        sentMessageId=accountSendReceipt(sendingAccount.id,result.id);
-      } catch(error) {
-        if(!accountProviderAttempted)throw error;
-        if(error instanceof EmailServiceDeliveryError && !error.retryable)throw error;
-        if(error instanceof MailSendNotSent) {
-          await failClaimedEmailSend(claim,error,supabase);
-          throw new EmailServiceDeliveryError(error.providerStatus===401||error.providerStatus===403
-            ? "Outlook refused to send this message, so nothing was sent. Reconnect the account in Settings, then try again."
-            : "Outlook did not accept this message, so nothing was sent. Try again.",true);
-        }
-        if(error instanceof MailAccountReadOnlyError) {
-          await failClaimedEmailSend(claim,error,supabase);
-          throw new EmailServiceConflictError(error.message);
-        }
-        await markClaimedEmailSendUnknown(claim,sentMessageId! || "",sendMethod,error,supabase);
-        throw new EmailServiceDeliveryError("Delivery could not be confirmed. Check Sent before sending again.",false);
-      } finally {
-        await adapter?.close().catch(()=>console.error("[email-send] provider connection cleanup failed."));
-        await releaseMailAccount(leased.account,leased.leaseId).catch(()=>console.error("[email-send] mailbox lease cleanup failed; the lease will expire."));
+  const { receipt, sentAt, providerAcceptedAt } = await deliverClaimedSend({
+    userId, claim, sender, message, db: supabase,
+    beforeContact: async () => {
+      if (!draftPresentation.composeSignature && sendSource !== claim.suggested_reply) {
+        await updateClaimedDraftSuggestedReply(claim, sendSource, supabase);
       }
-    } else sentMessageId = sendWithGmailApi
-      ? await sendClaimedGmailApiReply(sendClaim, connector, html, attachments, supabase)
-      : hasStoredCredentials
-      ? await sendClaimedSmtpReply(sendClaim, connector, html, attachments, supabase)
-      : await sendClaimedResendReply(sendClaim, connector, html, attachments);
-  } catch (error) {
-    if (accountDraft?.smtp_identity_id && error instanceof SmtpSubmissionRejected) {
-      await failClaimedEmailSend(claim,error,supabase);
-      throw new EmailServiceDeliveryError(error.message,false);
-    }
-    if (accountDraft?.smtp_identity_id && accountProviderAttempted) {
-      await markClaimedEmailSendUnknown(claim,"",sendMethod,new Error("SMTP submission could not be confirmed."),supabase);
-      throw new EmailServiceDeliveryError("SMTP submission could not be confirmed. Check the outgoing server before sending again.",false);
-    }
-    if(sendingAccount || accountDraft?.smtp_identity_id) {if(!accountProviderAttempted)await failClaimedEmailSend(claim,error,supabase);throw error;}
-    await failClaimedEmailSend(claim, error, supabase);
-    throw emailDeliveryError(error, connector, sendMethod);
-  }
-  const providerAcceptedAt = performance.now();
-  let sentAt: string | undefined;
-
-  try {
-    const receipt = smtpSnapshot
-      ? await rpcRequired<EmailSendAttemptRow>(supabase,"om_finalize_independent_smtp_send",{
-          p_user_id:userId,p_attempt_id:claim.attempt_id,p_provider_message_id:sentMessageId,p_snapshot:smtpSnapshot
-        },"Could not record the accepted SMTP message.")
-      : await finalizeEmailDraftSend(claim.attempt_id, sentMessageId, sendMethod, supabase);
-    sentAt = receipt.completed_at ?? undefined;
-  } catch (error) {
-    await markClaimedEmailSendUnknown(claim, sentMessageId, sendMethod, error, supabase);
-    if (claim.message_id) {
-      await recordDraftFailureEvent({ userId, messageId: claim.message_id, draftId: claim.draft_id, stage: "draft_send", error });
-    }
-    throw new EmailServiceDeliveryError(
-      "The email provider accepted the message, but Albarque could not confirm its status. Do not resend; check your Sent folder.",
-      false
-    );
-  }
+    },
+  });
   if (calendarReply) {
     // An RSVP is not a written reply: it teaches no writing style and changes no follow-up state.
     await applySentCalendarReply(userId, draftId, supabase);
@@ -1966,8 +1849,9 @@ export async function sendEmailDraft(
       totalMs: roundEmailSendTiming(done - startedAt),
     } };
   }
-  // Review capture failures must never turn a confirmed send into a resend prompt.
-  if (!smtpSnapshot) try {
+  // An independent SMTP receipt stores its own submission instead. Review capture failures must never
+  // turn a confirmed send into a resend prompt.
+  if (!receipt.submission) try {
     const capture = await supabase.rpc("om_capture_sent_review", { p_user_id: userId, p_draft_id: draftId, p_sent_text: sendText });
     if (capture.error) throw new Error(capture.error.message);
   } catch (error) { console.error("[sent-review] capture failed:", error instanceof Error ? error.message : String(error)); }
@@ -1977,20 +1861,21 @@ export async function sendEmailDraft(
   });
 
   try {
-    const accountId = sendingAccount?.id;
+    const accountId = sender.accountId;
+    const sentMessageId = receipt.providerMessageId;
     const nativeId = accountId ? nativeSendId(accountId, sentMessageId) ?? sentMessageId : sentMessageId;
     const automatic = await supabase.rpc("om_capture_sent_conversation", { p_user: userId, p_draft: draftId, p_sent_text: sendText, p_native_id: nativeId, p_done: afterSend === "done" });
     if (automatic.error) throw new Error(automatic.error.message);
     if (typeof automatic.data === "string") {
       await admitConversationEvent(userId, automatic.data, supabase);
-      if (!accountDraft?.smtp_identity_id && accountId && nativeId) await hydrateSentFollowUpContext(userId, automatic.data, draftId, accountId, nativeId, supabase);
+      if (sender.transport === "mail_account" && accountId && nativeId) await hydrateSentFollowUpContext(userId, automatic.data, draftId, accountId, nativeId, supabase);
     }
   } catch (error) {
     console.error("[email-conversation] confirmed-send capture failed:", error instanceof Error ? error.message : String(error));
   }
 
   if (claim.message_id && afterSend === "done") try {
-    await applyEmailTriageUpdate(
+    await writeEmailTriage(
       userId,
       claim.message_id,
       { disposition: "archived", reason: "Reply sent and email marked done." },
@@ -2010,7 +1895,7 @@ export async function sendEmailDraft(
   };
   console.info("[email-send-performance]", {
     provider: claim.provider,
-    sendMethod,
+    sendMethod: sender.sendMethod,
     draftKind: draftPresentation.draftKind,
     attachmentCount: attachments.length,
     ...timing
@@ -2020,45 +1905,6 @@ export async function sendEmailDraft(
 
 function roundEmailSendTiming(value: number) {
   return Math.round(value * 10) / 10;
-}
-
-async function claimEmailDraftSend(
-  userId: string,
-  draftId: string,
-  afterSend: EmailSendAfter,
-  db: ReturnType<typeof createSupabaseAdmin>,
-  expectedUpdatedAt?: string,
-  independentSmtp = false
-) {
-  const claimFunction = independentSmtp ? "om_claim_independent_smtp_send" : expectedUpdatedAt ? "om_approval_claim_send" : "om_claim_email_draft_send";
-  const { data, error } = await db.rpc(claimFunction, {
-    ...(independentSmtp || expectedUpdatedAt ? { p_expected: expectedUpdatedAt ?? null } : {}),
-    p_user_id: userId,
-    p_draft_id: draftId,
-    p_after_send: afterSend
-  });
-  if (error) {
-    if (error.message.includes("OUTREACH_POLICY_BLOCKED")) {
-      const reason = error.message.split("OUTREACH_POLICY_BLOCKED:")[1]?.split("\n")[0]?.trim();
-      throw new EmailServiceConflictError(reason || "Outreach policy blocked this send.");
-    }
-    throw new Error(error.message);
-  }
-
-  const claim = firstRpcRow<EmailSendClaimRow>(data);
-  if (claim) return claim;
-
-  const { data: current, error: currentError } = await db
-    .from("email_drafts")
-    .select("id,state")
-    .eq("user_id", userId)
-    .eq("id", draftId)
-    .maybeSingle();
-  if (currentError) throw new Error(currentError.message);
-  if (!current) throw new EmailServiceNotFoundError("Draft not found.");
-
-  const state = (current as EmailDraftStateRow).state;
-  throw new EmailServiceConflictError(`Draft is ${state} and cannot be sent.`);
 }
 
 async function getDraftPresentationForClaim(
@@ -2110,344 +1956,11 @@ async function updateClaimedDraftSuggestedReply(
   if (result.error) throw new Error(result.error.message);
 }
 
-async function markEmailSendAttemptSending(
-  attemptId: string,
-  sendMethod: EmailSendMethod,
-  db: ReturnType<typeof createSupabaseAdmin>
-) {
-  await rpcRequired<EmailSendAttemptRow>(
-    db,
-    "om_mark_email_send_attempt_sending",
-    {
-      p_attempt_id: attemptId,
-      p_send_method: sendMethod
-    },
-    "Could not mark send attempt as sending."
-  );
-}
-
-async function finalizeEmailDraftSend(
-  attemptId: string,
-  sentMessageId: string,
-  sendMethod: EmailSendMethod,
-  db: ReturnType<typeof createSupabaseAdmin>
-) {
-  return rpcRequired<EmailSendAttemptRow>(
-    db,
-    "om_finalize_email_draft_send",
-    {
-      p_attempt_id: attemptId,
-      p_provider_message_id: sentMessageId,
-      p_send_method: sendMethod
-    },
-    "Could not finalize email send."
-  );
-}
-
-async function failClaimedEmailSend(
-  claim: EmailSendClaimRow,
-  error: unknown,
-  db: ReturnType<typeof createSupabaseAdmin>
-) {
-  const payload = sendAttemptErrorPayload(error);
-  await rpcRequired<EmailSendAttemptRow>(
-    db,
-    "om_fail_email_draft_send",
-    {
-      p_attempt_id: claim.attempt_id,
-      p_error_class: payload.errorClass,
-      p_error_message: payload.errorMessage
-    },
-    "Could not fail email send attempt."
-  ).catch((failError) => {
-    console.error("[email-service] failed to record send failure:", failError instanceof Error ? failError.message : String(failError));
-  });
-  if (claim.message_id) {
-    await recordDraftFailureEvent({ userId: claim.user_id, messageId: claim.message_id, draftId: claim.draft_id, stage: "draft_send", error });
-  }
-}
-
-async function markClaimedEmailSendUnknown(
-  claim: EmailSendClaimRow,
-  sentMessageId: string,
-  sendMethod: EmailSendMethod,
-  error: unknown,
-  db: ReturnType<typeof createSupabaseAdmin>
-) {
-  const payload = sendAttemptErrorPayload(error);
-  await rpcRequired<EmailSendAttemptRow>(
-    db,
-    "om_mark_email_draft_send_unknown",
-    {
-      p_attempt_id: claim.attempt_id,
-      p_provider_message_id: sentMessageId,
-      p_send_method: sendMethod,
-      p_error_class: payload.errorClass,
-      p_error_message: payload.errorMessage
-    },
-    "Could not mark email send outcome as unknown."
-  ).catch((unknownError) => {
-    console.error("[email-service] failed to record unknown send outcome:", unknownError instanceof Error ? unknownError.message : String(unknownError));
-  });
-}
-
-async function sendClaimedSmtpReply(
-  claim: EmailSendClaimRow,
-  connector: EmailConnectorRow,
-  html: string,
-  attachments: Array<{ filename: string; content: Buffer; contentType?: string; contentId?: string }> = [],
-  db: ReturnType<typeof createSupabaseAdmin> = createSupabaseAdmin()
-) {
-  const isForward = claim.draft_kind === "forward" || claim.draft_kind === "new";
-  const credentials = connector.auth_method === "oauth"
-    ? {
-        provider: connector.provider,
-        fromEmail: connector.from_email,
-        smtpHost: connector.smtp_host,
-        smtpPort: connector.smtp_port,
-        smtpSecure: connector.smtp_secure,
-        smtpUsername: connector.oauth_granted_email ?? connector.from_email,
-        smtpPassword: "",
-        oauthAccessToken: await getValidGmailAccessToken(connector, db)
-      }
-    : {
-        provider: connector.provider,
-        fromEmail: connector.from_email,
-        smtpHost: connector.smtp_host,
-        smtpPort: connector.smtp_port,
-        smtpSecure: connector.smtp_secure,
-        smtpUsername: decryptSecret(connector.encrypted_smtp_username ?? ""),
-        smtpPassword: decryptSecret(connector.encrypted_smtp_password ?? "")
-      };
-
-  return sendThreadedReply({
-    credentials,
-    to: outboundToEmailsForClaim(claim),
-    cc: outboundEmailsForClaim(claim, claim.cc_emails),
-    bcc: outboundEmailsForClaim(claim, claim.bcc_emails),
-    subject: claim.subject,
-    text: claim.suggested_reply,
-    highPriority: claim.high_priority,
-    html,
-    attachments,
-    inReplyTo: isForward ? "" : claim.original_message_id ?? "",
-    references: isForward ? [] : sendReferencesForClaim(claim)
-  });
-}
-
-async function sendClaimedGmailApiReply(
-  claim: EmailSendClaimRow,
-  connector: EmailConnectorRow,
-  html: string,
-  attachments: Array<{ filename: string; content: Buffer; contentType?: string; contentId?: string }>,
-  db: ReturnType<typeof createSupabaseAdmin>
-) {
-  const isForward = claim.draft_kind === "forward" || claim.draft_kind === "new";
-  return sendGmailApiMessage({
-    accessToken: await getValidGmailAccessToken(connector, db),
-    from: connector.from_email,
-    to: outboundToEmailsForClaim(claim),
-    cc: outboundEmailsForClaim(claim, claim.cc_emails),
-    bcc: outboundEmailsForClaim(claim, claim.bcc_emails),
-    subject: claim.subject,
-    text: claim.suggested_reply,
-    highPriority: claim.high_priority,
-    html,
-    attachments,
-    inReplyTo: isForward ? undefined : claim.original_message_id ?? undefined,
-    references: isForward ? [] : sendReferencesForClaim(claim)
-  });
-}
-
-const GMAIL_ACCESS_TOKEN_EXPIRY_BUFFER_MS = 60_000;
-
-async function getValidGmailAccessToken(
-  connector: EmailConnectorRow,
-  db: ReturnType<typeof createSupabaseAdmin>
-): Promise<string> {
-  if (connector.encrypted_oauth_access_token && connector.oauth_access_token_expires_at) {
-    const expiresAt = Date.parse(connector.oauth_access_token_expires_at);
-    if (Number.isFinite(expiresAt) && expiresAt - GMAIL_ACCESS_TOKEN_EXPIRY_BUFFER_MS > Date.now()) {
-      try {
-        return decryptSecret(connector.encrypted_oauth_access_token);
-      } catch {
-        // Fall through to refresh when the cached token cannot be decrypted.
-      }
-    }
-  }
-
-  if (!connector.encrypted_oauth_refresh_token) {
-    throw new GmailOAuthReauthRequiredError();
-  }
-
-  const refreshToken = decryptSecret(connector.encrypted_oauth_refresh_token);
-
-  try {
-    const refreshed = await refreshGmailAccessToken(refreshToken);
-    const { error } = await db
-      .from("email_connectors")
-      .update({
-        encrypted_oauth_access_token: encryptSecret(refreshed.accessToken),
-        oauth_access_token_expires_at: new Date(Date.now() + refreshed.expiresInSeconds * 1000).toISOString(),
-        updated_at: new Date().toISOString()
-      })
-      .eq("user_id", connector.user_id)
-      .eq("provider", "gmail");
-
-    if (error) {
-      console.error("[email-service] failed to persist refreshed gmail access token:", error.message);
-    }
-
-    return refreshed.accessToken;
-  } catch (error) {
-    if (error instanceof GmailOAuthReauthRequiredError) {
-      const { error: updateError } = await db
-        .from("email_connectors")
-        .update({
-          status: "verification_failed",
-          last_error: GMAIL_OAUTH_REAUTH_ERROR,
-          updated_at: new Date().toISOString()
-        })
-        .eq("user_id", connector.user_id)
-        .eq("provider", "gmail");
-
-      if (updateError) {
-        console.error("[email-service] failed to mark gmail connector for reauth:", updateError.message);
-      }
-    }
-    throw error;
-  }
-}
-
-async function sendClaimedResendReply(claim: EmailSendClaimRow, connector: EmailConnectorRow, html: string, attachments: Array<{ filename: string; content: Buffer; contentType?: string; contentId?: string }> = []) {
-  const isForward = claim.draft_kind === "forward" || claim.draft_kind === "new";
-  return sendResendThreadedReply({
-    fromEmail: connector.from_email,
-    to: outboundToEmailsForClaim(claim),
-    cc: outboundEmailsForClaim(claim, claim.cc_emails),
-    bcc: outboundEmailsForClaim(claim, claim.bcc_emails),
-    subject: claim.subject,
-    text: claim.suggested_reply,
-    highPriority: claim.high_priority,
-    html,
-    attachments,
-    inReplyTo: isForward ? "" : claim.original_message_id ?? "",
-    references: isForward ? [] : sendReferencesForClaim(claim)
-  });
-}
-
 function outboundEmailsForClaim(claim: EmailSendClaimRow, emails: string[] | null) {
   if (claim.draft_kind === "new" || claim.draft_kind === "forward") {
     return normalizeEmailList(emails ?? []);
   }
   return claim.reply_mode === "sender_only" ? [] : normalizeEmailList(emails ?? []);
-}
-
-function outboundToEmailsForClaim(claim: EmailSendClaimRow) {
-  const toEmails = normalizeEmailList(claim.to_emails?.length ? claim.to_emails : [claim.to_email]);
-  if (toEmails.length <= 1) return toEmails[0] ?? "";
-  return toEmails;
-}
-
-function sendReferencesForClaim(claim: EmailSendClaimRow) {
-  return [...(claim.original_references_header ?? []), claim.original_message_id].filter(
-    (reference): reference is string => Boolean(reference)
-  );
-}
-
-export function sendAttemptErrorPayload(error: unknown) {
-  if (error instanceof Error) {
-    return {
-      errorClass: error.name === "Error" ? "Error" : error.name,
-      errorMessage: redactEmails(error.message)
-    };
-  }
-
-  return {
-    errorClass: "UnknownError",
-    errorMessage: redactEmails(String(error))
-  };
-}
-
-function emailDeliveryError(error: unknown, connector: EmailConnectorRow, sendMethod: EmailSendMethod) {
-  if (error instanceof EmailServiceConfigError) return error;
-
-  if (error instanceof GmailOAuthReauthRequiredError) {
-    return new EmailServiceConfigError("Gmail access was revoked. Reconnect Gmail with Google; no app password is required.");
-  }
-
-  const message = error instanceof Error ? error.message : String(error);
-  const providerName = connector.provider === "gmail" ? "Gmail" : "Outlook";
-
-  if (/\b(eauth|invalid login|authentication failed|app password|535)\b/i.test(message)) {
-    if (connector.provider === "gmail" && connector.auth_method === "oauth") {
-      return new EmailServiceConfigError(
-        "Gmail rejected the Google authorization. Reconnect Gmail with Google; no app password is required."
-      );
-    }
-    return new EmailServiceConfigError(
-      `${providerName} rejected the saved sign-in. Reconnect your email in Settings and use a new app password.`
-    );
-  }
-
-  if (error instanceof GmailApiSendError && (error.status === 401 || error.status === 403)) {
-    return new EmailServiceConfigError("Gmail needs permission to send email. Reconnect Gmail with Google; no app password is required.");
-  }
-
-  if (sendMethod === "resend" && /\b(domain|sender).*(not verified|verify)|not verified.*\b(domain|sender)\b/i.test(message)) {
-    return new EmailServiceConfigError(
-      "The email delivery domain is not verified. Ask your workspace administrator to verify the sending domain."
-    );
-  }
-
-  if (sendMethod === "resend" && /\b(api key|unauthorized|forbidden|restricted).*(resend|api|key)|\b(resend|api)\b.*\b(401|403)\b/i.test(message)) {
-    return new EmailServiceConfigError(
-      "The email delivery service is not configured correctly. Ask your workspace administrator to check the sender settings."
-    );
-  }
-
-  if (/\b(timeout|timed out|econnreset|econnrefused|ehostunreach|enotfound|network)\b/i.test(message)) {
-    return new EmailServiceDeliveryError("Email delivery is temporarily unavailable. Please try again in a moment.");
-  }
-
-  return new EmailServiceDeliveryError(
-    "Email could not be sent. Please try again, or reconnect your email in Settings if the problem continues."
-  );
-}
-
-function emailSendWorkflowError(error: unknown) {
-  if (error instanceof MailAccountError) return new EmailServiceConflictError(error.message);
-  if (
-    error instanceof EmailServiceConfigError ||
-    error instanceof EmailServiceNotFoundError ||
-    error instanceof EmailServiceConflictError ||
-    error instanceof EmailServiceDeliveryError
-  ) {
-    return error;
-  }
-
-  console.error("[email-service] email send workflow failed:", error instanceof Error ? error.message : String(error));
-  return new EmailServiceDeliveryError("Email sending is temporarily unavailable. Please refresh and try again.");
-}
-
-async function rpcRequired<T>(
-  db: ReturnType<typeof createSupabaseAdmin>,
-  name: string,
-  args: Record<string, unknown>,
-  emptyMessage: string
-) {
-  const { data, error } = await db.rpc(name, args);
-  if (error) throw new Error(error.message);
-  const row = firstRpcRow<T>(data);
-  if (!row) throw new Error(emptyMessage);
-  return row;
-}
-
-function firstRpcRow<T>(data: unknown): T | null {
-  if (Array.isArray(data)) {
-    return (data[0] as T | undefined) ?? null;
-  }
-  return (data as T | null | undefined) ?? null;
 }
 
 async function resolveEmailDraftingPreferences(

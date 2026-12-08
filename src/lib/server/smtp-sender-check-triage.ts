@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { normalizeFullEmailBody } from "@/lib/email-body-text";
 import { smtpSenderCheckPendingReason, smtpSenderCheckSubject } from "@/lib/smtp-sender-check";
 import { extractEmailAddress } from "./email-routing";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import type { EmailTriageClassification, SupabaseLike } from "./email-triage-types";
 
 const body = "Your outgoing server accepted this sender check if you receive this message.";
@@ -90,7 +90,7 @@ export async function reconcileRecentSmtpSenderChecks(userId: string, db: Supaba
   const verified = legacy.length ? await verifiedSenderAddresses(userId, legacy, db) : new Set<string>();
   await Promise.all(candidates.filter(({ kind, sender }) => kind === "signed" || verified.has(sender)).map(async ({ row }) => {
     try {
-      await applyEmailTriageUpdate(userId, row.id, { ...pendingPatch, expectedUpdatedAt: row.triage_updated_at ?? undefined }, "system", db);
+      await writeEmailTriage(userId, row.id, { ...pendingPatch, expectedUpdatedAt: row.triage_updated_at ?? undefined }, "system", db);
     } catch (error) {
       // A concurrent confirmation must win over the reconciliation.
       if (!(error instanceof Error) || error.name !== "EmailTriageConflictError") throw error;

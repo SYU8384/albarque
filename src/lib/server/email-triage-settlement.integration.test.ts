@@ -1,0 +1,372 @@
+// @vitest-environment node
+import path from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_USER_ID } from "@/lib/local-user";
+import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
+import { createLocalSupabaseClient } from "./local-db/client";
+import type { SupabaseLike } from "./email-triage-types";
+
+// Triage settlement against the real om_apply_email_triage_update (migration 0010).
+
+const ROUTE_KEY = "rte_settlement";
+vi.mock("./email-connectors", async (original) => ({
+  ...(await original<object>()),
+  findRouteByKey: async () => ({ user_id: LOCAL_USER_ID, route_key: ROUTE_KEY, verification_token: null, forwarding_verified: true }),
+  getFirstConfiguredConnector: async () => null,
+}));
+
+let database: LocalDatabase;
+let db: SupabaseLike;
+const store = globalThis as typeof globalThis & { __albarqueLocalDatabase?: Promise<LocalDatabase> };
+
+beforeAll(async () => {
+  database = await openLocalDatabase({ migrationsDir: path.join(process.cwd(), "db/migrations") });
+  store.__albarqueLocalDatabase = Promise.resolve(database);
+  vi.stubEnv("ALBARQUE_DATABASE", "local");
+  db = createLocalSupabaseClient("service_role", async () => database) as unknown as SupabaseLike;
+}, 120_000);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  store.__albarqueLocalDatabase = undefined;
+  await database?.close();
+});
+
+beforeEach(async () => {
+  vi.stubEnv("ALBARQUE_INBOX_TRIAGE_MODE", "legacy");
+  await database.pg.exec(`
+    delete from public.email_triage_events;
+    delete from public.email_message_labels;
+    delete from public.email_messages;
+    delete from public.email_triage_rules;
+    delete from public.email_organization_triage_rule_conditions;
+    delete from public.email_organization_triage_rules;
+  `);
+});
+
+type Row = Record<string, unknown> & { id: string };
+
+async function message(overrides: Record<string, unknown> = {}): Promise<Row> {
+  const columns = {
+    user_id: LOCAL_USER_ID, route_key: ROUTE_KEY, resend_email_id: randomUUID(),
+    sender: "Dana <dana@partner.example>", normalized_from_email: "dana@partner.example",
+    subject: "Your proposal", text_body: "Please review the attached proposal.", message_id: `<${randomUUID()}@partner.example>`,
+    received_at: "2026-12-01T09:00:00Z", direction: "incoming", recipients: ["owner@example.org"],
+    triage_queue: "review", triage_priority: "medium", triage_disposition: "inbox", triage_source: "fallback",
+    classifier_source: "fallback", triage_updated_at: "2026-12-01T09:00:01Z",
+    ...overrides,
+  };
+  const names = Object.keys(columns);
+  const { rows } = await database.pg.query<Row>(
+    `insert into public.email_messages (${names.join(",")}) values (${names.map((_, i) => `$${i + 1}`).join(",")}) returning *`,
+    Object.values(columns),
+  );
+  return rows[0];
+}
+
+async function personalRule(view: string, sender = "dana@partner.example") {
+  const { rows } = await database.pg.query<{ id: string }>(
+    `insert into public.email_triage_rules (user_id, match_type, match_value, action, target_kind, target_workflow_view)
+     values ($1, 'exact_sender', $2, 'always_fyi', 'workflow', $3) returning id`,
+    [LOCAL_USER_ID, sender, view],
+  );
+  return rows[0].id;
+}
+
+async function organizationRule(effect: { workflow?: string; queue?: string; priority?: string }, subject = "proposal") {
+  const { rows } = await database.pg.query<{ id: string }>(
+    `insert into public.email_organization_triage_rules
+       (status, legacy_match_type, legacy_pattern, reason, intent, definition_fingerprint, target_workflow_view, target_queue, target_priority, source)
+     values ('active', 'subject_contains', $1, 'Proposals', 'Proposals are important.', $2, $3, $4, $5, 'manual') returning id`,
+    [subject, createHash("sha256").update(randomUUID()).digest("hex"), effect.workflow ?? null, effect.queue ?? null, effect.priority ?? null],
+  );
+  await database.pg.query(
+    `insert into public.email_organization_triage_rule_conditions (rule_id, group_index, condition_index, match_type, match_value)
+     values ($1, 0, 0, 'subject_contains', $2)`,
+    [rows[0].id, subject],
+  );
+  return rows[0].id;
+}
+
+async function stored(id: string) {
+  return (await database.pg.query<Row>("select * from public.email_messages where id = $1", [id])).rows[0];
+}
+async function events(id: string) {
+  return (await database.pg.query<Row>("select * from public.email_triage_events where message_id = $1 order by created_at", [id])).rows;
+}
+async function matchCount(table: string, id: string) {
+  return (await database.pg.query<{ match_count: number }>(`select match_count from public.${table} where id = $1`, [id])).rows[0].match_count;
+}
+
+async function settlement() {
+  return import("./email-triage-settlement");
+}
+
+const agentTrash = {
+  actor: "agent" as const,
+  patch: { queue: "to_do" as const, priority: "high" as const, disposition: "trash" as const, reason: "Looks like junk." },
+  copy: { summary: "Agent summary", suggestedAction: "Delete it.", classifierSource: "agent", llmCalled: true, evidence: { reviewState: "completed" } },
+};
+
+describe("triage settlement precedence", () => {
+  it("keeps a user-locked queue, skips the Organization rule and archives the Agent's Trash", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message({ triage_queue: "waiting", triage_user_locked_fields: ["queue"] });
+    const orgId = await organizationRule({ workflow: "important", queue: "to_do" });
+    const classify = vi.fn(async () => agentTrash);
+
+    const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db, classify });
+
+    expect(classify).toHaveBeenCalledOnce();
+    expect(result.settledBy).toBe("classification");
+    const after = await stored(row.id);
+    expect(after).toMatchObject({
+      triage_queue: "waiting", triage_priority: "high", triage_disposition: "archived",
+      triage_source: "agent", classifier_source: "agent", matched_organization_rule_id: null,
+      triage_summary: "Agent summary", llm_called: true,
+    });
+    expect(after.triage_reason).toBe("Looks like junk. Trash is the User's decision, so the Manager archived this message instead.");
+    expect(after.triage_decision_evidence).toMatchObject({ reviewState: "completed", trashGuard: expect.any(String) });
+    expect(await matchCount("email_organization_triage_rules", orgId)).toBe(0);
+  });
+
+  it("lets a Personal rule beat an Organization rule without running the classifier", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message();
+    const ruleId = await personalRule("fyi");
+    const orgId = await organizationRule({ workflow: "important", queue: "to_do" });
+    const classify = vi.fn(async () => agentTrash);
+
+    const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db, classify });
+
+    expect(classify).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ settledBy: "rules", personalRule: { ruleId } });
+    expect(await stored(row.id)).toMatchObject({
+      triage_queue: "fyi", triage_disposition: "inbox", classifier_source: "user_rule",
+      matched_rule_id: ruleId, matched_organization_rule_id: null, llm_called: false, triage_source: "system",
+      triage_decision_evidence: expect.objectContaining({ userRules: expect.objectContaining({ claimedFields: ["disposition", "queue"] }) }),
+    });
+    expect(await matchCount("email_triage_rules", ruleId)).toBe(1);
+    expect(await matchCount("email_organization_triage_rules", orgId)).toBe(0);
+    expect(await events(row.id)).toHaveLength(1);
+  });
+
+  it("routes with an Organization rule atomically with its audit event and counter", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message({ triage_queue: "fyi" });
+    const orgId = await organizationRule({ workflow: "important", queue: "review" });
+
+    const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db, classify: async () => agentTrash });
+
+    expect(result).toMatchObject({ settledBy: "rules", organizationRule: { ruleIds: [orgId], priorityOnly: false } });
+    expect(await stored(row.id)).toMatchObject({
+      triage_queue: "review", triage_disposition: "inbox", classifier_source: "organization_rule",
+      matched_organization_rule_id: orgId, triage_reason: "Proposals are important.", llm_called: false,
+    });
+    const [event] = await events(row.id);
+    expect(event).toMatchObject({ actor: "system", event_type: "reclassified" });
+    expect(event.after_json).toMatchObject({ matched_organization_rule_id: orgId, organization_rule_ids: [orgId] });
+    expect(await matchCount("email_organization_triage_rules", orgId)).toBe(1);
+  });
+
+  it("keeps the stored route under a priority-only Organization rule and counts the match once", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message({ triage_queue: "waiting" });
+    const orgId = await organizationRule({ priority: "high" });
+
+    // Arrival: classification is deferred, so the stored route stands.
+    const first = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db });
+    expect(first.settledBy).toBe("classification");
+    expect(await stored(row.id)).toMatchObject({
+      triage_queue: "waiting", triage_priority: "high", classifier_source: "fallback",
+      triage_decision_evidence: { organizationRule: { ids: [orgId], priorityOnly: true } },
+    });
+
+    // The background drain classifies; its route lands and the Organization priority stays.
+    await settleEmailTriage({
+      userId: LOCAL_USER_ID, messageId: row.id, db,
+      classify: async () => ({ actor: "agent", patch: { queue: "fyi", priority: "low", disposition: "inbox", reason: "Newsletter." } }),
+    });
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "fyi", triage_priority: "high", triage_source: "agent" });
+    expect(await matchCount("email_organization_triage_rules", orgId)).toBe(1);
+  });
+
+  it("leaves a message whose stored Personal-rule claims cover the queue alone", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message({
+      triage_queue: "fyi",
+      triage_decision_evidence: { userRules: { claimedFields: ["queue"], neverSpam: true } },
+    });
+
+    await settleEmailTriage({
+      userId: LOCAL_USER_ID, messageId: row.id, db,
+      classify: async () => ({ actor: "agent", patch: { queue: "to_do", disposition: "spam", reason: "Spammy." } }),
+    });
+
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "fyi", triage_disposition: "inbox" });
+  });
+});
+
+describe("Trash by actor", () => {
+  it.each([
+    ["agent", "archived"],
+    ["fallback", "archived"],
+    ["system", "archived"],
+    ["provider", "trash"],
+    ["user", "trash"],
+  ] as const)("stores %s Trash as %s", async (actor, disposition) => {
+    const { mayPlaceTrash, triageInsertFields, writeEmailTriage } = await settlement();
+    const row = await message();
+    const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, actor, db);
+    expect(after.triage_disposition).toBe(disposition);
+    expect(after.triage_reason?.includes("archived this message instead")).toBe(disposition === "archived");
+    // The first placement, applied in TypeScript, agrees with the database.
+    expect(mayPlaceTrash(actor)).toBe(disposition === "trash");
+    const source = actor === "provider" ? "gmail_label" : actor;
+    expect(triageInsertFields({
+      queue: "fyi", priority: "low", disposition: "trash", flags: [], labelSlugs: [], reason: "Gone.", source, summary: "", suggestedAction: "",
+    }).triage_disposition).toBe(disposition);
+  });
+
+  it("leaves a message whose disposition the User locked alone, with no Trash note", async () => {
+    const { writeEmailTriage } = await settlement();
+    const row = await message();
+    await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "inbox" }, "user", db);
+    const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, "agent", db);
+    expect(after.triage_disposition).toBe("inbox");
+    expect(after.triage_reason ?? "").not.toContain("archived this message instead");
+    expect(after.triage_decision_evidence ?? {}).not.toHaveProperty("trashGuard");
+  });
+
+  it("lets a Personal rule move mail to Trash", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message();
+    await personalRule("trash");
+    await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db });
+    expect((await stored(row.id)).triage_disposition).toBe("trash");
+  });
+});
+
+describe("User writes", () => {
+  it("locks what the User set, so a later Agent decision cannot move it", async () => {
+    const { settleEmailTriage, writeEmailTriage } = await settlement();
+    const row = await message();
+
+    await writeEmailTriage(LOCAL_USER_ID, row.id, { queue: "fyi" }, "user", db);
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "fyi", triage_source: "user", triage_user_locked_fields: ["queue"] });
+
+    await settleEmailTriage({
+      userId: LOCAL_USER_ID, messageId: row.id, db,
+      classify: async () => ({ actor: "agent", patch: { queue: "to_do", priority: "high", reason: "Needs action." } }),
+    });
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "fyi", triage_priority: "high" });
+  });
+
+  it("refuses a User write made against a stale copy of the message", async () => {
+    const { writeEmailTriage } = await settlement();
+    const { EmailTriageConflictError } = await import("./email-triage-types");
+    const row = await message();
+
+    await expect(writeEmailTriage(LOCAL_USER_ID, row.id, { queue: "fyi", expectedUpdatedAt: "2026-01-01T00:00:00Z" }, "user", db))
+      .rejects.toBeInstanceOf(EmailTriageConflictError);
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "review", triage_user_locked_fields: [] });
+    expect(await events(row.id)).toHaveLength(0);
+  });
+
+  it("keeps a user-locked queue when a Personal rule targets another one", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message({ triage_queue: "waiting", triage_user_locked_fields: ["queue"] });
+    const ruleId = await personalRule("fyi");
+
+    const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: row.id, db });
+
+    expect(result.settledBy).toBe("rules");
+    expect(result.personalRule?.ruleId).toBe(ruleId);
+    expect((await stored(row.id)).triage_queue).toBe("waiting");
+  });
+});
+
+describe("one transaction", () => {
+  it("writes summary, evidence and provenance with the status and one audit event", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message();
+    await settleEmailTriage({
+      userId: LOCAL_USER_ID, messageId: row.id, db,
+      classify: async () => ({
+        actor: "fallback", patch: { queue: "fyi", priority: "low", disposition: "inbox", reason: "Receipt." },
+        copy: { summary: "A receipt.", suggestedAction: "File it.", classifierSource: "fallback", llmCalled: false, evidence: { skippedLlm: true } },
+      }),
+    });
+    expect(await stored(row.id)).toMatchObject({
+      triage_queue: "fyi", triage_summary: "A receipt.", triage_suggested_action: "File it.",
+      classifier_source: "fallback", llm_called: false, triage_decision_evidence: { skippedLlm: true },
+    });
+    expect(await events(row.id)).toHaveLength(1);
+  });
+
+  it("writes nothing when any part of the decision is refused", async () => {
+    const { settleEmailTriage } = await settlement();
+    const row = await message();
+    await expect(settleEmailTriage({
+      userId: LOCAL_USER_ID, messageId: row.id, db,
+      classify: async () => ({
+        actor: "agent", patch: { queue: "fyi", addLabelIds: [randomUUID()] },
+        copy: { summary: "Should not land." },
+      }),
+    })).rejects.toThrow("labels are not active");
+    expect(await stored(row.id)).toMatchObject({ triage_queue: "review", triage_summary: "" });
+    expect(await events(row.id)).toHaveLength(0);
+  });
+
+  it("refuses a recent Organization rule application to a protected message", async () => {
+    const row = await message({ triage_user_locked_fields: ["queue"] });
+    const orgId = await organizationRule({ workflow: "important", queue: "to_do" });
+    await expect(database.pg.query(
+      "select public.om_apply_email_organization_triage_rules('default', $1, $2, array[$3]::uuid[], 'to_do', null, 'x', 'manual', 1)",
+      [LOCAL_USER_ID, row.id, orgId],
+    )).rejects.toThrow("protects this message");
+  });
+});
+
+describe("arrival and reclassification", () => {
+  const proposal = { subject: "Your proposal", text: "Please review the attached proposal." };
+  const signIn = {
+    subject: "Sign in to Research Center requested at 2026 November 29 15:28 UTC",
+    text: "We received a request to sign in to Research Center using this email address. Click this link to sign in. If you did not request it, you can ignore this email.",
+  };
+  const decisionColumns = (row: Row) => ({
+    triage_queue: row.triage_queue, triage_priority: row.triage_priority, triage_disposition: row.triage_disposition,
+    classifier_source: row.classifier_source, matched_rule_id: row.matched_rule_id,
+    matched_organization_rule_id: row.matched_organization_rule_id, llm_called: row.llm_called,
+  });
+
+  it.each([
+    ["a Personal rule over an Organization route", proposal, async () => {
+      await personalRule("fyi"); await organizationRule({ workflow: "important", queue: "review" });
+    }, { triage_queue: "fyi", classifier_source: "user_rule" }],
+    ["an Organization route", proposal, async () => { await organizationRule({ workflow: "important", queue: "review" }); },
+      { triage_queue: "review", classifier_source: "organization_rule" }],
+    ["a priority-only Organization rule over a deterministic classification", signIn, async () => {
+      await organizationRule({ priority: "high" }, "sign in");
+    }, { triage_queue: "review", triage_priority: "high", classifier_source: "fallback" }],
+  ])("settle the same decision under %s", async (_name, content, seed, expected) => {
+    await seed();
+    const { routeInboundEmail } = await import("./email-inbound-routing");
+    const { reclassifyEmailMessage } = await import("./email-triage");
+
+    const routed = await routeInboundEmail({
+      routeKey: ROUTE_KEY, resendEmailId: "arrival-1", from: "Dana <dana@partner.example>", to: ["owner@example.org"],
+      cc: [], bcc: [], ...content, messageId: "<arrival-1@partner.example>", references: [], attachments: [],
+      receivedAt: "2026-12-01T09:00:00Z", direction: "incoming",
+    });
+    expect(routed.routed).toBe(true);
+    const arrived = (await database.pg.query<Row>("select * from public.email_messages where resend_email_id = 'arrival-1'")).rows[0];
+
+    const copy = await message({ resend_email_id: "reclassify-1", subject: content.subject, text_body: content.text });
+    await reclassifyEmailMessage(LOCAL_USER_ID, copy.id, "user", db);
+
+    expect(arrived).toMatchObject(expected);
+    expect(decisionColumns(await stored(copy.id))).toEqual(decisionColumns(arrived));
+  });
+});

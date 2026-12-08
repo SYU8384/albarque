@@ -300,7 +300,7 @@ describe("recent-mail sorting choice", () => {
   });
 });
 describe("first connection with AI permitted", () => {
-  const ai = { permitted: true, runtimeAvailable: true, available: true, reason: "available" as const };
+  const ai = { permitted: true, available: true, reason: "ready" as const };
   it("offers Sort my last 7 days as the main action and Just connect beside it for Google", () => {
     renderWithIntl(<MailAccountConnectForm additional providers={providers} initialProvider="gmail" ai={ai} onConnected={async () => {}} />);
     expect(screen.queryByLabelText("Automatic AI assistance")).not.toBeInTheDocument();
@@ -330,7 +330,7 @@ describe("first connection with AI permitted", () => {
     if (!expected.aiEnabled) expect(body).not.toHaveProperty("recentTriageDays");
   });
   it("keeps the Automatic AI choice when AI is not permitted, and for a reconnect", () => {
-    const { unmount } = renderWithIntl(<MailAccountConnectForm additional providers={providers} initialProvider="gmail" ai={{ ...ai, permitted: false, available: false, reason: "upgrade_required" }} onConnected={async () => {}} />);
+    const { unmount } = renderWithIntl(<MailAccountConnectForm additional providers={providers} initialProvider="gmail" ai={{ ...ai, permitted: false, available: false, reason: "not_entitled" }} onConnected={async () => {}} />);
     expect(screen.getByLabelText("Automatic AI assistance")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sort my last 7 days" })).not.toBeInTheDocument();
     unmount();

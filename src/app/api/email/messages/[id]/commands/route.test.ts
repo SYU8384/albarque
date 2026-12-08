@@ -57,7 +57,7 @@ describe("POST /api/email/messages/[id]/commands", () => {
     });
   });
 
-  it("passes expectedUpdatedAt through to applyEmailTriageUpdate", async () => {
+  it("passes expectedUpdatedAt through to writeEmailTriage", async () => {
     const { applyEmailMessageCommand } = await import("@/lib/server/email-commands");
     const response = await POST(
       new Request("http://localhost/api/email/messages/msg-1/commands", {

@@ -5568,6 +5568,8 @@ export type Database = {
           "context_ids": Json;
           "runtime_request_id": string | null;
           "runtime_response_id": string | null;
+          "cost_nano_usd": number | null;
+          "cost_source": string | null;
           "usage_details": Json | null;
           "prompt_bytes": number | null;
           "inference_key": string | null;
@@ -5591,6 +5593,8 @@ export type Database = {
           "context_ids"?: Json;
           "runtime_request_id"?: string | null;
           "runtime_response_id"?: string | null;
+          "cost_nano_usd"?: number | null;
+          "cost_source"?: string | null;
           "usage_details"?: Json | null;
           "prompt_bytes"?: number | null;
           "inference_key"?: string | null;
@@ -5614,6 +5618,8 @@ export type Database = {
           "context_ids"?: Json;
           "runtime_request_id"?: string | null;
           "runtime_response_id"?: string | null;
+          "cost_nano_usd"?: number | null;
+          "cost_source"?: string | null;
           "usage_details"?: Json | null;
           "prompt_bytes"?: number | null;
           "inference_key"?: string | null;

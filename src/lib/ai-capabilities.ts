@@ -1,10 +1,22 @@
+/**
+ * Whether AI is ready for this person, and if not, the one reason why:
+ * - not_entitled: their plan does not include AI (see `entitlement` for which limit);
+ * - not_connected: no saved provider or route reaches a model;
+ * - key_rejected: the provider refused the saved key or account;
+ * - cooling_down: the provider asked us to wait, and will be tried again by itself.
+ */
+export type AiReadinessReason = "ready" | "not_entitled" | "not_connected" | "key_rejected" | "cooling_down";
+
 export type AiCapabilities = {
-  accessStartedAt?: string;
-  permitted: boolean;
-  runtimeAvailable: boolean;
-  workflowReady?: boolean;
+  reason: AiReadinessReason;
+  /** reason === "ready". */
   available: boolean;
-  /** trial_limit_reached: a new-account trial has used its AI token allowance before the trial ended. */
-  reason: "available" | "upgrade_required" | "trial_limit_reached" | "runtime_unavailable";
+  /** The plan includes AI, whether or not a model is reachable. */
+  permitted: boolean;
+  /** Why the plan does not include AI: no paid plan, or a trial that has used its token allowance. */
+  entitlement?: "upgrade_required" | "trial_limit_reached";
+  /** In the desktop app people save their own provider, so setup offers that step. */
+  ownProvider?: boolean;
+  accessStartedAt?: string;
   upgradeUrl?: string;
 };

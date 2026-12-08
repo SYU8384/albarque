@@ -1034,28 +1034,6 @@ export function legacyToTriageV2(
   };
 }
 
-export function buildTriageInsertFields(
-  classification: EmailTriageClassification,
-  now = new Date().toISOString(),
-) {
-  return {
-    triage_queue: classification.queue,
-    triage_priority: classification.priority,
-    triage_disposition: classification.disposition,
-    triage_flags: classification.flags,
-    triage_due_at: classification.dueAt ?? null,
-    triage_confidence: classification.confidence ?? null,
-    triage_reason: classification.reason,
-    triage_source: classification.source,
-    triage_summary: classification.summary,
-    triage_suggested_action: classification.suggestedAction,
-    triage_version: 2,
-    triage_system_reason: classification.systemReason ?? null,
-    triage_user_locked_fields: [],
-    triage_updated_at: now,
-  };
-}
-
 export function buildEmailTriageFromRow(
   row: EmailMessageTriageRow,
   labels: EmailLabelSummary[] = [],

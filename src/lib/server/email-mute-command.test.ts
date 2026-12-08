@@ -7,7 +7,7 @@ vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => ({
   from: () => ({ select: () => ({ eq: () => ({ in: async () => ({ data: m.owned, error: null }) }) }) }),
 }) }));
 vi.mock("./email-triage-rules", async (original) => ({ ...(await original<object>()), recordEmailSenderSignal: m.signal }));
-vi.mock("./email-triage-mutations", async (original) => ({ ...(await original<object>()), runUserDraftFreshnessSync: m.freshness }));
+vi.mock("./email-triage-settlement", async (original) => ({ ...(await original<object>()), runUserDraftFreshnessSync: m.freshness }));
 import { applyBulkEmailMessageAction, applyEmailConversationMute, applyEmailConversationSnooze, applyEmailMessageCommand } from "./email-commands";
 import { EmailServiceConflictError, EmailServiceNotFoundError } from "./email-service-types";
 

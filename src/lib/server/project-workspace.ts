@@ -61,7 +61,7 @@ async function overviewDraft(userId: string, projectId: string, locale: AppLocal
   try { value = JSON.parse(response.reply); } catch { value = null; }
   const context = record(value) ? readOverviewContext(value.context) : null;
   const valid = !response.error && record(value) && typeof value.description === "string" && value.description.length <= 4000 && context;
-  await recordAgentUsageEvent({ userId, mode: "chat", source: "chat", response, success: !!valid, runtimeId: process.env.ALBARQUE_AGENT_RUNTIME ?? "native" });
+  await recordAgentUsageEvent({ userId, mode: "chat", source: "chat", response, success: !!valid });
   if (!valid || !record(value)) throw new ProjectInputError("The overview could not be drafted. Your saved project is unchanged.", 503);
   const source = [...(reports.data ?? []), ...(activity.data ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const newest = Math.max(previousReview, ...recentMail.map(email => Date.parse(email.receivedAt)));

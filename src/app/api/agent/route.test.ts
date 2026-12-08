@@ -16,8 +16,8 @@ vi.mock("@/lib/server/chat-agenda", async importOriginal => ({
 }));
 vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/server/ai-capabilities")>(),
-  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
-  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
+  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
+  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -1033,7 +1033,7 @@ describe("selected Updates replies", () => {
 it("refuses a free direct API call before claims, workspace reads or inference", async () => {
   vi.clearAllMocks(); mocks.authState.user={id:"free"};
   const {requireAiAccess,AiAccessError}=await import("@/lib/server/ai-capabilities");
-  vi.mocked(requireAiAccess).mockRejectedValueOnce(new AiAccessError({permitted:false,runtimeAvailable:true,available:false,reason:"upgrade_required"}));
+  vi.mocked(requireAiAccess).mockRejectedValueOnce(new AiAccessError({permitted:false,available:false,reason:"not_entitled"}));
   const response=await POST(makeRequest({mode:"chat",clientTurnId:"free-turn",userMessage:"Hello"}));
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({code:"AI_UPGRADE_REQUIRED"});

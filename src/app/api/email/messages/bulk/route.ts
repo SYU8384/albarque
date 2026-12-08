@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { BulkEmailMessageAction, BulkEmailMessageQuerySelection, MailStatus } from "@/lib/types";
+import type { BulkEmailMessageAction, BulkEmailMessageQuerySelection } from "@/lib/types";
 import { emailApiErrorResponse } from "@/lib/server/email-api-error";
 import { applyBulkEmailMessageAction } from "@/lib/server/email-commands";
-import { normalizeInboxQuery, normalizeMailStatuses, normalizeTokens } from "@/lib/inbox-query";
+import { parseInboxQueryBody } from "@/lib/inbox-query";
 import { withRouteAuth } from "@/lib/server/route-envelope";
 import { validSnoozeUntil } from "@/lib/snooze";
 
@@ -82,58 +82,13 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
 
 function parseQuerySelection(value: unknown): BulkEmailMessageQuerySelection | null {
   if (!value || typeof value !== "object") return null;
-  const candidate = value as { mode?: unknown; query?: { accountId?: unknown; conversations?: unknown; includeOutgoing?: unknown; accountIds?: unknown; workflows?: unknown; view?: unknown; priority?: unknown; flag?: unknown; flagged?: unknown; unread?: unknown; category?: unknown; q?: unknown }; excludedMessageIds?: unknown };
-  const query = candidate.query;
-  if (candidate.mode !== "query" || !query || typeof query !== "object") return null;
-  const canonicalWorkflows = normalizeMailStatuses(query.workflows);
-  if (!canonicalWorkflows) return null;
-  let categoriesRaw: unknown = query.category;
-  if (typeof categoriesRaw === "string") {
-    categoriesRaw = categoriesRaw.split(",").map((entry) => entry.trim()).filter(Boolean);
-  }
-  if (!Array.isArray(categoriesRaw) || typeof query.q !== "string" || !Array.isArray(candidate.excludedMessageIds)) return null;
-  const categories = normalizeTokens(categoriesRaw as unknown[]);
-  const legacyCategoryWorkflows = normalizeMailStatuses(
-    categories.filter((entry) => entry.startsWith("q:")).map((entry) => entry.slice(2))
-  );
-  if (!legacyCategoryWorkflows) return null;
-  const legacyView = query.view === undefined ? [] : normalizeMailStatuses([query.view]);
-  if (!legacyView) return null;
-  const customCategories = categories.filter((entry) => !entry.startsWith("q:"));
-  const canonicalQuery = normalizeInboxQuery({
-    conversations: query.conversations === true,
-    includeOutgoing: query.includeOutgoing === true,
-    accountId: query.accountId as string | undefined,
-    accountIds: query.accountIds as string[] | undefined,
-    workflows: Array.from(new Set([...canonicalWorkflows, ...legacyView, ...legacyCategoryWorkflows])),
-    category: customCategories,
-    priority: query.priority as "all" | "high" | "medium" | "low",
-    flag: query.flag as "all" | "risk" | "deadline" | "security" | "vip",
-    flagged: query.flagged === true,
-    unread: query.unread === true,
-    q: typeof query.q === "string" ? query.q : "",
-    sort: "newest"
-  });
-  if (!canonicalQuery) return null;
+  const candidate = value as { mode?: unknown; query?: unknown; excludedMessageIds?: unknown };
+  if (candidate.mode !== "query" || !Array.isArray(candidate.excludedMessageIds)) return null;
+  const query = parseInboxQueryBody(candidate.query);
+  if (!query) return null;
   const excludedMessageIds = candidate.excludedMessageIds
     .filter((id): id is string => typeof id === "string")
     .map((id) => id.trim());
   if (excludedMessageIds.length !== candidate.excludedMessageIds.length || excludedMessageIds.length > 1000 || excludedMessageIds.some((id) => !uuidPattern.test(id))) return null;
-  return {
-    mode: "query",
-    query: {
-      ...(canonicalQuery.accountId ? { accountId: canonicalQuery.accountId } : {}),
-      ...(canonicalQuery.accountIds ? { accountIds: canonicalQuery.accountIds } : {}),
-      ...(canonicalQuery.conversations ? { conversations: true } : {}),
-      ...(canonicalQuery.includeOutgoing ? { includeOutgoing: true } : {}),
-      workflows: canonicalQuery.workflows,
-      priority: canonicalQuery.priority,
-      flag: canonicalQuery.flag,
-      flagged: canonicalQuery.flagged,
-      unread: canonicalQuery.unread,
-      category: canonicalQuery.category,
-      q: canonicalQuery.q
-    },
-    excludedMessageIds: Array.from(new Set(excludedMessageIds))
-  };
+  return { mode: "query", query, excludedMessageIds: Array.from(new Set(excludedMessageIds)) };
 }

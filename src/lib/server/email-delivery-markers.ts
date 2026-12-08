@@ -1,7 +1,7 @@
 import type { EmailProvider } from "@/lib/types";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { bouncedDraftUpdate, complainedDraftUpdate, deliveredDraftUpdate } from "./email-draft-lifecycle";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import type { DraftWithMessageOwner, EmailSendAttemptRow } from "./email-service-types";
 
 export async function markDraftDelivered(sentMessageId: string) {
@@ -35,7 +35,7 @@ export async function markDraftBounced(sentMessageId: string, reason: string) {
     console.error("[email-service] markDraftBounced failed:", error.message);
   }
   if (data?.user_id && data?.message_id) {
-    await applyEmailTriageUpdate(
+    await writeEmailTriage(
       data.user_id,
       data.message_id,
       { queue: "needs_reply", disposition: "inbox", reason: `Reply delivery failed: ${reason}` },
@@ -61,7 +61,7 @@ export async function markDraftComplained(sentMessageId: string, reason: string)
     console.error("[email-service] markDraftComplained failed:", error.message);
   }
   if (data?.user_id && data?.message_id) {
-    await applyEmailTriageUpdate(
+    await writeEmailTriage(
       data.user_id,
       data.message_id,
       { queue: "needs_reply", disposition: "inbox", reason: `Reply delivery problem: ${reason}` },

@@ -1,5 +1,6 @@
 import type { EmailDraftState, EmailProvider, EmailTriagePriority, EmailTriageSource } from "@/lib/types";
 import type { EmailMessageTriageRow } from "./email-triage-types";
+import { extractEmailAddress } from "./email-routing";
 
 export type EmailRouteRow = {
   user_id: string;
@@ -233,6 +234,17 @@ export class EmailServiceDeliveryError extends Error {
 export function normalizeAddress(value?: string | null) {
   const email = value?.trim().toLowerCase();
   return email || undefined;
+}
+
+/** Lower-cased bare addresses, without duplicates or empty entries. */
+export function normalizeEmailList(values: string[]) {
+  const seen = new Set<string>();
+  return values.flatMap((value) => {
+    const email = normalizeAddress(extractEmailAddress(value) || value);
+    if (!email || seen.has(email)) return [];
+    seen.add(email);
+    return email;
+  });
 }
 
 export function normalizeEmailContentId(value: string | undefined): string | undefined {

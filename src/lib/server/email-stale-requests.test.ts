@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apply = vi.hoisted(() => vi.fn());
-vi.mock("./email-triage-mutations", () => ({ applyEmailTriageUpdate: apply }));
+vi.mock("./email-triage-settlement", () => ({ writeEmailTriage: apply }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => { throw new Error("db must be injected"); } }));
 import { closeLapsedRequests, closeRequestsConfirmedByEmail, closeSettledRequests, listCompletedEmailRequests, selectLapsedRequests, selectSettledRequests,
   type AutomationAccount, type LaterMailRow, type OpenRequestRow, type SettlementRow } from "./email-stale-requests";

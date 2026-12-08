@@ -6,7 +6,10 @@ import {RefreshCw} from "lucide-react";
 import {useTranslations} from "next-intl";
 import { AI_PROVIDER_CHANGED, AiProviderSettings } from "@/components/settings/AiProviderSettings";
 import { WebSearchSettings } from "@/components/settings/WebSearchSettings";
-type Status={available:boolean;canStart:boolean;reason:string};
+import type { AiCapabilities } from "@/lib/ai-capabilities";
+type Status=Pick<AiCapabilities,"available"|"reason">&{entitlement:AiCapabilities["entitlement"]|null;canStart:boolean};
+/** The status line for each readiness reason. */
+const STATUS_TEXT:Record<Status["reason"],string>={ready:"ready",not_entitled:"upgradeRequired",not_connected:"unavailable",key_rejected:"keyRejected",cooling_down:"coolingDown"};
 export default function RuntimeSettingsPage(){
   const { app } = useProductTransport();
  const t=useTranslations("settings.runtime");
@@ -30,7 +33,7 @@ export default function RuntimeSettingsPage(){
    <div className="om-settings-card-head">
     <div className="om-object-row-body">
      <h3 className="om-object-row-title">{t("assistance")}</h3>
-     <div className="om-object-row-meta" role={error ? "alert" : "status"}>{busy?t("checking"):error?t("loadError"):!status?t("checking"):status.reason==="trial_limit_reached"?t("trialLimit"):status.reason==="upgrade_required"?t("upgradeRequired"):status.available?t("ready"):t("unavailable")}</div>
+     <div className="om-object-row-meta" role={error ? "alert" : "status"}>{busy?t("checking"):error?t("loadError"):!status?t("checking"):status.entitlement==="trial_limit_reached"?t("trialLimit"):t(STATUS_TEXT[status.reason]??"unavailable")}</div>
     </div>
     <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={load}><RefreshCw size={14}/>{t("recheck")}</button>
    </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cachedInputTokens, getAiUsage, parseUsagePeriod, summarizeUsage, type UsageActivityRow } from "./ai-usage";
+import { getAiUsage, parseUsagePeriod, summarizeUsage, type UsageActivityRow } from "./ai-usage";
 
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: vi.fn() }));
 
@@ -21,12 +21,14 @@ const row = (patch: Partial<UsageActivityRow>): UsageActivityRow => ({
 });
 
 describe("summarizeUsage", () => {
+  // Costs stored when each row was written, and one row from before costs were stored.
   const rows = [
-    row({ created_at: "2026-12-06T09:00:00.000Z", input_tokens: 1_000_000, output_tokens: 250_000, context_ids: { taskKind: "email_draft", taskId: "draft-1" } }),
+    row({ created_at: "2026-12-06T09:00:00.000Z", input_tokens: 1_000_000, output_tokens: 250_000, cost_nano_usd: 2_000_000_000, cost_source: "catalog", context_ids: { taskKind: "email_draft", taskId: "draft-1" } }),
+    // Written before costs were stored: priced from the catalog when read.
     row({ created_at: "2026-12-06T08:59:00.000Z", input_tokens: 500_000, output_tokens: 0, outcome: "invalid_output", context_ids: { taskKind: "email_draft", taskId: "draft-1" } }),
-    row({ created_at: "2026-12-05T12:00:00.000Z", model_id: "m-unknown", connection_id: "c-2", input_tokens: 10, output_tokens: 5, context_ids: { taskKind: "email_triage", taskId: "msg-1" } }),
+    row({ created_at: "2026-12-05T12:00:00.000Z", model_id: "m-unknown", connection_id: "c-2", input_tokens: 10, output_tokens: 5, cost_nano_usd: null, cost_source: "unpriced", context_ids: { taskKind: "email_triage", taskId: "msg-1" } }),
     // Stopped before it reached the model: no tokens, no cost, still priced.
-    row({ created_at: "2026-12-05T11:00:00.000Z", model_id: "m-unknown", connection_id: "c-2", outcome: "capacity_wait", input_tokens: null, output_tokens: null, context_ids: { taskKind: "chat_run", taskId: "run-1" } }),
+    row({ created_at: "2026-12-05T11:00:00.000Z", model_id: "m-unknown", connection_id: "c-2", outcome: "capacity_wait", input_tokens: null, output_tokens: null, cost_nano_usd: 0, cost_source: "none", context_ids: { taskKind: "chat_run", taskId: "run-1" } }),
   ];
   const summary = summarizeUsage({ rows, models, connections, days: 30, since: new Date("2026-11-06T00:00:00.000Z") });
 
@@ -49,15 +51,6 @@ describe("summarizeUsage", () => {
       { date: "2026-12-05", tokens: 15, costUsd: 0, calls: 2 },
       { date: "2026-12-06", tokens: 1_750_000, costUsd: 2.5, calls: 2 },
     ]);
-  });
-});
-
-describe("cachedInputTokens", () => {
-  it("reads the cached count wherever the provider put it", () => {
-    expect(cachedInputTokens({ prompt_tokens_details: { cached_tokens: 40 } })).toBe(40);
-    expect(cachedInputTokens({ cache_read_input_tokens: 12 })).toBe(12);
-    expect(cachedInputTokens({ input_tokens_details: { cached_tokens: 7 } })).toBe(7);
-    expect(cachedInputTokens(null)).toBe(0);
   });
 });
 
@@ -86,7 +79,7 @@ describe("getAiUsage", () => {
 
   it("reads the owner's calls and background calls in the period", async () => {
     const { db, calls } = fakeDb({
-      llm_request_activity: [row({ input_tokens: 1_000_000, output_tokens: 0 })],
+      llm_request_activity: [row({ input_tokens: 1_000_000, output_tokens: 0, cost_nano_usd: 1_000_000_000, cost_source: "catalog" })],
       llm_models: models, llm_connections: connections,
     });
     const usage = await getAiUsage("00000000-0000-4000-8000-000000000001", 7, db, new Date("2026-12-07T00:00:00.000Z"));
@@ -102,11 +95,5 @@ describe("getAiUsage", () => {
     expect(usage.totals.calls).toBe(0);
     expect(calls).toContainEqual({ table: "llm_request_activity", op: "or", args: ["user_id.eq.user-2"] });
     expect(calls.some((call) => call.table === "llm_models")).toBe(false);
-  });
-});
-
-describe("cache counts from the cost meter", () => {
-  it("are read back for the estimate", () => {
-    expect(cachedInputTokens({ cost_cached_tokens: 30 })).toBe(30);
   });
 });

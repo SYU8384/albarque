@@ -1,49 +1,49 @@
-import type { TriageRejectionCode } from "../agent-policy";
+import type { TriageRejectionCode } from "@/lib/agent-policy";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import {isRoutableLlm} from "../llm-canonical";
+import { isRoutableLlm } from "@/lib/llm-canonical";
 import { planLlmCandidates, type LlmSelection } from "@/lib/llm-routing";
 import { requiredLlmCapabilities, type LlmWorkflow } from "@/lib/llm-admin";
-import { estimateLunaCost, LUNA_COST_PRICING } from "@/lib/llm-cost";
 import { resolveTaskAttribution, type TaskAttribution } from "@/lib/task-spend";
 import type { AgentRuntimeUsage } from "@/lib/types";
-import { getLlmSnapshot } from "./llm-admin-store";
-import { createSupabaseAdmin } from "./supabase-admin";
-import { automaticGuard, automaticGuardError, automaticRevision, type AutomaticInference } from "./automatic-inference";
-import { hashTaskIdentity, recordTaskSpendStep } from "./task-spend-store";
+import { getLlmSnapshot } from "../llm-admin-store";
+import { createSupabaseAdmin } from "../supabase-admin";
+import { automaticGuard, automaticGuardError, automaticRevision, type AutomaticInference } from "../automatic-inference";
+import { hashTaskIdentity, recordTaskSpendStep } from "../task-spend-store";
+import { LUNA_PRICING_VERSION, type CallUsage } from "../model-usage";
+import { LlmCallFailure } from "./failure";
 
-export type LlmFailureCode = "capacity_request_too_large" | "capacity_wait" | "insufficient_balance" | "authentication_failed" | "rate_limited" | "unreachable" | "invalid_output" | "assessment_validation_failed";
-export type LlmFailureDiagnostic = { stage: "connection_resolution" | "provider_http" | "provider_stream" | "provider_response" | "runtime"; rejectionCode?: TriageRejectionCode; httpStatus?: number; requestId?: string; causeCode?: string; errorKind?: string };
-export class LlmCallFailure extends Error {
-  diagnostic?: LlmFailureDiagnostic;
-  activityUsage?: AgentRuntimeUsage;
-  usageLedgerIds?: string[];
-  constructor(public code: LlmFailureCode, public uncertain = false, public beforeInference = false) { super(code); }
-}
-class LlmRoutingFailure extends Error {
+/** A routing outcome other than success: LLM_BLOCKED or LLM_UNCERTAIN, with the last rejected value. */
+export class LlmRoutingFailure extends Error {
   constructor(message: string, public lastValue?: unknown) { super(message); }
 }
-type InferenceResult<T> = {
+export type InferenceResult<T> = {
   value: T; valid: boolean; rejectionCode?: TriageRejectionCode; validationFailure?: "assessment_validation_failed";
-  inputTokens?: number; outputTokens?: number; usage?: AgentRuntimeUsage; activityUsage?: AgentRuntimeUsage;
+  inputTokens?: number; outputTokens?: number; usage?: AgentRuntimeUsage; activityUsage?: CallUsage;
   usageLedgerIds?: string[];
   requestId?: string; responseId?: string; promptBytes?: number;
 };
-type Routed<T> = { value: T; selection: LlmSelection; reused?: boolean };
+export type Routed<T> = { value: T; selection: LlmSelection; reused?: boolean };
 
 function safeNonNegativeCount(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
-export async function runWithLlmRouting<T>(options: {
+export type RoutingOptions = {
   workflow: LlmWorkflow; userId?: string; preferredModel?: string; preserveAssignment?: boolean;
   timeoutMs?: number; maxInferenceAttempts?: number; safeToRetry: boolean;
   capacityWaitSignal?: AbortSignal;
   beforeInference?: () => Promise<void>; usageContext?: Record<string, string | undefined>;
   taskAttribution?: TaskAttribution;
   capabilities?: string[]; allowVerifiedRecoveryProbe?: boolean; automaticInference?: AutomaticInference;
-  invoke: (selection: LlmSelection) => Promise<InferenceResult<T>>;
-}): Promise<Routed<T>> {
+};
+
+/**
+ * Leases a routed connection, runs one inference through `invoke`, records the
+ * activity row and task spend, settles automatic-inference accounting and
+ * updates connection health; then tries the next candidate when that is safe.
+ */
+export async function route<T>(options: RoutingOptions, invoke: (selection: LlmSelection) => Promise<InferenceResult<T>>): Promise<Routed<T>> {
   const db = createSupabaseAdmin();
   const snapshot = await getLlmSnapshot(true);
   if (options.automaticInference && !options.userId) throw new Error("LLM_BLOCKED: automatic_identity_required");
@@ -109,7 +109,7 @@ export async function runWithLlmRouting<T>(options: {
       let failure: LlmCallFailure | undefined;
       try {
         inferenceAttempts++;
-        observed = await options.invoke(selection);
+        observed = await invoke(selection);
         lastValue = observed.value;
         if (!observed.valid) {
           failure = new LlmCallFailure(observed.validationFailure ?? "invalid_output", !options.safeToRetry);
@@ -124,7 +124,11 @@ export async function runWithLlmRouting<T>(options: {
       }
       const stamp = new Date().toISOString();
       const latencyMs = Date.now() - started;
-      const activityUsage = observed?.activityUsage ?? failure?.activityUsage ?? observed?.usage;
+      const activityUsage = observed?.activityUsage ?? failure?.activityUsage;
+      // Priced once, here, from the typed usage (model-usage.ts). With no usage recorded, a call
+      // that may have reached a model is one unpriced call and one that did not cost nothing.
+      const cost = activityUsage?.cost;
+      const reachedModel = Boolean(cost) || !failure?.beforeInference;
       const usageLedgerIds = observed?.usageLedgerIds ?? failure?.usageLedgerIds ?? [];
       const activity = {
         connection_id: selection.connection.id, model_id: selection.model.id, route_version: selection.routeVersion,
@@ -141,6 +145,8 @@ export async function runWithLlmRouting<T>(options: {
           : {}),
         runtime_request_id: observed?.requestId ?? failure?.diagnostic?.requestId ?? null, runtime_response_id: observed?.responseId ?? null,
         prompt_bytes: observed?.promptBytes ?? null,
+        cost_nano_usd: cost ? cost.nanoUsd : reachedModel ? null : 0,
+        cost_source: cost?.source ?? (reachedModel ? "unpriced" : "none"),
       };
       const routed = observed ? { value: observed.value, selection } : undefined;
       // Settle even if telemetry insertion fails. A successful response remains
@@ -159,22 +165,17 @@ export async function runWithLlmRouting<T>(options: {
           reserved = false;
         }
       }
-      const raw = (activityUsage?.raw ?? {}) as Record<string, unknown>;
       const inputTokens = activityUsage?.inputTokens ?? observed?.inputTokens ?? 0;
       const outputTokens = activityUsage?.outputTokens ?? observed?.outputTokens ?? 0;
-      const metered = raw.cost_pricing_version === LUNA_COST_PRICING.version;
-      const fallbackCost = !metered && inputTokens > 0
-        ? estimateLunaCost(selection.model.model_key, { prompt_tokens: inputTokens, completion_tokens: outputTokens })
-        : null;
-      const pricedCalls = metered ? safeNonNegativeCount(raw.cost_priced_calls) : (fallbackCost ? 1 : 0);
-      const unknownCalls = metered ? safeNonNegativeCount(raw.cost_unpriced_calls) : (failure?.beforeInference ? 0 : (fallbackCost ? 0 : 1));
+      const pricedCalls = cost?.pricedCalls ?? 0;
+      const unknownCalls = cost?.unpricedCalls ?? (reachedModel ? 1 : 0);
       const waitingCalls = failure && ["capacity_wait", "capacity_request_too_large", "rate_limited"].includes(failure.code) && failure.beforeInference ? 1 : 0;
       const callCount = pricedCalls + unknownCalls;
-      const nanoUsd = metered ? safeNonNegativeCount(raw.cost_nano_usd) : (fallbackCost?.nanoUsd ?? 0);
-      const cachedInputTokens = metered ? safeNonNegativeCount(raw.cost_cached_tokens) : (fallbackCost?.cachedTokens ?? 0);
-      const cacheWrite30mTokens = metered ? safeNonNegativeCount(raw.cost_write_30m_tokens) : (fallbackCost?.writes30m ?? 0);
-      const cacheWrite12hTokens = metered ? safeNonNegativeCount(raw.cost_write_12h_tokens) : (fallbackCost?.writes12h ?? 0);
-      const reasoningTokens = metered ? safeNonNegativeCount(raw.cost_reasoning_tokens) : (fallbackCost?.reasoningTokens ?? 0);
+      const nanoUsd = safeNonNegativeCount(cost?.pricedNanoUsd);
+      const cachedInputTokens = safeNonNegativeCount(cost?.cacheReadTokens);
+      const cacheWrite12hTokens = safeNonNegativeCount(cost?.cacheWrite12hTokens);
+      const cacheWrite30mTokens = Math.max(0, safeNonNegativeCount(cost?.cacheWriteTokens) - cacheWrite12hTokens);
+      const reasoningTokens = safeNonNegativeCount(cost?.reasoningTokens);
       const stepStatus = !failure
         ? "succeeded"
         : failure.uncertain && !failure.beforeInference
@@ -203,7 +204,8 @@ export async function runWithLlmRouting<T>(options: {
         reasoningTokens,
         totalTokens: activityUsage?.totalTokens ?? inputTokens + outputTokens,
         nanoUsd,
-        pricingVersion: pricedCalls > 0 ? LUNA_COST_PRICING.version : null,
+        // The Luna table has a version; catalog prices are list prices of the bundled catalog.
+        pricingVersion: cost?.source === "luna" ? LUNA_PRICING_VERSION : null,
         usageLedgerIds,
         linkedWorkspaceTaskId: taskAttribution.linkedWorkspaceTaskId ?? null,
         linkedEmailMessageId: taskAttribution.linkedEmailMessageId ?? null,
@@ -245,7 +247,7 @@ export async function runWithLlmRouting<T>(options: {
   if (blocked === "account_concurrency_limit" && inferenceAttempts === 0 && options.capacityWaitSignal) {
     await delay(2_000, undefined, { signal: options.capacityWaitSignal });
     options.capacityWaitSignal.throwIfAborted();
-    return runWithLlmRouting({ ...options, capacityWaitSignal: undefined });
+    return route({ ...options, capacityWaitSignal: undefined }, invoke);
   }
   throw new LlmRoutingFailure(`${uncertainOutcome ? "LLM_UNCERTAIN" : "LLM_BLOCKED"}: ${blocked}`, lastValue);
 }

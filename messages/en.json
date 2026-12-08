@@ -593,7 +593,9 @@
       "unavailable": "AI is not connected.",
       "recheck": "Check again",
       "backgroundReady": "Background tasks are available while you continue working.",
-      "backgroundUnavailable": "Background tasks are temporarily unavailable."
+      "backgroundUnavailable": "Background tasks are temporarily unavailable.",
+      "keyRejected": "Your AI provider rejected the saved key. Check it below.",
+      "coolingDown": "Your AI provider asked us to wait. AI will be back shortly."
     },
     "danger": {
       "title": "Danger zone",
@@ -4431,5 +4433,15 @@
       "rate_limited": "The search service is limiting requests. Wait a moment and try again.",
       "unreachable": "Could not reach the search service. Check your connection and try again."
     }
+  },
+  "aiNotice": {
+    "whatAiAdds": "What AI adds",
+    "notConnected": "AI is not connected. Manual features remain available.",
+    "keyRejected": "Your AI provider rejected the saved key. Manual features remain available.",
+    "coolingDown": "Your AI provider asked us to wait. AI will be back shortly, and manual features remain available.",
+    "notEntitled": "Manual features are free. AI assistance is a paid feature.",
+    "connect": "Connect AI",
+    "checkKey": "Check AI settings",
+    "upgrade": "Upgrade"
   }
 }

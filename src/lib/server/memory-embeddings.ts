@@ -1,4 +1,4 @@
-import {directConnection} from "./direct-provider";
+import {configuredConnection} from "./model-call/connection";
 export type MemoryEmbeddingConfig={baseUrl:string;apiKey:string;model:string};
 export type MemoryPassage={ordinal:number;start:number;end:number;text:string;embedding:number[]};
 export function memoryEmbeddingConfig(env:Record<string,string|undefined>=process.env):MemoryEmbeddingConfig|undefined{
@@ -9,8 +9,8 @@ export function memoryEmbeddingConfig(env:Record<string,string|undefined>=proces
   if(!env.ALBARQUE_RUNTIME_URL||!env.ALBARQUE_RUNTIME_TOKEN)throw new Error("MEMORY_EMBEDDING_CONFIGURATION_INVALID");
   value={model:value.model,baseUrl:env.ALBARQUE_RUNTIME_URL.replace(/\/$/,"")+"/memory",apiKey:env.ALBARQUE_RUNTIME_TOKEN};
  }
- const connection=directConnection("memory",{ALBARQUE_DIRECT_CONNECTIONS:JSON.stringify({memory:value})});
- return {...connection,model:value.model};
+ const connection=configuredConnection(value);
+ return {baseUrl:connection.baseUrl,apiKey:connection.apiKey,model:value.model};
 }
 function validVector(v:unknown):v is number[]{return Array.isArray(v)&&v.length===768&&v.every(n=>typeof n==="number"&&Number.isFinite(n))&&Math.abs(v.reduce((s,n)=>s+n*n,0)-1)<.02;}
 async function request(path:string,body:unknown,config:MemoryEmbeddingConfig,fetcher:typeof fetch,timeoutMs:number){

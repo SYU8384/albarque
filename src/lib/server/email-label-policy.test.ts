@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyEmailLabelRecentPreview, enqueueEmailLabelPolicyJobs, evaluateLabelPolicyMatch, previewEmailLabelRecentMatches, processEmailLabelPolicyJobs } from "./email-triage-label-policy";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { writeEmailTriage } from "./email-triage-settlement";
 import type { EmailMessageTriageRow } from "./email-triage-types";
 import type { EmailLabelSummary } from "@/lib/types";
 

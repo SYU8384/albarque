@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
-import { classifyLlmFailure, effectiveLlmHealth } from "./llm-admin";
+import { effectiveLlmHealth } from "./llm-admin";
+import { openClawGatewayFailure } from "./openclaw-gateway";
 import { resolveOpenClawSessionKeyForTest } from "./agent-runtime";
 
 it("distinguishes an exhausted account from an unreachable provider", () => {
-  expect(classifyLlmFailure(402)).toBe("insufficient_balance");
-  expect(classifyLlmFailure(502, "insufficient_balance")).toBe("insufficient_balance");
+  expect(openClawGatewayFailure({ status: 402, code: undefined, beforeInference: true }, false).code).toBe("insufficient_balance");
+  expect(openClawGatewayFailure({ status: 502, code: "insufficient_balance", beforeInference: true }, false).code).toBe("insufficient_balance");
 });
 
 it("keeps independent background analyses out of the previous email session", () => {

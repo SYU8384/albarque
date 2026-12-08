@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import type {ModelTool} from "./direct-provider";
+import type {ModelTool} from "./model-call";
 import {createSupabaseAdmin} from "./supabase-admin";
 import {parseAgentResponse} from "@/lib/agent-policy";
 import type {ProposedWorkspaceMutation} from "@/lib/types";

@@ -207,8 +207,7 @@ async function analyze<T>(userId: string, locale: Locale | null, task: string, e
     ].join("\n")
   });
   const result = response.error ? null : parse(parseReply(response.reply));
-  await recordAgentUsageEvent({ userId, mode: "chat", source: "email_summary", response, success: result !== null,
-    runtimeId: process.env.ALBARQUE_AGENT_RUNTIME ?? "native" });
+  await recordAgentUsageEvent({ userId, mode: "chat", source: "email_summary", response, success: result !== null });
   if (result === null) throw new ProjectInputError(options?.unavailableMessage ?? "Manager could not finish the project recap. Your selection is still available. Try again.", 503);
   return result;
 }

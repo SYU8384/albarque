@@ -1,10 +1,8 @@
-import { formatTaskHeader } from "../task-spend";
 import {createSupabaseAdmin} from "./supabase-admin";
 import {refreshAgentMemoryIndex} from "./agent-memory";
 import {summaryUnits,groundedSelection,summarySelectionPrompt,type SummaryPlan} from "./agent-memory-summary";
-import {runWithLlmRouting} from "./llm-routing";
-import {callDirectModel,resolveDirectConnection} from "./direct-provider";
-import {normalizeRuntimeUsage} from "../agent-usage-normalization";
+import {callModel} from "./model-call";
+import {runtimeUsage} from "./model-usage";
 import {recordAgentUsageEvent} from "./agent-usage";
 import {getAiCapabilities} from "./ai-capabilities";
 type DB=ReturnType<typeof createSupabaseAdmin>;
@@ -25,21 +23,19 @@ async function summarize(userId:string,token:string,db:DB){
  const allowance=await db.rpc("om_agent_memory_summary_allowance",{p_user_id:userId});
  if(!allowance.error&&allowance.data===true&&(await getAiCapabilities(userId)).available)try{
   const prompt=summarySelectionPrompt(units);
-  const memoryTaskHeader = formatTaskHeader({ taskKind: "memory_job", taskId: plan.conversationId });
-  const routed=await runWithLlmRouting({
+  const routed=await callModel({
    workflow:"manage_memory",userId,safeToRetry:false,maxInferenceAttempts:1,timeoutMs:60000,
    automaticInference:{source:"conversation-summary-v1",key},usageContext:{conversationId:plan.conversationId,summaryInputKey:plan.inputKey},
    taskAttribution:{taskKind:"memory_job",taskId:plan.conversationId},
    beforeInference:()=>fence(db,userId,token,plan),
-   invoke:async selection=>{
-    const connection=await resolveDirectConnection(selection.connection.runtime_ref,selection.connection.applied_version,selection.model.model_key);
-    const response=await callDirectModel({connection:{...connection,maxTokens:4096},model:selection.model.model_key,capacityOwner:userId,...(memoryTaskHeader?{taskHeader:memoryTaskHeader}:{}),reasoningEffort:"high",messages:[{role:"user",content:prompt}],signal:AbortSignal.timeout(55000)});
+   effort:"high",maxOutputTokens:4096,signal:AbortSignal.timeout(55000),
+   messages:[{role:"user",content:prompt}],
+   read:async(reply,session)=>{
     let choices:string[]|undefined;
-    try{const value=JSON.parse(response.text);if(Object.keys(value).length!==1||!Array.isArray(value.selected))throw new Error();groundedSelection(units,value.selected);choices=value.selected;}catch{/* Invalid selection is never accepted as source evidence. */}
-    const valid=Boolean(choices)&&!response.toolCalls.length&&!["length","max_tokens"].includes(response.stopReason??"");
-    const usage=normalizeRuntimeUsage(response.usage);
-    await recordAgentUsageEvent({userId,mode:"manage_memory",source:"chat",runtimeId:"native",contextIds:{contextKey:key},success:valid,...(!valid?{errorClass:"memory_summary_invalid"}:{}),response:{reply:"",citations:[],proposedMutations:[],runtimeMetadata:{usage,model:selection.modelRef,responseId:response.id}}},db);
-    return {value:choices??[],valid,usage,...(response.usageId?{usageLedgerIds:[response.usageId]}:{}),inputTokens:usage?.inputTokens,outputTokens:usage?.outputTokens,responseId:response.id};
+    try{const value=JSON.parse(reply.text);if(Object.keys(value).length!==1||!Array.isArray(value.selected))throw new Error();groundedSelection(units,value.selected);choices=value.selected;}catch{/* Invalid selection is never accepted as source evidence. */}
+    const valid=Boolean(choices)&&!reply.toolCalls.length&&reply.stopReason==="end";
+    await recordAgentUsageEvent({userId,mode:"manage_memory",source:"chat",runtimeId:"native",contextIds:{contextKey:key},success:valid,...(!valid?{errorClass:"memory_summary_invalid"}:{}),response:{reply:"",citations:[],proposedMutations:[],runtimeMetadata:{usage:runtimeUsage(session.usage()),model:session.selection.modelRef,responseId:reply.responseId}}},db);
+    return {value:choices??[],valid};
    },
   });
   selected=groundedSelection(units,routed.value);method="model-selected-extractive";

@@ -41,7 +41,6 @@ import {
 import { createSupabaseAdmin } from "./supabase-admin";
 
 import { getAiCapabilities } from "./ai-capabilities";
-import { applyActiveOrganizationTriageRules } from "./organization-triage-rule-store";
 import type {
   SupabaseLike,
   EmailTriageRuleJobRow,
@@ -60,10 +59,7 @@ import {
   listEmailTriageRules,
   listEmailTriageRuleSets,
   getMessageForRule,
-  applyExplicitEmailTriageRule,
   shouldRunEmailTriageRuleJob,
-  messageWithUserRuleClaims,
-  emailTriagePatchRespectingUserRules,
 } from "./email-triage-rules";
 import {
   asRecord,
@@ -92,7 +88,7 @@ import {
   buildEmailTriageFromRow,
   shouldAutoCreateEmailWorkPacketFromTriage,
 } from "./email-triage-classification";
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
+import { settleEmailTriage, type EmailTriageCandidate, type EmailTriageSettlementContext } from "./email-triage-settlement";
 import { resolveAgentTriageWithServerPolicy } from "./email-triage-policy-resolution";
 import { senderFieldsFromRow } from "@/lib/email-sender-kind";
 
@@ -804,7 +800,7 @@ export async function reclassifyEmailMessage(
     .single();
   if (error || !data)
     throw new Error(error?.message ?? "Email message not found.");
-  let message = data as EmailMessageTriageRow;
+  const message = data as EmailMessageTriageRow;
   if (message.triage_reason === smtpSenderCheckPendingReason) return message;
   if (isSupportVerificationForward(messageRowToInboundEmailEvent(message, userId))) return message;
   if ((data as { direction?: string }).direction === "outgoing" || reason === "automatic_conversation_due") {
@@ -818,28 +814,40 @@ export async function reclassifyEmailMessage(
   if (useEvidence && (["spam", "trash"].includes(message.triage_disposition ?? "") ||
       message.gmail_labels?.some(label => label === "SPAM" || label === "TRASH"))) return message;
 
-  const explicitRuleMatch = await applyExplicitEmailTriageRule(
-    userId,
-    messageId,
-    db,
-  );
-  if (explicitRuleMatch.matched) {
-    const routesMail = explicitRuleMatch.claimedFields.some(field => field === "queue" || field === "disposition");
-    if (!useEvidence || routesMail) return explicitRuleMatch.message;
-    message = explicitRuleMatch.message;
-  }
+  let classified: ClassifiedTriage | undefined;
+  const settlement = await settleEmailTriage({
+    userId, messageId, db, message,
+    classify: async (context) => {
+      classified = await classifyEmailForSettlement(userId, messageId, reason, db, options, context, useEvidence);
+      return classified?.candidate;
+    },
+  });
+  if (!classified) return settlement.message;
+  return finishClassifiedTriage(userId, messageId, settlement.message, classified, db);
+}
 
-  const organizationRuleMatch = await applyActiveOrganizationTriageRules(
-    userId,
-    messageId,
-    db,
-  );
-  if (organizationRuleMatch.matched) {
-    message = organizationRuleMatch.message as EmailMessageTriageRow;
-    if (!organizationRuleMatch.priorityOnly) return message;
-  }
-  const organizationPriorityApplied = organizationRuleMatch.matched && organizationRuleMatch.priorityOnly === true;
+/** A classifier's candidate plus what happens once it has settled. */
+type ClassifiedTriage = {
+  candidate: EmailTriageCandidate;
+  /** Proposal extraction, conversation lifecycle and completion matching follow. */
+  followUp: boolean;
+  conversationSnapshot?: Awaited<ReturnType<typeof loadConversationSnapshot>>;
+  lifecycleTriage?: AgentEmailTriageResult;
+  skipLifecycle?: boolean;
+  /** Raised after the decision is persisted, so the job retries. */
+  deferredFailure?: string;
+};
 
+async function classifyEmailForSettlement(
+  userId: string,
+  messageId: string,
+  reason: string,
+  db: SupabaseLike,
+  options: { runtimeModel?: string; preserveModelAssignment?: boolean },
+  context: EmailTriageSettlementContext,
+  useEvidence: boolean,
+): Promise<ClassifiedTriage | undefined> {
+  const { message, lowerLayerMessage } = context;
   const conversationSnapshot = await loadConversationSnapshot(userId, messageId, db);
   const activeConversation = conversationSnapshot?.context.messages.some(item => item.direction === "outgoing" || item.queue === "waiting") ?? false;
   const labels = await listEmailLabels(userId, { status: "active" }, db);
@@ -848,7 +856,6 @@ export async function reclassifyEmailMessage(
       messageId,
     ) ?? [];
   const event = messageRowToInboundEmailEvent(message, userId);
-  const lowerLayerMessage = messageWithUserRuleClaims(message);
   const confirmedCustomLabelSlugs = await resolveConfirmedEmailLabelMatches(
     userId,
     labels,
@@ -856,7 +863,27 @@ export async function reclassifyEmailMessage(
     lowerLayerMessage,
     db,
   );
-  const priorEvidence = asRecord(message.triage_decision_evidence);
+  const classification = (input: {
+    triage: AgentEmailTriageResult; actor: EmailTriageCandidate["actor"]; expectedUpdatedAt?: string;
+    copy: { classifierSource: string; llmCalled: boolean; evidence: Record<string, unknown> };
+  }): EmailTriageCandidate => {
+    const patch = patchFromAgentTriage(
+      triageWithConfirmedEmailLabelMatches(input.triage, labels, confirmedCustomLabelSlugs),
+      labels, currentLabels, lowerLayerMessage, reason,
+    );
+    return {
+      actor: input.actor,
+      patch: input.expectedUpdatedAt ? { ...patch, expectedUpdatedAt: input.expectedUpdatedAt } : patch,
+      copy: {
+        summary: input.triage.summary,
+        suggestedAction: input.triage.suggestedAction,
+        classifierSource: input.copy.classifierSource,
+        llmCalled: input.copy.llmCalled,
+        evidence: input.copy.evidence,
+      },
+    };
+  };
+
   if (await isOwnSentCrossAccountCopy(userId, message, db)) {
     const crossAccountTriage: AgentEmailTriageResult = {
       queue: "fyi",
@@ -872,29 +899,25 @@ export async function reclassifyEmailMessage(
       suggestedAction: "No action needed; sent from another connected account.",
       evidence: ["cross_account_own_sent_copy"],
     };
-    return settleEmailTriageDecision({
-      userId, messageId, db, message, reason, labels, currentLabels, confirmedCustomLabelSlugs, lowerLayerMessage,
-      organizationPriorityApplied: false,
-      triage: crossAccountTriage,
-      updateSource: "system",
-      conversationSnapshot,
-      skipLifecycle: true,
-      copy: {
-        classifierSource: "policy_guard",
-        llmCalled: false,
-        failureMessage: "Could not update cross-account own-sent triage copy.",
-        evidence: {
-          ...priorEvidence,
-          relevance: crossAccountTriage.relevance,
-          action: crossAccountTriage.action,
-          evidence: crossAccountTriage.evidence,
-          policyGuard: "Copy of an email sent from another of your connected accounts.",
-          skippedLlm: true,
-          reviewState: "not_required",
-          needsLlmConfirmation: false,
+    return {
+      followUp: true, conversationSnapshot, skipLifecycle: true,
+      candidate: classification({
+        triage: crossAccountTriage, actor: "system",
+        copy: {
+          classifierSource: "policy_guard",
+          llmCalled: false,
+          evidence: {
+            relevance: crossAccountTriage.relevance,
+            action: crossAccountTriage.action,
+            evidence: crossAccountTriage.evidence,
+            policyGuard: "Copy of an email sent from another of your connected accounts.",
+            skippedLlm: true,
+            reviewState: "not_required",
+            needsLlmConfirmation: false,
+          },
         },
-      },
-    });
+      }),
+    };
   }
   const fallbackClassification = fallbackEmailTriageV2(event, {
     verificationMatched: Boolean(message.verification_matched),
@@ -903,14 +926,20 @@ export async function reclassifyEmailMessage(
   const deterministicSignIn = fallbackClassification.deterministic === "sign_in_link";
   const ai = deterministicSignIn ? undefined : await getAiCapabilities(userId, db);
   if (ai && !ai.available) {
+    // Manual Inbox processing: confirmed Custom categories still apply; the placement waits.
     const matchedIds = labels.filter(label => confirmedCustomLabelSlugs.includes(label.slug)).map(label => label.id);
-    if (matchedIds.length) await applyEmailTriageUpdate(userId, messageId, { addLabelIds: matchedIds }, "system", db);
-    const { data: manualMessage, error: manualError } = await db.from("email_messages")
-      .update({ llm_called: false, triage_decision_evidence: { ...priorEvidence, skippedLlm: true, reviewState: useEvidence && ai.permitted ? "delayed" : "not_required", needsLlmConfirmation: useEvidence && ai.permitted, skipReason: ai.reason } })
-      .eq("user_id", userId).eq("id", messageId).select("*").single();
-    if (manualError || !manualMessage) throw new Error(manualError?.message ?? "Could not finish manual Inbox processing.");
-    if (useEvidence && ai.permitted) throw new Error("LLM_BLOCKED: runtime_setup_required");
-    return manualMessage as EmailMessageTriageRow;
+    return {
+      followUp: false,
+      ...(useEvidence && ai.permitted ? { deferredFailure: "LLM_BLOCKED: runtime_setup_required" } : {}),
+      candidate: {
+        actor: "system",
+        patch: matchedIds.length ? { addLabelIds: matchedIds } : {},
+        copy: {
+          llmCalled: false,
+          evidence: { skippedLlm: true, reviewState: useEvidence && ai.permitted ? "delayed" : "not_required", needsLlmConfirmation: useEvidence && ai.permitted, skipReason: ai.reason },
+        },
+      },
+    };
   }
   const skipDecision = shouldSkipLlmEmailTriage(event, fallbackClassification);
   const paidAutomationPaused = ai?.permitted === false;
@@ -941,28 +970,28 @@ export async function reclassifyEmailMessage(
       suggestedAction: deterministicBroadcast.classification.suggestedAction,
       evidence: deterministicBroadcast.broadcast.signals,
     };
-    return settleEmailTriageDecision({
-      userId, messageId, db, message, reason, labels, currentLabels, confirmedCustomLabelSlugs, lowerLayerMessage, organizationPriorityApplied,
-      triage: deterministicTriage, updateSource: "fallback", conversationSnapshot,
-      copy: {
-        classifierSource: "fallback",
-        llmCalled: false,
-        failureMessage: "Could not update deterministic broadcast triage copy.",
-        evidence: {
-          ...priorEvidence,
-          relevance: deterministicTriage.relevance,
-          action: deterministicTriage.action,
-          evidence: deterministicTriage.evidence,
-          broadcastSignals: deterministicBroadcast.broadcast.signals,
-          skippedLlm: true,
-          reviewState: "not_required",
-          needsLlmConfirmation: false,
+    return {
+      followUp: true, conversationSnapshot,
+      candidate: classification({
+        triage: deterministicTriage, actor: "fallback",
+        copy: {
+          classifierSource: "fallback",
+          llmCalled: false,
+          evidence: {
+            relevance: deterministicTriage.relevance,
+            action: deterministicTriage.action,
+            evidence: deterministicTriage.evidence,
+            broadcastSignals: deterministicBroadcast.broadcast.signals,
+            skippedLlm: true,
+            reviewState: "not_required",
+            needsLlmConfirmation: false,
+          },
         },
-      },
-    });
+      }),
+    };
   }
 
-  if (useEvidence && paidAutomationPaused) return message;
+  if (useEvidence && paidAutomationPaused) return undefined;
   if (deterministicSignIn || (!useEvidence && ((skipDecision.skip && !activeConversation) || paidAutomationPaused))) {
     const localTriage = agentTriageFromFallbackClassification(
       skipDecision.classification,
@@ -971,29 +1000,28 @@ export async function reclassifyEmailMessage(
     const guarded = deterministicSignIn
       ? { triage: localTriage, classifierSource: "fallback", guardReason: undefined }
       : await resolveAgentTriageWithServerPolicy(userId, localTriage, event, lowerLayerMessage, db);
-    return settleEmailTriageDecision({
-      userId, messageId, db, message, reason, labels, currentLabels, confirmedCustomLabelSlugs, lowerLayerMessage, organizationPriorityApplied,
-      triage: guarded.triage,
-      updateSource: guarded.classifierSource === "policy_guard" ? "system" : "fallback",
-      conversationSnapshot,
-      copy: {
-        classifierSource: guarded.classifierSource === "policy_guard" ? "policy_guard" : "fallback",
-        llmCalled: false,
-        failureMessage: "Could not update deterministic local triage copy.",
-        evidence: {
-          ...priorEvidence,
-          relevance: guarded.triage.relevance ?? null,
-          action: guarded.triage.action ?? null,
-          evidence: Array.from(new Set([...(guarded.triage.evidence ?? []), ...skipDecision.evidence])),
-          fallbackSignals: fallbackTriageSignals(event, fallbackClassification),
-          policyGuard: guarded.guardReason ?? null,
-          skippedLlm: true,
-          needsLlmConfirmation: false,
-          skipReason: effectiveSkipReason,
-          reviewState: paidAutomationPaused ? "paused" : "not_required",
+    return {
+      followUp: true, conversationSnapshot,
+      candidate: classification({
+        triage: guarded.triage,
+        actor: guardedActor(guarded, "fallback", event),
+        copy: {
+          classifierSource: guarded.classifierSource === "policy_guard" ? "policy_guard" : "fallback",
+          llmCalled: false,
+          evidence: {
+            relevance: guarded.triage.relevance ?? null,
+            action: guarded.triage.action ?? null,
+            evidence: Array.from(new Set([...(guarded.triage.evidence ?? []), ...skipDecision.evidence])),
+            fallbackSignals: fallbackTriageSignals(event, fallbackClassification),
+            policyGuard: guarded.guardReason ?? null,
+            skippedLlm: true,
+            needsLlmConfirmation: false,
+            skipReason: effectiveSkipReason,
+            reviewState: paidAutomationPaused ? "paused" : "not_required",
+          },
         },
-      },
-    });
+      }),
+    };
   }
 
   const prepared = useEvidence ? await prepareInboxTriageEvidence(userId, message, event, conversationSnapshot, db) : undefined;
@@ -1119,85 +1147,68 @@ export async function reclassifyEmailMessage(
     prepared?.packet,
     workContext,
   );
-  return settleEmailTriageDecision({
-    userId, messageId, db, message, reason, labels, currentLabels, confirmedCustomLabelSlugs, lowerLayerMessage, organizationPriorityApplied,
-    triage: guarded.triage,
-    updateSource: guarded.classifierSource === "policy_guard" ? "system" : runtimeTriage ? "agent" : "fallback",
-    expectedUpdatedAt: prepared ? (message.triage_updated_at ?? undefined) : undefined,
+  return {
+    followUp: true,
     conversationSnapshot,
     lifecycleTriage: guarded.triage,
     skipLifecycle: Boolean(prepared),
     deferredFailure: reviewError ?? undefined,
-    copy: {
-      classifierSource: guarded.classifierSource === "policy_guard" ? "policy_guard" : runtimeTriage ? "agent" : "fallback",
-      llmCalled: true,
-      failureMessage: "Could not update email triage copy.",
-      evidence: {
-        ...priorEvidence,
-        relevance: guarded.triage.relevance ?? null,
-        action: guarded.triage.action ?? null,
-        evidence: guarded.triage.evidence ?? [],
-        reviewState: runtimeTriage ? "completed" : "delayed",
-        skippedLlm: false,
-        skipReason: null,
-        needsLlmConfirmation: !runtimeTriage,
-        fallbackSignals: runtimeTriage ? [] : fallbackTriageSignals(event, fallbackClassification),
-        policyGuard: guarded.guardReason ?? null,
-        ...(prepared ? { decisionVersion: "evidence-v4", coverage: prepared.packet.coverage,
-          assessment: guarded.triage.assessment ?? null,
-          calendarCommitmentFingerprint: guarded.triage.assessment?.calendarCommitment ? calendarCommitmentFingerprint(message) : null } : {}),
+    candidate: classification({
+      triage: guarded.triage,
+      actor: guardedActor(guarded, runtimeTriage ? "agent" : "fallback", event),
+      expectedUpdatedAt: prepared ? (message.triage_updated_at ?? undefined) : undefined,
+      copy: {
+        classifierSource: guarded.classifierSource === "policy_guard" ? "policy_guard" : runtimeTriage ? "agent" : "fallback",
+        llmCalled: true,
+        evidence: {
+          relevance: guarded.triage.relevance ?? null,
+          action: guarded.triage.action ?? null,
+          evidence: guarded.triage.evidence ?? [],
+          reviewState: runtimeTriage ? "completed" : "delayed",
+          skippedLlm: false,
+          skipReason: null,
+          needsLlmConfirmation: !runtimeTriage,
+          fallbackSignals: runtimeTriage ? [] : fallbackTriageSignals(event, fallbackClassification),
+          policyGuard: guarded.guardReason ?? null,
+          ...(prepared ? { decisionVersion: "evidence-v4", coverage: prepared.packet.coverage,
+            assessment: guarded.triage.assessment ?? null,
+            calendarCommitmentFingerprint: guarded.triage.assessment?.calendarCommitment ? calendarCommitmentFingerprint(message) : null } : {}),
+        },
       },
-    },
-  });
+    }),
+  };
 }
 
 /**
- * Single settlement path for a resolved triage decision: confirmed Custom category merge, Mail status patch
- * respecting user locks and Personal rules, the triage copy and decision evidence, Proposal extraction
- * queueing, and conversation lifecycle. Every classification branch settles through here.
+ * The actor behind a policy-resolved classification. A policy guard is a system
+ * placement, except when it preserves the provider's own Trash or Spam placement.
  */
-async function settleEmailTriageDecision(input: {
-  userId: string; messageId: string; db: SupabaseLike; message: EmailMessageTriageRow; reason: string;
-  labels: Awaited<ReturnType<typeof listEmailLabels>>; currentLabels: Awaited<ReturnType<typeof hydrateEmailLabelsForMessages>> extends Map<string, infer V> ? V : never;
-  confirmedCustomLabelSlugs: string[]; lowerLayerMessage: EmailMessageTriageRow;
-  triage: AgentEmailTriageResult; updateSource: EmailTriageSource; expectedUpdatedAt?: string;
-  conversationSnapshot: Awaited<ReturnType<typeof loadConversationSnapshot>>;
-  organizationPriorityApplied?: boolean;
-  lifecycleTriage?: AgentEmailTriageResult; skipLifecycle?: boolean; deferredFailure?: string;
-  copy: { classifierSource: string; llmCalled: boolean; failureMessage: string; evidence: Record<string, unknown> };
-}): Promise<EmailMessageTriageRow> {
-  const { userId, messageId, db, message, triage } = input;
-  const patch = emailTriagePatchRespectingUserRules(
-    message,
-    patchFromAgentTriage(
-      triageWithConfirmedEmailLabelMatches(triage, input.labels, input.confirmedCustomLabelSlugs),
-      input.labels, input.currentLabels, input.lowerLayerMessage, input.reason,
-    ),
-  );
-  if (input.organizationPriorityApplied) delete patch.priority;
-  await applyEmailTriageUpdate(userId, messageId,
-    input.expectedUpdatedAt ? { ...patch, expectedUpdatedAt: input.expectedUpdatedAt } : patch, input.updateSource, db);
-  const { data: copyUpdated, error: copyUpdateError } = await db
-    .from("email_messages")
-    .update({
-      triage_summary: triage.summary,
-      triage_suggested_action: triage.suggestedAction,
-      classifier_source: message.matched_rule_id ? "user_rule" : input.copy.classifierSource,
-      llm_called: input.copy.llmCalled,
-      matched_rule_id: message.matched_rule_id ?? null,
-      matched_organization_rule_id: null,
-      triage_decision_evidence: input.copy.evidence,
-    })
-    .eq("user_id", userId)
-    .eq("id", messageId)
-    .select("*")
-    .single();
-  if (copyUpdateError || !copyUpdated) throw new Error(copyUpdateError?.message ?? input.copy.failureMessage);
-  if (input.deferredFailure) throw new Error(input.deferredFailure);
-  const enqueueResult = await maybeEnqueueEmailWorkExtractionFromFinalTriage(userId, messageId, copyUpdated as EmailMessageTriageRow, db);
+function guardedActor(
+  guarded: { triage: AgentEmailTriageResult; classifierSource: string },
+  classifier: "agent" | "fallback",
+  event: { gmailLabels?: string[] },
+): EmailTriageCandidate["actor"] {
+  if (guarded.classifierSource !== "policy_guard") return classifier;
+  const provider = (guarded.triage.disposition === "trash" && event.gmailLabels?.includes("TRASH")) ||
+    (guarded.triage.disposition === "spam" && event.gmailLabels?.includes("SPAM"));
+  return provider ? "provider" : "system";
+}
+
+/** What follows a settled classification: Proposal extraction, conversation lifecycle and completion matching. */
+async function finishClassifiedTriage(
+  userId: string,
+  messageId: string,
+  saved: EmailMessageTriageRow,
+  classified: ClassifiedTriage,
+  db: SupabaseLike,
+): Promise<EmailMessageTriageRow> {
+  if (classified.deferredFailure) throw new Error(classified.deferredFailure);
+  if (!classified.followUp) return saved;
+  const enqueueResult = await maybeEnqueueEmailWorkExtractionFromFinalTriage(userId, messageId, saved, db);
   if (enqueueResult.enqueued) scheduleEmailWorkExtractionKick(enqueueResult.messageId);
-  if (input.conversationSnapshot && !input.skipLifecycle) await applyConversationLifecycle(userId, messageId, input.conversationSnapshot, input.lifecycleTriage, db);
-  const saved = copyUpdated as EmailMessageTriageRow;
+  if (classified.conversationSnapshot && !classified.skipLifecycle) {
+    await applyConversationLifecycle(userId, messageId, classified.conversationSnapshot, classified.lifecycleTriage, db);
+  }
   try {
     await closeRequestsConfirmedByEmail(userId, {
       id: saved.id, account_id: saved.account_id ?? null, normalized_from_email: saved.normalized_from_email ?? null,

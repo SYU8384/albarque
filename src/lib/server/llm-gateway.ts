@@ -1,3 +1,4 @@
+import { agentBackend } from "@/lib/agent-backend";
 const LLM_GATEWAY_ERROR_CODES = [
   "authentication_failed",
   "insufficient_balance",
@@ -24,7 +25,7 @@ export class LlmGatewayError extends Error {
 }
 /** Server-only administration transport. Never returns raw gateway errors. */
 export async function llmGateway<T>(action: string, input?: Record<string, unknown>): Promise<T> {
-  const legacy=process.env.ALBARQUE_AGENT_RUNTIME==="openclaw";
+  const legacy=agentBackend()==="openclaw";
   const base = (legacy?process.env.OPENCLAW_GATEWAY_URL:process.env.ALBARQUE_RUNTIME_URL)?.trim().replace(/\/+$/, "");
   const token = (legacy?process.env.OPENCLAW_GATEWAY_TOKEN:process.env.ALBARQUE_RUNTIME_TOKEN)?.trim();
   if (!base || !token) throw new Error("Model administration is not configured.");

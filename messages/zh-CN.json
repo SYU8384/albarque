@@ -593,7 +593,9 @@
       "unavailable": "尚未连接 AI。",
       "recheck": "重新检查",
       "backgroundReady": "你可以在继续工作的同时运行后台任务。",
-      "backgroundUnavailable": "后台任务暂时不可用。"
+      "backgroundUnavailable": "后台任务暂时不可用。",
+      "keyRejected": "AI 提供商拒绝了已保存的密钥，请在下方检查。",
+      "coolingDown": "AI 提供商要求稍候，AI 很快会恢复。"
     },
     "danger": {
       "title": "危险区域",
@@ -4431,5 +4433,15 @@
       "rate_limited": "搜索服务正在限制请求。请稍后再试。",
       "unreachable": "无法连接搜索服务。请检查网络后重试。"
     }
+  },
+  "aiNotice": {
+    "whatAiAdds": "有无 AI 的区别",
+    "notConnected": "尚未连接 AI，手动功能仍可正常使用。",
+    "keyRejected": "AI 提供商拒绝了已保存的密钥，手动功能仍可正常使用。",
+    "coolingDown": "AI 提供商要求稍候，AI 很快会恢复，手动功能仍可正常使用。",
+    "notEntitled": "手动功能免费使用。AI 助手为付费功能。",
+    "connect": "连接 AI",
+    "checkKey": "检查 AI 设置",
+    "upgrade": "升级"
   }
 }

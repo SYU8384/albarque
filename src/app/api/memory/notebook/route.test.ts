@@ -1,6 +1,6 @@
 vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/server/ai-capabilities")>(),
-  requireAiAccess: vi.fn().mockResolvedValue({ permitted:true,runtimeAvailable:true,available:true,reason:"available" }),
+  requireAiAccess: vi.fn().mockResolvedValue({ permitted:true,available:true,reason: "ready" }),
 }));
 import {NextRequest} from "next/server";
 import {beforeEach,describe,it,expect,vi} from "vitest";

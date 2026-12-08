@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AI_PROVIDER_CHANGED } from "@/components/settings/AiProviderSettings";
+import type { AiCapabilities } from "@/lib/ai-capabilities";
 
 /**
  * The AI connection step of first-run setup. It exists only where you can bring
- * your own provider (the desktop app; elsewhere the route answers 404), and it
- * opens by itself at the start of setup while no provider is saved.
+ * your own provider (the desktop app), and it opens by itself at the start of
+ * setup while AI readiness says no provider is connected or its key was refused.
  */
 export function useAiSetupStep(atStart: boolean) {
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -17,12 +18,13 @@ export function useAiSetupStep(atStart: boolean) {
     let first = true;
     const load = async () => {
       try {
-        const response = await fetch("/api/workspace/ai-provider", { cache: "no-store" });
+        const response = await fetch("/api/workspace/capabilities", { cache: "no-store" });
         if (!response.ok) return;
-        const status = (await response.json()) as { configured?: unknown };
-        if (!active || typeof status.configured !== "boolean") return;
-        setConfigured(status.configured);
-        if (first && startedAtBeginning.current && !status.configured) setOpen(true);
+        const { ai } = (await response.json()) as { ai?: Partial<AiCapabilities> };
+        if (!active || !ai?.ownProvider || !ai.reason) return;
+        const connected = ai.reason !== "not_connected" && ai.reason !== "key_rejected";
+        setConfigured(connected);
+        if (first && startedAtBeginning.current && !connected) setOpen(true);
         first = false;
       } catch { /* Setup continues without the AI step. */ }
     };

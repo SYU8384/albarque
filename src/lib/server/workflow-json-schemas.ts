@@ -1,4 +1,4 @@
-import type { ModelJsonSchema } from "./direct-provider";
+import type { ModelJsonSchema } from "./model-call";
 
 const nullableString = { type: ["string", "null"] } as const;
 const nullableNumber = { type: ["number", "null"] } as const;

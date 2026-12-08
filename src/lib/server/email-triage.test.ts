@@ -1,7 +1,7 @@
 vi.mock("@/lib/server/ai-capabilities", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/server/ai-capabilities")>(),
-  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
-  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, runtimeAvailable: true, available: true, reason: "available" }),
+  requireAiAccess: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
+  getAiCapabilities: vi.fn().mockResolvedValue({ permitted: true, available: true, reason: "ready" }),
   canRunAiJob: vi.fn().mockResolvedValue(true),
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,12 @@ const organizationRuleApplyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/agent-runtime", () => ({
   selectAgentRuntime: () => ({ run: runtimeRunMock })
+}));
+
+// A settled classification may queue Proposal extraction; its after-response kick needs a request scope.
+vi.mock("./email-work-store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./email-work-store")>(),
+  scheduleEmailWorkExtractionKick: vi.fn(),
 }));
 
 vi.mock("./workspace-store", () => ({
@@ -44,13 +50,13 @@ vi.mock("./openclaw-bindings", () => ({
   })
 }));
 vi.mock("./organization-triage-rule-store", () => ({
-  applyActiveOrganizationTriageRules: organizationRuleApplyMock
+  matchOrganizationTriageRules: organizationRuleApplyMock
 }));
 
-import { applyEmailTriageUpdate } from "./email-triage-mutations";
-import { buildEmailTriageFromRow, buildTriageInsertFields, classifyEmailBroadcast, deterministicBroadcastTriageDecision, deriveLegacyTriageLabel, fallbackEmailTriageV2, isFocusEmailTriage, legacyToTriageV2, shouldAutoCreateEmailWorkPacketFromTriage } from "./email-triage-classification";
+import { triageInsertFields, writeEmailTriage } from "./email-triage-settlement";
+import { buildEmailTriageFromRow, classifyEmailBroadcast, deterministicBroadcastTriageDecision, deriveLegacyTriageLabel, fallbackEmailTriageV2, isFocusEmailTriage, legacyToTriageV2, shouldAutoCreateEmailWorkPacketFromTriage } from "./email-triage-classification";
 import * as smartMatching from "./smart-email-matching-orchestration";
-import { shouldRunEmailTriageRuleJob, applyExplicitEmailTriageRule, createEmailTriageRuleFromMessage, disableSpamRulesForMessage, enqueueEmailTriageRuleSetRecentJobs, getEmailTriageRuleSetRecentJobProgress, getEmailTriageRuleSetRecentPreview, processEmailTriageRulePreviewItems, previewEmailTriageRuleSetRecentMatches, recordEmailSenderSignal, startEmailTriageRuleSetRecentPreview } from "./email-triage-rules";
+import { shouldRunEmailTriageRuleJob, evaluatePersonalTriageRules, createEmailTriageRuleFromMessage, disableSpamRulesForMessage, enqueueEmailTriageRuleSetRecentJobs, getEmailTriageRuleSetRecentJobProgress, getEmailTriageRuleSetRecentPreview, processEmailTriageRulePreviewItems, previewEmailTriageRuleSetRecentMatches, recordEmailSenderSignal, startEmailTriageRuleSetRecentPreview } from "./email-triage-rules";
 import { createEmailLabel, patchFromAgentTriage, resolveConfirmedEmailLabelMatches, triageWithConfirmedEmailLabelMatches } from "./email-triage-label-policy";
 import { EmailLabelConflictError, EmailTriageConflictError, type EmailMessageTriageRow } from "./email-triage-types";
 import { ensureDefaultEmailLabels, updateEmailLabel } from "./email-triage-label-store";
@@ -304,12 +310,18 @@ function makeTriageRuleDb(options: {
       for (const item of claimed) Object.assign(item, { status: "running", attempts: Number(item.attempts ?? 0) + 1 });
       return { data: claimed.map((item) => ({ ...item })), error: null };
     }
+    const copy = (args.p_patch?.copy ?? {}) as Record<string, unknown>;
     return { data: {
       ...message,
       triage_queue: args.p_patch?.queue ?? message.triage_queue,
       triage_priority: args.p_patch?.priority ?? message.triage_priority,
       triage_disposition: args.p_patch?.disposition ?? message.triage_disposition,
-      triage_reason: args.p_patch?.reason ?? message.triage_reason
+      triage_reason: args.p_patch?.reason ?? message.triage_reason,
+      ...("summary" in copy ? { triage_summary: copy.summary } : {}),
+      ...("suggestedAction" in copy ? { triage_suggested_action: copy.suggestedAction } : {}),
+      ...("classifierSource" in copy ? { classifier_source: copy.classifierSource } : {}),
+      ...("llmCalled" in copy ? { llm_called: copy.llmCalled } : {}),
+      triage_decision_evidence: { ...((message.triage_decision_evidence ?? {}) as object), ...((copy.evidence ?? {}) as object) }
     }, error: null };
   });
 
@@ -462,6 +474,23 @@ function makeTriageRuleDb(options: {
   return { db: { from, rpc }, rules, ruleSets, labels, messageLabels, senderProfiles, globalPatterns, triageJobs, previewRuns, previewItems, messageUpdates, selectCalls, rpc };
 }
 
+/** The rows the fake settlement RPC returned, in call order. */
+async function settledRows(rpc: ReturnType<typeof makeTriageRuleDb>["rpc"]) {
+  const results = await Promise.all(rpc.mock.calls.map((_call, index) => rpc.mock.results[index]?.value));
+  return rpc.mock.calls.flatMap(([name], index) => name === "om_apply_email_triage_update" ? [(results[index] as { data: Record<string, unknown> }).data] : []);
+}
+
+/** The decisions sent to the settlement RPC, in call order. */
+function settledDecisions(rpc: ReturnType<typeof makeTriageRuleDb>["rpc"]) {
+  return rpc.mock.calls.filter(([name]) => name === "om_apply_email_triage_update").map(([, args]) => (args as { p_patch: Record<string, unknown> }).p_patch);
+}
+
+/** Personal rule evaluation for the stored fake message, as triage settlement calls it. */
+async function personalRules(db: ReturnType<typeof makeTriageRuleDb>["db"], messageId: string) {
+  const { data } = await db.from("email_messages").select("*").eq("id", messageId).single();
+  return evaluatePersonalTriageRules("user-1", data as EmailMessageTriageRow, db as never);
+}
+
 describe("email triage v2 domain", () => {
   beforeEach(() => {
     runtimeRunMock.mockReset();
@@ -479,7 +508,7 @@ describe("email triage v2 domain", () => {
     expect(await processEmailTriageJobs(1, db as never)).toEqual([{ jobId: "job-1", ok: false, error: `LLM_BLOCKED: ${reason}` }]);
     expect(rpc).toHaveBeenCalledWith("om_defer_llm_job", expect.objectContaining({ p_job_id: "job-1" }));
     expect(rpc.mock.calls.some(([name]) => name === "om_complete_email_triage_job")).toBe(false);
-    expect(messageUpdates).toEqual(expect.arrayContaining([expect.objectContaining({ triage_decision_evidence: expect.objectContaining({ reviewState: "delayed", needsLlmConfirmation: true }) })]));
+    expect(await settledRows(rpc)).toEqual(expect.arrayContaining([expect.objectContaining({ triage_decision_evidence: expect.objectContaining({ reviewState: "delayed", needsLlmConfirmation: true }) })]));
   });
 
   it("reports legacy successful fallback jobs as delayed from their saved evidence", () => {
@@ -492,7 +521,7 @@ describe("email triage v2 domain", () => {
 
   it("maps legacy triage payloads into v2 queues and topics without dual-writing legacy fields", () => {
     const triage = legacyToTriageV2("admin", "medium", "user");
-    const fields = buildTriageInsertFields(triage, "2026-06-19T12:00:00.000Z");
+    const fields = triageInsertFields(triage, "2026-06-19T12:00:00.000Z");
 
     expect(triage.queue).toBe("to_do");
     expect(triage.labelSlugs).toEqual(["operations"]);
@@ -563,92 +592,6 @@ describe("email triage v2 domain", () => {
     expect(triage.userLockedFields).toEqual(["queue", "labels"]);
   });
 
-  it("locks user-edited triage fields when moving a message to FYI through fallback update", async () => {
-    const { db, messageUpdates } = makeTriageRuleDb({
-      message: makeMessageRow({
-        triage_queue: "review",
-        triage_priority: "high",
-        triage_flags: ["deadline"],
-        triage_due_at: "2026-07-03T00:00:00.000Z"
-      })
-    });
-
-    await applyEmailTriageUpdate(
-      "user-1",
-      "message-1",
-      {
-        disposition: "inbox",
-        queue: "fyi",
-        priority: "low",
-        flags: [],
-        dueAt: null,
-        reason: "User moved the email to FYI."
-      },
-      "user",
-      { from: db.from } as never
-    );
-
-    expect(messageUpdates.at(-1)).toMatchObject({
-      triage_queue: "fyi",
-      triage_priority: "low",
-      triage_disposition: "inbox",
-      triage_flags: [],
-      triage_due_at: null,
-      triage_user_locked_fields: expect.arrayContaining(["queue", "priority", "disposition", "flags", "due_at"])
-    });
-  });
-
-  it("locks user-edited triage fields when moving a message to Important through fallback update", async () => {
-    const { db, messageUpdates } = makeTriageRuleDb({
-      message: makeMessageRow({
-        triage_queue: "fyi",
-        triage_priority: "low",
-        triage_disposition: "inbox"
-      })
-    });
-
-    await applyEmailTriageUpdate(
-      "user-1",
-      "message-1",
-      {
-        disposition: "inbox",
-        queue: "review",
-        priority: "medium",
-        reason: "User moved the email to Important."
-      },
-      "user",
-      { from: db.from } as never
-    );
-
-    expect(messageUpdates.at(-1)).toMatchObject({
-      triage_queue: "review",
-      triage_priority: "medium",
-      triage_disposition: "inbox",
-      triage_user_locked_fields: expect.arrayContaining(["queue", "priority", "disposition"])
-    });
-  });
-
-  it("throws EmailTriageConflictError when fallback update sees a stale expectedUpdatedAt", async () => {
-    const { db } = makeTriageRuleDb({
-      message: makeMessageRow({
-        triage_updated_at: "2026-06-20T00:00:00.000Z"
-      })
-    });
-
-    await expect(
-      applyEmailTriageUpdate(
-        "user-1",
-        "message-1",
-        {
-          queue: "needs_reply",
-          expectedUpdatedAt: "2026-06-19T00:00:00.000Z"
-        },
-        "user",
-        { from: db.from } as never
-      )
-    ).rejects.toBeInstanceOf(EmailTriageConflictError);
-  });
-
   it("throws EmailTriageConflictError when the RPC returns a conflict marker", async () => {
     const db = {
       from: () => ({
@@ -666,7 +609,7 @@ describe("email triage v2 domain", () => {
     };
 
     await expect(
-      applyEmailTriageUpdate(
+      writeEmailTriage(
         "user-1",
         "message-1",
         { queue: "needs_reply", expectedUpdatedAt: "2026-01-01T00:00:00.000Z" },
@@ -678,7 +621,7 @@ describe("email triage v2 domain", () => {
 
   it("forwards clearLabelIds through normalizeEmailTriagePatch to the RPC", async () => {
     const { db, rpc } = makeTriageRuleDb();
-    await applyEmailTriageUpdate(
+    await writeEmailTriage(
       "user-1",
       "message-1",
       { clearLabelIds: ["label-stale-agent"] },
@@ -1863,7 +1806,7 @@ describe("email triage v2 domain", () => {
     expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
       p_patch: expect.objectContaining({ disposition: "inbox", queue: "fyi", priority: "low", flags: [] })
     }));
-    expect(messageUpdates).toEqual(expect.arrayContaining([
+    expect(await settledRows(rpc)).toEqual(expect.arrayContaining([
       expect.objectContaining({ llm_called: true })
     ]));
   });
@@ -1926,7 +1869,7 @@ describe("email triage v2 domain", () => {
         flags: []
       })
     }));
-    expect(messageUpdates).toEqual(expect.arrayContaining([
+    expect(await settledRows(rpc)).toEqual(expect.arrayContaining([
       expect.objectContaining({
         llm_called: true
       })
@@ -2099,7 +2042,7 @@ describe("email triage v2 domain", () => {
         reason: "Deterministic fallback triage."
       })
     }));
-    expect(messageUpdates).toEqual(expect.arrayContaining([
+    expect(await settledRows(rpc)).toEqual(expect.arrayContaining([
       expect.objectContaining({
         classifier_source: "fallback",
         llm_called: true,
@@ -2413,7 +2356,7 @@ describe("email triage v2 domain", () => {
   });
 
   it("applies explicit triage rules before model triage and records a bypass explanation", async () => {
-    const { db, messageUpdates, selectCalls, rpc, rules } = makeTriageRuleDb({
+    const { db, selectCalls, rpc } = makeTriageRuleDb({
       rules: [
         {
           id: "rule-exact",
@@ -2438,7 +2381,7 @@ describe("email triage v2 domain", () => {
       ]
     });
 
-    const result = await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
 
     expect(selectCalls).toContainEqual({
       table: "email_triage_rules",
@@ -2447,26 +2390,22 @@ describe("email triage v2 domain", () => {
     expect(result.matched).toBe(true);
     if (result.matched) {
       expect(result.rule.id).toBe("rule-list");
-    }
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({
-        disposition: "spam"
-      }),
-      p_actor: "system"
-    }));
-    expect(messageUpdates).toContainEqual(expect.objectContaining({
-      classifier_source: "user_rule",
-      matched_rule_id: "rule-list",
-      llm_called: false,
-      triage_decision_evidence: expect.objectContaining({
-        userRules: expect.objectContaining({
+      expect(result.routesMail).toBe(true);
+      expect(result.placement).toMatchObject({
+        disposition: "spam",
+        classifierSource: "user_rule",
+        matchedRuleId: "rule-list",
+        evidence: expect.objectContaining({
           matchedRuleIds: ["rule-list", "rule-exact"],
           appliedRuleIds: ["rule-list"],
           claimedFields: ["disposition"]
-        })
-      })
-    }));
-    expect(rules.find((rule) => rule.id === "rule-list")?.match_count).toBe(1);
+        }),
+        ruleIds: ["rule-list", "rule-exact"],
+        ruleSetIds: []
+      });
+    }
+    // Evaluation reads only; settlement writes the placement and counters together.
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("composes all compatible custom-category rules without claiming workflow fields", async () => {
@@ -2497,17 +2436,15 @@ describe("email triage v2 domain", () => {
       ]
     });
 
-    const result = await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
 
     expect(result.matched).toBe(true);
     if (result.matched) {
       expect(result.rules.map((rule) => rule.id)).toEqual(["category-one", "category-two"]);
       expect(result.claimedFields).toEqual([]);
+      expect(result.placement.addLabelIds).toEqual(["label-one", "label-two"]);
     }
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({ addLabelIds: ["label-one", "label-two"] }),
-      p_actor: "system"
-    }));
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   const additiveSenderSet = {
@@ -2520,35 +2457,38 @@ describe("email triage v2 domain", () => {
   it.each(["to_do", "review"])("adds Hollin to outside-category sender mail without changing queue %s", async (queue) => {
     const message = makeMessageRow({ normalized_from_email: "wenlinalt@gmail.com", triage_queue: queue as "to_do" | "review" });
     const { db, rpc } = makeTriageRuleDb({ message, ruleSets: [additiveSenderSet] });
-    const result = await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
     expect(result.matched).toBe(true);
-    if (result.matched) expect(result.claimedFields).toEqual([]);
-    const patch = rpc.mock.calls.find(([name]) => name === "om_apply_email_triage_update")?.[1].p_patch;
-    expect(patch.addLabelIds).toEqual(["label-hollin"]);
-    expect(patch).not.toHaveProperty("queue");
-    expect(patch).not.toHaveProperty("disposition");
+    if (!result.matched) return;
+    expect(result.claimedFields).toEqual([]);
+    expect(result.placement.addLabelIds).toEqual(["label-hollin"]);
+    expect(result.placement).not.toHaveProperty("queue");
+    expect(result.placement).not.toHaveProperty("disposition");
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("applies the optional workflow and category effects with one provenance ID", async () => {
     const message = makeMessageRow({ normalized_from_email: "wenlinalt@gmail.com" });
-    const { db, rpc, messageUpdates } = makeTriageRuleDb({ message, ruleSets: [{ ...additiveSenderSet, category_workflow_view: "important" }] });
-    const result = await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
-    expect(result.matched).toBe(true);
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({ p_patch: expect.objectContaining({ addLabelIds: ["label-hollin"], queue: "review" }) }));
-    expect(messageUpdates).toContainEqual(expect.objectContaining({ triage_decision_evidence: expect.objectContaining({ userRules: expect.objectContaining({ appliedRuleIds: ["category-sender-set"] }) }) }));
+    const { db } = makeTriageRuleDb({ message, ruleSets: [{ ...additiveSenderSet, category_workflow_view: "important" }] });
+    const result = await personalRules(db, "message-1");
+    expect(result.matched && result.placement).toMatchObject({
+      addLabelIds: ["label-hollin"], queue: "review",
+      evidence: expect.objectContaining({ appliedRuleIds: ["category-sender-set"] }),
+      ruleSetIds: ["category-sender-set"],
+    });
   });
 
   it("keeps the category effect when an optional workflow loses to a more specific rule", async () => {
     const message = makeMessageRow({ normalized_from_email: "wenlinalt@gmail.com", list_id: "course.hollin" });
-    const { db, rpc } = makeTriageRuleDb({ message, ruleSets: [{ ...additiveSenderSet, category_workflow_view: "important" }], rules: [{ id: "list-winner", user_id: "user-1", match_type: "list_id", match_value: "course.hollin", action: "mark_suggestions", source: "user_explicit", enabled: true }] });
-    await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({ p_patch: expect.objectContaining({ addLabelIds: ["label-hollin"], queue: "to_do" }) }));
+    const { db } = makeTriageRuleDb({ message, ruleSets: [{ ...additiveSenderSet, category_workflow_view: "important" }], rules: [{ id: "list-winner", user_id: "user-1", match_type: "list_id", match_value: "course.hollin", action: "mark_suggestions", source: "user_explicit", enabled: true }] });
+    const result = await personalRules(db, "message-1");
+    expect(result.matched && result.placement).toMatchObject({ addLabelIds: ["label-hollin"], queue: "to_do" });
   });
 
   it("does not match an address appearing only in the body or a different sender", async () => {
     const message = makeMessageRow({ normalized_from_email: "other@gmail.com", text_body: "wenlinalt@gmail.com" });
     const { db, rpc } = makeTriageRuleDb({ message, ruleSets: [additiveSenderSet] });
-    expect(await applyExplicitEmailTriageRule("user-1", "message-1", db as never)).toEqual({ matched: false });
+    expect(await personalRules(db, "message-1")).toEqual({ matched: false });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -2563,34 +2503,18 @@ describe("email triage v2 domain", () => {
       enabled: true, match_count: 0, match_type: "text_contains", match_value: "project update",
     }] });
 
-    const result = await applyExplicitEmailTriageRule("user-1", message.id, db as never);
+    const result = await personalRules(db, message.id);
 
     expect(result.matched).toBe(matched);
-    if (matched) {
-      expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-        p_patch: expect.objectContaining({ addLabelIds: ["label-hollin"] })
-      }));
-    } else {
-      expect(rpc).not.toHaveBeenCalled();
-    }
+    if (result.matched) expect(result.placement.addLabelIds).toEqual(["label-hollin"]);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("preserves a user's dismissed Hollin assignment", async () => {
     const message = makeMessageRow({ normalized_from_email: "wenlinalt@gmail.com" });
-    const { db, rpc } = makeTriageRuleDb({ message, ruleSets: [additiveSenderSet], labels: [hollinRuleScopeLabel], messageLabels: [{ ...appliedLabel(message.id, hollinRuleScopeLabel), assignment_state: "dismissed" }] });
-    await applyExplicitEmailTriageRule("user-1", message.id, db as never);
-    const patch = rpc.mock.calls.find(([name]) => name === "om_apply_email_triage_update")?.[1].p_patch;
-    expect(patch.addLabelIds).toBeUndefined();
-  });
-
-  it("preserves the user-locked queue when the additive rule has a workflow override", async () => {
-    const message = makeMessageRow({ normalized_from_email: "wenlinalt@gmail.com", triage_queue: "to_do", triage_user_locked_fields: ["queue"] });
-    const { db, rpc, messageUpdates } = makeTriageRuleDb({ message, ruleSets: [{ ...additiveSenderSet, category_workflow_view: "important" }] });
-    rpc.mockResolvedValue(undefined);
-    const result = await applyExplicitEmailTriageRule("user-1", message.id, db as never);
-    expect(result.matched).toBe(true);
-    expect(messageUpdates).toContainEqual(expect.objectContaining({ triage_queue: "to_do" }));
-    expect(messageUpdates.some((patch) => patch.triage_queue === "review")).toBe(false);
+    const { db } = makeTriageRuleDb({ message, ruleSets: [additiveSenderSet], labels: [hollinRuleScopeLabel], messageLabels: [{ ...appliedLabel(message.id, hollinRuleScopeLabel), assignment_state: "dismissed" }] });
+    const result = await personalRules(db, message.id);
+    expect(result.matched && result.placement.addLabelIds).toBeFalsy();
   });
 
   it("previews and explicitly queues outside-category sender matches without applying during preview", async () => {
@@ -2687,15 +2611,13 @@ describe("email triage v2 domain", () => {
       ruleSets: [urbanAnalysisRuleSet]
     });
 
-    const result = await applyExplicitEmailTriageRule("user-1", message.id, db as never);
+    const result = await personalRules(db, message.id);
 
     expect(result.matched && result.rule.id).toBe("set-hollin-important");
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({ queue: "review", disposition: "inbox" })
-    }));
-    const appliedPatch = rpc.mock.calls.find(([name]) => name === "om_apply_email_triage_update")?.[1].p_patch;
-    expect(appliedPatch).not.toHaveProperty("removeLabelIds");
-    expect(appliedPatch).not.toHaveProperty("clearLabelIds");
+    expect(result.matched && result.placement).toMatchObject({ queue: "review", disposition: "inbox" });
+    expect(result.matched && result.placement).not.toHaveProperty("removeLabelIds");
+    expect(result.matched && result.placement).not.toHaveProperty("clearLabelIds");
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("does not apply the same scoped grouped rule to non-Hollin mail", async () => {
@@ -2722,12 +2644,10 @@ describe("email triage v2 domain", () => {
       ruleSets: [urbanAnalysisRuleSet]
     });
 
-    const result = await applyExplicitEmailTriageRule("user-1", message.id, db as never);
+    const result = await personalRules(db, message.id);
 
     expect(result.matched && result.rule.id).toBe("system-fyi");
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({ queue: "fyi", disposition: "inbox" })
-    }));
+    expect(result.matched && result.placement).toMatchObject({ queue: "fyi", disposition: "inbox", classifierSource: "system_rule" });
   });
 
   it("finds every 30-day Hollin match, including one beyond the mailbox-wide newest 100", async () => {
@@ -2919,15 +2839,16 @@ describe("email triage v2 domain", () => {
       scope_label_id: null,
       legacy_rule_id: "legacy-course-rule"
     };
-    const { db, rules, ruleSets, messageUpdates } = makeTriageRuleDb({ message, rules: [legacyRule], ruleSets: [linkedSet] });
+    const { db } = makeTriageRuleDb({ message, rules: [legacyRule], ruleSets: [linkedSet] });
 
-    const result = await applyExplicitEmailTriageRule("user-1", message.id, db as never);
+    const result = await personalRules(db, message.id);
 
     expect(result.matched && result.rule.id).toBe("set-course-rule");
     expect(result.matched && result.rules.map((rule) => rule.id)).toEqual(["set-course-rule"]);
-    expect(rules[0].match_count).toBe(0);
-    expect((ruleSets[0] as Record<string, unknown>).match_count).toBe(1);
-    expect(messageUpdates).toContainEqual(expect.objectContaining({ matched_rule_id: "legacy-course-rule" }));
+    // Only the rule set's counter advances; the persisted provenance names the linked legacy rule.
+    expect(result.matched && result.placement).toMatchObject({
+      ruleIds: [], ruleSetIds: ["set-course-rule"], matchedRuleId: "legacy-course-rule",
+    });
   });
 
 
@@ -2959,11 +2880,10 @@ describe("email triage v2 domain", () => {
       ]
     });
 
-    await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
 
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({ queue: "waiting" })
-    }));
+    expect(result.matched && result.placement).toMatchObject({ queue: "waiting" });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("lets never-spam protection defeat a matching spam rule", async () => {
@@ -2999,12 +2919,11 @@ describe("email triage v2 domain", () => {
       ]
     });
 
-    const result = await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
 
     expect(result.matched && result.neverSpam).toBe(true);
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining({ disposition: "inbox" })
-    }));
+    expect(result.matched && result.placement).toMatchObject({ disposition: "inbox", neverSpam: true });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -3029,11 +2948,10 @@ describe("email triage v2 domain", () => {
       }]
     });
 
-    await applyExplicitEmailTriageRule("user-1", "message-1", db as never);
+    const result = await personalRules(db, "message-1");
 
-    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
-      p_patch: expect.objectContaining(expectedPatch)
-    }));
+    expect(result.matched && result.placement).toMatchObject(expectedPatch);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("passes bounded owner work context for an invitation and saves For Review", async () => {
@@ -3074,27 +2992,24 @@ describe("email triage v2 domain", () => {
     expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
       p_patch: expect.objectContaining({ queue: "review", reason }),
     }));
-    expect(JSON.stringify(messageUpdates)).not.toContain("Urban studies field research");
+    expect(JSON.stringify(settledDecisions(rpc))).not.toContain("Urban studies field research");
   });
 
   it("applies an active organization rule before built-in or runtime triage", async () => {
-    const updated = makeMessageRow({
-      triage_queue: "review",
-      classifier_source: "organization_rule",
-      matched_organization_rule_id: "org-rule-1"
-    });
     organizationRuleApplyMock.mockResolvedValueOnce({
-      matched: true,
-      message: updated,
-      ruleIds: ["org-rule-1"]
+      matched: true, ruleIds: ["org-rule-1"], scope: "default", queue: "review", priority: null,
+      intent: "Platform failures are important.", source: "manual", version: 1, priorityOnly: false
     });
-    const { db } = makeTriageRuleDb();
+    const { db, rpc } = makeTriageRuleDb();
 
-    const result = await reclassifyEmailMessage("user-1", "message-1", "job", db as never);
+    await reclassifyEmailMessage("user-1", "message-1", "job", db as never);
 
-    expect(result).toBe(updated);
-    expect(organizationRuleApplyMock).toHaveBeenCalledWith("user-1", "message-1", db);
+    expect(organizationRuleApplyMock).toHaveBeenCalledWith(expect.objectContaining({ id: "message-1" }), db);
     expect(runtimeRunMock).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({ p_actor: "organization_rule" }));
+    expect(settledDecisions(rpc)).toEqual([{
+      organizationRule: expect.objectContaining({ ruleIds: ["org-rule-1"], queue: "review", scope: "default" })
+    }]);
   });
 
   it("continues worker classification after a priority-only organization match", async () => {
@@ -3103,32 +3018,33 @@ describe("email triage v2 domain", () => {
       text_body: "Could you review this proposal and reply today?",
       triage_queue: "review", triage_priority: "low", triage_disposition: "inbox"
     });
-    const evidence = { organizationRule: { ids: ["org-rule-1"], priorityOnly: true } };
     organizationRuleApplyMock.mockResolvedValueOnce({
-      matched: true, priorityOnly: true, ruleIds: ["org-rule-1"],
-      message: { ...message, triage_priority: "high", triage_decision_evidence: evidence }
+      matched: true, priorityOnly: true, ruleIds: ["org-rule-1"], scope: "default", queue: null, priority: "high",
+      intent: "Proposals matter.", source: "manual", version: 1
     });
     runtimeRunMock.mockResolvedValueOnce({ emailTriage: {
       queue: "needs_reply", priority: "medium", disposition: "inbox", flags: [],
       reason: "The sender requested a reply.", summary: "Review the proposal.",
       relevance: "actionable_work", action: "reply", customLabelSlugs: [], topicSlugs: []
     } });
-    const { db, rpc, messageUpdates } = makeTriageRuleDb({ message });
+    const { db, rpc } = makeTriageRuleDb({ message });
 
     await reclassifyEmailMessage("user-1", message.id, "job", db as never);
 
     expect(runtimeRunMock).toHaveBeenCalledTimes(1);
-    const writes = rpc.mock.calls.filter(([name]) => name === "om_apply_email_triage_update");
-    expect(writes[0][1].p_patch).toMatchObject({ queue: "needs_reply" });
-    expect(writes[0][1].p_patch).not.toHaveProperty("priority");
-    expect(messageUpdates).toEqual(expect.arrayContaining([expect.objectContaining({
-      matched_organization_rule_id: null,
-      triage_decision_evidence: expect.objectContaining(evidence)
-    })]));
+    // One write: the classification and the Organization priority settle together; the
+    // database lets the Organization priority win over the classifier's.
+    const decisions = settledDecisions(rpc);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]).toMatchObject({
+      queue: "needs_reply", priority: "medium", respectPersonalClaims: true,
+      organizationRule: { ruleIds: ["org-rule-1"], queue: null, priority: "high" },
+      copy: { classifierSource: "agent", llmCalled: true }
+    });
   });
 
   it("keeps per-user explicit rules ahead of organization policy", async () => {
-    const { db, messageUpdates } = makeTriageRuleDb({
+    const { db, rpc } = makeTriageRuleDb({
       message: makeMessageRow({
         sender: "Vercel <notifications@vercel.com>",
         normalized_from_email: "notifications@vercel.com",
@@ -3171,16 +3087,10 @@ describe("email triage v2 domain", () => {
 
     expect(runtimeRunMock).not.toHaveBeenCalled();
     expect(organizationRuleApplyMock).not.toHaveBeenCalled();
-    expect(messageUpdates).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        classifier_source: "user_rule",
-        matched_rule_id: "rule-user-fyi",
-        matched_organization_rule_id: null
-      })
-    ]));
-    expect(messageUpdates).not.toEqual(expect.arrayContaining([
-      expect.objectContaining({ classifier_source: "global_pattern" })
-    ]));
+    expect(settledDecisions(rpc)).toEqual([{
+      personalRule: expect.objectContaining({ queue: "fyi", classifierSource: "user_rule", matchedRuleId: "rule-user-fyi" })
+    }]);
+    expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({ p_actor: "personal_rule" }));
   });
 
   it("disables only matching always-spam rules for a Not spam correction", async () => {
@@ -3272,7 +3182,7 @@ describe("email triage v2 domain", () => {
       rpc
     };
 
-    await applyEmailTriageUpdate("user-1", "message-1", {
+    await writeEmailTriage("user-1", "message-1", {
       addLabelIds: ["label-1", "label-1", "label-2"],
       removeLabelIds: ["label-3", "label-3"],
       suggestLabelIds: ["label-4", "label-4"]
@@ -3996,7 +3906,7 @@ describe("label assignment state machine", () => {
     expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
       p_patch: expect.objectContaining({ disposition: "inbox", queue: "fyi", priority: "low" }),
     }));
-    expect(messageUpdates).toEqual(expect.arrayContaining([
+    expect(await settledRows(rpc)).toEqual(expect.arrayContaining([
       expect.objectContaining({ llm_called: false }),
     ]));
     expect(settled.triage_queue).toBe("fyi");

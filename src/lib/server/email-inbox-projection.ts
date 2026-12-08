@@ -84,6 +84,24 @@ export function createInboxScopedEmailMessagesQuery(
   });
 }
 
+/**
+ * Every message a list scope covers, before pinned segments, cursors and paging. Lists, their marker
+ * presence and all-matching selections all start here, so a selection covers what the list shows.
+ */
+export function inboxScopedMessagesQuery(
+  userId: string,
+  filters: ListInboxMessagesFilters,
+  db: ReturnType<typeof createSupabaseAdmin>,
+  searchMessageIds?: string[]
+) {
+  let query = createInboxScopedEmailMessagesQuery(userId, filters.workflows, filters.label, db, filters.query, filters.conversations, filters.snoozed, filters.muted);
+  query = applyEmailFilters(query, { ...filters, query: filters.conversations ? undefined : filters.query }, undefined, searchMessageIds);
+  // Default to incoming-only. Sent mail ingested from Gmail surfaces
+  // through the thread view rather than the active inbox.
+  if (!filters.includeOutgoing) query = query.eq("direction", "incoming");
+  return query;
+}
+
 export type ListRoutedEmailMessagesFilters = {
   accountId?: string;
   accountIds?: string[];
@@ -318,18 +336,7 @@ export async function listInboxMessagesWithTiming(
   let hydrationDuration = 0;
 
   const loadCandidateRows = async (segment: InboxMarkerSegment, priority?: EmailTriagePriority) => {
-    let messagesQuery = createInboxScopedEmailMessagesQuery(userId, workflows, filters.label, supabase, filters.query, filters.conversations, filters.snoozed, filters.muted);
-    messagesQuery = applyEmailFilters(
-      messagesQuery,
-      { ...filters, query: filters.conversations ? undefined : filters.query, priority: priority ?? filters.priority },
-      undefined,
-      searchMessageIds
-    );
-    // Default to incoming-only. Sent mail ingested from Gmail surfaces
-    // through the thread view (Phase E) rather than the active inbox.
-    if (!filters.includeOutgoing) {
-      messagesQuery = messagesQuery.eq("direction", "incoming");
-    }
+    let messagesQuery = inboxScopedMessagesQuery(userId, { ...filters, workflows, priority: priority ?? filters.priority }, supabase, searchMessageIds);
     messagesQuery = segment === "pinned"
       ? messagesQuery.not("user_pinned_at", "is", null)
       : messagesQuery.is("user_pinned_at", null);
@@ -1047,11 +1054,7 @@ async function getInboxScopedMarkerPresence(
   }
 ) {
   const hasSegment = async (segment: InboxMarkerSegment) => {
-    let query = createInboxScopedEmailMessagesQuery(userId, options.workflows, options.filters.label, db, options.filters.query, options.filters.conversations, options.filters.snoozed, options.filters.muted);
-    query = applyEmailFilters(query, { ...options.filters, query: options.filters.conversations ? undefined : options.filters.query }, undefined, options.searchMessageIds);
-    if (!options.filters.includeOutgoing) {
-      query = query.eq("direction", "incoming");
-    }
+    let query = inboxScopedMessagesQuery(userId, { ...options.filters, workflows: options.workflows }, db, options.searchMessageIds);
     query = segment === "pinned"
       ? query.not("user_pinned_at", "is", null)
       : query.is("user_pinned_at", null);

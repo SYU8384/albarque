@@ -1,4 +1,4 @@
-import type { ModelJsonSchema } from "./direct-provider";
+import type { ModelJsonSchema } from "./model-call";
 
 /** Strict JSON schema for non-evidence `triage_email_event` responses. */
 export function emailTriageJsonSchema(): ModelJsonSchema {

@@ -124,6 +124,7 @@ export type {
 } from "./proposal-types";
 import type { ProjectOverviewState } from "@/lib/project-workspace";
 import type { AppLocale, LocalePreference } from "./preferences";
+import type { InboxQuery } from "./inbox-query";
 import type {
   EmailTriageDisposition,
   EmailTriageFlag,
@@ -347,19 +348,8 @@ export type BulkEmailMessageAction =
 
 export type BulkEmailMessageQuerySelection = {
   mode: "query";
-  query: {
-    conversations?: boolean;
-    includeOutgoing?: boolean;
-    accountId?: string;
-    accountIds?: string[];
-    workflows: MailStatus[];
-    category: string[];
-    priority: EmailTriagePriority | "all";
-    flag: EmailTriageFlag | "all";
-    flagged: boolean;
-    unread?: boolean;
-    q: string;
-  };
+  /** The list's own query, so the selection covers exactly the messages the list shows. */
+  query: InboxQuery;
   excludedMessageIds: string[];
 };
 

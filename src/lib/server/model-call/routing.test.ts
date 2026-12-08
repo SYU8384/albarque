@@ -1,12 +1,13 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LlmSnapshot } from "@/lib/llm-admin";
+import type { LlmSelection } from "@/lib/llm-routing";
 const mocks = vi.hoisted(() => ({
   snapshot: vi.fn(),
   rpc: vi.fn(),
   writes: [] as Array<{ table: string; action: string; value: unknown }>,
 }));
-vi.mock("./llm-admin-store", () => ({ getLlmSnapshot: mocks.snapshot }));
-vi.mock("./supabase-admin", () => ({
+vi.mock("../llm-admin-store", () => ({ getLlmSnapshot: mocks.snapshot }));
+vi.mock("../supabase-admin", () => ({
   createSupabaseAdmin: () => ({
     rpc: mocks.rpc,
     from: (table: string) => {
@@ -34,7 +35,24 @@ vi.mock("./supabase-admin", () => ({
     },
   }),
 }));
-import { LlmCallFailure, runWithLlmRouting } from "./llm-routing";
+import { callModel, LlmCallFailure, type ModelCallRequest, type ModelVerdict } from "./index";
+import { chatStream } from "./testing";
+
+/*
+ * Routing, through the module's interface. Each test's `invoke` stands in for
+ * one conversation with the chosen connection: it returns the caller's verdict
+ * (with the tokens that conversation used) or throws a provider failure.
+ */
+type Attempt<T> = ModelVerdict<T> & { inputTokens?: number; outputTokens?: number };
+function runWithLlmRouting<T>({ invoke, ...options }: Omit<ModelCallRequest<T>, "converse" | "read" | "messages"> & { invoke: (selection: LlmSelection) => Promise<Attempt<T>> }) {
+  return callModel<T>({ ...options, converse: async session => {
+    const attempt = await invoke(session.selection);
+    if (attempt?.inputTokens !== undefined) session.record({ freshInputTokens: attempt.inputTokens, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: attempt.outputTokens ?? 0, reasoningTokens: 0 });
+    return attempt;
+  } } as ModelCallRequest<T>);
+}
+const directConnections = JSON.stringify({ first: { baseUrl: "https://first.test/v1", apiKey: "k1" }, second: { baseUrl: "https://second.test/v1", apiKey: "k2" } });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 function snapshot(): LlmSnapshot {
   const stamp = new Date().toISOString();
   return {
@@ -189,7 +207,7 @@ it("distinguishes invalid assessments from malformed model output without losing
 // Exercise the real routing -> queue classification seam: a paid invalid
 // response must consume the queue attempt, rather than be deferred/refunded.
 it("bounds paid invalid-output retries across repeated queue drains", async () => {
-  const { processJobQueue } = await import("./job-queue");
+  const { processJobQueue } = await import("../job-queue");
   const s = snapshot();
   s.routes[0].model_ids = ["first"];
   mocks.snapshot.mockResolvedValue(s);
@@ -269,10 +287,18 @@ it("does not damage provider health or try a second account on local capacity wa
 it("does not mark the provider unhealthy for a request that cannot fit the budget",async()=>{const invoke=vi.fn().mockRejectedValue(new LlmCallFailure("capacity_request_too_large",false,true));await expect(runWithLlmRouting({workflow:"chat",safeToRetry:true,capabilities:["json"],invoke})).rejects.toThrow("capacity_request_too_large");expect(invoke).toHaveBeenCalledTimes(1);expect(mocks.writes.some(w=>w.table==="llm_connections")).toBe(false);});
 
 it("records metered paid usage even when a later tool-loop inference fails", async () => {
-  const failure = new LlmCallFailure("unreachable", true);
-  failure.activityUsage = { inputTokens: 1000, outputTokens: 100, totalTokens: 1100, raw: { cost_nano_usd: 150000, cost_priced_calls: 1, cost_unpriced_calls: 1, cost_cache_unknown_calls: 1, cost_pricing_version: 20261102 } };
-  await expect(runWithLlmRouting({ workflow: "chat", userId: "owner", capabilities: ["json"], safeToRetry: false, invoke: async () => { throw failure; } })).rejects.toThrow("LLM_UNCERTAIN: unreachable");
-  expect(mocks.writes.find(write => write.table === "llm_request_activity")?.value).toMatchObject({ user_id: "owner", outcome: "unreachable", input_tokens: 1000, output_tokens: 100, usage_details: { cost_nano_usd: 150000, cost_priced_calls: 1, cost_unpriced_calls: 1 } });
+  vi.stubEnv("ALBARQUE_RUNTIME_URL", ""); vi.stubEnv("ALBARQUE_RUNTIME_TOKEN", ""); vi.stubEnv("ALBARQUE_DIRECT_CONNECTIONS", directConnections);
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(chatStream({ toolCalls: [{ id: "t1", name: "search", arguments: "{}" }] }, { usage: { prompt_tokens: 1000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 0 } } }))
+    .mockRejectedValueOnce(new TypeError("fetch failed"));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(callModel({ workflow: "chat", userId: "owner", capabilities: ["json"], safeToRetry: false, converse: async session => {
+    await session.send({ messages: [{ role: "user", content: "Find" }] });
+    await session.send({ messages: [{ role: "user", content: "Find" }] });
+    return { value: "never", valid: true };
+  } })).rejects.toThrow("LLM_UNCERTAIN: unreachable");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(mocks.writes.find(write => write.table === "llm_request_activity")?.value).toMatchObject({ user_id: "owner", outcome: "unreachable", input_tokens: 1000, output_tokens: 100, cost_source: "unpriced", cost_nano_usd: null, usage_details: { priced_calls: 1, unpriced_calls: 1 } });
 });
 it("uses a configured alternative after an uncertain read-only transport failure while retaining the failed attempt",async()=>{
  const invoke=vi.fn().mockRejectedValueOnce(new LlmCallFailure("unreachable",true)).mockResolvedValueOnce({value:"recovered",valid:true});
@@ -303,25 +329,12 @@ it("checks again for foreground capacity before attempting inference", async () 
 });
 
 it("records task attribution, usage_ledger_ids, and step rollup metrics without altering cached replays", async () => {
-  const invoke = vi.fn(async () => ({
-    value: "ok",
-    valid: true,
-    usageLedgerIds: ["11111111-1111-4111-8111-111111111111"],
-    activityUsage: {
-      inputTokens: 200,
-      outputTokens: 50,
-      totalTokens: 250,
-      raw: {
-        cost_pricing_version: 20261102,
-        cost_priced_calls: 1,
-        cost_unpriced_calls: 0,
-        cost_nano_usd: 12345,
-        cost_cached_tokens: 40,
-        cost_reasoning_tokens: 15
-      }
-    }
-  }));
-  await runWithLlmRouting({
+  vi.stubEnv("ALBARQUE_RUNTIME_URL", ""); vi.stubEnv("ALBARQUE_RUNTIME_TOKEN", ""); vi.stubEnv("ALBARQUE_DIRECT_CONNECTIONS", directConnections);
+  const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => chatStream({ text: "{}" }, {
+    usage: { prompt_tokens: 200, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 40 }, completion_tokens_details: { reasoning_tokens: 15 } },
+  }, { headers: { "x-albarque-usage-id": "11111111-1111-4111-8111-111111111111" } }));
+  vi.stubGlobal("fetch", fetcher);
+  await callModel({
     workflow: "chat",
     userId: "user-1",
     safeToRetry: false,
@@ -331,8 +344,10 @@ it("records task attribution, usage_ledger_ids, and step rollup metrics without 
       taskId: "job-77",
       linkedWorkspaceTaskId: "22222222-2222-4222-8222-222222222222"
     },
-    invoke
+    messages: [{ role: "user", content: "Extract" }],
+    read: () => ({ value: "ok", valid: true }),
   });
+  expect(fetcher.mock.calls[0][1]?.headers).toMatchObject({ "x-albarque-owner": "user-1", "x-albarque-task": "email_work_extraction:job-77" });
   expect(mocks.writes).toContainEqual(
     expect.objectContaining({
       table: "llm_request_activity",
@@ -358,8 +373,9 @@ it("records task attribution, usage_ledger_ids, and step rollup metrics without 
       p_status: "succeeded",
       p_input_tokens: 200,
       p_output_tokens: 50,
+      p_cached_input_tokens: 40,
       p_reasoning_tokens: 15,
-      p_nano_usd: 12345,
+      p_nano_usd: expect.any(Number),
       p_usage_ledger_ids: ["11111111-1111-4111-8111-111111111111"],
       p_linked_workspace_task_id: "22222222-2222-4222-8222-222222222222"
     })

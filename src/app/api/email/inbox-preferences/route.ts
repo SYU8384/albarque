@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { listInboxStartupPage } from "@/lib/server/email-inbox-projection";
 import { listInboxCategorySettings } from "@/lib/server/email-triage-label-store";
-import { importLegacyInboxExclusions, inboxQueryKey, normalizeInboxQuery, resolveInboxCategorySelection, resolveInboxStatusSelection } from "@/lib/inbox-query";
+import { importLegacyInboxExclusions, inboxQueryKey, normalizeInboxQuery, resolveInboxCategorySelection, resolveInboxStatusSelection, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { withRouteAuth } from "@/lib/server/route-envelope";
 
 export const runtime = "nodejs";
@@ -52,8 +52,9 @@ export const GET = withRouteAuth(async (user, request: NextRequest) => {
   if (!includeFirstPage) return NextResponse.json({ filters });
   const headers = { "Cache-Control": "private, no-store" };
   if (!labels) return NextResponse.json({ ownerId: user.id, filters }, { headers });
-  const migratedCategories = importLegacyInboxExclusions(filters.filter(value => !value.startsWith("q:")), labels);
-  const workflows = resolveInboxStatusSelection(filters.filter(value => value.startsWith("q:")).map(value => value.slice(2)));
+  const persisted = splitLegacyStatusTokens(filters);
+  const migratedCategories = importLegacyInboxExclusions(persisted.categories, labels);
+  const workflows = resolveInboxStatusSelection(persisted.statuses);
   const query = normalizeInboxQuery({
     workflows,
     category: resolveInboxCategorySelection(workflows, migratedCategories),

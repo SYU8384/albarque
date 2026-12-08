@@ -15,7 +15,7 @@ import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
 import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
 import { useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
-import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope } from "@/lib/inbox-query";
+import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
@@ -43,19 +43,16 @@ import { useInboxProjection } from "./inbox-projection";
 import { canPinInboxMessage, isCompactInboxViewport, inboxWorkflowViews } from "./inbox/inbox-format";
 import { cloneInboxBulkSelection } from "./inbox/inbox-types";
 import { useAccountDrafting } from "./inbox/use-account-drafting";
-import { runInboxCommand } from "./inbox/run-inbox-command";
 import { EmailReader } from "./EmailReader";
 import { availableInboxLabels, refreshCategoryLabels } from "./inbox/inbox-category-labels";
 import { saveEmailFollowUp } from "./inbox/save-follow-up";
-import { createInboxBulkActions } from "./inbox/inbox-bulk-actions";
 import { createInboxDraftActions } from "./inbox/inbox-draft-actions";
-import { createInboxMessageCommands } from "./inbox/inbox-message-commands";
-import { createInboxReadChanges } from "./inbox/inbox-read-changes";
 import { createInboxTriageSaves } from "./inbox/inbox-triage-saves";
-import { adjustCategoryUnread, applyBulkReadToPage, bulkSelectionIncludes, navigationCountsAfterBulkRead, neighbourSelection, reconcileCommandResult, reconcileMessageDrafts, reconcileSavedLabels, selectionAfterRemoval } from "./inbox/inbox-command-effects";
+import { adjustCategoryUnread, bulkSelectionIncludes, neighbourSelection, reconcileMessageDrafts, reconcileSavedLabels, selectionAfterRemoval } from "./inbox/inbox-command-effects";
 import type { CompactInboxAction, InboxBulkSelection } from "./inbox/inbox-types";
 import { StandaloneMailboxPanel } from "./inbox/mailbox-panel";
-import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft, buildFallbackInboxItems, mailStatusForEmailCommand, getMessageTriage } from "./inbox/inbox-fallback-projection";
+import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft, buildFallbackInboxItems, getMessageTriage } from "./inbox/inbox-fallback-projection";
+import { mailStatusAfterEmailCommand } from "@/lib/email-command-status";
 import { V2InboxFilters } from "./inbox/inbox-filters";
 import { InboxMailboxPicker, inboxMailboxLabels, type InboxMailbox } from "./inbox/mailbox-picker";
 import { SnoozeDialog } from "@/components/primitives/SnoozePicker";
@@ -65,13 +62,13 @@ import { InboxShortcutHelp, InboxShortcutsButton } from "./inbox/inbox-shortcut-
 import { useKeyboardShortcutsEnabled } from "@/lib/keyboard-shortcuts-preference";
 import { isSnoozed, snoozeReturnLabel } from "@/lib/snooze";
 import { needsActionReason } from "./inbox/needs-action-reason";
-import { canToggleInboxMute, inboxMuteArchives, inboxMuteCommandFor, runInboxMuteCommand, undoInboxMute, type InboxMuteCommand } from "./inbox/inbox-mute";
+import { canToggleInboxMute, inboxMuteArchives, inboxMuteCommandFor, undoInboxMute, type InboxMuteCommand } from "./inbox/inbox-mute";
 import { InboxMessageListRow } from "./inbox/message-list-row";
 import { MailboxSearchSection, mailboxSearchAccounts, useMailboxSearch } from "./inbox/mailbox-search-section";
 import { groupEmailDeliveries } from "@/lib/email-attention";
 import { InboxBulkActionBar } from "./inbox/bulk-action-bar";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { cycleInboxChip, inboxQueryForChipSelections, parseInboxFilterParams, splitPersistedInboxFilters, parseInboxPriority, parseInboxFlag, parseInboxSort } from "./inbox/inbox-filter-params";
+import { cycleInboxChip, inboxQueryForChipSelections } from "./inbox/inbox-filter-params";
 import { hasInboxFilterParams, readInboxChipSelections, saveInboxChipSelections, takeInboxPreferences } from "./inbox/inbox-startup";
 import { getEmailMessageActionModelV2 } from "./inbox/email-action-model";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -202,39 +199,26 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     const status = mailStatusFor(message.triage);
     return tQueues(`steps.${status === "waiting" ? "fyi" : status}`);
   };
-  const initialInboxFilters = parseInboxFilterParams(searchParams);
-  const [statusSelection, setStatusSelection] = useState<string[]>(() => [
+  // The address is read once, through the same parser the routes use; the controls own the query after that.
+  const [urlInboxQuery] = useState(() => readInboxQueryParams(searchParams));
+  const [statusSelection, setStatusSelection] = useState<string[]>(() => visibleInboxSelection([
     ...(searchParams.get("mailView") === "following" ? ["fyi"] :
-      searchParams.get("mailView") === "inbox" && !initialInboxFilters.workflows.length ? attentionWorkflows :
-      initialInboxFilters.workflows.filter(value => value !== "spam" && value !== "trash")),
+      searchParams.get("mailView") === "inbox" && !urlInboxQuery.workflows.length ? attentionWorkflows :
+      urlInboxQuery.workflows.filter(value => value !== "spam" && value !== "trash")),
     ...searchParams.getAll("excludeWorkflow").filter(value => visibleMailStatuses.some(status => status === value)).map(value => "!" + value),
-  ]);
+  ]));
   const mailStatusFilter = useMemo(() => specialWorkflow ? [specialWorkflow] : resolveInboxStatusSelection(statusSelection), [specialWorkflow, statusSelection]);
   const [priorityFilter, setPriorityFilter] = useState<
     EmailTriagePriority | "all"
-  >(() => parseInboxPriority(searchParams.get("priority")) ?? "all");
-  const [flagFilter, setFlagFilter] = useState<EmailTriageFlag | "all">(
-    () => parseInboxFlag(searchParams.get("flag")) ?? "all",
-  );
-  const [flaggedOnly, setFlaggedOnly] = useState(
-    () => searchParams.get("flagged") === "true",
-  );
-  const [unreadOnly, setUnreadOnly] = useState(
-    () => searchParams.get("unread") === "true",
-  );
-  const [sortOrder, setSortOrder] = useState<InboxSort>(
-    () => parseInboxSort(searchParams.get("sort")) ?? "newest",
-  );
-  const [categoryFilter, setCategoryFilter] = useState<string[]>(
-    () => initialInboxFilters.categories,
-  );
+  >(urlInboxQuery.priority);
+  const [flagFilter, setFlagFilter] = useState<EmailTriageFlag | "all">(urlInboxQuery.flag);
+  const [flaggedOnly, setFlaggedOnly] = useState(urlInboxQuery.flagged);
+  const [unreadOnly, setUnreadOnly] = useState(urlInboxQuery.unread);
+  const [sortOrder, setSortOrder] = useState<InboxSort>(urlInboxQuery.sort);
+  const [categoryFilter, setCategoryFilter] = useState<string[]>(urlInboxQuery.category);
   const queryCategories = useMemo(() => resolveInboxCategorySelection(mailStatusFilter, categoryFilter), [mailStatusFilter, categoryFilter]);
-  const [searchInput, setSearchInput] = useState(
-    () => searchParams.get("q") ?? "",
-  );
-  const [searchQuery, setSearchQuery] = useState(
-    () => searchParams.get("q") ?? "",
-  );
+  const [searchInput, setSearchInput] = useState(urlInboxQuery.q);
+  const [searchQuery, setSearchQuery] = useState(urlInboxQuery.q);
   const [selectedInboxMessageId, setSelectedInboxMessageId] = useState<
     string | null
   >(() => searchParams.get("message"));
@@ -259,14 +243,12 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [bulkSelectionAnchorId, setBulkSelectionAnchorId] = useState<
     string | null
   >(null);
-  const [bulkActionBusy, setBulkActionBusy] =
-    useState<BulkEmailMessageAction | null>(null);
   const [emptyingTrash, setEmptyingTrash] = useState(false);
   const [emptyTrashBusy, setEmptyTrashBusy] = useState(false);
   const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
   const longPressTriggerRef = useRef<HTMLElement | null>(null);
   const longPressSheetRef = useRef<HTMLElement | null>(null);
-  const mailAccountFilterKey = [...new Set(searchParams.getAll("accountId"))].sort().join(",");
+  const mailAccountFilterKey = inboxAccountIds(readInboxQueryParams(searchParams)).join(",");
   const mailAccountFilter = useMemo(() => mailAccountFilterKey ? mailAccountFilterKey.split(",") : [], [mailAccountFilterKey]);
   const readChipSelections = (accountKey: string) => readInboxChipSelections(manager.userId, accountKey);
   function updateChipSelections(statuses: string[], categories: string[], accountKey = mailAccountFilterKey) {
@@ -303,9 +285,6 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [inboxPreferencesReady, setInboxPreferencesReady] = useState(initialFiltersFromUrl);
 
   const [inboxRealtimeConnected, setInboxRealtimeConnected] = useState(false);
-  const [pendingPinMessageIds, setPendingPinMessageIds] = useState<Set<string>>(
-    () => new Set(),
-  );
   const [pendingCategoryPinIds, setPendingCategoryPinIds] = useState<
     Set<string>
   >(() => new Set());
@@ -314,8 +293,6 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   );
   const inboxMessageListRef = useRef<HTMLDivElement | null>(null);
   const inboxLayoutSnapshotRef = useRef<Map<string, DOMRect> | null>(null);
-  const pendingPinMessageIdsRef = useRef(new Set<string>());
-  const locallyReconciledMessageEventsRef = useRef(new Map<string, number>());
   const loadCategoriesRef = useRef<() => void>(() => undefined);
   const activeInboxQuery = useMemo<InboxQuery>(
     () => ({
@@ -355,10 +332,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     inboxLiveUpdateNotice, setInboxLiveUpdateNotice,
     inboxPageStore, readState, activeInboxQueryRef, displayedInboxPage, inboxQueryReady,
     displayedInboxUnreadCounts, displayedInboxCounts, loadInbox, loadInboxRef, loadMoreInbox, prefetchInboxPage,
-    clearInboxCache, acceptStartupPage, cancelPagination, reconcileReadStateInPages,
-    refreshExactInboxCountsWithoutCollapsingPages, refreshNavigationCounts, foregroundLoading,
-    noteExternalMessageChange, fenceReadCaches, publishNavigationCounts,
-    retryInbox,
+    clearInboxCache, acceptStartupPage, refreshNavigationCounts, foregroundLoading,
+    noteExternalMessageChange,
+    retryInbox, inboxStore, pendingPinMessageIds, bulkActionBusy,
   } = useInboxProjection({
     userId: manager.userId, active, readerMessageId: null, inboxPreferencesReady, mailSetupReady,
     initialInboxQuery, activeInboxQuery, emailMessages: manager.workspace.emailMessages,
@@ -439,16 +415,6 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       if (key) snapshot.set(key, element.getBoundingClientRect());
     }
     inboxLayoutSnapshotRef.current = snapshot;
-  }
-
-  function setPinMutationPending(messageId: string, pending: boolean) {
-    if (pending) pendingPinMessageIdsRef.current.add(messageId);
-    else pendingPinMessageIdsRef.current.delete(messageId);
-    setPendingPinMessageIds(new Set(pendingPinMessageIdsRef.current));
-  }
-
-  function reconcileMarkerMessage(updatedMessage: InboxMessageListItem) {
-    inboxPageStore.reconcileMarkerMessage(updatedMessage);
   }
 
   const setParams = useCallback(
@@ -880,8 +846,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         const migratedCategories = !saved && !categoryFilter.length ? startup?.migratedCategories : undefined;
         const labels = migratedCategories ? null : await (categorySettings ?? loadCategorySettings());
         if (cancelled || readChipSelections(mailAccountFilterKey)?.categoryDefaultsMigrated) return;
-        const persisted = splitPersistedInboxFilters(startup?.filters ?? []);
-        const statuses = saved?.statuses ?? (statusSelection.length ? statusSelection : persisted.workflows);
+        const persisted = splitLegacyStatusTokens(startup?.filters ?? []);
+        const statuses = saved?.statuses ?? (statusSelection.length ? statusSelection : persisted.statuses);
         const existingCategories = saved?.categories ?? (categoryFilter.length ? categoryFilter : persisted.categories);
         const categories = migratedCategories ?? (labels ? importLegacyInboxExclusions(existingCategories, labels) : existingCategories);
         if (migratedCategories || labels) saveInboxChipSelections(manager.userId, mailAccountFilterKey, statuses, categories);
@@ -908,13 +874,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   }, [activeInboxQuery]);
 
   useInboxRealtime(manager.userId, true, {
-    ignoreMessage: messageId => {
-      const now = Date.now();
-      for (const [id, expiresAt] of locallyReconciledMessageEventsRef.current) {
-        if (expiresAt <= now) locallyReconciledMessageEventsRef.current.delete(id);
-      }
-      return pendingPinMessageIdsRef.current.has(messageId) || (locallyReconciledMessageEventsRef.current.get(messageId) ?? 0) > now;
-    },
+    ignoreMessage: messageId => inboxStore.ignoresRealtimeEvent(messageId),
     invalidate: messageChanged => {
       if (!active) return;
       clearInboxCache(); loadCategoriesRef.current();
@@ -1370,105 +1330,12 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setCategoryLabels(labels => adjustCategoryUnread(labels, message, delta));
   }
 
-  // Stateless over `readState`, so it is rebuilt each render around the current closures.
-  const readChanges = createInboxReadChanges({
-    readState,
-    fenceCaches: fenceReadCaches,
-    reconcilePages: reconcileReadStateInPages,
-    refresh: () => { void loadInboxRef.current({ background: true }); },
-    refreshCategoryCounts,
-    adjustCategoryUnread: adjustCategoryUnreadCounts,
-    holdRealtimeEcho: messageId => { locallyReconciledMessageEventsRef.current.set(messageId, Date.now() + 5_000); },
-    releaseRealtimeEcho: messageId => { locallyReconciledMessageEventsRef.current.delete(messageId); },
-    saveOpened: mailMessages.markEmailMessageOpened,
-    saveReadState: (action, messageIds) => mailMessages.runBulkMessageAction({ action, messageIds }),
-    reportOpenFailed: () => toast({ tone: "error", body: "Could not mark email as read. Try opening it again.", durationMs: 6000 }),
-    retainOpenedKey: () => (unreadOnly ? activeInboxQueryKey : null),
-  });
-  const changeMessageReadState = readChanges.change;
-  const markMessageOpened = readChanges.open;
-
-  function optimisticRemovalSnapshot() {
-    return {
-      ...inboxPageStore.snapshot(),
-      bulkSelection: cloneInboxBulkSelection(bulkSelection),
-      selectedId: selectedInboxMessageId,
-    };
-  }
-
-  function restoreOptimisticRemoval(
-    snapshot: ReturnType<typeof optimisticRemovalSnapshot>,
-  ) {
-    if (!readState.active) return;
-    if (!inboxPageStore.restore(snapshot)) {
-      loadInboxRef.current({ background: true });
-      refreshCategoryCounts();
-      return;
-    }
-    setSelectedInboxMessageId(snapshot.selectedId);
-    setBulkSelection(cloneInboxBulkSelection(snapshot.bulkSelection));
-    setParams({ message: snapshot.selectedId });
-  }
-
-  function optimisticallyRemoveMessages(messageIds: string[]) {
-    const removedIds = new Set(messageIds);
-    const snapshot = optimisticRemovalSnapshot();
-    inboxPageStore.removeMessages(messageIds);
-    setBulkSelection((current) => {
-      if (current.mode === "query") return current;
-      const ids = new Set(current.ids);
-      for (const id of removedIds) ids.delete(id);
-      return { mode: "ids", ids };
-    });
-    const nextSelectedId = selectionAfterRemoval(snapshot.page.messages, snapshot.selectedId, removedIds);
-    if (nextSelectedId !== snapshot.selectedId) {
-      setSelectedInboxMessageId(nextSelectedId);
-      setParams({ message: nextSelectedId });
-    }
-    return snapshot;
-  }
-
-  function mailStatusChangeLeavesActiveScope(targetMailStatus: MailStatus) {
-    return (
-      !mailStatusFilter.includes(targetMailStatus === "waiting" ? "fyi" : targetMailStatus)
-    );
-  }
-
-  function optimisticallyApplyMarkerCommand(
-    message: InboxMessageListItem,
-    command: Extract<EmailMessageCommand, "flag" | "unflag" | "pin" | "unpin">,
-  ) {
-    const snapshot = command === "pin" || command === "unpin" ? null : optimisticRemovalSnapshot();
-    const removeFromFlaggedView =
-      command === "unflag" && activeInboxQuery.flagged;
-
-    cancelPagination();
-    inboxPageStore.applyMarkerCommand(message, command);
-
-    if (removeFromFlaggedView && snapshot?.selectedId === message.id) {
-      const nextSelectedId = neighbourSelection(snapshot.page.messages, message.id);
-      setSelectedInboxMessageId(nextSelectedId);
-      setParams({ message: nextSelectedId });
-    }
-    return snapshot;
-  }
+  const changeMessageReadState = (message: InboxMessageListItem, isUnread: boolean) => inboxStore.changeReadState(message, isUnread);
+  const markMessageOpened = (message: InboxMessageListItem) => inboxStore.openMessage(message);
 
   /** Snoozes the conversation until a time, or unsnoozes it with null. Never mirrored to the provider. */
-  async function snoozeInboxMessage(message: InboxMessageListItem, until: string | null) {
-    const leavesView = until ? !snoozedView : snoozedView;
-    const snapshot = leavesView ? optimisticallyRemoveMessages([message.id]) : null;
-    try {
-      const payload = await mailMessages.runEmailMessageCommand<InboxMessageListItem>(
-        message.id, until ? "snooze" : "unsnooze", undefined, "Could not update snooze.", undefined, until ?? undefined,
-      );
-      if (!payload.message) throw new Error(payload.error ?? "Could not update snooze.");
-      clearInboxCache();
-      void loadInbox({ background: true });
-      return payload.message;
-    } catch (error) {
-      if (snapshot) restoreOptimisticRemoval(snapshot);
-      throw error;
-    }
+  function snoozeInboxMessage(message: InboxMessageListItem, until: string | null) {
+    return inboxStore.snoozeMessage(message, until);
   }
 
   /**
@@ -1476,18 +1343,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
    * Muting an Inbox conversation archives it, so it leaves Inbox views at once. This is the
    * command for the `m` shortcut.
    */
-  async function muteInboxMessage(message: InboxMessageListItem, command: InboxMuteCommand = inboxMuteCommandFor(message)) {
-    const leavesView = command === "unmute" ? mutedView : inboxMuteArchives(message, command) && mailStatusChangeLeavesActiveScope("done");
-    const snapshot = leavesView ? optimisticallyRemoveMessages([message.id]) : null;
-    try {
-      const updated = await runInboxMuteCommand(mailMessages.runEmailMessageCommand<InboxMessageListItem>, message, command);
-      clearInboxCache();
-      void loadInbox({ background: true });
-      return updated;
-    } catch (error) {
-      if (snapshot) restoreOptimisticRemoval(snapshot);
-      throw error;
-    }
+  function muteInboxMessage(message: InboxMessageListItem, command: InboxMuteCommand = inboxMuteCommandFor(message)) {
+    return inboxStore.muteMessage(message, command);
   }
 
   const [snoozeTarget, setSnoozeTarget] = useState<InboxMessageListItem | "bulk" | null>(null);
@@ -1531,33 +1388,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   });
   const saveMessageTriage = triageSaves.save;
 
-  // Stateless over `readState`, so it is rebuilt each render around the current closures.
-  const messageCommands = createInboxMessageCommands<ReturnType<typeof optimisticRemovalSnapshot>>({
-    readState,
-    isPinPending: messageId => pendingPinMessageIdsRef.current.has(messageId),
-    setPinPending: setPinMutationPending,
-    captureLayout: captureInboxListLayout,
-    applyMarker: optimisticallyApplyMarkerCommand,
-    removeMessages: optimisticallyRemoveMessages,
-    restore: restoreOptimisticRemoval,
-    restorePin: message => inboxPageStore.restorePin(message),
-    statusLeavesView: mailStatusChangeLeavesActiveScope,
-    send: (message, command, statusSource) => runInboxCommand(mailMessages, message, command, statusSource),
-    holdRealtimeEcho: messageId => { locallyReconciledMessageEventsRef.current.set(messageId, Date.now() + 5_000); },
-    reconcileMarker: reconcileMarkerMessage,
-    mergeStatusResult: (message, saved, headId) => {
-      const reconcile = <T extends InboxMessageListItem>(current: T): T => reconcileCommandResult(current, saved, headId);
-      inboxPageStore.applyPageTransform((page) => ({
-        ...page,
-        messages: page.messages.map((current) => current.id === headId ? reconcile(current) : current),
-      }));
-      updateClientResource<InboxMessageDetail>(manager.userId, `email-message-detail:${message.id}`, reconcile);
-      setDeepLinkedInboxMessage((current) => current?.id === message.id ? reconcile(current) : current);
-    },
-    clearCache: clearInboxCache,
-    reloadInBackground: () => { void loadInbox({ background: true }); },
-  });
-  const runOptimisticInboxCommand = messageCommands.run;
+  const runOptimisticInboxCommand = (
+    message: InboxMessageListItem, command: EmailMessageCommand, statusSource?: InboxMessageListItem, waitForSave?: boolean,
+  ) => inboxStore.runMessageCommand(message, command, { statusSource, waitForSave });
 
   // Keyboard shortcuts. The keymap in inbox-shortcuts.ts is pure; these handlers call what the buttons call.
   // A handler returns false when it cannot act, which leaves the key alone.
@@ -1767,80 +1600,52 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     openInboxMessage(message, event.currentTarget as HTMLElement);
   }
 
-  function optimisticallyApplyBulkReadState(
-    action: "mark_read" | "mark_unread",
-  ) {
-    const snapshot = optimisticRemovalSnapshot();
-    const context = {
-      selection: bulkSelection,
-      markUnread: action === "mark_unread",
-      viewStatuses: effectiveMailStatuses,
-      allStatuses: inboxWorkflowViews.map((view) => view.id),
-    };
-    const openedAt = context.markUnread ? undefined : new Date().toISOString();
-    const navigationDelta = emptyInboxCounts();
-    inboxPageStore.applyPageTransform((page, exact = { active: false, queryKey: "" }) =>
-      applyBulkReadToPage(page, exact.active, context, navigationDelta, openedAt));
-    if (snapshot.navigationUnreadCounts) {
-      publishNavigationCounts(navigationCountsAfterBulkRead(snapshot.navigationUnreadCounts, navigationDelta, snapshot.page, context));
-    }
-    return snapshot;
-  }
+  const runBulkAction = (action: BulkEmailMessageAction, options: { until?: string; labelId?: string } = {}) =>
+    inboxStore.runBulkAction(action, { selection: bulkSelection, selectedCount: selectedBulkCount, ...options });
 
-  function optimisticallyApplyBulkMarkerState(
-    action: Extract<
-      BulkEmailMessageAction,
-      "flag" | "unflag" | "pin" | "unpin"
-    >,
-    messageIds: string[],
-  ) {
-    const snapshot = optimisticRemovalSnapshot();
-    cancelPagination();
-    inboxPageStore.applyBulkMarkerState(action, messageIds);
-    return snapshot;
-  }
-
-  // Stateless over `readState`, so it is rebuilt each render around the current closures.
-  const bulkActions = createInboxBulkActions<ReturnType<typeof optimisticRemovalSnapshot>>({
-    readState,
-    selection: bulkSelection,
-    selectedCount: selectedBulkCount,
-    busy: Boolean(bulkActionBusy),
-    visibleMessages,
-    loadedMessages: () => inboxPageRef.current.messages,
-    querySelection: () => ({
-      ...inboxAccountScope(mailAccountFilter),
-      workflows: activeInboxQuery.workflows,
-      conversations: activeInboxQuery.conversations,
-      includeOutgoing: activeInboxQuery.includeOutgoing,
-      category: activeInboxQuery.category,
-      priority: activeInboxQuery.priority,
-      flag: activeInboxQuery.flag,
-      flagged: activeInboxQuery.flagged,
-      unread: activeInboxQuery.unread,
-      q: activeInboxQuery.q,
-    }),
+  // What the store's commands do to the state this surface owns. Set on every render, like its events.
+  inboxStore.setHost({
+    view: { statuses: mailStatusFilter, snoozed: snoozedView, muted: mutedView },
+    captureSelection: () => {
+      const selection = cloneInboxBulkSelection(bulkSelection);
+      const selectedId = selectedInboxMessageId;
+      return () => {
+        setSelectedInboxMessageId(selectedId);
+        setBulkSelection(cloneInboxBulkSelection(selection));
+        setParams({ message: selectedId });
+      };
+    },
+    messagesLeftView: (messageIds, before) => {
+      const removedIds = new Set(messageIds);
+      setBulkSelection((current) => {
+        if (current.mode === "query") return current;
+        const ids = new Set(current.ids);
+        for (const id of removedIds) ids.delete(id);
+        return { mode: "ids", ids };
+      });
+      const nextSelectedId = selectionAfterRemoval(before, selectedInboxMessageId, removedIds);
+      if (nextSelectedId !== selectedInboxMessageId) {
+        setSelectedInboxMessageId(nextSelectedId);
+        setParams({ message: nextSelectedId });
+      }
+    },
+    messageDroppedInPlace: (messageId, before) => {
+      if (selectedInboxMessageId !== messageId) return;
+      const nextSelectedId = neighbourSelection(before, messageId);
+      setSelectedInboxMessageId(nextSelectedId);
+      setParams({ message: nextSelectedId });
+    },
+    captureLayout: captureInboxListLayout,
+    reconcileOutsidePages: (messageId, reconcile) => {
+      updateClientResource<InboxMessageDetail>(manager.userId, `email-message-detail:${messageId}`, reconcile);
+      setDeepLinkedInboxMessage((current) => current?.id === messageId ? reconcile(current) : current);
+    },
+    refreshCategoryCounts,
+    adjustCategoryUnread: adjustCategoryUnreadCounts,
     confirmDestructive: count => window.confirm(`Apply this action to ${count} selected email${count === 1 ? "" : "s"}?`),
-    statusLeavesView: mailStatusChangeLeavesActiveScope,
-    snoozeLeavesView: action => action === "snooze" ? !snoozedView : snoozedView,
-    unmuteLeavesView: () => mutedView,
-    applyReadState: optimisticallyApplyBulkReadState,
-    applyMarkerState: optimisticallyApplyBulkMarkerState,
-    removeMessages: optimisticallyRemoveMessages,
-    restore: restoreOptimisticRemoval,
-    fenceCaches: fenceReadCaches,
-    reconcilePages: reconcileReadStateInPages,
-    save: mailMessages.runBulkMessageAction,
-    setBusy: setBulkActionBusy,
     clearSelection: () => setBulkSelection({ mode: "ids", ids: new Set() }),
     notify: message => toast(message),
-    refreshExactCounts: refreshExactInboxCountsWithoutCollapsingPages,
-    clearCache: clearInboxCache,
-    reload: () => { void loadInbox(); },
-    reloadInBackground: () => { void loadInboxRef.current({ background: true }); },
-    refreshCategoryCounts,
   });
-  const runBulkAction = bulkActions.run;
 
   function handleInboxScroll(event: React.UIEvent<HTMLDivElement>) {
     if (!active || document.hidden || inboxLoadMoreError) return;
@@ -2672,7 +2477,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                 {contextPosition?.statusOnly ? (
                                   <div className="om-mobile-email-action-sheet-list" role="menu" aria-label={tQueues("move")}>
                                     {longPressActionModel.moveActions.map(({ command }) => {
-                                      const status = command && mailStatusForEmailCommand(command);
+                                      const status = command && longPressMessage && mailStatusAfterEmailCommand(command, getMessageTriage(longPressMessage), { conversation: true });
                                       if (!command || !status) return null;
                                       return (
                                         <button

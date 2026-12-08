@@ -1,4 +1,4 @@
-import type {ModelTool} from "./direct-provider";
+import type {ModelTool} from "./model-call";
 
 export const arithmeticTool:ModelTool={type:"function",function:{name:"calculate",description:"Calculate arithmetic deterministically. Use this tool for calculations instead of guessing numeric answers. Pass the original expression using numbers, parentheses and + - * / only; returns the computed result. Bounded IEEE-754 arithmetic, not symbolic math or arbitrary code.",parameters:{type:"object",properties:{expression:{type:"string",maxLength:256}},required:["expression"],additionalProperties:false}}};
 

@@ -1,12 +1,10 @@
 import type { AppLocale } from "@/lib/preferences";
 import type { RecurringTaskMatch } from "@/lib/recurring-tasks";
 import { generationLanguageInstruction } from "@/lib/generation-language";
-import { normalizeRuntimeUsage } from "@/lib/agent-usage-normalization";
-import { LlmCostMeter } from "@/lib/llm-cost";
-import { formatTaskHeader, resolveTaskAttribution } from "@/lib/task-spend";
+import { resolveTaskAttribution } from "@/lib/task-spend";
 import type { AgentRuntimeUsage } from "@/lib/types";
-import { callDirectModel, resolveDirectConnection, type ModelMessage } from "./direct-provider";
-import { runWithLlmRouting } from "./llm-routing";
+import { callModel, type ModelMessage } from "./model-call";
+import { runtimeUsage } from "./model-usage";
 import { recordAgentUsageEvent } from "./agent-usage";
 import { requireAiAccess } from "./ai-capabilities";
 import { createStandaloneEmailDraft, getStandaloneEmailDraft } from "./email-drafts";
@@ -121,26 +119,22 @@ export async function prepareRunReply({ userId, target, locale, instruction, mat
   let runtimeModel: string | undefined;
   let answer: ReturnType<typeof parseRunReply> | undefined;
   try {
-    const routed = await runWithLlmRouting({
+    const routed = await callModel({
       workflow: "chat", userId, capabilities: ["json"], safeToRetry: true, maxInferenceAttempts: 1,
       beforeInference: fence, timeoutMs: 60000, capacityWaitSignal: inferenceSignal, usageContext, taskAttribution,
-      invoke: async ({ model, connection: selectedConnection }) => {
-        runtimeModel = model.model_key;
-        const connection = await resolveDirectConnection(selectedConnection.runtime_ref, selectedConnection.applied_version, model.model_key);
-        const raw = await callDirectModel({ connection, model: model.model_key, capacityOwner: userId, capacityPriority: "foreground",
-          taskHeader: formatTaskHeader(taskAttribution), reasoningEffort: "low", signal: inferenceSignal, messages, jsonSchema: runReplySchema });
-        responseId = raw.id;
-        usage = normalizeRuntimeUsage(raw.usage);
-        const meter = new LlmCostMeter(model.model_key);
-        meter.add(raw.usage);
+      priority: "foreground", effort: "low", signal: inferenceSignal,
+      converse: async session => {
+        runtimeModel = session.selection.model.model_key;
+        const raw = await session.send({ messages, output: runReplySchema });
+        responseId = raw.responseId;
+        usage = runtimeUsage(session.usage());
         let parsed;
-        if (!raw.toolCalls.length && (raw.stopReason === "stop" || raw.stopReason === "end_turn")) {
+        if (raw.stopReason === "end") {
           try { parsed = parseRunReply(raw.text, run.matches, instruction, selected); }
           catch { /* Report an invalid result to routing without persisting provider text. */ }
         }
         const valid = !!parsed && (canDraft || !parsed.drafts.length);
-        return { valid, value: valid ? parsed : undefined, usage, activityUsage: meter.snapshot(), responseId,
-          usageLedgerIds: raw.usageId ? [raw.usageId] : undefined };
+        return { valid, value: valid ? parsed : undefined };
       },
     });
     answer = routed.value;

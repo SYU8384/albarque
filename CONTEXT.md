@@ -162,6 +162,23 @@ _Avoid_: Project Task, Scheduled briefing.
 The scheduled claiming and completion of queued background work: mail sync, triage, chat recovery, memory maintenance, connected updates, routines, recurring tasks and scheduled sends. It proceeds whether or not the User has the product open. Work the User starts directly, such as sending a Manager chat message, is not part of it.
 _Avoid_: Cron, scheduler, or unqualified worker.
 
+### AI Requests
+
+**Model call**:
+One request to a model made for a User, together with its routing, retries, failure handling and cost accounting. Workflow code asks for a model call by naming the workflow and the messages; it never addresses a provider directly.
+_Avoid_: Provider call or direct call for anything outside the model call module.
+
+**AI readiness**:
+Whether AI can run for a User and workflow right now, given as one reason: ready, not entitled, not connected, key rejected or cooling down. Setup, the AI banner, settings and Background drain admission all read the same reason.
+_Avoid_: Saying AI is available when only a key has been saved.
+
+**Stored cost**:
+The price of a model call, fixed when its activity row is written, with its cost source: local, Luna, catalog, mixed or unpriced. The usage page and task spend both read it. A model on the User's own computer is free; a call nothing can price is unpriced, never free.
+_Avoid_: Recomputing cost at read time from raw usage fields.
+
+**Agent backend**:
+The runtime that executes Agent work: native, which calls models directly, or OpenClaw, the legacy gateway. An unset selector means native.
+
 ### Compatibility Terms
 
 **Sponsor, Brand, Campaign**:
@@ -181,8 +198,27 @@ _Avoid_: Using these as the default product framing.
 Where a message stands in triage: Needs action, For review, Waiting, FYI, Archived, Spam, or Trash. Mail status and triage priority are independent axes, and priority never selects a Mail status.
 
 **Trash disposition**:
-A lifecycle placement only the User, their Personal rules, or provider placement may set. The Agent never sets it; the Manager converts an attempted Trash into Archived and states why.
+A lifecycle placement only the User, their Personal rules, or provider placement may set. The Agent and the system never set it; Triage settlement turns an attempted Trash from either into Archived and records why.
 _Avoid_: Automatic Trash, Agent Trash.
+
+**Triage settlement**:
+The one step that turns a message and a classification candidate into its stored Triage Decision. User locks win over Personal rules, Personal rules over Organization rules, and Organization rules over classification. Mail status, priority, summary, evidence, rule counters and the audit event are written in one transaction. Arrival and reclassification both settle this way.
+_Avoid_: Writing Mail status directly from a caller.
+
+**Settlement actor**:
+Who is placing a message: the User, a Personal rule, an Organization rule, the Agent, provider placement or the system. The Trash disposition rule is checked against it.
+
+**First placement**:
+The Mail status stored when a message is inserted, before settlement has run. Arrival settles the message straight afterwards; if that fails, the Background drain applies the rules later.
+
+**Inbox query**:
+The view, filters and sort that decide which messages an Inbox shows. It is parsed, validated and serialised in one place, and "select all matching" acts on exactly the Inbox query the list shows.
+
+**Outbound sender**:
+The transport that sends one claimed draft: a mailbox account, independent SMTP, the legacy Gmail connector, legacy SMTP or Resend. Sender resolution picks exactly one for each send attempt.
+
+**Send attempt outcome**:
+Sent, failed, or unknown. Failed means the provider certainly did not send the message, so the draft can be sent again. Unknown means it may have been sent, so the attempt stays unresolved until mail sync or the User confirms it.
 
 **Custom category**:
 A user-defined grouping applied to individual emails. Category assignment leaves mail status and triage priority alone. Gmail's provider categories are separate mailbox metadata. Personal routing rules can explicitly set mail status or priority.
@@ -249,4 +285,4 @@ Independent Calendar owns scheduled time. Legacy Work presentation destinations 
 
 ## Owned execution transition (2026-10-25)
 
-The owner approved Albarque-owned conversations, tasks, approvals and memory with direct bounded model/tool execution and optional OpenCode 2 background sessions. Native execution is selected explicitly; the unset selector retains OpenClaw during migration. Read [the implementation and cutover guide](docs/implementation/2026-10-25-owned-agent-execution.md) for configuration, limits, verification and remaining production gates. This supersedes earlier OpenClaw-only statements as the architectural target; those statements describe the legacy backend until cutover.
+The owner approved Albarque-owned conversations, tasks, approvals and memory with direct bounded model/tool execution and optional OpenCode 2 background sessions. An unset Agent backend selector means native execution; `ALBARQUE_AGENT_RUNTIME=openclaw` keeps the legacy backend. This supersedes earlier OpenClaw-only statements as the architectural target; those statements describe the legacy backend until cutover.
