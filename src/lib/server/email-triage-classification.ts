@@ -1082,6 +1082,8 @@ export function buildEmailTriageFromRow(
     fallbackSignals: readFallbackTriageSignals(row.triage_decision_evidence),
     reviewState: emailReviewState(row),
     policyGuardReason: readPolicyGuardReason(row.triage_decision_evidence),
+    // Rows written before migration 0019 hold the note in their reason instead.
+    ...(asRecord(row.triage_decision_evidence).trashGuard === true ? { trashGuarded: true as const } : {}),
     userLockedFields: normalizeLockedFields(row.triage_user_locked_fields),
     version: row.triage_version ?? 1,
     updatedAt: row.triage_updated_at ?? undefined,

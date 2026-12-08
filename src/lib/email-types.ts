@@ -478,6 +478,8 @@ export type EmailTriageV2 = {
   fallbackSignals?: string[];
   reviewState?: "initial" | "pending" | "delayed" | "completed" | "rule" | "organization_rule" | "edited" | "paused" | "not_required";
   policyGuardReason?: string;
+  /** Another actor chose Trash and the message was archived instead; the app says so in the reader's language. */
+  trashGuarded?: true;
   userLockedFields: EmailTriageUserLockedField[];
   version: number;
   updatedAt?: string;

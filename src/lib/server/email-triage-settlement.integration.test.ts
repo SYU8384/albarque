@@ -126,8 +126,9 @@ describe("triage settlement precedence", () => {
       triage_source: "agent", classifier_source: "agent", matched_organization_rule_id: null,
       triage_summary: "Agent summary", llm_called: true,
     });
-    expect(after.triage_reason).toBe("Looks like junk. Trash is the User's decision, so the Manager archived this message instead.");
-    expect(after.triage_decision_evidence).toMatchObject({ reviewState: "completed", trashGuard: expect.any(String) });
+    // The reason stays the classifier's own; the app shows the guard from the evidence.
+    expect(after.triage_reason).toBe("Looks like junk.");
+    expect(after.triage_decision_evidence).toMatchObject({ reviewState: "completed", trashGuard: true });
     expect(await matchCount("email_organization_triage_rules", orgId)).toBe(0);
   });
 
@@ -220,7 +221,8 @@ describe("Trash by actor", () => {
     const row = await message();
     const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, actor, db);
     expect(after.triage_disposition).toBe(disposition);
-    expect(after.triage_reason?.includes("archived this message instead")).toBe(disposition === "archived");
+    expect(after.triage_reason).toBe("Gone.");
+    expect(Boolean((after.triage_decision_evidence as Record<string, unknown> | null)?.trashGuard)).toBe(disposition === "archived");
     // The first placement, applied in TypeScript, agrees with the database.
     expect(mayPlaceTrash(actor)).toBe(disposition === "trash");
     const source = actor === "provider" ? "gmail_label" : actor;
@@ -235,7 +237,6 @@ describe("Trash by actor", () => {
     await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "inbox" }, "user", db);
     const after = await writeEmailTriage(LOCAL_USER_ID, row.id, { disposition: "trash", reason: "Gone." }, "agent", db);
     expect(after.triage_disposition).toBe("inbox");
-    expect(after.triage_reason ?? "").not.toContain("archived this message instead");
     expect(after.triage_decision_evidence ?? {}).not.toHaveProperty("trashGuard");
   });
 

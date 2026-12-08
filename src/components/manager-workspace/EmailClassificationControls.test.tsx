@@ -42,6 +42,18 @@ describe("email workflow controls", () => {
     expect(screen.getByRole("status")).toHaveTextContent(label);
     expect(screen.queryByText("Deterministic fallback triage.")).not.toBeInTheDocument();
   });
+  it.each([
+    ["en", "Only you move mail to Trash, so Manager archived this message instead."],
+    ["ja", "ゴミ箱に移すのはあなただけなので、マネージャーはこのメッセージを代わりにアーカイブしました。"],
+    ["zh-CN", "只有你可以把邮件移到废纸篓，因此 Manager 改为归档了这封邮件。"],
+  ] as const)("says in %s why the Agent's Trash was archived", (locale, note) => {
+    renderWithIntl(<EmailClassificationReview triage={{ ...triage, reviewState: "completed", trashGuarded: true }} onReanalyze={async () => {}} />, { locale });
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+  it("adds no Trash note to a message that was not guarded", () => {
+    renderWithIntl(<EmailClassificationReview triage={{ ...triage, reviewState: "completed" }} onReanalyze={async () => {}} />);
+    expect(screen.queryByText(/archived this message instead/)).not.toBeInTheDocument();
+  });
   it("reports failed reanalysis without claiming completion", async () => {
     const retry = vi.fn().mockRejectedValue(new Error("blocked"));
     renderWithIntl(<EmailClassificationReview triage={{ ...triage, reviewState: "delayed" }} onReanalyze={retry} />);

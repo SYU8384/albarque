@@ -64,6 +64,7 @@ export function EmailClassificationReview({ triage, onReanalyze }: {
     <p>{technicalReason ? t("initialReason") : triage.reason}</p>
     {state === "delayed" ? <p className="quiet">{t("delayedReason")}</p> : null}
     {triage.policyGuardReason ? <p className="quiet">{triage.policyGuardReason}</p> : null}
+    {triage.trashGuarded ? <p className="quiet">{t("trashGuarded")}</p> : null}
     <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={() => void reanalyze()}>{t(busy ? "reanalyzing" : "reanalyze")}</button>
     <p className="quiet">{t("preserveEdits")}</p>
     {error ? <p role="alert">{t("reviewFailed")}</p> : null}

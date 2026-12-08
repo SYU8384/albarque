@@ -98,8 +98,6 @@ export type EmailTriageSettlement = {
   organizationRule?: { ruleIds: string[]; priorityOnly: boolean };
 };
 
-const TRASH_GUARD_NOTE = "Trash is the User's decision, so the Manager archived this message instead.";
-
 /**
  * Who may put a message in Trash: the User, the provider mirroring its own
  * Trash, and a Personal rule the User wrote. Anyone else's Trash is stored as
@@ -204,6 +202,8 @@ export async function writeEmailTriage(
 /**
  * The triage columns a new message is stored with: its first placement. The
  * Trash guard applies here too; only provider placement or the User may store Trash.
+ * It leaves no note: arrival settles the message straight afterwards, and that
+ * placement records the guard if it still applies.
  */
 export function triageInsertFields(
   classification: EmailTriageClassification,
@@ -218,7 +218,7 @@ export function triageInsertFields(
     triage_flags: classification.flags,
     triage_due_at: classification.dueAt ?? null,
     triage_confidence: classification.confidence ?? null,
-    triage_reason: guarded ? `${classification.reason} ${TRASH_GUARD_NOTE}`.trim() : classification.reason,
+    triage_reason: classification.reason,
     triage_source: classification.source,
     triage_summary: classification.summary,
     triage_suggested_action: classification.suggestedAction,

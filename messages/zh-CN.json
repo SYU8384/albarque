@@ -3064,6 +3064,7 @@
       "reanalyze": "重新分析",
       "reanalyzing": "正在重新分析…",
       "preserveEdits": "保留你的修改和规则。",
+      "trashGuarded": "只有你可以把邮件移到废纸篓，因此 Manager 改为归档了这封邮件。",
       "reviewFailed": "分析未能完成，请稍后重试。",
       "saveFailed": "无法保存邮件状态，请重试。",
       "emailOnly": "这里的邮件状态、下一步、优先级、到期日、标记和分类仅影响这封邮件。",

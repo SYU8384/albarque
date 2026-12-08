@@ -3064,6 +3064,7 @@
       "reanalyze": "Reanalyze",
       "reanalyzing": "Reanalyzing…",
       "preserveEdits": "Your edits and rules are preserved.",
+      "trashGuarded": "Only you move mail to Trash, so Manager archived this message instead.",
       "reviewFailed": "Review could not complete. Please try again later.",
       "saveFailed": "Could not save the mail status. Please try again.",
       "emailOnly": "Mail status, next step, priority, due date, signals, and categories here change only this email.",
