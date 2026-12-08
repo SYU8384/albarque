@@ -52,6 +52,8 @@ import {
  * rules are applied by settlement itself.
  */
 export type EmailTriageActor = "user" | "agent" | "fallback" | "system" | "provider";
+/** The Settlement actor (CONTEXT.md): the actor a caller passes, or a rule that settlement applied. */
+export type SettlementActor = EmailTriageActor | "personal_rule" | "organization_rule";
 
 /** Presentation and provenance written with the placement. Omitted keys keep their stored value. */
 export type EmailTriageCopy = {
@@ -104,7 +106,7 @@ const TRASH_GUARD_NOTE = "Trash is the User's decision, so the Manager archived 
  * Archived. om_apply_email_triage_update (migration 0010) enforces the same
  * list; the Trash-by-actor integration test keeps the two in step.
  */
-export function mayPlaceTrash(actor: EmailTriageActor | "personal_rule" | "organization_rule") {
+export function mayPlaceTrash(actor: SettlementActor) {
   return actor === "user" || actor === "provider" || actor === "personal_rule";
 }
 
@@ -249,7 +251,7 @@ async function persistDecision(
   userId: string,
   messageId: string,
   decision: Record<string, unknown>,
-  actor: EmailTriageActor | "personal_rule" | "organization_rule",
+  actor: SettlementActor,
   db: SupabaseLike,
 ): Promise<EmailMessageTriageRow> {
   const { data, error } = await db.rpc("om_apply_email_triage_update", {

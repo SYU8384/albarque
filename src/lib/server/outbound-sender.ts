@@ -59,18 +59,19 @@ export type OutboundSendHooks = {
 };
 
 /**
- * Why a send did not complete. `not_sent` means the provider certainly did not send the message, so the
- * attempt can be failed and the draft sent again. `unknown` means it may have been sent: the attempt
- * must stay unresolved until sync or the user confirms it.
+ * The Send attempt outcome (CONTEXT.md). `not_sent` means the provider certainly did not send the
+ * message, so the attempt can be failed and the draft sent again. `unknown` means it may have been
+ * sent: the attempt must stay unresolved until sync or the user confirms it.
  */
-export type OutboundDelivery = "not_sent" | "unknown";
+export type SendAttemptOutcome = "sent" | "not_sent" | "unknown";
 
 export class OutboundSendFailure extends Error {
   /** True only when nothing was sent and sending the same draft again may succeed without changes. */
   readonly retryable: boolean;
 
   constructor(
-    readonly delivery: OutboundDelivery,
+    /** Why the send did not complete: never `sent`. */
+    readonly delivery: Exclude<SendAttemptOutcome, "sent">,
     /** The error recorded on the attempt (redacted before storage). */
     readonly recordedError: unknown,
     /** The error the workflow throws to its caller. */

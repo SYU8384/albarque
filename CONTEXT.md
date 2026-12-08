@@ -173,7 +173,7 @@ Whether AI can run for a User and workflow right now, given as one reason: ready
 _Avoid_: Saying AI is available when only a key has been saved.
 
 **Stored cost**:
-The price of a model call, fixed when its activity row is written, with its cost source: local, Luna, catalog, mixed or unpriced. The usage page and task spend both read it. A model on the User's own computer is free; a call nothing can price is unpriced, never free.
+The price of a model call, fixed when its activity row is written, with its cost source: local, Luna, catalog, mixed, unpriced, or none for a call stopped before it reached a model, which cost nothing. The usage page and task spend both read it. A model on the User's own computer is free; a call nothing can price is unpriced, never free.
 _Avoid_: Recomputing cost at read time from raw usage fields.
 
 **Agent backend**:
@@ -206,7 +206,7 @@ The one step that turns a message and a classification candidate into its stored
 _Avoid_: Writing Mail status directly from a caller.
 
 **Settlement actor**:
-Who is placing a message: the User, a Personal rule, an Organization rule, the Agent, provider placement or the system. The Trash disposition rule is checked against it.
+Who is placing a message: the User, a Personal rule, an Organization rule, the Agent, the fallback classifier (the deterministic placement used when the Agent does not run or fails), provider placement or the system. The Trash disposition rule is checked against it.
 
 **First placement**:
 The Mail status stored when a message is inserted, before settlement has run. Arrival settles the message straight afterwards; if that fails, the Background drain applies the rules later.
@@ -218,7 +218,7 @@ The view, filters and sort that decide which messages an Inbox shows. It is pars
 The transport that sends one claimed draft: a mailbox account, independent SMTP, the legacy Gmail connector, legacy SMTP or Resend. Sender resolution picks exactly one for each send attempt.
 
 **Send attempt outcome**:
-Sent, failed, or unknown. Failed means the provider certainly did not send the message, so the draft can be sent again. Unknown means it may have been sent, so the attempt stays unresolved until mail sync or the User confirms it.
+Sent, not sent, or unknown. Not sent means the provider certainly did not send the message, so the draft can be sent again. Unknown means it may have been sent, so the attempt stays unresolved until mail sync or the User confirms it.
 
 **Custom category**:
 A user-defined grouping applied to individual emails. Category assignment leaves mail status and triage priority alone. Gmail's provider categories are separate mailbox metadata. Personal routing rules can explicitly set mail status or priority.
