@@ -316,6 +316,7 @@
         "emailDrafting": "Drafting",
         "emailCategories": "Categories & Rules",
         "plan": "Plan & subscription",
+        "aiFeatures": "With and without AI",
         "runtime": "AI providers",
         "appearance": "Appearance",
         "language": "Language",
@@ -503,6 +504,62 @@
         "title": "Calendar",
         "description": "Google Calendar for scheduling and Work event sync."
       }
+    },
+    "aiFeatures": {
+      "title": "With and without AI",
+      "description": "Albarque is a complete mail client without AI. Connecting an AI provider adds reading, sorting and drafting help on top. Here is what changes.",
+      "statusConnected": "AI is connected.",
+      "statusNotConnected": "AI is not connected. Everything in the Without AI column works now.",
+      "statusChecking": "Checking AI…",
+      "connect": "Connect an AI provider",
+      "manage": "AI providers",
+      "feature": "Feature",
+      "without": "Without AI",
+      "with": "With AI",
+      "privacyTitle": "What AI sees",
+      "privacyBody": "Your mail and data stay on this computer. When AI is connected, Albarque sends the emails it is working on, and what you type to the Manager, to the AI provider you set up. Nothing is sent to an AI provider while AI is not connected.",
+      "rows": [
+        {
+          "feature": "Mail status",
+          "without": "Built-in checks sort new mail: newsletters, receipts and notifications go to FYI, and the rest to For review. Your rules can send any mail to Needs action or another status. You can move mail by hand.",
+          "with": "Albarque reads each email, decides whether it needs action, review or is just FYI, and says why."
+        },
+        {
+          "feature": "Categories",
+          "without": "Add mail with rules on sender, domain, mailing list, subject or words, or by hand: one email, a selection, or by dragging onto a category in the sidebar.",
+          "with": "You can also describe a category in plain words, and Albarque matches mail by meaning."
+        },
+        {
+          "feature": "Rules",
+          "without": "Build rules from conditions to set the status, category or priority.",
+          "with": "You can also write a rule in plain words, and match mail by meaning."
+        },
+        {
+          "feature": "Reading, writing and search",
+          "without": "Read, reply, forward, search, snooze, mute, pin and follow mailing lists across all your accounts.",
+          "with": "Adds summaries, suggested actions and drafted replies."
+        },
+        {
+          "feature": "Manager",
+          "without": "Not available.",
+          "with": "Ask about your mail, calendar and projects, and have Albarque draft, schedule or file things for your approval."
+        },
+        {
+          "feature": "Today",
+          "without": "Lists the mail, tasks and events for your day.",
+          "with": "Adds a suggested focus and a chat about the day's items."
+        },
+        {
+          "feature": "Calendar",
+          "without": "View your calendars and add events yourself.",
+          "with": "Turns invitations and bookings in your mail into calendar events."
+        },
+        {
+          "feature": "Projects, contacts and notes",
+          "without": "Create and edit them yourself.",
+          "with": "Suggests tasks, contacts and notes from your mail and keeps them up to date."
+        }
+      ]
     },
     "runtime": {
       "title": "AI assistance",

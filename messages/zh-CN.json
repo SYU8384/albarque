@@ -316,6 +316,7 @@
         "emailDrafting": "起草设置",
         "emailCategories": "分类与规则",
         "plan": "方案与订阅",
+        "aiFeatures": "有无 AI 的区别",
         "runtime": "AI 服务商",
         "appearance": "外观",
         "language": "语言",
@@ -503,6 +504,62 @@
         "title": "日历",
         "description": "Google Calendar，用于日程安排和工作事件同步。"
       }
+    },
+    "aiFeatures": {
+      "title": "有无 AI 的区别",
+      "description": "不连接 AI，Albarque 也是一个完整的邮件客户端。连接 AI 服务后，会额外帮你阅读、分拣和起草邮件。区别如下。",
+      "statusConnected": "AI 已连接。",
+      "statusNotConnected": "AI 未连接。“不使用 AI”一栏中的功能现在都可以使用。",
+      "statusChecking": "正在检查 AI…",
+      "connect": "连接 AI 服务",
+      "manage": "AI 服务",
+      "feature": "功能",
+      "without": "不使用 AI",
+      "with": "使用 AI",
+      "privacyTitle": "AI 能看到什么",
+      "privacyBody": "你的邮件和数据保存在这台电脑上。连接 AI 后，Albarque 会把正在处理的邮件以及你发给管家的内容发送给你设置的 AI 服务。未连接 AI 时，不会向任何 AI 服务发送内容。",
+      "rows": [
+        {
+          "feature": "邮件状态",
+          "without": "内置检查会分拣新邮件：订阅邮件、收据和通知进入 FYI，其余进入待审阅。你可以用规则把任何邮件放入待处理或其他状态，也可以手动移动。",
+          "with": "Albarque 会阅读每封邮件，判断它需要处理、需要审阅还是仅供参考，并说明原因。"
+        },
+        {
+          "feature": "分类",
+          "without": "按发件人、域名、邮件列表、主题或关键词设置规则添加邮件，或手动添加：单封、多选，或拖到侧边栏的分类上。",
+          "with": "还可以用自然语言描述分类，Albarque 会按含义匹配邮件。"
+        },
+        {
+          "feature": "规则",
+          "without": "用条件组合创建规则，设置状态、分类或优先级。",
+          "with": "还可以用自然语言写规则，并按含义匹配邮件。"
+        },
+        {
+          "feature": "阅读、撰写和搜索",
+          "without": "在所有账户中阅读、回复、转发、搜索、稍后提醒、静音、置顶和管理邮件列表。",
+          "with": "增加摘要、建议操作和回复草稿。"
+        },
+        {
+          "feature": "管家",
+          "without": "不可用。",
+          "with": "询问邮件、日历和项目，让 Albarque 起草、安排或归档，由你确认。"
+        },
+        {
+          "feature": "今日",
+          "without": "列出当天的邮件、任务和日程。",
+          "with": "增加建议的重点，以及针对当天事项的对话。"
+        },
+        {
+          "feature": "日历",
+          "without": "查看日历并自行添加日程。",
+          "with": "把邮件中的邀请和预订转为日历日程。"
+        },
+        {
+          "feature": "项目、联系人和笔记",
+          "without": "自行创建和编辑。",
+          "with": "从邮件中建议任务、联系人和笔记，并保持更新。"
+        }
+      ]
     },
     "runtime": {
       "title": "AI 助手",
