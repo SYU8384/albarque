@@ -1,4 +1,6 @@
 import { smtpSenderCheckPendingReason } from "@/lib/smtp-sender-check";
+import { latestEmailText } from "@/lib/email-latest-text";
+import { directPersonalAttention } from "./email-direct-attention";
 import { createHash } from "node:crypto";
 import { isSupportVerificationForward } from "./support-verification-mail";
 import { wakeBackgroundDrainQueue } from "./background-drain/runner";
@@ -926,6 +928,46 @@ async function classifyEmailForSettlement(
   const deterministicSignIn = fallbackClassification.deterministic === "sign_in_link";
   const ai = deterministicSignIn ? undefined : await getAiCapabilities(userId, db);
   if (ai && !ai.available) {
+    // Without AI, a person writing to you with a question, or answering your email, still needs
+    // action. Everything else keeps its placement until AI or the User decides.
+    // In-Reply-To names the email this one answers; it works before conversations are grouped.
+    const answersOwnEmail = Boolean(message.in_reply_to) && message.direction !== "outgoing" && Boolean((await db
+      .from("email_messages").select("id").eq("user_id", userId).eq("message_id", message.in_reply_to).eq("direction", "outgoing")
+      .limit(1).maybeSingle()).data);
+    const direct = message.direction === "outgoing" ? undefined : directPersonalAttention(event, {
+      authoredText: conversationSnapshot?.authoredBody ?? latestEmailText(event.text ?? ""),
+      conversation: conversationSnapshot?.context.messages,
+      answersOwnEmail,
+    });
+    if (direct) {
+      const directTriage: AgentEmailTriageResult = {
+        queue: "needs_reply",
+        priority: "medium",
+        disposition: "inbox",
+        relevance: "actionable_work",
+        action: "reply",
+        topicSlugs: [],
+        customLabelSlugs: [],
+        flags: [],
+        reason: direct === "reply_to_you" ? "A reply to an email you sent." : "A person asked you a question directly.",
+        summary: message.triage_summary?.trim() || message.subject.slice(0, 120) || "Email to you",
+        suggestedAction: "Reply when you are ready.",
+        evidence: [direct === "reply_to_you" ? "no_ai_reply_to_you" : "no_ai_direct_question"],
+      };
+      // As below, a permitted AI that comes back later still gets to read this email.
+      return {
+        followUp: false,
+        ...(useEvidence && ai.permitted ? { deferredFailure: "LLM_BLOCKED: runtime_setup_required" } : {}),
+        candidate: classification({
+          triage: directTriage, actor: "system",
+          copy: {
+            classifierSource: "fallback",
+            llmCalled: false,
+            evidence: { skippedLlm: true, skipReason: ai.reason, reviewState: useEvidence && ai.permitted ? "delayed" : "not_required", needsLlmConfirmation: useEvidence && ai.permitted, evidence: directTriage.evidence },
+          },
+        }),
+      };
+    }
     // Manual Inbox processing: confirmed Custom categories still apply; the placement waits.
     const matchedIds = labels.filter(label => confirmedCustomLabelSlugs.includes(label.slug)).map(label => label.id);
     return {

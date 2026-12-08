@@ -521,7 +521,7 @@
       "rows": [
         {
           "feature": "Mail status",
-          "without": "Built-in checks sort new mail: newsletters, receipts and notifications go to FYI, and the rest to For review. Your rules can send any mail to Needs action or another status. You can move mail by hand.",
+          "without": "Built-in checks sort new mail: a person asking you a question or replying to your email goes to Needs action, newsletters, receipts and notifications go to FYI, and the rest to For review. Your rules can send any mail to Needs action or another status. You can move mail by hand.",
           "with": "Albarque reads each email, decides whether it needs action, review or is just FYI, and says why."
         },
         {
