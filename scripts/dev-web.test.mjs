@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { answerBrowserLogin, BROWSER_LOGIN_PATH } from "../desktop/app-server.mjs";
 import { appDataCandidates, copyAppData, decryptGcm, lockDevData, readAppMasterKey, readSource } from "./dev-data.mjs";
-import { parseDevArgs } from "./dev-web.mjs";
+import { parseDevArgs, syncPlan } from "./dev-web.mjs";
 
 const folders = [];
 async function tempDir() {
@@ -30,10 +30,22 @@ afterEach(async () => {
 
 describe("dev:web options", () => {
   it("defaults to port 3100 with background work off", () => {
-    expect(parseDevArgs([])).toEqual({ sync: false, background: false, port: 3100, from: undefined });
+    expect(parseDevArgs([])).toEqual({ sync: false, keep: false, background: false, port: 3100, from: undefined });
+    expect(parseDevArgs(["--keep"])).toMatchObject({ keep: true });
+    expect(() => parseDevArgs(["--sync", "--keep"])).toThrow(/--keep/);
     expect(parseDevArgs(["--sync", "--port", "3200", "--from", "x"])).toMatchObject({ sync: true, port: 3200, from: "x" });
     expect(() => parseDevArgs(["--port", "80"])).toThrow(/--port/);
     expect(() => parseDevArgs(["--nope"])).toThrow();
+  });
+
+  it("refreshes the copy on a plain run only when the app is quit", () => {
+    const plain = { sync: false, keep: false };
+    expect(syncPlan(plain, "/app", false)).toBe("copy");
+    expect(syncPlan(plain, "/app", true)).toBe("skip-running");
+    expect(syncPlan(plain, undefined, false)).toBe("skip");
+    expect(syncPlan({ ...plain, keep: true }, "/app", false)).toBe("skip");
+    expect(syncPlan({ ...plain, sync: true }, "/app", true)).toBe("copy");
+    expect(syncPlan({ ...plain, from: "/other" }, undefined, false)).toBe("copy");
   });
 
   it("looks for the app's data in each system's folder", () => {

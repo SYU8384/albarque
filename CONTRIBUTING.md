@@ -37,21 +37,18 @@ Open the sign-in link it prints once. After that, use `http://localhost:3100` in
 
 ### Using your own data
 
-Quit the installed app (right-click its tray or menu bar icon, then Quit), then run:
+Quit the installed app (right-click its tray or menu bar icon, then Quit), then run `npm run dev:web`.
 
-```sh
-npm run dev:web -- --sync
-```
-
-This copies the app's data into `~/.albarque-dev`. You can reopen the app as soon as it says "Copied". Later runs need only `npm run dev:web`, and `--sync` again when you want fresh data.
+Each run copies the app's data into `~/.albarque-dev` first. You can reopen the app as soon as it says "Copied". If the app is still running, dev:web skips the copy and uses the one you already have. `npm run dev:web -- --keep` always keeps the current copy, for example to continue with changes you made in the browser. `--sync` copies and stops with a message when the app is running.
 
 - It is a copy. Nothing you change in the browser reaches the app's database, and code or migrations on your branch can't damage it.
 - The sign-ins in the copy are real. Archiving, deleting, replying to an invitation and the like can change your real mailbox and calendar.
 - Background work is off, so mail doesn't sync by itself and messages you send stay queued. `--background` turns it on; then queued messages really are sent.
 - Sends that were waiting in the app's queue are cancelled in the copy, so they can't go out twice.
-- After switching away from a branch that added a migration, run `--sync` again.
+- Each copy replaces the last one, so changes made in the browser are gone on the next run unless you use `--keep`.
+- After switching away from a branch that added a migration, quit the app and run dev:web again to get a fresh copy.
 
-In WSL, `--sync` copies the data of the app installed on Windows. To copy from somewhere else, use `--from <data folder>`. Without `--sync` you start with empty data, which needs no installed app.
+In WSL, dev:web copies the data of the app installed on Windows. To copy from somewhere else, use `--from <data folder>`. With no installed app you start with empty data.
 
 ### What the browser doesn't cover
 
