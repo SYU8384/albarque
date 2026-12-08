@@ -267,7 +267,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   // "Search all of <address>": runs only on click, under the local search results.
   const wholeMailboxSearch = useMailboxSearch(searchQuery.trim(), (accountId, query) => mailApi.search(accountId, query),
     () => announceChange("emailConversation"));
-  const mailboxSearchTargets = searchQuery.trim() && !snoozedView && !mutedView && mailAccounts.enabled
+  // A folder view lists mail already here; searching the whole mailbox only applies to typed searches.
+  const mailboxSearchTargets = searchQuery.trim() && !searchFolderId(searchQuery) && !snoozedView && !mutedView && mailAccounts.enabled
     ? mailboxSearchAccounts(mailAccounts.accounts, mailAccountFilter) : [];
   const initialInboxQuery: InboxQuery = {
     ...inboxAccountScope(mailAccountFilter),
