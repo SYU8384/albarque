@@ -177,7 +177,6 @@ export function EmailMessageCard({
   onTriageChange: (update: EmailTriagePatch) => Promise<RoutedEmailMessage | void>;
   replyExcludedEmails?: string[];
 }) {
-  const { mailGmail } = useProductTransport();
   const { mailTriageRules } = useProductTransport();
   const { mailMessages } = useProductTransport();
   const { emailTools } = useProductTransport();
@@ -273,6 +272,7 @@ export function EmailMessageCard({
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const tSnooze = useTranslations("snooze");
   const tMute = useTranslations("mute");
+  const tMailboxViews = useTranslations("mailboxViews");
   const [confirmingPermanentDelete, setConfirmingPermanentDelete] =
     useState(false);
   const [permanentDeleteConfirmText, setPermanentDeleteConfirmText] =
@@ -1438,11 +1438,11 @@ export function EmailMessageCard({
     setPermanentDeleteBusy(true);
     setPermanentDeleteError(null);
     try {
-      await mailGmail.permanentDeleteMessages([message.id], "Failed to permanently delete.");
+      await mailMessages.deleteMessagesForever({ messageIds: [message.id] }, tMailboxViews("deleteForeverFailed"));
       setConfirmingPermanentDelete(false);
       setPermanentDeleteConfirmText("");
-      // The parent refetches the inbox via the realtime subscription;
-      // nothing further needed here.
+      setPermanentDeleteBusy(false);
+      // The Inbox reloads on the change announcement.
     } catch (error) {
       setPermanentDeleteError(
         error instanceof Error ? error.message : String(error),
@@ -2802,15 +2802,13 @@ export function EmailMessageCard({
           >
             <div className="om-sheet-header">
               <div>
-                <h2 id="confirm-permanent-delete-title">Delete forever</h2>
-                <p className="quiet">
-                  This permanently deletes from Gmail and cannot be undone.
-                </p>
+                <h2 id="confirm-permanent-delete-title">{tMailboxViews("deleteForever")}</h2>
+                <p className="quiet">{tMailboxViews("deleteForeverNote")}</p>
               </div>
               <button
                 type="button"
                 className="om-icon-button"
-                aria-label="Cancel permanent delete"
+                aria-label={tMailboxViews("cancel")}
                 onClick={() => {
                   if (!permanentDeleteBusy) {
                     setConfirmingPermanentDelete(false);
@@ -2828,15 +2826,11 @@ export function EmailMessageCard({
                   <strong>{message.subject || "(no subject)"}</strong> from{" "}
                   {message.sender}
                 </p>
-                <p className="quiet">
-                  This removes the email from Gmail permanently. Gmail&apos;s
-                  30-day trash recovery does not apply. To confirm, type{" "}
-                  <strong>DELETE</strong> below.
-                </p>
+                <p className="quiet">{tMailboxViews("deleteForeverConfirm")}</p>
               </section>
               <section className="om-detail-section">
                 <input
-                  aria-label="Type DELETE to confirm"
+                  aria-label={tMailboxViews("typeDelete")}
                   className="om-input"
                   placeholder="DELETE"
                   value={permanentDeleteConfirmText}
@@ -2863,7 +2857,7 @@ export function EmailMessageCard({
                   setPermanentDeleteError(null);
                 }}
               >
-                Cancel
+                {tMailboxViews("cancel")}
               </button>
               <button
                 type="button"
@@ -2873,7 +2867,7 @@ export function EmailMessageCard({
                 }
                 onClick={() => void confirmPermanentDelete()}
               >
-                {permanentDeleteBusy ? "Deleting..." : "Delete forever"}
+                {permanentDeleteBusy ? tMailboxViews("deleting") : tMailboxViews("deleteForever")}
               </button>
             </div>
           </aside>

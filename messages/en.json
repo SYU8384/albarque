@@ -1,5 +1,15 @@
 {
   "mailboxViews": {
+    "emptyTrashSummary": "Deletes every email in Trash for good, here and in your mailbox. This can't be undone.",
+    "emptyTrashCount": "{count, plural, one {# email} other {# emails}} will be deleted for good.",
+    "deleteForever": "Delete forever",
+    "deleteForeverNote": "The email is deleted here and in your mailbox (Outlook and IMAP delete it at once; Gmail empties its Trash after 30 days). This can't be undone.",
+    "deleteForeverConfirm": "To confirm, type DELETE below.",
+    "typeDelete": "Type DELETE to confirm",
+    "deleting": "Deleting…",
+    "cancel": "Cancel",
+    "emptyTrashFailed": "Trash could not be emptied. Try again.",
+    "deleteForeverFailed": "The email could not be deleted. Try again.",
     "inbox": "Inbox",
     "drafts": "Drafts",
     "sent": "Sent",

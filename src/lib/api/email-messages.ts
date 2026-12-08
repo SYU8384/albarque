@@ -283,3 +283,20 @@ export async function saveForwardDraft(id: string, body: ForwardInput): Promise<
   invalidateMailboxCaches();
   return draft;
 }
+
+/** Deletes mail in Trash or Spam for good, here and in its mailbox. */
+export async function deleteMessagesForever(
+  input: { messageIds: string[] } | { emptyTrash: true },
+  fallbackMessage: string,
+): Promise<{ deleted: number; skipped: number }> {
+  const response = await fetch("/api/email/messages/delete-forever", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { deleted?: number; skipped?: number; error?: string };
+  if (!response.ok) throw new ApiError(response.status, payload.error ?? fallbackMessage);
+  invalidateMailboxCaches();
+  announceChange("emailConversation");
+  return { deleted: payload.deleted ?? 0, skipped: payload.skipped ?? 0 };
+}

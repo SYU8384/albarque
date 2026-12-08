@@ -249,3 +249,25 @@ describe("Moving mail to the mailbox's own folders", () => {
     ]);
   });
 });
+
+describe("Delete forever", () => {
+  it("deletes Outlook mail for good, and treats mail already gone as done", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(Response.json({ error: { code: "ErrorItemNotFound" } }, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    const adapter = await createMailAdapter(graph);
+    await adapter.action(inbox, "m1", "delete");
+    await adapter.action(inbox, "m2", "delete");
+    expect(requests(fetch).map(r => [r.method, r.url])).toEqual([
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages/m1/permanentDelete"],
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages/m2/permanentDelete"],
+    ]);
+  });
+
+  it("moves Gmail mail to Trash, since deleting for good needs wider Gmail access", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    await (await createMailAdapter(gmail)).action(inbox, "g1", "delete");
+    expect(requests(fetch)[0]).toMatchObject({ method: "POST", url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/g1/modify" });
+    expect(JSON.parse(String(requests(fetch)[0]!.body))).toEqual({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] });
+  });
+});

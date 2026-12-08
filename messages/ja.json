@@ -1,5 +1,15 @@
 {
   "mailboxViews": {
+    "emptyTrashSummary": "ゴミ箱のメールをすべて、こことメールボックスの両方から完全に削除します。元に戻せません。",
+    "emptyTrashCount": "{count} 件のメールを完全に削除します。",
+    "deleteForever": "完全に削除",
+    "deleteForeverNote": "メールはこことメールボックスから削除されます（Outlook と IMAP はすぐに削除、Gmail は 30 日後にゴミ箱を空にします）。元に戻せません。",
+    "deleteForeverConfirm": "確認のため、下に DELETE と入力してください。",
+    "typeDelete": "確認のため DELETE と入力",
+    "deleting": "削除中…",
+    "cancel": "キャンセル",
+    "emptyTrashFailed": "ゴミ箱を空にできませんでした。もう一度お試しください。",
+    "deleteForeverFailed": "メールを削除できませんでした。もう一度お試しください。",
     "inbox": "受信トレイ",
     "drafts": "下書き",
     "sent": "送信済み",

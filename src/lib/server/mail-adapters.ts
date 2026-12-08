@@ -81,7 +81,8 @@ export type MailSend = {
    */
   icalEvent?: { method: "REPLY"; filename?: string; content: string };
 };
-export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore";
+/** `delete` removes the message for good (Gmail, whose access stops short of that, moves it to Trash). */
+export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore" | "delete";
 /** What the caller knows about the message beyond its id, for providers whose ids change on a move. */
 export type MailActionHint = {
   /** The message's Message-ID header, to find it again in Trash or Junk. */
@@ -667,8 +668,42 @@ class ImapAdapter implements MailAdapter {
     }
     throw new MailAccountError("The message is no longer in Trash or Junk.", 404);
   }
+  /** Removes a message for good: where the stored copy says, else found by Message-ID in Trash or Junk. */
+  private async deleteMessage(client: ImapFlow, folder: MailFolder, id: string, hint: MailActionHint) {
+    const [, validity, uid] = id.split(":");
+    if (!hint.removed) {
+      const lock = await client.getMailboxLock(folder.id);
+      try {
+        if (client.mailbox && String(client.mailbox.uidValidity) === validity) {
+          const found = await client.search({ uid }, { uid: true });
+          if (found && found.length) {
+            await client.messageDelete(uid, { uid: true });
+            return;
+          }
+        }
+      } finally {
+        lock.release();
+      }
+    }
+    if (!hint.messageIdHeader) return;
+    for (const role of ["trash", "junk"] as const) {
+      const source = await this.folderFor(role);
+      if (!source) continue;
+      const lock = await client.getMailboxLock(source.id);
+      try {
+        const found = await client.search({ header: { "message-id": hint.messageIdHeader } }, { uid: true });
+        if (found && found.length) {
+          await client.messageDelete(found.join(","), { uid: true });
+          return;
+        }
+      } finally {
+        lock.release();
+      }
+    }
+  }
   async action(folder: MailFolder, id: string, action: MailAction, hint: MailActionHint = {}) {
     const client = await this.connected();
+    if (action === "delete") return this.deleteMessage(client, folder, id, hint);
     let destination: MailFolder | undefined;
     if (action === "archive" || action === "trash" || action === "spam" || action === "not_spam" || action === "restore") {
       const role = action === "archive" ? "archive" : action === "trash" ? "trash" : action === "spam" ? "junk" : "inbox";
@@ -1084,6 +1119,15 @@ export class GraphAdapter implements MailAdapter {
   }
   async action(_folder: MailFolder, id: string, action: MailAction) {
     const url = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}`;
+    if (action === "delete") {
+      try {
+        await api(this.token, url + "/permanentDelete", { method: "POST" });
+      } catch (error) {
+        // Already gone from the mailbox.
+        if (!(error instanceof MailAccountError && error.status === 404)) throw error;
+      }
+      return;
+    }
     const patch = graphActionPatch(action);
     if (patch)
       await api(this.token, url, {
@@ -1203,6 +1247,9 @@ const GMAIL_ACTION_LABELS: Record<MailAction, { addLabelIds: string[]; removeLab
   spam: { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] },
   not_spam: { addLabelIds: ["INBOX"], removeLabelIds: ["SPAM"] },
   restore: { addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] },
+  // Deleting for good needs Gmail's full mail access, which Albarque doesn't ask for. Gmail
+  // empties its Trash after 30 days.
+  delete: { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] },
 };
 class GmailAdapter implements MailAdapter {
   capabilities = mailCapabilities("gmail_api");

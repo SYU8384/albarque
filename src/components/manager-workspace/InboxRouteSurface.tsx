@@ -715,24 +715,10 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setEmptyTrashBusy(true);
     setEmptyTrashError(null);
     try {
-      const params = new URLSearchParams({
-        inbox: "true",
-        workflow: "trash",
-        limit: "200",
-      });
-      const { ok, payload } = await mailMessages.queryEmailMessages(params);
-      if (!ok) throw new Error("Could not load trash messages.");
-      const messageIds = (payload.messages ?? [])
-        .map((message) => message.id)
-        .filter(Boolean);
-
-      if (messageIds.length === 0) {
-        setEmptyingTrash(false);
-        return;
-      }
-
-      await mailGmail.permanentDeleteMessages(messageIds, "Failed to empty trash.");
+      await mailMessages.deleteMessagesForever({ emptyTrash: true }, tMailboxViews("emptyTrashFailed"));
       setEmptyingTrash(false);
+      setEmptyTrashBusy(false);
+      clearInboxCache();
       void loadInboxRef.current();
     } catch (error) {
       setEmptyTrashError(
@@ -2914,16 +2900,13 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           >
             <div className="om-sheet-header">
               <div>
-                <h2 id="confirm-empty-trash-title">Empty trash</h2>
-                <p className="quiet">
-                  Permanently deletes every message currently in your trash from
-                  Gmail. This cannot be undone.
-                </p>
+                <h2 id="confirm-empty-trash-title">{tMailboxViews("emptyTrash")}</h2>
+                <p className="quiet">{tMailboxViews("emptyTrashSummary")}</p>
               </div>
               <button
                 type="button"
                 className="om-icon-button"
-                aria-label="Cancel empty trash"
+                aria-label={tMailboxViews("cancel")}
                 onClick={() => {
                   if (!emptyTrashBusy) {
                     setEmptyingTrash(false);
@@ -2936,15 +2919,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
             </div>
             <div className="om-sheet-body">
               <section className="om-detail-section">
-                <p>
-                  You are about to permanently delete{" "}
-                  <strong>{trashCount}</strong> message
-                  {trashCount === 1 ? "" : "s"} from Gmail.
-                </p>
-                <p className="quiet">
-                  This removes the emails from Gmail permanently. Gmail&apos;s
-                  30-day trash recovery does not apply.
-                </p>
+                <p>{tMailboxViews("emptyTrashCount", { count: trashCount })}</p>
+                <p className="quiet">{tMailboxViews("deleteForeverNote")}</p>
               </section>
               {emptyTrashError ? (
                 <Banner tone="warning">{emptyTrashError}</Banner>
@@ -2960,7 +2936,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                   setEmptyTrashError(null);
                 }}
               >
-                Cancel
+                {tMailboxViews("cancel")}
               </button>
               <button
                 type="button"
@@ -2968,7 +2944,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 disabled={emptyTrashBusy || trashCount === 0}
                 onClick={() => void emptyTrash()}
               >
-                {emptyTrashBusy ? "Deleting..." : "Empty trash"}
+                {emptyTrashBusy ? tMailboxViews("deleting") : tMailboxViews("emptyTrash")}
               </button>
             </div>
           </aside>

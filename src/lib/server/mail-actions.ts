@@ -161,6 +161,25 @@ export async function applyMailboxAction(
   return "done";
 }
 
+type QueuedRow = {
+  id: string; message_id: string | null; action: QueuedMailboxAction; folder_id: string | null; attempts: number;
+  provider_id?: string | null; provider_folder?: string | null; message_header?: string | null;
+};
+
+async function applyQueuedRow(db: Db, account: Pick<StoredMailAccount, "id" | "user_id" | "transport">, adapter: MailAdapter, row: QueuedRow) {
+  // A deletion outlives Albarque's copy, so it carries the mailbox's own ids.
+  if (row.action === "delete" && row.provider_id && row.provider_folder) {
+    const folder = await db.from("email_account_folders").select("provider_id,name,role").eq("user_id", account.user_id)
+      .eq("account_id", account.id).eq("provider_id", row.provider_folder).maybeSingle();
+    const known = folder.data as { provider_id: string; name: string; role: string } | null;
+    await adapter.action({ id: row.provider_folder, name: known?.name ?? row.provider_folder, role: known?.role ?? "custom" }, row.provider_id, "delete", { messageIdHeader: row.message_header ?? null });
+    return "done" as const;
+  }
+  // Albarque's copy was deleted since: there is nothing left to mirror.
+  if (!row.message_id) return "local" as const;
+  return applyMailboxAction(db, account, adapter, row.message_id, row.action, row.folder_id);
+}
+
 /**
  * Sends the account's queued changes to the mailbox, oldest first, with an adapter holding the
  * lease (the sync pass, or a user action). A change that keeps failing is given up after a few
@@ -173,16 +192,16 @@ export async function drainQueuedMailboxActions(
   limit = 100,
 ) {
   const { data, error } = await db.from("email_mailbox_actions")
-    .select("id,message_id,action,folder_id,attempts")
+    .select("id,message_id,action,folder_id,attempts,provider_id,provider_folder,message_header")
     .eq("user_id", account.user_id).eq("account_id", account.id)
     .lte("next_attempt_at", new Date().toISOString())
     .order("created_at", { ascending: true })
     .limit(limit);
   if (error) return { sent: 0, failed: 0 };
   let sent = 0, failed = 0;
-  for (const row of (data ?? []) as Array<{ id: string; message_id: string; action: QueuedMailboxAction; folder_id: string | null; attempts: number }>) {
+  for (const row of (data ?? []) as QueuedRow[]) {
     try {
-      if (await applyMailboxAction(db, account, adapter, row.message_id, row.action, row.folder_id) === "done") sent++;
+      if (await applyQueuedRow(db, account, adapter, row) === "done") sent++;
       await db.from("email_mailbox_actions").delete().eq("id", row.id).eq("user_id", account.user_id);
     } catch (failure) {
       // A lost sign-in or a lost lease stops the whole queue; the rows wait for the next pass.

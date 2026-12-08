@@ -1,5 +1,15 @@
 {
   "mailboxViews": {
+    "emptyTrashSummary": "永久删除废纸篓中的所有邮件，包括邮箱中的副本。此操作无法撤销。",
+    "emptyTrashCount": "将永久删除 {count} 封邮件。",
+    "deleteForever": "永久删除",
+    "deleteForeverNote": "邮件将在此处和邮箱中删除（Outlook 和 IMAP 立即删除；Gmail 会在 30 天后清空其废纸篓）。此操作无法撤销。",
+    "deleteForeverConfirm": "请在下方输入 DELETE 以确认。",
+    "typeDelete": "输入 DELETE 以确认",
+    "deleting": "正在删除…",
+    "cancel": "取消",
+    "emptyTrashFailed": "无法清空废纸篓，请重试。",
+    "deleteForeverFailed": "无法删除邮件，请重试。",
     "inbox": "收件箱",
     "drafts": "草稿",
     "sent": "已发送",

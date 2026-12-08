@@ -168,6 +168,18 @@ describe("IMAP mailbox actions", () => {
     expect(client.messageMove).not.toHaveBeenCalled();
   });
 
+  it("deletes a message for good where the stored copy is, else finds it in Trash by Message-ID", async () => {
+    const client = fakeClient({ uids: [5], folders: [{ path: "INBOX", name: "INBOX" }, { path: "Trash", name: "Trash", specialUse: "\\Trash" }] });
+    imap.client = client;
+    await (await createMailAdapter(account)).action(INBOX, folderId(5), "delete", { messageIdHeader: "<m@example.com>" });
+    expect(client.messageDelete).toHaveBeenCalledExactlyOnceWith("5", { uid: true });
+    client.messageDelete.mockClear();
+    client.search.mockImplementation(async (query: unknown) => (query as { header?: unknown }).header ? [77, 78] : []);
+    imap.client = client;
+    await (await createMailAdapter(account)).action(INBOX, folderId(5), "delete", { messageIdHeader: "<m@example.com>" });
+    expect(client.messageDelete).toHaveBeenCalledExactlyOnceWith("77,78", { uid: true });
+  });
+
   it("marks many messages read in one command per folder", async () => {
     const client = fakeClient({ uids: [5, 6] });
     imap.client = client;
