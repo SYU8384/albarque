@@ -72,7 +72,9 @@ export type EmailTransport = {
   message(id: string, fallbacks: { request: string; missingMessage: string }, init?: { signal?: AbortSignal }): Promise<InboxMessageDetail>;
   body(id: string, fallbacks: { request: string; missingMessage: string }, init?: { signal?: AbortSignal }): Promise<InboxMessageBody>;
   /** The next page of the message's conversation; the page's messages are on the result's `conversation`. */
-  threadPage(id: string, query: { offset: number; hideImages?: boolean }, fallbacks: { request: string; missingMessage: string }, init?: { signal?: AbortSignal }): Promise<InboxMessageDetail>;
+  threadPage(id: string, query: { offset: number; images?: "show" | "hide" }, fallbacks: { request: string; missingMessage: string }, init?: { signal?: AbortSignal }): Promise<InboxMessageDetail>;
+  /** "Always show images from this sender". Absent where senders can't be remembered. */
+  alwaysShowSenderImages?(id: string, fallback: string): Promise<{ sender: string }>;
 };
 
 /** The operations an API module exports (its constants and types are not operations). */

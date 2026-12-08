@@ -336,3 +336,20 @@ describe("earlier message actions and markers", () => {
   expect(screen.queryByRole("group", { name: "Actions for this message" })).toBeNull();
  });
 });
+
+describe("hidden remote images", () => {
+ it("shows images, and remembers the sender when asked", async () => {
+  const hidden = { ...mail, attachments: [], bodyHtml: '<p>News</p><span class="om-email-blocked-image">[image blocked]</span>', hasBlockedRemoteImages: true };
+  const fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith("/sender-images")
+    ? { sender: "hale@example.org" }
+    : { message: { conversation: { messages: [{ ...hidden, hasBlockedRemoteImages: false, bodyHtml: '<p>News</p><img src="https://cdn.example.org/a.png">' }] } } } }));
+  vi.stubGlobal("fetch", fetchMock);
+  show([hidden]);
+  expect(screen.getByText("Images in this email are hidden to protect your privacy.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Always show from hale@example.org" }));
+  await waitFor(() => expect(screen.getByText("Images from hale@example.org will always show.")).toBeInTheDocument());
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/email/messages/selected/sender-images", "/api/email/messages/selected?thread_offset=0&images=show"]);
+  expect(screen.queryByRole("button", { name: "Show images" })).toBeNull();
+  vi.unstubAllGlobals();
+ });
+});

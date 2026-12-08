@@ -89,11 +89,19 @@ export async function getEmailMessageDetail(
 /** One earlier page of a message's conversation (`offset` is the previous page's `nextOffset`). */
 export function getEmailThreadPage(
   id: string,
-  query: { offset: number; hideImages?: boolean },
+  query: { offset: number; images?: "show" | "hide" },
   fallbacks: { request: string; missingMessage: string },
   init?: RequestInit,
 ): Promise<InboxMessageDetail> {
-  return fetchEmailMessage<InboxMessageDetail>(id, `?thread_offset=${query.offset}${query.hideImages ? "&images=hide" : ""}`, fallbacks, init);
+  return fetchEmailMessage<InboxMessageDetail>(id, `?thread_offset=${query.offset}${query.images ? `&images=${query.images}` : ""}`, fallbacks, init);
+}
+
+/** "Always show images from this sender", for the sender of this message. */
+export async function alwaysShowSenderImages(id: string, fallback: string): Promise<{ sender: string }> {
+  const response = await fetch(`/api/email/messages/${encodeURIComponent(id)}/sender-images`, { method: "POST" });
+  const payload = (await response.json().catch(() => ({}))) as { sender?: string; error?: string };
+  if (!response.ok || !payload.sender) throw new ApiError(response.status, payload.error ?? fallback);
+  return { sender: payload.sender };
 }
 
 export function getEmailMessageBody(

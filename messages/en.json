@@ -188,6 +188,11 @@
     "clashItem": "{title} ({time})"
   },
   "emailConversation": {
+    "imagesHidden": "Images in this email are hidden to protect your privacy.",
+    "showImages": "Show images",
+    "alwaysShowImages": "Always show from {sender}",
+    "imagesTrusted": "Images from {sender} will always show.",
+    "imagesError": "Images could not be shown. Try again.",
     "messageActions": "Actions for this message",
     "replyToMessage": "Reply to this message",
     "replyAllToMessage": "Reply all to this message",

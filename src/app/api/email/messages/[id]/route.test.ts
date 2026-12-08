@@ -64,7 +64,7 @@ describe("GET /api/email/messages/[id]", () => {
         thread: []
       }
     });
-    expect(mocks.getInboxMessageDetail).toHaveBeenCalledWith("u1", "msg-1", { allowRemoteImages: true });
+    expect(mocks.getInboxMessageDetail).toHaveBeenCalledWith("u1", "msg-1", { allowRemoteImages: "auto" });
   });
 
   it("keeps allowing normal remote images when the legacy show-images option is passed", async () => {

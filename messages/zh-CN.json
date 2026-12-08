@@ -188,6 +188,11 @@
     "clashItem": "{title}（{time}）"
   },
   "emailConversation": {
+    "imagesHidden": "为保护隐私，此邮件中的图片已隐藏。",
+    "showImages": "显示图片",
+    "alwaysShowImages": "始终显示来自 {sender} 的图片",
+    "imagesTrusted": "来自 {sender} 的图片将始终显示。",
+    "imagesError": "无法显示图片，请重试。",
     "messageActions": "此邮件的操作",
     "replyToMessage": "回复此邮件",
     "replyAllToMessage": "全部回复此邮件",

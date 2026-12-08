@@ -15284,3 +15284,8 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 @keyframes om-spin { to { transform: rotate(360deg); } }
 .om-spin { animation: om-spin 0.9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .om-spin { animation: none; } }
+
+/* Remote images hidden for privacy, with a way to show them. */
+.email-conversation-images-notice { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font-size:.8rem; }
+.email-conversation-images-notice button { padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; }
+.email-conversation-images-notice button:disabled { opacity:.6; cursor:default; }

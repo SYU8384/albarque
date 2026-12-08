@@ -317,7 +317,7 @@ describe("the HTTP product transport", () => {
   it("asks for an earlier page of the conversation with the offset and the image setting", async () => {
     const { email } = createHttpTransport("owner");
     fetcher.mockImplementation(async () => reply({ message: { id: "m 1", conversation: { messages: [] } } }));
-    await email.threadPage("m 1", { offset: 20, hideImages: true }, { request: "r", missingMessage: "m" });
+    await email.threadPage("m 1", { offset: 20, images: "hide" }, { request: "r", missingMessage: "m" });
     await email.threadPage("m 1", { offset: 40 }, { request: "r", missingMessage: "m" });
     expect(urls()).toEqual(["/api/email/messages/m%201?thread_offset=20&images=hide", "/api/email/messages/m%201?thread_offset=40"]);
   });

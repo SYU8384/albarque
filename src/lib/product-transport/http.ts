@@ -21,7 +21,7 @@ import { createHttpProposals } from "@/lib/proposals-client";
 import { createHttpUpdateActions } from "@/lib/update-actions-client";
 import { createHttpEmailTools } from "@/lib/email-tools-client";
 import { createHttpMailAccounts } from "@/lib/mail-accounts-client";
-import { getEmailMessageBody, getEmailMessageDetail, getEmailThreadPage } from "@/lib/api/email-messages";
+import { alwaysShowSenderImages, getEmailMessageBody, getEmailMessageDetail, getEmailThreadPage } from "@/lib/api/email-messages";
 import { createManagerConversation, deleteManagerConversation, listManagerRoutines, patchManagerConversation, getManagerConversation, getUpdatesUnread, getUpdates, getUpdatesHistory, listManagerConversations, patchUpdates } from "@/lib/api/manager";
 import { createHttpCalendarReview } from "@/lib/calendar-review-client";
 import { createHttpProjectChat } from "@/lib/project-chat-client";
@@ -77,7 +77,7 @@ export function createHttpTransport(owner: string): ProductTransport {
       },
       retry: async runId => (await apiSend<{ run: ManagerChatRun }>(`/api/manager/chat-runs/${runId}/retry`, "POST")).run,
     },
-    email: { message: (id, fallbacks, init) => getEmailMessageDetail(id, fallbacks, init), body: (id, fallbacks, init) => getEmailMessageBody(id, fallbacks, init), threadPage: (id, query, fallbacks, init) => getEmailThreadPage(id, query, fallbacks, init) },
+    email: { message: (id, fallbacks, init) => getEmailMessageDetail(id, fallbacks, init), body: (id, fallbacks, init) => getEmailMessageBody(id, fallbacks, init), threadPage: (id, query, fallbacks, init) => getEmailThreadPage(id, query, fallbacks, init), alwaysShowSenderImages: (id, fallback) => alwaysShowSenderImages(id, fallback) },
     mailAccounts: createHttpMailAccounts(),
     emailTools: createHttpEmailTools(),
     updateActions: createHttpUpdateActions(),

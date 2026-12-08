@@ -27,6 +27,7 @@ import { loadDraftAttachments, mapDraftRow } from "./email-drafts";
 import { loadEmailConversation, resolveCleanAttachmentFilenamesByHash } from "./email-conversation";
 import { emailDeliveryKey, loadEmailDeliveryCopies } from "./email-delivery-identity";
 import { isInlineImageType } from "@/lib/email-inline-types";
+import { remoteImageDecider, type RemoteImagePolicy } from "./email-remote-images";
 
 function normalizeInboxCategories(categories?: string[]) {
   return Array.from(new Set(
@@ -462,27 +463,28 @@ function buildInboxMessageBody(
 export async function getInboxMessageBody(
   userId: string,
   messageId: string,
-  options: { allowRemoteImages?: boolean } = {},
+  options: { allowRemoteImages?: RemoteImagePolicy } = {},
 ): Promise<InboxMessageBody> {
   const db = createSupabaseAdmin();
   const { data, error } = await db.from("email_messages")
-    .select("subject,text_body,html_body")
+    .select("subject,text_body,html_body,sender,normalized_from_email,direction,triage_disposition")
     .eq("user_id", userId)
     .eq("id", messageId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new EmailServiceNotFoundError("Email message not found.");
 
-  const inlineImageUrls = data.html_body
-    ? await getEmailInlineImageUrls(userId, messageId, db)
-    : {};
-  return buildInboxMessageBody(data, data.subject, { ...options, inlineImageUrls });
+  const [inlineImageUrls, showImages] = await Promise.all([
+    data.html_body ? getEmailInlineImageUrls(userId, messageId, db) : {},
+    remoteImageDecider(userId, [data], options.allowRemoteImages ?? "auto", db),
+  ]);
+  return buildInboxMessageBody(data, data.subject, { allowRemoteImages: showImages(data), inlineImageUrls });
 }
 
 export async function getInboxMessageDetail(
   userId: string,
   messageId: string,
-  options: { allowRemoteImages?: boolean; threadOffset?: number } = {}
+  options: { allowRemoteImages?: RemoteImagePolicy; threadOffset?: number } = {}
 ): Promise<InboxMessageDetail> {
   const supabase = createSupabaseAdmin();
   const { data, error } = await supabase
@@ -510,9 +512,11 @@ export async function getInboxMessageDetail(
   ]);
   const [item] = items;
   if (head) item.conversationHeadId = head.id;
-  const body = buildInboxMessageBody(data, item.subject, { ...options, inlineImageUrls });
+  const imagePolicy = options.allowRemoteImages ?? "auto";
+  const showImages = await remoteImageDecider(userId, [data], imagePolicy, supabase);
+  const body = buildInboxMessageBody(data, item.subject, { allowRemoteImages: showImages(data), inlineImageUrls });
   const thread = await loadEmailThreadItems(userId, data as EmailMessageRow, body, supabase);
-  const conversation = await loadEmailConversation(userId, data as EmailMessageRow, thread, supabase, options.threadOffset, options.allowRemoteImages !== false, async row => emailThreadItemFromDraftRow(await readableDraft(userId, row, supabase)));
+  const conversation = await loadEmailConversation(userId, data as EmailMessageRow, thread, supabase, options.threadOffset, imagePolicy, async row => emailThreadItemFromDraftRow(await readableDraft(userId, row, supabase)));
   return {
     ...item,
     ...body,

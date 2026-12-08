@@ -4060,6 +4060,7 @@ export type Database = {
           "last_seen_at": string | null;
           "relationship_id": string | null;
           "protected_from_model_spam_until": string | null;
+          "show_remote_images": boolean;
           "created_at": string;
           "updated_at": string;
         };
@@ -4076,6 +4077,7 @@ export type Database = {
           "last_seen_at"?: string | null;
           "relationship_id"?: string | null;
           "protected_from_model_spam_until"?: string | null;
+          "show_remote_images"?: boolean;
           "created_at"?: string;
           "updated_at"?: string;
         };
@@ -4092,6 +4094,7 @@ export type Database = {
           "last_seen_at"?: string | null;
           "relationship_id"?: string | null;
           "protected_from_model_spam_until"?: string | null;
+          "show_remote_images"?: boolean;
           "created_at"?: string;
           "updated_at"?: string;
         };

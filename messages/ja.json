@@ -188,6 +188,11 @@
     "clashItem": "{title}（{time}）"
   },
   "emailConversation": {
+    "imagesHidden": "プライバシー保護のため、このメールの画像は非表示になっています。",
+    "showImages": "画像を表示",
+    "alwaysShowImages": "{sender} からの画像を常に表示",
+    "imagesTrusted": "{sender} からの画像は常に表示されます。",
+    "imagesError": "画像を表示できませんでした。もう一度お試しください。",
     "openedEmail": "メールを開きました",
     "readingEmail": "読む中",
     "fitAll": "すべて表示",
