@@ -1,4 +1,14 @@
 {
+  "mailboxViews": {
+    "inbox": "Inbox",
+    "drafts": "Drafts",
+    "sent": "Sent",
+    "spam": "Spam",
+    "trash": "Trash",
+    "emptyTrash": "Empty trash",
+    "pickerLabel": "Mailbox view: {view}",
+    "views": "Mailbox views"
+  },
   "mute": {
     "mute": "Mute",
     "unmute": "Unmute",
@@ -54,6 +64,12 @@
     "failed": "Could not search {address}. Try again."
   },
   "inboxFilters": {
+    "folders": "Folders",
+    "providerFolderHint": "Show the mail in this folder. Drag emails here to move them.",
+    "moveToFolder": "Move to folder",
+    "movedToFolder": "{count, plural, one {# email} other {# emails}} moved to {name}",
+    "moveFailed": "The emails were not moved. Try again.",
+    "folderSearch": "Folder",
     "mailStatus": "Mail status",
     "showAllCategories": "Show all {count} categories",
     "showFewerCategories": "Show fewer",

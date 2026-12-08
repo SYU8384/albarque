@@ -129,6 +129,12 @@ export function AppShell({ children }: AppShellProps) {
     return () => { active = false; stopPolling(); document.removeEventListener("visibilitychange", refresh); stopUpdates(); };
   }, [managerUserId, updates]);
   const [inboxActions, setInboxActions] = useState<{ owner: string; count: number; counts: InboxViewCounts; unreadCounts: InboxViewCounts }>();
+  const desktopBadge = inboxActions && inboxActions.owner === managerUserId ? inboxActions.count : 0;
+  useEffect(() => {
+    // The desktop app shows the Inbox badge's unread count on its icon too.
+    const desktop = (window as Window & { albarqueDesktop?: { setUnreadBadge?: (count: number) => Promise<unknown> } }).albarqueDesktop;
+    void desktop?.setUnreadBadge?.(desktopBadge)?.catch(() => {});
+  }, [desktopBadge]);
   const active = useMemo(() => mapPathToNav(pathname), [pathname]);
   const counts = useMemo(
     () => ({

@@ -31,7 +31,7 @@ export function RoutineBriefingThread({ messages, timeZone, renderMessage }: {
   renderMessage: (message: ChatMessage) => ReactNode;
 }) {
   const locale = useLocale();
-  const zh = locale.startsWith("zh");
+  const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const [now, setNow] = useState(() => new Date());
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
@@ -51,7 +51,7 @@ export function RoutineBriefingThread({ messages, timeZone, renderMessage }: {
     </section> : null}
     {earlier.length ? <details className="manager-briefing-history" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
       <summary>{(locale === "ja" ? "以前のブリーフィング" : zh ? "往期简报" : "Earlier briefings")} <span>({earlier.length})</span></summary>
-      {historyOpen ? earlier.map(message => <HistoricalBriefing key={message.id} label={<>{dateLabel(message)}<span>{message.briefing?.report?.title || (zh ? "邮件简报" : "Email briefing")}</span></>}>
+      {historyOpen ? earlier.map(message => <HistoricalBriefing key={message.id} label={<>{dateLabel(message)}<span>{message.briefing?.report?.title || ((ja ? "メールのブリーフィング" : zh ? "邮件简报" : "Email briefing"))}</span></>}>
         {renderMessage(message)}
       </HistoricalBriefing>) : null}
     </details> : null}

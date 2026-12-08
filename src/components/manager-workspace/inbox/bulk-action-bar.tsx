@@ -45,6 +45,7 @@ export function InboxBulkActionBar({
   muteAction,
   categories = [],
   onCategoryAction,
+  onMoveToFolder,
 }: {
   mailStatusFilter: MailStatus[];
   selectedCount: number;
@@ -65,7 +66,10 @@ export function InboxBulkActionBar({
   /** The categories a selection can be added to or removed from. */
   categories?: Array<{ id: string; name: string }>;
   onCategoryAction?: (action: "add_category" | "remove_category", labelId: string) => void;
+  /** Offered when every selected message is in one account that has folders or labels. */
+  onMoveToFolder?: () => void;
 }) {
+  const tFilters = useTranslations("inboxFilters");
   const target = contextActionsTarget ?? actionsTarget;
   const selected = selectedCount > 0;
   const tInbox = useTranslations("inbox");
@@ -137,12 +141,20 @@ export function InboxBulkActionBar({
               disabled={Boolean(busyAction)}
               icon={<ArrowDownUp size={14} />}
               label={tInbox("queues.move")}
-              items={moveActions.map((action) => ({
-                key: action.action,
-                label: tInbox(`classification.workflows.${action.destination}`),
-                className: "om-button om-button-secondary om-email-card-action",
-                onSelect: () => onAction(action.action),
-              }))}
+              items={[
+                ...moveActions.map((action) => ({
+                  key: action.action,
+                  label: tInbox(`classification.workflows.${action.destination}`),
+                  className: "om-button om-button-secondary om-email-card-action",
+                  onSelect: () => onAction(action.action),
+                })),
+                ...(onMoveToFolder ? [{
+                  key: "move-to-folder",
+                  label: tFilters("moveToFolder"),
+                  className: "om-button om-button-secondary om-email-card-action",
+                  onSelect: onMoveToFolder,
+                }] : []),
+              ]}
             />
           ) : null}
           {categoryMenu}

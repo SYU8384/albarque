@@ -150,11 +150,53 @@ describe("Graph mailbox actions", () => {
     expect(error.providerStatus).toBe(429);
   });
 
-  it("keeps Gmail to its existing actions", async () => {
-    const fetch = vi.fn();
+  it.each([
+    ["flag", ["STARRED"], []],
+    ["unflag", [], ["STARRED"]],
+    ["spam", ["SPAM"], ["INBOX"]],
+    ["not_spam", ["INBOX"], ["SPAM"]],
+    ["restore", ["INBOX"], ["TRASH", "SPAM"]],
+  ] as const)("carries %s to Gmail as label changes", async (action, addLabelIds, removeLabelIds) => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetch);
-    await expect((await createMailAdapter(gmail)).action({ id: "all", name: "Mail", role: "all" }, "g1", "flag"))
-      .rejects.toMatchObject({ status: 409 });
-    expect(fetch).not.toHaveBeenCalled();
+    await (await createMailAdapter(gmail)).action({ id: "all", name: "Mail", role: "all" }, "g1", action);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/g1/modify");
+    expect(JSON.parse(String(init.body))).toEqual({ addLabelIds, removeLabelIds });
+  });
+});
+
+describe("Moving mail to the mailbox's own folders", () => {
+  it("Outlook moves to the folder and returns the new id it gives the message", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ id: "AAMk-moved" }));
+    vi.stubGlobal("fetch", fetch);
+    const landed = await (await createMailAdapter(graph)).moveToFolder!(inbox, "AAMk/1=", { id: "folder-42", name: "Projects", role: "custom" });
+    expect(landed).toBe("AAMk-moved");
+    const [request] = requests(fetch);
+    expect(request.url).toBe("https://graph.microsoft.com/v1.0/me/messages/AAMk%2F1%3D/move");
+    expect(JSON.parse(String(request.body))).toEqual({ destinationId: "folder-42" });
+  });
+
+  it("Gmail adds the label and takes the message out of the inbox, keeping its id", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    const landed = await (await createMailAdapter(gmail)).moveToFolder!({ id: "all", name: "Mail", role: "all" }, "g-1", { id: "Label_9", name: "Receipts", role: "label" });
+    expect(landed).toBe("g-1");
+    const [request] = requests(fetch);
+    expect(request.url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/g-1/modify");
+    expect(JSON.parse(String(request.body))).toEqual({ addLabelIds: ["Label_9"], removeLabelIds: ["INBOX"] });
+  });
+
+  it("Gmail lists the user's own labels next to All mail, and no system labels", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ labels: [
+      { id: "INBOX", name: "INBOX", type: "system" },
+      { id: "Label_9", name: "Receipts", type: "user" },
+      { id: "Label_10", name: "Clients/Acme", type: "user" },
+    ] })));
+    await expect((await createMailAdapter(gmail)).folders()).resolves.toEqual([
+      { id: "all", name: "Mail", role: "all" },
+      { id: "Label_9", name: "Receipts", role: "label" },
+      { id: "Label_10", name: "Clients/Acme", role: "label" },
+    ]);
   });
 });

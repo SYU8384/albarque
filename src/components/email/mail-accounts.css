@@ -99,6 +99,9 @@
 .om-account-menu .om-button { width:100%; text-align:start; justify-content:flex-start; }
 .om-account-switch, .om-account-setup-options > div { display:flex; align-items:center; gap:8px; }
 .om-account-switch label { flex:1; }
+.om-account-display-name { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
+.om-account-display-name label { display:flex; flex-direction:column; gap:4px; flex:1; min-width:180px; }
+.om-account-display-name input { min-height:32px; }
 .om-account-help { position:relative; display:inline-flex; flex:none; }
 .om-account-help > button { width:28px; height:28px; border:1px solid var(--border); border-radius:50%; color:inherit; background:transparent; cursor:pointer; }
 .om-account-help [role=tooltip] { position:absolute; z-index:30; right:0; top:32px; width:min(270px,calc(100vw - 72px)); padding:10px; background:var(--surface,#fff); color:var(--text); border:1px solid var(--border); border-radius:7px; font-size:13px; box-shadow:0 4px 16px #0002; }

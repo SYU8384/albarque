@@ -15,7 +15,7 @@ export function SuggestionsPanel({ destination, children, additionalCount = 0 }:
   children?: ReactNode;
   additionalCount?: number;
 }) {
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const pathname = useClientPathname(usePathname());
   const params = useClientSearchParams(useSearchParams());
   const linkedReview = params.get("review") ?? params.get("proposal") ?? params.get("reply");

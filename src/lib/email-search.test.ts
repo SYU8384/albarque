@@ -30,3 +30,15 @@ describe("email search", () => {
     expect(normalizeInboxQuery({ q: "om-search-v2:bad" })).toBeNull();
   });
 });
+
+describe("folder condition", () => {
+  it("keeps a folder id through encoding, lowercased", () => {
+    const q = encodeEmailSearch({ text: "", folder: "00000000-0000-4000-8000-0000000000AB" });
+    expect(decodeEmailSearch(q)).toEqual({ structured: true, spec: { text: "", folder: "00000000-0000-4000-8000-0000000000ab" } });
+  });
+
+  it("rejects anything that is not a folder id", () => {
+    expect(normalizeEmailSearchSpec({ text: "", folder: "Projects" })).toBeNull();
+    expect(normalizeEmailSearchSpec({ text: "", folder: 42 })).toBeNull();
+  });
+});

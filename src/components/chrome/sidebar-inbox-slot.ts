@@ -57,8 +57,11 @@ export function useSidebarInboxClaimed() {
   }, () => claimed, () => false);
 }
 
-/** A mail status and category selection picked in the sidebar outside the Inbox page. */
-export type InboxSelectionRequest = { statuses: string[]; categories: string[] };
+/**
+ * A mail status and category selection picked in the sidebar outside the Inbox page. `q`, when
+ * present, replaces the Inbox search too (a mailbox folder is opened as a search).
+ */
+export type InboxSelectionRequest = { statuses: string[]; categories: string[]; q?: string };
 const selectionListeners = new Set<(request: InboxSelectionRequest) => void>();
 
 /** Hands a sidebar selection to the Inbox page when it is already loaded. Returns whether one took it. */

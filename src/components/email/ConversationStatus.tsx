@@ -16,7 +16,7 @@ export function ConversationStatus({ message, priority, children, explainOnDeman
  children?: ReactNode;
  explainOnDemand?: boolean;
 }) {
- const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
+ const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN", ja = interfaceLocale === "ja";
  const { reason } = message.triage;
  const status = mailStatusFor(message.triage);
  const tStatus = useTranslations("inbox.classification.workflows");

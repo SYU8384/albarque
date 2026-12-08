@@ -8,7 +8,7 @@ import { resolveAlbarqueCalendarColor, type SavedCalendarScheme } from "@/lib/ca
 /** Read the owner's saved scheme, never infer a color from the proposal's event kind. */
 export function CalendarProposalColor({ title, colorId }: { title: string; colorId?: string }) {
   const { workspaceOps } = useProductTransport();
-  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
+  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN", ja = interfaceLocale === "ja";
   const [saved, setSaved] = useState<SavedCalendarScheme>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);

@@ -40,6 +40,8 @@ import { inboxMessageDrafts, inboxDraftKind, inboxMessageDraft, fallbackUrgencyR
 import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ActionMenu } from "./action-menu";
+import { MoveToFolderDialog, moveTargets } from "./move-to-folder-dialog";
+import { useMailFolders } from "@/lib/mail-folders-client";
 import { EmailFormatEditor } from "./email-format-editor";
 import { savedReplyRecipientName } from "@/lib/email-saved-replies";
 import { SnoozeDialog } from "@/components/primitives/SnoozePicker";
@@ -302,6 +304,9 @@ export function EmailMessageCard({
   const tInbox = useTranslations("inbox");
   const tProject = useTranslations("projects");
   const tEmail = useTranslations("emailConversation");
+  const tInboxFilters = useTranslations("inboxFilters");
+  const mailFolders = useMailFolders();
+  const [moveFolderOpen, setMoveFolderOpen] = useState(false);
   const { email } = useProductTransport();
   const drawerCloseRef = useRef<HTMLButtonElement | null>(null);
   const drawerPreviousFocusRef = useRef<HTMLElement | null>(null);
@@ -1657,6 +1662,7 @@ export function EmailMessageCard({
       ) : null}
     </div>
   ) : null;
+  const folderTargets = message.direction === "outgoing" ? [] : moveTargets(mailFolders, [message.accountId]);
   const moveItems = actionModel.moveActions.map((action) => ({
     key: action.label,
     label: outcomeButtonLabel(action),
@@ -1832,6 +1838,12 @@ export function EmailMessageCard({
             className: "om-button om-button-secondary om-email-card-action",
             onSelect: () => navigateClient("/projects?email=" + encodeURIComponent(message.id)),
           },
+          ...(folderTargets.length ? [{
+            key: "move-to-folder",
+            label: tInboxFilters("moveToFolder"),
+            className: "om-button om-button-secondary om-email-card-action",
+            onSelect: () => setMoveFolderOpen(true),
+          }] : []),
           ...(message.direction === "outgoing" ? [] : [{
             key: "make-rule",
             label: tInbox("makeRuleFromEmail"),
@@ -1866,6 +1878,7 @@ export function EmailMessageCard({
         ]}
       />
       {isReadingPane && !sharedToolbar && !compactInboxLayout && responseActions}
+      {folderTargets.length ? <MoveToFolderDialog open={moveFolderOpen} accountId={message.accountId} messageIds={[message.id]} onClose={() => setMoveFolderOpen(false)} /> : null}
     </div>
   );
 

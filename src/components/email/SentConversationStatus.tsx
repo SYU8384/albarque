@@ -8,7 +8,7 @@ import { ConversationStatus } from "./ConversationStatus";
 import type { EmailTriageV2 } from "@/lib/types";
 export function SentConversationStatus({ draftId }: { draftId: string }) {
   const { emailTools } = useProductTransport();
- const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
+ const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN", ja = interfaceLocale === "ja";
  const [triage, setTriage] = useState<EmailTriageV2 | null>(null);
  useEffect(() => {
   const controller = new AbortController(); let revision = 0;

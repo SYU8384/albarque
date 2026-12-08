@@ -33,7 +33,8 @@ vi.mock("./mail-adapters", () => ({ createMailAdapter: async () => ({
 }) }));
 vi.mock("./email-connectors", () => ({ ensureEmailRoute: vi.fn() }));
 vi.mock("./email-inbound-routing", () => ({ routeInboundEmail: vi.fn() }));
-vi.mock("./email-gmail-archive", () => ({ closeMailRemovedFromOutlookInbox: m.closeRemoved }));
+vi.mock("./email-gmail-archive", () => ({ closeMailRemovedFromProviderInbox: m.closeRemoved }));
+vi.mock("./mail-notifications", () => ({ notifyNewMail: vi.fn() }));
 import { syncMailAccount } from "./mail-sync";
 
 beforeEach(() => {
@@ -44,19 +45,27 @@ beforeEach(() => {
 
 it("closes Needs action for known Outlook mail that left the Inbox, after the batch commits", async () => {
   await syncMailAccount("owner", "account");
-  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", ["stored-moved"], expect.anything());
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "graph", ["stored-moved"], expect.anything());
   const commitOrder = m.rpc.mock.invocationCallOrder[m.rpc.mock.calls.findIndex(([name]) => name === "om_commit_mail_batch")];
   expect(commitOrder).toBeLessThan(m.closeRemoved.mock.invocationCallOrder[0]);
 });
 
-it.each([
-  ["another Outlook folder", () => { m.role = "archive"; }],
-  ["an IMAP inbox", () => { m.transport = "imap_smtp"; }],
-  ["a Gmail mailbox", () => { m.transport = "gmail_api"; }],
-])("leaves removals from %s alone", async (_name, setup) => {
-  setup();
+it("leaves removals from another Outlook folder alone", async () => {
+  m.role = "archive";
   await syncMailAccount("owner", "account");
   expect(m.closeRemoved).not.toHaveBeenCalled();
+});
+
+it("closes Needs action for known IMAP mail that left INBOX", async () => {
+  m.transport = "imap_smtp";
+  await syncMailAccount("owner", "account");
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "imap_smtp", ["stored-moved"], expect.anything());
+});
+
+it("closes Needs action for known Gmail mail without the INBOX label", async () => {
+  m.transport = "gmail_api"; m.role = "all";
+  await syncMailAccount("owner", "account");
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "gmail_api", ["stored-kept", "stored-moved"], expect.anything());
 });
 
 it("closes nothing when the batch commit is rejected", async () => {

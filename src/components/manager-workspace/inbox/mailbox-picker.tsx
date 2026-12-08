@@ -26,8 +26,9 @@ export function InboxMailboxPicker({ view, disabled, onChange, onEmptyTrash }: {
   const [open, setOpen] = useState(false);
   const tSnooze = useTranslations("snooze");
   const tMute = useTranslations("mute");
+  const tViews = useTranslations("mailboxViews");
   const labelFor = (option: InboxMailbox) =>
-    option === "snoozed" ? tSnooze("view") : option === "muted" ? tMute("view") : inboxMailboxLabels[option];
+    option === "snoozed" ? tSnooze("view") : option === "muted" ? tMute("view") : tViews(option);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -50,12 +51,12 @@ export function InboxMailboxPicker({ view, disabled, onChange, onEmptyTrash }: {
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onKeyDown={event => { if (open && event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <button ref={trigger} type="button" className="om-button om-button-secondary om-inbox-mailbox-picker"
-        aria-label={`Mailbox view: ${labelFor(view)}`} aria-expanded={open} disabled={disabled}
+        aria-label={tViews("pickerLabel", { view: labelFor(view) })} aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(value => !value)}>
         {labelFor(view)} <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open ? (
-        <div className="om-inbox-mailbox-popover" role="group" aria-label="Mailbox views">
+        <div className="om-inbox-mailbox-popover" role="group" aria-label={tViews("views")}>
           {mailboxViews.map(option => (
             <button key={option} type="button" aria-current={option === view ? "true" : undefined}
               onClick={() => { close(); onChange(option); }}>
@@ -64,7 +65,7 @@ export function InboxMailboxPicker({ view, disabled, onChange, onEmptyTrash }: {
             </button>
           ))}
           {onEmptyTrash ? <button type="button" className="om-inbox-empty-trash"
-            onClick={() => { close(); onEmptyTrash(); }}>Empty trash</button> : null}
+            onClick={() => { close(); onEmptyTrash(); }}>{tViews("emptyTrash")}</button> : null}
         </div>
       ) : null}
     </div>

@@ -4,7 +4,7 @@ import styles from "./mailbox-panel.module.css";
 
 export function MailboxDate({ item, mailbox, full = false }: { item: PendingEmailDraft; mailbox: "drafts" | "sent"; full?: boolean }) {
   const locale = useLocale();
-  const zh = locale.startsWith("zh");
+  const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const value = mailbox === "drafts" ? item.createdAt : item.sentAt;
   const date = value ? new Date(value) : null;
   const confirmed = mailbox === "drafts" || item.state !== "delivery_unknown";

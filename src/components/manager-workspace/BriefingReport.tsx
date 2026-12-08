@@ -58,7 +58,7 @@ export function BriefingReport({ report, timeZone }: { report: EmailSummaryRepor
     setRequestedAction(kind ? { kind, requestId: ++requestId.current } : undefined);
   }
   const locale = useLocale();
-  const zh = locale.startsWith("zh");
+  const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const labels = zh ? { details: "显示详情", hideDetails: "隐藏详情", next: "下一步", open: "打开邮件", empty: "此分组暂无邮件", shown: "显示" } : { details: "Show details", hideDetails: "Hide details", next: "Next step", open: "Open email", empty: "No emails in this group", shown: "Showing" };
   const date = (value: string, time = false) => {
     const parsed = new Date(value);
@@ -76,7 +76,7 @@ export function BriefingReport({ report, timeZone }: { report: EmailSummaryRepor
       {group.topics ? group.topics.map(topic => <article className="manager-briefing-topic" key={topic.id}>
         <h4>{topic.title}</h4><ExpandableText text={topic.summary} showLabel={labels.details} hideLabel={labels.hideDetails} />
         <div className="manager-briefing-sources">{topic.sources?.map((source, index) => <a key={source.messageId} href={`/${locale}/inbox?message=${encodeURIComponent(source.messageId)}`} title={source.subject} aria-label={`${labels.open}: ${source.subject}`} onClick={event => { event.preventDefault(); openEmail(source.messageId); }}><span aria-hidden>[{index + 1}]</span><span role="tooltip" className="manager-briefing-source-tooltip">{source.subject}</span></a>)}</div>
-        {topic.actions?.filter(action => action.kind === "draft_reply" || action.kind === "review_draft").map(action => <button type="button" className="manager-briefing-topic-action" key={`${action.kind}:${action.messageId}`} onClick={() => openEmail(action.messageId, action.kind)}>{action.kind === "review_draft" ? (zh ? "查看草稿" : "Review draft") : (zh ? "起草回复" : "Draft reply")}</button>)}
+        {topic.actions?.filter(action => action.kind === "draft_reply" || action.kind === "review_draft").map(action => <button type="button" className="manager-briefing-topic-action" key={`${action.kind}:${action.messageId}`} onClick={() => openEmail(action.messageId, action.kind)}>{action.kind === "review_draft" ? ((ja ? "下書きを確認" : zh ? "查看草稿" : "Review draft")) : ((ja ? "返信を下書き" : zh ? "起草回复" : "Draft reply"))}</button>)}
       </article>) : null}
       {!group.topics && group.items.length === 0 ? <p className="manager-briefing-meta">{labels.empty}</p> : null}
       {!group.topics && group.items.map((item) => <article className="manager-briefing-item" key={item.id}>

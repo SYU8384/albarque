@@ -180,6 +180,14 @@ function registerSettingsBridge() {
     // openPath answers with an error message, or "" when the folder opened.
     return (await shell.openPath(dataDir)) === "";
   });
+  ipcMain.handle("albarque:badge:set", async (event, value) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    const count = Number.isInteger(value) && value > 0 ? Math.min(value, 9999) : 0;
+    // macOS Dock and Linux launchers show the number; Windows shows it in the tray tooltip.
+    app.setBadgeCount(count);
+    tray?.setToolTip(count ? `Albarque (${count} unread)` : "Albarque");
+    return count;
+  });
   ipcMain.handle("albarque:settings:set", async (event, value) => {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const patch = parseSettingsPatch(value);

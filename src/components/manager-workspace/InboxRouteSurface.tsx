@@ -14,6 +14,9 @@ import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchT
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
 import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
+import { ProviderFolderNav } from "./inbox/provider-folder-nav";
+import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
+import { folderSearchQuery, moveMessagesToFolder, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 import { onInboxSelectionRequest, setSidebarInboxClaimed, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
@@ -54,7 +57,7 @@ import { StandaloneMailboxPanel } from "./inbox/mailbox-panel";
 import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft, buildFallbackInboxItems, getMessageTriage } from "./inbox/inbox-fallback-projection";
 import { mailStatusAfterEmailCommand } from "@/lib/email-command-status";
 import { V2InboxFilters } from "./inbox/inbox-filters";
-import { InboxMailboxPicker, inboxMailboxLabels, type InboxMailbox } from "./inbox/mailbox-picker";
+import { InboxMailboxPicker, type InboxMailbox } from "./inbox/mailbox-picker";
 import { SnoozeDialog } from "@/components/primitives/SnoozePicker";
 import { adjacentConversationId, availableInboxShortcuts, inboxRowDomId, type InboxShortcutHandlers } from "./inbox/inbox-shortcuts";
 import { useInboxShortcuts } from "./inbox/use-inbox-shortcuts";
@@ -120,6 +123,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const mailLocale = useLocale();
   const tSnooze = useTranslations("snooze");
   const tMute = useTranslations("mute");
+  const tMailboxViews = useTranslations("mailboxViews");
   const mailChinese = mailLocale === "zh-CN";
   const mailingListLabel = localizedCopy(mailLocale, "Mailing lists", "邮件订阅", "メールリスト");
   const manager = useManagerWorkspace();
@@ -244,6 +248,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     string | null
   >(null);
   const [emptyingTrash, setEmptyingTrash] = useState(false);
+  const mailFolders = useMailFolders();
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
   const [emptyTrashBusy, setEmptyTrashBusy] = useState(false);
   const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
   const longPressTriggerRef = useRef<HTMLElement | null>(null);
@@ -261,7 +267,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   // "Search all of <address>": runs only on click, under the local search results.
   const wholeMailboxSearch = useMailboxSearch(searchQuery.trim(), (accountId, query) => mailApi.search(accountId, query),
     () => announceChange("emailConversation"));
-  const mailboxSearchTargets = searchQuery.trim() && !snoozedView && !mutedView && mailAccounts.enabled
+  // A folder view lists mail already here; searching the whole mailbox only applies to typed searches.
+  const mailboxSearchTargets = searchQuery.trim() && !searchFolderId(searchQuery) && !snoozedView && !mutedView && mailAccounts.enabled
     ? mailboxSearchAccounts(mailAccounts.accounts, mailAccountFilter) : [];
   const initialInboxQuery: InboxQuery = {
     ...inboxAccountScope(mailAccountFilter),
@@ -968,15 +975,26 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   // A status or category picked in the sidebar from another page or mailbox opens the Inbox on it.
   const updateChipSelectionsRef = useRef(updateChipSelections);
   updateChipSelectionsRef.current = updateChipSelections;
-  useEffect(() => onInboxSelectionRequest(({ statuses, categories }) => {
+  useEffect(() => onInboxSelectionRequest(({ statuses, categories, q }) => {
     updateChipSelectionsRef.current(statuses, categories);
+    if (q !== undefined) {
+      setSearchInput(q);
+      setSearchQuery(q);
+    }
   }), []);
+  /** Lists one of the mailbox's own folders or labels, across every mail status; null goes back. */
+  const openProviderFolder = (folderId: string | null) => {
+    if (folderId) updateChipSelections([], []);
+    const q = folderId ? folderSearchQuery(folderId) : "";
+    setSearchInput(q);
+    setSearchQuery(q);
+  };
   /** A dragged row carries the whole selection when it is part of it, otherwise only itself. */
   const startMessageDrag = (message: InboxMessageListItem, event: React.DragEvent<HTMLElement>) => {
     const ids = isBulkMessageSelected(message.id) && bulkSelection.mode === "ids" && bulkSelection.ids.size > 0
       ? Array.from(bulkSelection.ids) : [message.id];
     event.dataTransfer.setData(INBOX_MESSAGE_DRAG_TYPE, JSON.stringify(ids));
-    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.effectAllowed = "copyMove";
   };
   function openCategoryManager(returnFocusTarget: HTMLButtonElement, manageCategory?: string) {
     manageCategoriesButtonRef.current = returnFocusTarget;
@@ -995,6 +1013,16 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       state: null,
     });
   }
+  const moveDroppedMessagesToFolder = async (folder: MailFolderSummary, messageIds: string[]) => {
+    const outcome = await moveMessagesToFolder(folder.id, messageIds.slice(0, 200));
+    if (!outcome.ok) {
+      toast({ tone: "error", body: outcome.error ?? tInboxFilters("moveFailed"), durationMs: 6000 });
+      return;
+    }
+    toast({ tone: "success", body: tInboxFilters("movedToFolder", { count: outcome.value.moved, name: folder.name }), durationMs: 4000 });
+    clearInboxCache();
+    void loadInbox({ background: true });
+  };
   const addDroppedMessagesToCategory = async (label: EmailLabelWithCounts, messageIds: string[]) => {
     try {
       const result = await mailMessages.runBulkMessageAction({ action: "add_category", messageIds: messageIds.slice(0, 100), labelId: label.id });
@@ -1015,6 +1043,10 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     bulkSelectedMessages.every(canToggleInboxMute)
     ? bulkSelectedMessages.every(message => message.mutedAt) ? "unmute" as const : "mute" as const
     : undefined;
+  // Move to folder: the selection must sit in one account that has folders or labels.
+  const bulkFolderAccount = bulkSelectedMessages.length > 0 && bulkSelection.mode === "ids" && bulkSelectedMessages.length === bulkSelection.ids.size &&
+    moveTargets(mailFolders, bulkSelectedMessages.map(message => message.accountId)).length > 0
+    ? bulkSelectedMessages[0].accountId : undefined;
   const selectedMessageId = selectedInboxMessageId;
   const visibleSelectedMessage =
     visibleMessages.find((message) => message.id === selectedMessageId) ?? null;
@@ -2057,7 +2089,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
               mailboxFilters={mailboxFilters}
               mailboxFilterCount={Number(Boolean(mailboxAccount)) + Number(Boolean(mailboxRange.since))}
               phoneFilterCount={statusSelection.length + categoryFilter.length + Number(flaggedOnly) + Number(unreadOnly) + Number(sortOrder !== "newest") + Number(mailAccountFilter.length > 0)}
-              mailboxLabel={snoozedView ? tSnooze("view") : mutedView ? tMute("view") : inboxMailboxLabels[mailboxView]}
+              mailboxLabel={snoozedView ? tSnooze("view") : mutedView ? tMute("view") : tMailboxViews(mailboxView as Exclude<InboxMailbox, "snoozed" | "muted">)}
               advancedSearchRef={!outboundView ? setAdvancedSearchTarget : undefined}
               // Every mailbox uses the same toolbar, so switching mailboxes never moves a control.
               directAdvancedSearch
@@ -2169,6 +2201,19 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           pendingPinIds={pendingCategoryPinIds}
           onPin={label => void toggleCategoryPin(label)}
           onDropMessages={(label, ids) => void addDroppedMessagesToCategory(label, ids)}
+        />, sidebarFolders) : null}
+        {bulkFolderAccount ? <MoveToFolderDialog open={bulkMoveOpen} accountId={bulkFolderAccount}
+          messageIds={bulkSelection.mode === "ids" ? Array.from(bulkSelection.ids) : []}
+          onClose={() => setBulkMoveOpen(false)}
+          onMoved={() => {
+            setBulkSelection({ mode: "ids", ids: new Set() });
+            clearInboxCache();
+            void loadInbox({ background: true });
+          }} /> : null}
+        {sidebarFolders ? createPortal(<ProviderFolderNav
+          activeFolderId={searchFolderId(searchQuery)}
+          onPick={openProviderFolder}
+          onDropMessages={(folder, ids) => void moveDroppedMessagesToFolder(folder, ids)}
         />, sidebarFolders) : null}
         {!showInboxShell && !outboundView && setupVisibleMessages.length === 0 ? (
           <EmptyState
@@ -2294,6 +2339,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                           actionsTarget={messageToolbar}
                           contextActionsTarget={contextPosition && longPressMessage && isBulkMessageSelected(longPressMessage.id) && selectedBulkCount > 1
                             ? contextBulkToolbar : null}
+                          onMoveToFolder={bulkFolderAccount ? () => setBulkMoveOpen(true) : undefined}
                           onSelectAllMatching={toggleAllMatchingMessages}
                           onClear={() => {
                             modifierSelectionStarted.current = false;

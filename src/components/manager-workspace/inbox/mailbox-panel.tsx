@@ -91,7 +91,7 @@ export function StandaloneMailboxPanel({
   const senderInitialized = useRef(false);
   const contextAccountRef = useRef(accountId);
   contextAccountRef.current = accountId;
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const tSend = useTranslations("emailSend");
   const suggestionDialog = useRef<HTMLDialogElement>(null);
   const backToItemLabel = localizedCopy(interfaceLocale, "Back to item", "返回事项", "項目に戻る");
@@ -111,7 +111,7 @@ export function StandaloneMailboxPanel({
   const activeDraftRef = useRef(draft);
   activeDraftRef.current = draft;
   const [checkingSendStatus, setCheckingSendStatus] = useState(false);
-  const sendBlocked = draft ? !emailDeliveryStatus(draft.state, zh).canSend : false;
+  const sendBlocked = draft ? !emailDeliveryStatus(draft.state, interfaceLocale).canSend : false;
   const defaultSender = resolveNewMailSender(initialSenderScope.current.selectedAccountIds,
     initialSenderScope.current.primaryAccountId ?? mailAccounts.primaryAccountId, mailAccounts.accounts);
   useEffect(() => {
@@ -283,7 +283,7 @@ export function StandaloneMailboxPanel({
 
   async function leaveEditor() {
     if (busy || sending || savingDraft || attachmentPending.current || sendPending.current) return false;
-    if (mode === "compose" && safety.recovery) { setError(zh ? "请先恢复或放弃上次编辑的副本。" : "Restore or discard the previous draft copy first."); return false; }
+    if (mode === "compose" && safety.recovery) { setError((ja ? "先に前回の下書きのコピーを復元するか破棄してください。" : zh ? "请先恢复或放弃上次编辑的副本。" : "Restore or discard the previous draft copy first.")); return false; }
     if (mode !== "compose" || sendBlocked) return true;
     const recipients = flushRecipients();
     if (!recipients) return false;
@@ -446,7 +446,7 @@ export function StandaloneMailboxPanel({
     if (sendBlocked) return null;
     const owner = mailboxOwnerRef.current;
     if (mailAccounts.enabled && !accountId && !smtpIdentityId) {
-      setError(zh ? "请选择可用的发件邮箱。若原邮箱已断开或暂停，请先到设置中恢复连接。" : "Choose an available sending account. Reconnect or enable the original account in Settings if needed.");
+      setError((ja ? "利用できる送信アカウントを選んでください。必要なら設定で元のアカウントを再接続するか有効にしてください。" : zh ? "请选择可用的发件邮箱。若原邮箱已断开或暂停，请先到设置中恢复连接。" : "Choose an available sending account. Reconnect or enable the original account in Settings if needed."));
       return null;
     }
     if (!flushRecipients()) return null;
@@ -548,7 +548,7 @@ export function StandaloneMailboxPanel({
   async function send(when?: string) {
     if (sendPending.current || attachmentPending.current || sendBlocked) return;
     if (when && (!Number.isFinite(Date.parse(when)) || Date.parse(when) <= Date.now() + 10000)) {
-      setError(zh ? "请选择至少十秒后的发送时间。" : "Choose a send time at least ten seconds from now.");
+      setError((ja ? "10秒以上先の送信時刻を選んでください。" : zh ? "请选择至少十秒后的发送时间。" : "Choose a send time at least ten seconds from now."));
       return;
     }
     sendPending.current = true;
@@ -615,7 +615,7 @@ export function StandaloneMailboxPanel({
       cacheMailboxDraft(owner.userId, latest);
       setError(null);
     } catch {
-      if (owner.active && activeDraftRef.current?.id === draft.id) setError(zh ? "暂时无法确认发送结果，请先检查原邮箱的已发送文件夹，请勿重复发送。" : "Could not confirm the send result. Check Sent in the original mailbox; do not resend.");
+      if (owner.active && activeDraftRef.current?.id === draft.id) setError((ja ? "送信結果を確認できませんでした。元のメールボックスの送信済みを確認してください。再送信はしないでください。" : zh ? "暂时无法确认发送结果，请先检查原邮箱的已发送文件夹，请勿重复发送。" : "Could not confirm the send result. Check Sent in the original mailbox; do not resend."));
     } finally { statusRefreshPending.current = false; setCheckingSendStatus(false); }
   }
 
@@ -656,7 +656,7 @@ export function StandaloneMailboxPanel({
         if (owner.active && latest) setSelectedSentMessage(current => current?.id === latest.id ? latest : current);
       }
     } catch {
-      if (owner.active) setError(zh ? "无法刷新邮件状态，请稍后重试。" : "Could not refresh mail status. Try again shortly.");
+      if (owner.active) setError((ja ? "メールの状態を更新できませんでした。少し待ってからもう一度お試しください。" : zh ? "无法刷新邮件状态，请稍后重试。" : "Could not refresh mail status. Try again shortly."));
     } finally { setCheckingSendStatus(false); }
   }
 
@@ -690,7 +690,7 @@ export function StandaloneMailboxPanel({
               aria-current={inline && (draft?.id === item.id || selectedSentMessage?.id === item.id) ? "true" : undefined}
             >
               <span className={styles.meta}>
-                <span className={styles.recipient} title={(item.toEmails ?? [item.toEmail]).join(", ")}>{item.toEmail || (zh ? "无收件人" : "No recipient")}</span>
+                <span className={styles.recipient} title={(item.toEmails ?? [item.toEmail]).join(", ")}>{item.toEmail || ((ja ? "宛先なし" : zh ? "无收件人" : "No recipient"))}</span>
                 <MailboxDate item={item} mailbox={mailbox} />
               </span>
               <span className={styles.subjectLine}>
@@ -714,8 +714,8 @@ export function StandaloneMailboxPanel({
               <button
                 type="button"
                 className={styles.deleteDraft}
-                title={zh ? "删除草稿" : "Delete draft"}
-                aria-label={`${zh ? "删除草稿" : "Delete draft"} ${item.subject || "(no subject)"}`}
+                title={(ja ? "下書きを削除" : zh ? "删除草稿" : "Delete draft")}
+                aria-label={`${(ja ? "下書きを削除" : zh ? "删除草稿" : "Delete draft")} ${item.subject || "(no subject)"}`}
                 onClick={() => void deleteDraft(item)}
               >
                 <Trash2 size={16} aria-hidden="true" />
@@ -852,7 +852,7 @@ export function StandaloneMailboxPanel({
                 suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder="Name or email address" /></div>
               <div hidden={!bccVisible}><RecipientInput label="Bcc" recipients={bccRecipients} onChange={setBccRecipients} flushRef={bccFlushRef}
                 suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder="Name or email address" /></div>
-              {mailAccounts.enabled && draft && !draft.accountId && !draft.smtpIdentityId ? <p role="status">{zh ? `请关联原发件邮箱 ${draft.senderEmail ?? draft.fromEmail}。如果没有可选邮箱，请先在设置中连接并启用该邮箱。` : `Link the original sending account ${draft.senderEmail ?? draft.fromEmail}. If none is available, connect and enable it in Settings.`}</p> : null}
+              {mailAccounts.enabled && draft && !draft.accountId && !draft.smtpIdentityId ? <p role="status">{(ja ? `元の送信アカウント ${draft.senderEmail ?? draft.fromEmail} を関連付けてください。選べるアカウントがない場合は、設定で接続して有効にしてください。` : zh ? `请关联原发件邮箱 ${draft.senderEmail ?? draft.fromEmail}。如果没有可选邮箱，请先在设置中连接并启用该邮箱。` : `Link the original sending account ${draft.senderEmail ?? draft.fromEmail}. If none is available, connect and enable it in Settings.`)}</p> : null}
               {mailAccounts.enabled && !draft && !accountId && !smtpIdentityId ? <p role="status">{mailAccounts.loaded === false
                 ? ((interfaceLocale === "ja" ? "送信アカウントを読み込み中…" : zh ? "正在加载发件邮箱…" : "Loading sending accounts…"))
                 : mailAccounts.error

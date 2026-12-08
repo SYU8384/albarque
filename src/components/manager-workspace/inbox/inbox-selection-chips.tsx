@@ -30,7 +30,7 @@ export function InboxSelectionChips({ statuses, categories, labels, counts, open
   const categoryRail = useRef<HTMLDivElement>(null);
   const categoryStrip = useRef<HTMLDivElement>(null);
   const categoryChips = useRef<HTMLDivElement>(null);
-  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
+  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN", ja = interfaceLocale === "ja";
   const t = useTranslations("inbox.queues");
   const statusCopy = useTranslations("inbox.classification.workflows");
   const filterCopy = useTranslations("inboxFilters");
@@ -54,14 +54,14 @@ export function InboxSelectionChips({ statuses, categories, labels, counts, open
   function chip(value: string, label: string, count: number | undefined, selections: string[], activate: () => void, prefetch: () => void, limit?: number, unread?: number) {
     const included = selections.includes(value);
     const excluded = selections.includes("!" + value);
-    const state = included ? (zh ? "已包含，点击排除" : "included, activate to exclude")
-      : excluded ? (zh ? "已排除，点击清除" : "excluded, activate to clear")
-        : (zh ? "未选择，点击包含" : "neutral, activate to include");
+    const state = included ? ((ja ? "含める、押すと除外" : zh ? "已包含，点击排除" : "included, activate to exclude"))
+      : excluded ? ((ja ? "除外、押すと解除" : zh ? "已排除，点击清除" : "excluded, activate to clear"))
+        : ((ja ? "未選択、押すと含める" : zh ? "未选择，点击包含" : "neutral, activate to include"));
     const atLimit = limit !== undefined && selections.length >= limit && !included && !excluded;
     return <button key={value} type="button" className={`${styles.chip} om-filter-chip` + (included || excluded ? " active" : "")}
       data-selection={included ? "include" : excluded ? "exclude" : "neutral"}
       aria-label={label} aria-description={`${state}. ${count === undefined ? t("loading") : unread === undefined ? t("unreadCount", { count }) : t("openCount", { open: count, unread })}`} aria-pressed={included ? true : excluded ? "mixed" : false} disabled={atLimit}
-      title={atLimit ? (zh ? "分类筛选已达上限" : "Category selection limit reached") : undefined}
+      title={atLimit ? ((ja ? "カテゴリの選択数が上限に達しました" : zh ? "分类筛选已达上限" : "Category selection limit reached")) : undefined}
       onClick={activate} onPointerEnter={atLimit ? undefined : prefetch} onFocus={atLimit ? undefined : prefetch}>
       <span className={styles.selectionMarker} aria-hidden="true">{included ? "+" : excluded ? "−" : ""}</span>
       {label}

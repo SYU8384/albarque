@@ -15,7 +15,7 @@ export function CalendarDeleteAction({ eventId, title, locale, onDelete, onDelet
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
-  const zh = locale === "zh-CN";
+  const zh = locale === "zh-CN", ja = locale === "ja";
   const close = useCallback(() => { if (!pending.current) setOpen(false); }, []);
 
   async function confirmDelete() {

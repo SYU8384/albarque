@@ -5303,6 +5303,13 @@ h3 {
 .om-inbox-folder-pin.is-pinned { opacity: 1; }
 .om-inbox-folder-filter.om-input { min-height: 28px; margin: 2px 0 4px; padding: 2px var(--space-2); font-size: var(--text-sm); }
 .om-inbox-folder-empty { margin: 0; padding: 2px var(--space-2); color: var(--muted); font-size: var(--text-xs); }
+/* The mailbox's own folders and labels, under Categories; one block per account when there are several. */
+.om-provider-folders { margin-top: var(--space-3); }
+.om-provider-folder-account { display: flex; flex-direction: column; gap: 1px; }
+.om-provider-folder-account + .om-provider-folder-account { margin-top: var(--space-2); }
+.om-provider-folder-account-name { margin: 0; padding: 2px var(--space-2) 2px calc(var(--space-2) + 14px); overflow: hidden; color: var(--muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.om-sidebar-mail .om-provider-folders { margin-top: var(--space-3); }
+.om-sidebar-mail .om-provider-folder-account-name { padding-left: calc(var(--space-3) + 18px + var(--space-2)); }
 .om-inbox-folder-more { display: flex; align-items: center; justify-content: flex-start; min-height: 26px; padding: 2px var(--space-2) 2px calc(var(--space-2) + 14px); border: 0; border-radius: var(--radius-sm); background: transparent; font: inherit; font-size: var(--text-xs); font-weight: 600; color: var(--muted); cursor: pointer; }
 .om-inbox-folder-more:hover { background: var(--panel-soft); color: var(--ink); }
 

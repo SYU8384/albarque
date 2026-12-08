@@ -23,7 +23,7 @@ export function ChatEmailMessage({ body, ownerId, sourceKey, busy = false, onRev
 }
 
 function EmailCard({ text, ownerId, sourceKey, busy, onRevise }: Omit<Props, "body"> & { text: string; busy: boolean }) {
-  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN";
+  const interfaceLocale = useLocale(), zh = interfaceLocale === "zh-CN", ja = interfaceLocale === "ja";
   const editor = useChatEmailEditor(text, ownerId, sourceKey);
   const details = useRef<HTMLDetailsElement>(null);
   const formId = useId();
@@ -61,7 +61,7 @@ function EmailCard({ text, ownerId, sourceKey, busy, onRevise }: Omit<Props, "bo
     <footer>
       {editor.editing ? <><button type="button" className="chat-email-save" disabled={!canSave} onClick={() => void editor.save()}>{editor.saving ? ((interfaceLocale === "ja" ? "保存中…" : zh ? "正在保存…" : "Saving…")) : editor.saved && !editor.dirty ? savedText : editor.saved ? ((interfaceLocale === "ja" ? "変更を保存" : zh ? "保存更改" : "Save changes")) : ((interfaceLocale === "ja" ? "受信トレイの下書きに保存" : zh ? "保存到收件箱草稿" : "Save to Inbox drafts"))}</button><button type="button" disabled={editor.saving} onClick={() => editor.setEditing(false)}>{(interfaceLocale === "ja" ? "編集完了" : zh ? "完成编辑" : "Done editing")}</button></> : <button type="button" onClick={beginEdit}><Pencil size={14} aria-hidden />{(interfaceLocale === "ja" ? "編集" : zh ? "编辑" : "Edit")}</button>}
       {editor.saved ? <Link href="/inbox?mailbox=drafts" prefetch={false} onClick={event => { event.preventDefault(); navigateClient("/inbox?mailbox=drafts"); }}>{(interfaceLocale === "ja" ? "受信トレイで確認" : zh ? "在收件箱中审核" : "Review in Inbox")}</Link> : null}
-      {!editor.editing ? <><button type="button" onClick={() => void copy()}><Copy size={14} aria-hidden />{(interfaceLocale === "ja" ? "コピー" : zh ? "复制" : "Copy")}</button>{onRevise ? <><button type="button" disabled={busy} onClick={() => revise(zh ? "请精简这封邮件，保留原意和原语言。" : "Shorten this email draft, keeping its meaning and language.")}>{(interfaceLocale === "ja" ? "短縮" : zh ? "精简" : "Shorten")}</button><button type="button" disabled={busy} onClick={() => revise(zh ? "请帮我调整这封邮件的语气。先询问我希望使用什么语气。" : "Help me adjust this email draft's tone. Ask which tone I want first.")}>{(interfaceLocale === "ja" ? "トーンを調整" : zh ? "调整语气" : "Adjust tone")}</button></> : null}</> : null}
+      {!editor.editing ? <><button type="button" onClick={() => void copy()}><Copy size={14} aria-hidden />{(interfaceLocale === "ja" ? "コピー" : zh ? "复制" : "Copy")}</button>{onRevise ? <><button type="button" disabled={busy} onClick={() => revise((ja ? "このメールの下書きを、意味と言語を保ったまま短くしてください。" : zh ? "请精简这封邮件，保留原意和原语言。" : "Shorten this email draft, keeping its meaning and language."))}>{(interfaceLocale === "ja" ? "短縮" : zh ? "精简" : "Shorten")}</button><button type="button" disabled={busy} onClick={() => revise((ja ? "このメールの下書きのトーンを調整してください。まず、どのトーンにしたいか聞いてください。" : zh ? "请帮我调整这封邮件的语气。先询问我希望使用什么语气。" : "Help me adjust this email draft's tone. Ask which tone I want first."))}>{(interfaceLocale === "ja" ? "トーンを調整" : zh ? "调整语气" : "Adjust tone")}</button></> : null}</> : null}
       {copyState !== "idle" ? <span role="status">{copyState === "copied" ? ((interfaceLocale === "ja" ? "コピーしました" : zh ? "已复制" : "Copied")) : ((interfaceLocale === "ja" ? "コピーできませんでした。下書きを展開してテキストを選択してください。" : zh ? "复制失败，请展开后手动复制。" : "Could not copy. Expand the draft to select its text."))}</span> : null}
     </footer>
   </section>;

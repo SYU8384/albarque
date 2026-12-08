@@ -120,6 +120,12 @@ describe.each(adapters)("the $name sender contract", ({ make, transport }) => {
 describe("mailbox account sender", () => {
   const sender = () => mailAccountSender({ userId: "alice", account, fromEmail: "alias@example.org" });
 
+  it("puts the account's name beside the address in From", async () => {
+    fakes.claimLease.mockResolvedValueOnce({ account: { ...account, display_name: "Alice Example" }, leaseId: "lease" });
+    await sender().send(message(), hooks());
+    expect(fakes.adapterSend).toHaveBeenCalledWith(expect.objectContaining({ fromName: "Alice Example" }), expect.any(Function));
+  });
+
   it("sends from the chosen address with the original thread and returns an account-scoped receipt", async () => {
     const ical = { method: "REPLY" as const, content: "BEGIN:VCALENDAR" };
     const receipt = await sender().send(message({ kind: "forward", icalEvent: ical }), hooks());
@@ -127,7 +133,7 @@ describe("mailbox account sender", () => {
     expect(fakes.adapterSend).toHaveBeenCalledWith({
       highPriority: true, to: ["customer@example.net", "second@example.net"], cc: ["cc@example.net"], bcc: ["bcc@example.net"],
       subject: "Re: Hours", text: "Thursday works.", html: "<p>Thursday works.</p>", attachments: message().attachments,
-      inReplyTo: "<question@example.net>", references: ["<root@example.net>"], icalEvent: ical,
+      inReplyTo: "<question@example.net>", references: ["<root@example.net>"], icalEvent: ical, fromName: null,
     }, expect.any(Function));
     expect(receipt).toEqual({ providerMessageId: accountSendReceipt(mailbox, "native-id") });
     expect(fakes.adapterClose).toHaveBeenCalledOnce();

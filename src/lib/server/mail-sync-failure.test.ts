@@ -5,7 +5,8 @@ vi.mock("./mail-adapters", () => ({ createMailAdapter: mocks.createAdapter }));
 vi.mock("./email-connectors", () => ({ ensureEmailRoute: vi.fn() }));
 vi.mock("./email-inbound-routing", () => ({ routeInboundEmail: vi.fn() }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => ({ from: () => {
-  const chain = { select: () => chain, eq: () => chain, not: () => chain, order: () => chain, limit: async () => ({ data: [{ id: "folder", provider_id: "all", name: "Mail", role: "all", cursor: {} }], error: null }), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve) };return chain;
+  let columns = "";
+  const chain = { select: (value: string) => { columns = value; return chain; }, eq: () => chain, not: () => chain, order: () => chain, limit: () => chain, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: columns === "*" ? [{ id: "folder", provider_id: "all", name: "Mail", role: "all", cursor: {} }] : [], error: null }).then(resolve) };return chain;
 } }) }));
 import { syncMailAccount } from "./mail-sync";
 import { MailAccountError } from "./mail-accounts";

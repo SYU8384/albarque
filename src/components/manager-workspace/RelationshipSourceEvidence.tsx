@@ -39,7 +39,7 @@ export function RelationshipSourceEvidence({ sources, fields, excerpts, onOpenEm
   onOpenEmail: (id: string) => void;
 }) {
   const locale = useLocale();
-  const zh = locale.startsWith("zh");
+  const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const grouped = groupProposalEvidence(sources, fields);
   const quoteKey = (text: string) => text.trim().replace(/\s+/g, " ");
@@ -53,14 +53,14 @@ export function RelationshipSourceEvidence({ sources, fields, excerpts, onOpenEm
   const otherSources = grouped.sources.map(group => group.source).filter(source => !usedSources.has(source.id));
 
   const renderSource = (source: ProposalSource) => {
-    const title = source.subject || source.label || (zh ? "来源邮件" : "Source email");
+    const title = source.subject || source.label || ((ja ? "元のメール" : zh ? "来源邮件" : "Source email"));
     const received = source.receivedAt ? Date.parse(source.receivedAt) : NaN;
     const metadata = [source.senderIdentity, Number.isFinite(received) ? dateFormatter.format(received) : null].filter(Boolean).join(" · ");
     return source.emailMessageId ? (
       <button key={source.id} className="om-button om-button-quiet relationship-evidence-link" type="button" onClick={() => onOpenEmail(source.emailMessageId!)}>
         <Mail size={15} aria-hidden="true" />
         <span>{title}{metadata ? <small className="relationship-evidence-meta">{metadata}</small> : null}</span>
-        <span className="quiet">{zh ? "打开邮件" : "Open email"}</span>
+        <span className="quiet">{(ja ? "メールを開く" : zh ? "打开邮件" : "Open email")}</span>
       </button>
     ) : source.sourceKey.startsWith("memory:") && source.sourceId ? (
       <a key={source.id} href={`/knowledge?view=memory&memoryView=review&memoryEntry=${encodeURIComponent(source.sourceId)}`}>{title}</a>
@@ -78,7 +78,7 @@ export function RelationshipSourceEvidence({ sources, fields, excerpts, onOpenEm
       return <article className="relationship-evidence-claim" key={evidence.id}>
         <p><strong>{label}</strong>{value ? <> · {value}</> : null}</p>
         {evidence.excerpt.trim() ? <blockquote>{evidence.excerpt}</blockquote> : null}
-        {fieldSources.length ? fieldSources.map(renderSource) : <p className="quiet">{zh ? "此证据未关联来源。" : "No source link is recorded for this claim."}</p>}
+        {fieldSources.length ? fieldSources.map(renderSource) : <p className="quiet">{(ja ? "この内容には情報源のリンクが記録されていません。" : zh ? "此证据未关联来源。" : "No source link is recorded for this claim.")}</p>}
       </article>;
     })}
     {otherSources.length ? <section className="relationship-evidence-claim" aria-label={(locale === "ja" ? "関連ソース" : zh ? "相关来源" : "Related sources")}>

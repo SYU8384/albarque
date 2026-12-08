@@ -1,4 +1,14 @@
 {
+  "mailboxViews": {
+    "inbox": "收件箱",
+    "drafts": "草稿",
+    "sent": "已发送",
+    "spam": "垃圾邮件",
+    "trash": "垃圾箱",
+    "emptyTrash": "清空垃圾箱",
+    "pickerLabel": "邮箱视图：{view}",
+    "views": "邮箱视图"
+  },
   "mute": {
     "mute": "静音",
     "unmute": "取消静音",
@@ -54,6 +64,12 @@
     "failed": "无法搜索 {address}，请重试。"
   },
   "inboxFilters": {
+    "folders": "文件夹",
+    "providerFolderHint": "显示此文件夹中的邮件。将邮件拖到这里即可移入。",
+    "moveToFolder": "移到文件夹",
+    "movedToFolder": "已将 {count} 封邮件移到 {name}",
+    "moveFailed": "邮件未能移动，请重试。",
+    "folderSearch": "文件夹",
     "mailStatus": "邮件状态",
     "showAllCategories": "显示全部 {count} 个分类",
     "showFewerCategories": "收起",

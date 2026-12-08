@@ -9,7 +9,7 @@ const DraftPreview = lazy(() => import("./BriefingEmailPanel"));
 
 /** Email references retain the current route and the panel that opened them. */
 export function EmailPreviewLink({ messageId, children, reviewDraft = false, className }: { messageId: string; children: ReactNode; reviewDraft?: boolean; className?: string }) {
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const [open, setOpen] = useState(false);
   const [requestedAction, setRequestedAction] = useState<{ kind: "review_draft"; requestId: number }>();
   const close = useCallback(() => setOpen(false), []);

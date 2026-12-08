@@ -14,7 +14,7 @@ export function SuggestionIdentityReview({group, onDecided, onOpenEmail, onRefre
   onDecided: (proposalId: string) => void | Promise<void>;
 }) {
   const { proposals } = useProductTransport();
-  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh");
+  const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const inFlight = useRef(false),active=useRef(true);
   useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
@@ -46,7 +46,7 @@ export function SuggestionIdentityReview({group, onDecided, onOpenEmail, onRefre
         <h4>{String(value?.label??member.title)}</h4>
         {value?.localizedLabels && typeof value.localizedLabels==="object" ? <p>{Object.values(value.localizedLabels).filter((name):name is string=>typeof name==="string"&&name!==value.label).join(" · ")}</p> : null}
         {value ? <dl className="relationship-review-details">{Object.entries(value).filter(([key,v]) => ["email","organization","relationshipSummary","notes","title","startsAt","endsAt","dueAt","location"].includes(key) && typeof v === "string" && v && !shown.has(v.trim()) && !!shown.add(v.trim())).map(([key,v]) => <Fragment key={key}><dt>{({label:zh?"姓名":"Name",email:zh?"邮箱":"Email",organization:zh?"机构":"Organization",relationshipSummary:zh?"关系背景":"Context",notes:zh?"证据与备注":"Evidence and notes",title:zh?"标题":"Title",startsAt:zh?"开始":"Start",endsAt:zh?"结束":"End",dueAt:zh?"截止":"Due",location:zh?"地点":"Location"} as Record<string,string>)[key]}</dt><dd>{String(v)}</dd></Fragment>)}</dl> : null}
-        {member.description?.sources?.length ? <p className="quiet">{zh ? "来源数量：" : "Sources: "}{member.description.sources.length}</p> : null}
+        {member.description?.sources?.length ? <p className="quiet">{(ja ? "情報源：" : zh ? "来源数量：" : "Sources: ")}{member.description.sources.length}</p> : null}
       </article>;
     })}
     {showSources&&sources.length?<div><h4>{(interfaceLocale === "ja" ? "ソース" : zh?"来源":"Sources")}</h4>{sources.map(s=><p key={s.sourceKey}>{s.emailMessageId&&onOpenEmail?<button className="om-button om-button-ghost" onClick={()=>onOpenEmail(s.emailMessageId!)}>{s.label}</button>:s.sourceKey.startsWith("memory:")?<a href={`/knowledge?view=memory&memoryView=review&memoryEntry=${encodeURIComponent(s.sourceId)}`}>{s.label}</a>:s.label}</p>)}{evidence.map(q=><blockquote key={q}>{q}</blockquote>)}</div>:null}

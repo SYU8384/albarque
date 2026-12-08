@@ -174,62 +174,70 @@ it("skips a delayed read mirror if the message became unread while waiting for t
   expect(mocks.release).toHaveBeenCalledWith(mocks.account, "lease");
 });
 
-function useGraphAccount() {
+function setGraphAccount() {
   mocks.account = { id: "account", provider: "outlook", transport: "graph", enabled: true, sync_actions: true };
   mocks.mapping = { provider_id: "graph-id", removed: false, email_account_folders: { provider_id: "inbox-id", name: "Inbox", role: "inbox" } };
 }
 
-it.each(["flag", "unflag", "spam", "not_spam", "restore"] as const)("keeps %s local for Gmail and IMAP accounts", async (action) => {
+it.each(["flag", "unflag", "spam", "not_spam", "restore"] as const)("mirrors %s to Gmail and IMAP accounts too", async (action) => {
   for (const transport of ["gmail_api", "imap_smtp"]) {
-    mocks.account = { ...mocks.account, transport };
-    await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: true });
+    setGraphAccount();
+    mocks.account = { ...mocks.account, transport, provider: transport === "gmail_api" ? "gmail" : "imap" };
+    await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
   }
-  expect(mocks.claim).not.toHaveBeenCalled();
-  expect(mocks.action).not.toHaveBeenCalled();
+  expect(mocks.action).toHaveBeenCalledTimes(2);
+  expect(mocks.action).toHaveBeenLastCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action);
+});
+
+it.each(["restore", "not_spam"] as const)("moves Gmail mail back by its message id after it left the synced mailbox (%s)", async (action) => {
+  setGraphAccount();
+  mocks.account = { ...mocks.account, transport: "gmail_api", provider: "gmail" };
+  mocks.mapping!.removed = true;
+  await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
 });
 
 it.each(["flag", "unflag", "spam", "not_spam", "restore"] as const)("mirrors %s to an Outlook account with mailbox actions on", async (action) => {
-  useGraphAccount();
+  setGraphAccount();
   await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
   expect(mocks.action).toHaveBeenCalledWith({ id: "inbox-id", name: "Inbox", role: "inbox" }, "graph-id", action);
 });
 
 it("keeps Outlook commands local while mailbox actions are off", async () => {
-  useGraphAccount();
+  setGraphAccount();
   mocks.account.sync_actions = false;
   await expect(mirrorAccountMessageAction("owner", "message", "spam")).resolves.toEqual({ localOnly: true });
   expect(mocks.action).not.toHaveBeenCalled();
 });
 
 it.each(["restore", "not_spam"] as const)("moves Outlook mail back with its immutable id after it left the synced folders (%s)", async (action) => {
-  useGraphAccount();
+  setGraphAccount();
   mocks.mapping!.removed = true;
   await expect(mirrorAccountMessageAction("owner", "message", action)).resolves.toEqual({ localOnly: false });
   expect(mocks.action).toHaveBeenCalledWith(expect.anything(), "graph-id", action);
 });
 
 it("restores locally when the Outlook message no longer exists", async () => {
-  useGraphAccount();
+  setGraphAccount();
   mocks.mapping!.removed = true;
   mocks.action.mockRejectedValueOnce(new MailAccountError("Email provider request failed.", 404));
   await expect(mirrorAccountMessageAction("owner", "message", "restore")).resolves.toEqual({ localOnly: true });
 });
 
 it("still requires a live mapping to junk Outlook mail", async () => {
-  useGraphAccount();
+  setGraphAccount();
   mocks.mapping!.removed = true;
   await expect(mirrorAccountMessageAction("owner", "message", "spam")).rejects.toThrow("Synchronize this account");
 });
 
 it.each([null, "removed"] as const)("keeps an Outlook flag local without a live mailbox copy (%s)", async (state) => {
-  useGraphAccount();
+  setGraphAccount();
   if (state === null) mocks.mapping = null; else mocks.mapping!.removed = true;
   await expect(mirrorAccountMessageAction("owner", "message", "flag")).resolves.toEqual({ localOnly: true });
   expect(mocks.action).not.toHaveBeenCalled();
 });
 
 it("batches Outlook read state through the adapter", async () => {
-  useGraphAccount();
+  setGraphAccount();
   mocks.load.mockImplementation(async () => mocks.account);
   mocks.bulkMappings = [
     { message_id: "m1", provider_id: "g1", removed: false },

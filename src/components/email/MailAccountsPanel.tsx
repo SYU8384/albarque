@@ -261,6 +261,24 @@ export function MailAccountsPanel({
                     "将已读、未读、归档及移至垃圾箱操作同步到此邮箱", "既読・未読、アーカイブ、ゴミ箱の操作をこのメールボックスに同期する",
                   )}
                 </label><MailboxHelp topic="sync" /></div>
+                <div className="om-account-switch"><label className="om-mailbox-action-toggle">
+                  <input type="checkbox" checked={account.notifyNewMail !== false} disabled={busy || account.status !== "connected"}
+                    onChange={event => void mutate(() => mailApi.update(account.id, { notifyNewMail: event.target.checked }))} />
+                  {text("Notify me about new mail", "有新邮件时通知我", "新着メールを通知する")}
+                </label></div>
+                <form className="om-account-display-name" onSubmit={event => {
+                  event.preventDefault();
+                  const value = String(new FormData(event.currentTarget).get("displayName") ?? "").trim();
+                  if (value === (account.displayName ?? "")) return;
+                  void mutate(() => mailApi.update(account.id, { displayName: value || null }));
+                }}>
+                  <label>
+                    <span>{text("Name on sent mail", "发件人名称", "送信者名")}</span>
+                    <input name="displayName" type="text" maxLength={120} defaultValue={account.displayName ?? ""} key={account.displayName ?? ""}
+                      placeholder={text("Your name", "你的名字", "あなたの名前")} disabled={busy} />
+                  </label>
+                  <button type="submit" className="om-button om-button-secondary" disabled={busy}>{text("Save", "保存", "保存")}</button>
+                </form>
                 <Link href={`/settings/email/drafting?account=${account.id}` as Route}>{text("Learning and drafting settings", "学习及草稿设置", "学習と下書きの設定")}</Link>
               </div>
             </div>
