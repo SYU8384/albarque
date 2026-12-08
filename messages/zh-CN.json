@@ -54,6 +54,16 @@
     "failed": "无法搜索 {address}，请重试。"
   },
   "inboxFilters": {
+    "mailStatus": "邮件状态",
+    "showAllCategories": "显示全部 {count} 个分类",
+    "showFewerCategories": "收起",
+    "filterCategories": "查找分类",
+    "noMatchingCategories": "没有匹配的分类",
+    "noCategoriesYet": "还没有分类",
+    "newCategory": "新建分类",
+    "resetFilter": "显示全部",
+    "folderHint": "点击仅显示此项。按住 Ctrl 或 ⌘ 点击可组合筛选，再次点击则排除。可将邮件拖到这里添加。",
+    "addedToCategory": "已将 {count} 封邮件添加到 {name}",
     "pin": "固定",
     "pinned": "已固定",
     "pinCategory": "固定 {category}",

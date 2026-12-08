@@ -13,6 +13,8 @@ import { MailAccountPicker } from "@/components/email/MailAccountPicker";
 import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchTools";
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
+import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
+import { useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -116,6 +118,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const tProject = useTranslations("projects");
   const tInbox = useTranslations("route.inbox.empty");
   const tQueues = useTranslations("inbox.queues");
+  const tInboxFilters = useTranslations("inboxFilters");
   const tWorkflow = useTranslations("inbox.classification.workflows");
   const mailLocale = useLocale();
   const tSnooze = useTranslations("snooze");
@@ -994,6 +997,45 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       ? Math.max(0, matchingMessageCount - bulkSelection.excludedIds.size)
       : bulkSelection.ids.size;
   const isBulkMessageSelected = (messageId: string) => bulkSelectionIncludes(bulkSelection, messageId);
+  // On desktop the mail status and category list sits in the sidebar under Inbox.
+  const sidebarInboxSlot = useSidebarInboxSlot();
+  const sidebarFolders = active && mailboxView === "inbox" ? sidebarInboxSlot : null;
+  /** A dragged row carries the whole selection when it is part of it, otherwise only itself. */
+  const startMessageDrag = (message: InboxMessageListItem, event: React.DragEvent<HTMLElement>) => {
+    const ids = isBulkMessageSelected(message.id) && bulkSelection.mode === "ids" && bulkSelection.ids.size > 0
+      ? Array.from(bulkSelection.ids) : [message.id];
+    event.dataTransfer.setData(INBOX_MESSAGE_DRAG_TYPE, JSON.stringify(ids));
+    event.dataTransfer.effectAllowed = "copy";
+  };
+  function openCategoryManager(returnFocusTarget: HTMLButtonElement, manageCategory?: string) {
+    manageCategoriesButtonRef.current = returnFocusTarget;
+    const next = new URLSearchParams(searchParams.toString());
+    next.set("manage", "categories");
+    next.delete("refine");
+    next.delete("categoryPicker");
+    next.delete("manageCategory");
+    next.delete("manageRule");
+    next.delete("manageView");
+    next.delete("ruleMatch");
+    next.delete("ruleValue");
+    if (manageCategory) next.set("manageCategory", manageCategory);
+    navigateClient(`${pathname}?${next.toString()}`, {
+      replace: refineOpen,
+      state: null,
+    });
+  }
+  const addDroppedMessagesToCategory = async (label: EmailLabelWithCounts, messageIds: string[]) => {
+    try {
+      const result = await mailMessages.runBulkMessageAction({ action: "add_category", messageIds: messageIds.slice(0, 100), labelId: label.id });
+      const updated = result.updatedCount ?? result.updated?.length ?? 0;
+      toast({ tone: result.errors?.length ? "warning" : "success", body: tInboxFilters("addedToCategory", { count: updated, name: label.name }), durationMs: 4000 });
+      clearInboxCache();
+      void loadInbox({ background: true });
+      refreshCategoryCounts();
+    } catch (error) {
+      toast({ tone: "error", body: error instanceof Error ? error.message : String(error), durationMs: 6000 });
+    }
+  };
   // Bulk Mute: offered when every selected row can be muted; Unmute when every one is already muted.
   const bulkSelectedMessages = bulkSelection.mode === "ids"
     ? visibleMessages.filter(message => bulkSelection.ids.has(message.id))
@@ -1979,6 +2021,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           key={"mailbox-search:" + message.id}
           message={message}
           checked={isBulkMessageSelected(message.id)}
+                            onDragStart={event => startMessageDrag(message, event)}
           selected={selectedBulkCount === 0 && selectedMessage?.id === message.id}
           pinBusy={pendingPinMessageIds.has(message.id)}
           showReceivingAccount={showReceivingAccount}
@@ -2280,7 +2323,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 setSearchQuery("");
               }}
               onSort={setSortOrder}
-              selectionControls={mailboxView === "inbox" ? <div className="om-inbox-selection-slot"><InboxSelectionChips
+              selectionControls={mailboxView === "inbox" && !sidebarFolders ? <div className="om-inbox-selection-slot"><InboxSelectionChips
                 statuses={statusSelection}
                 categories={categoryFilter}
                 labels={categoryLabels}
@@ -2293,24 +2336,24 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 onIntent={prefetchChipSelection}
                 pendingPinIds={pendingCategoryPinIds}
                 onPin={label => void toggleCategoryPin(label)}
-                onManage={(returnFocusTarget) => {
-                manageCategoriesButtonRef.current = returnFocusTarget;
-                const next = new URLSearchParams(searchParams.toString());
-                next.set("manage", "categories");
-                next.delete("refine");
-                next.delete("categoryPicker");
-                next.delete("manageCategory");
-                next.delete("manageRule");
-                next.delete("manageView");
-                next.delete("ruleMatch");
-                next.delete("ruleValue");
-                navigateClient(`${pathname}?${next.toString()}`, {
-                  replace: refineOpen,
-                  state: null,
-                });
-              }}
+                onManage={openCategoryManager}
               /></div> : null}
             />
+        {sidebarFolders ? createPortal(<InboxFolderNav
+          statuses={statusSelection}
+          categories={categoryFilter}
+          labels={categoryLabels}
+          counts={displayedInboxUnreadCounts}
+          openCounts={displayedInboxCounts}
+          onStatuses={next => updateChipSelections(next.filter(value => value !== "spam" && value !== "trash"), categoryFilter)}
+          onCategories={next => updateChipSelections(statusSelection, next)}
+          onIntent={prefetchChipSelection}
+          onManage={button => openCategoryManager(button)}
+          onCreate={button => openCategoryManager(button, "new")}
+          pendingPinIds={pendingCategoryPinIds}
+          onPin={label => void toggleCategoryPin(label)}
+          onDropMessages={(label, ids) => void addDroppedMessagesToCategory(label, ids)}
+        />, sidebarFolders) : null}
         {!showInboxShell && !outboundView && setupVisibleMessages.length === 0 ? (
           <EmptyState
             icon={<Mail size={22} />}
@@ -2472,6 +2515,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                             key={message.id}
                             message={message}
                             checked={isBulkMessageSelected(message.id)}
+                            onDragStart={event => startMessageDrag(message, event)}
                             selected={selectedBulkCount === 0 && (selectedMessage?.id === message.id || Boolean(message.deliveryCopies?.some(copy => copy.id === selectedMessage?.id)))}
                             pinBusy={pendingPinMessageIds.has(message.id)}
                             showReceivingAccount={showReceivingAccount}
@@ -2527,6 +2571,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                             key={message.id}
                             message={message}
                             checked={isBulkMessageSelected(message.id)}
+                            onDragStart={event => startMessageDrag(message, event)}
                             selected={selectedBulkCount === 0 && (selectedMessage?.id === message.id || Boolean(message.deliveryCopies?.some(copy => copy.id === selectedMessage?.id)))}
                             pinBusy={pendingPinMessageIds.has(message.id)}
                             showReceivingAccount={showReceivingAccount}

@@ -54,6 +54,16 @@
     "failed": "Could not search {address}. Try again."
   },
   "inboxFilters": {
+    "mailStatus": "Mail status",
+    "showAllCategories": "Show all {count} categories",
+    "showFewerCategories": "Show fewer",
+    "filterCategories": "Find a category",
+    "noMatchingCategories": "No categories match",
+    "noCategoriesYet": "No categories yet",
+    "newCategory": "New category",
+    "resetFilter": "Show all",
+    "folderHint": "Click to show only this. Ctrl or ⌘-click to combine, click again to exclude. Drag emails here to add them.",
+    "addedToCategory": "{count, plural, one {# email} other {# emails}} added to {name}",
     "pin": "Pin",
     "pinned": "Pinned",
     "pinCategory": "Pin {category}",

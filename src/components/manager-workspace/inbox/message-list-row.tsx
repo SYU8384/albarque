@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AlarmClock, AlarmClockOff, AlertCircle, BellOff, Flag, Inbox, Paperclip, Pin } from "lucide-react";
 import { isSnoozed } from "@/lib/snooze";
 import type { EmailMessageCommand, InboxMessageListItem } from "@/lib/types";
@@ -25,6 +25,7 @@ export function InboxMessageListRow({
   unsnoozeLabel = "Unsnooze",
   onUnsnooze,
   mutedChip,
+  onDragStart,
 }: {
   message: InboxMessageListItem;
   checked: boolean;
@@ -50,6 +51,8 @@ export function InboxMessageListRow({
   onUnsnooze?: () => void;
   /** Localized "Muted" text, shown while the conversation is muted. */
   mutedChip?: string;
+  /** Lets the row be dragged onto a category in the sidebar. */
+  onDragStart?: (event: ReactDragEvent<HTMLElement>) => void;
 }) {
   const snoozed = isSnoozed(message.snoozedUntil);
   const snoozeText = snoozed ? snoozeChip ?? "" : "";
@@ -147,6 +150,8 @@ export function InboxMessageListRow({
       aria-busy={pinBusy}
       className={rowClassName}
       data-inbox-layout-key={`inbox-message-${message.id}`}
+      draggable={onDragStart ? true : undefined}
+      onDragStart={onDragStart}
       onClick={(event) => {
         if (!consumeLongPressClick(event)) onSelect(event);
       }}

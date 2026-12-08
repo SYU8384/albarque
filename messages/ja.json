@@ -54,6 +54,16 @@
     "failed": "{address} を検索できませんでした。もう一度お試しください。"
   },
   "inboxFilters": {
+    "mailStatus": "メールのステータス",
+    "showAllCategories": "すべてのカテゴリを表示（{count}）",
+    "showFewerCategories": "表示を減らす",
+    "filterCategories": "カテゴリを検索",
+    "noMatchingCategories": "一致するカテゴリはありません",
+    "noCategoriesYet": "カテゴリはまだありません",
+    "newCategory": "新しいカテゴリ",
+    "resetFilter": "すべて表示",
+    "folderHint": "クリックでこれだけを表示。Ctrl または ⌘ を押しながらクリックで組み合わせ、もう一度クリックで除外。メールをここにドラッグして追加できます。",
+    "addedToCategory": "{count} 件のメールを {name} に追加しました",
     "pin": "固定する",
     "pinned": "固定済み",
     "pinCategory": "{category}を固定",

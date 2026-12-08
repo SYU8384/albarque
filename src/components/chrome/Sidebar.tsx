@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { localizedCopy } from "@/lib/preferences";
 import { inboxNeedsActionHref } from "@/lib/inbox-query";
+import { setSidebarInboxSlot } from "./sidebar-inbox-slot";
 
 type NavigationSectionsProps = {
   active: string;
@@ -17,6 +18,8 @@ type NavigationSectionsProps = {
   counts?: Partial<Record<string, number>>;
   onPrefetch?: (id: string) => void;
   onSelect: (id: string) => void;
+  /** Leaves room under Inbox for its mail status and category list. */
+  inboxSlot?: boolean;
 };
 
 export function NavigationSections({
@@ -24,7 +27,8 @@ export function NavigationSections({
   collapsed = false,
   counts,
   onPrefetch,
-  onSelect
+  onSelect,
+  inboxSlot = false
 }: NavigationSectionsProps) {
   const t = useTranslations("nav");
   const locale = useLocale();
@@ -82,8 +86,11 @@ export function NavigationSections({
               ) : null}
             </button>
           );
-          if (!needsAction) return navButton;
-          return (
+          const slot = item.id === "inbox" && inboxSlot
+            ? <div key="inbox-folders" ref={setSidebarInboxSlot} className="om-sidebar-inbox-folders" />
+            : null;
+          if (!needsAction) return slot ? [navButton, slot] : navButton;
+          return [
             <div key={item.id} className="om-nav-inbox">
               {navButton}
               {/* Load the explicit Inbox URL so the persistent Inbox initializes with this scope. */}
@@ -95,8 +102,9 @@ export function NavigationSections({
               >
                 {badge}
               </a>
-            </div>
-          );
+            </div>,
+            slot
+          ];
         })}
       </nav>
       <div className="om-sidebar-kicker">{t("settingsSection")}</div>
@@ -122,7 +130,7 @@ export function Sidebar(props: NavigationSectionsProps) {
   const t = useTranslations("nav");
   return (
     <aside className="om-sidebar" data-collapsed={props.collapsed ? "true" : "false"} aria-label={t("workspace")}>
-      <NavigationSections {...props} />
+      <NavigationSections {...props} inboxSlot={props.active === "inbox" && !props.collapsed} />
     </aside>
   );
 }
