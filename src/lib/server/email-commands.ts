@@ -1,5 +1,6 @@
 import { emailCommandForBulkAction, patchForEmailMessageCommand, patchForEmailMessageCommandOn } from "@/lib/email-command-status";
-import { mirrorAccountMessageAction, mirrorBulkAccountReadState } from "./mail-actions";
+import { flushQueuedMailboxActions, mirrorAccountMessageAction, mirrorBulkAccountReadState, queueMailboxActions } from "./mail-actions";
+import { loadMailAccount } from "./mail-accounts";
 import type { MailAction } from "./mail-adapters";
 import type { BulkEmailMessageAction, BulkEmailMessageQuerySelection, BulkEmailMessageResult, EmailMessageCommand, EmailTriagePatch, InboxMessageListItem, RoutedEmailMessage } from "@/lib/types";
 import { createSupabaseAdmin } from "./supabase-admin";
@@ -511,19 +512,36 @@ export async function mirrorConversationCommand(
   if (members.error) return { mirrored: 0, failed: 0 };
   const ids = ((members.data ?? []) as Array<{ message_id: string }>).map(row => row.message_id).filter(id => id !== head.id);
   if (!ids.length) return { mirrored: 0, failed: 0 };
-  const rows = await db.from("email_messages").select("id")
+  const rows = await db.from("email_messages").select("id,account_id")
     .eq("user_id", userId).in("id", ids).eq("direction", "incoming").not("account_id", "is", null);
   if (rows.error) return { mirrored: 0, failed: 0 };
-  let mirrored = 0, failed = 0;
-  for (const row of (rows.data ?? []) as Array<{ id: string }>) {
+  // One queue entry per message, then one lease and one mailbox connection per account for all of
+  // them, instead of a sign-in per message. A busy account sends them with its next sync.
+  const incoming = (rows.data ?? []) as Array<{ id: string; account_id: string }>;
+  const accounts = new Map<string, boolean>();
+  for (const accountId of new Set(incoming.map(row => row.account_id))) {
     try {
-      const result = await mirrorAccountMessageAction(userId, row.id, action);
-      if (!result.localOnly) mirrored++;
+      const account = await loadMailAccount(userId, accountId);
+      accounts.set(accountId, account.enabled !== false && Boolean(account.sync_actions) && account.transport !== "legacy_smtp");
     } catch {
-      failed++;
+      accounts.set(accountId, false);
     }
   }
-  if (failed) console.warn("[email-commands] some conversation messages were not updated in the mailbox", { failed });
+  const queued = incoming.filter(row => accounts.get(row.account_id));
+  if (!queued.length) return { mirrored: 0, failed: 0 };
+  try {
+    await queueMailboxActions(userId, queued.map(row => ({ accountId: row.account_id, messageId: row.id, action })), db);
+  } catch {
+    console.warn("[email-commands] conversation mailbox changes were not queued", { count: queued.length });
+    return { mirrored: 0, failed: queued.length };
+  }
+  let mirrored = 0, failed = 0;
+  for (const accountId of new Set(queued.map(row => row.account_id))) {
+    const result = await flushQueuedMailboxActions(userId, accountId);
+    mirrored += result.sent;
+    failed += result.failed;
+  }
+  if (failed) console.warn("[email-commands] some conversation messages will reach the mailbox later", { failed });
   return { mirrored, failed };
 }
 

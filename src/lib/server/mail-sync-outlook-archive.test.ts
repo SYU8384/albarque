@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   transport: "graph", role: "inbox", commitError: null as { message: string } | null,
-  close: vi.fn(), rpc: vi.fn(), closeRemoved: vi.fn(),
+  close: vi.fn(), rpc: vi.fn(), closeRemoved: vi.fn(), reopen: vi.fn(),
 }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => ({
   rpc: async (...args: unknown[]) => { m.rpc(...args); return { error: args[0] === "om_commit_mail_batch" ? m.commitError : null }; },
@@ -33,7 +33,7 @@ vi.mock("./mail-adapters", () => ({ createMailAdapter: async () => ({
 }) }));
 vi.mock("./email-connectors", () => ({ ensureEmailRoute: vi.fn() }));
 vi.mock("./email-inbound-routing", () => ({ routeInboundEmail: vi.fn() }));
-vi.mock("./email-gmail-archive", () => ({ closeMailRemovedFromProviderInbox: m.closeRemoved }));
+vi.mock("./email-gmail-archive", () => ({ closeMailRemovedFromProviderInbox: m.closeRemoved, reopenMailBackInProviderInbox: m.reopen }));
 vi.mock("./mail-notifications", () => ({ notifyNewMail: vi.fn() }));
 import { syncMailAccount } from "./mail-sync";
 
@@ -45,7 +45,7 @@ beforeEach(() => {
 
 it("closes Needs action for known Outlook mail that left the Inbox, after the batch commits", async () => {
   await syncMailAccount("owner", "account");
-  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "graph", ["stored-moved"], expect.anything());
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "graph", ["stored-moved"], expect.anything(), expect.anything());
   const commitOrder = m.rpc.mock.invocationCallOrder[m.rpc.mock.calls.findIndex(([name]) => name === "om_commit_mail_batch")];
   expect(commitOrder).toBeLessThan(m.closeRemoved.mock.invocationCallOrder[0]);
 });
@@ -59,13 +59,13 @@ it("leaves removals from another Outlook folder alone", async () => {
 it("closes Needs action for known IMAP mail that left INBOX", async () => {
   m.transport = "imap_smtp";
   await syncMailAccount("owner", "account");
-  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "imap_smtp", ["stored-moved"], expect.anything());
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "imap_smtp", ["stored-moved"], expect.anything(), expect.anything());
 });
 
 it("closes Needs action for known Gmail mail without the INBOX label", async () => {
   m.transport = "gmail_api"; m.role = "all";
   await syncMailAccount("owner", "account");
-  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "gmail_api", ["stored-kept", "stored-moved"], expect.anything());
+  expect(m.closeRemoved).toHaveBeenCalledExactlyOnceWith("owner", "gmail_api", ["stored-kept", "stored-moved"], expect.anything(), expect.anything());
 });
 
 it("closes nothing when the batch commit is rejected", async () => {
@@ -78,4 +78,9 @@ it("keeps synchronizing when closing fails", async () => {
   m.closeRemoved.mockRejectedValueOnce(new Error("conflict"));
   vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(syncMailAccount("owner", "account")).resolves.toMatchObject({ folders: 1 });
+});
+
+it("returns mail that is back in the Outlook Inbox to the Inbox here", async () => {
+  await syncMailAccount("owner", "account");
+  expect(m.reopen).toHaveBeenCalledExactlyOnceWith("owner", "graph", ["stored-kept"], expect.anything());
 });

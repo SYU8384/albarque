@@ -19,7 +19,13 @@ export type ChangeWatch = {
  * `onStatus` reports whether changes are arriving, so callers can poll instead.
  */
 export function watchDatabaseChanges(name: string, userId: string, watches: ChangeWatch[], onStatus?: (connected: boolean) => void): () => void {
+  // The product guide runs on sample data in a frame that may not contact the server at all.
+  if (inProductGuide()) return () => {};
   return isLocalMode() ? watchLocal(watches, onStatus) : watchHosted(name, userId, watches, onStatus);
+}
+
+function inProductGuide() {
+  return typeof window !== "undefined" && /(?:^|\/)product-guide\/?$/.test(window.location.pathname);
 }
 
 function watchLocal(watches: ChangeWatch[], onStatus?: (connected: boolean) => void) {

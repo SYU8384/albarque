@@ -60,27 +60,48 @@ export async function closeMailRemovedFromOutlookInbox(userId: string, messageId
 /**
  * Mail that left the provider's Inbox in the provider's own apps, for any connected account:
  * Gmail (lost the INBOX label, or went to Trash or Spam), Outlook (removed from the Inbox folder)
- * and IMAP (gone from INBOX). The ids are Albarque message ids.
+ * and IMAP (gone from INBOX). The ids are Albarque message ids. `placements` names the mail known
+ * to be in Trash or Spam now (Gmail says so); the rest is archived.
  */
-export async function closeMailRemovedFromProviderInbox(userId: string, transport: string, messageIds: string[], db: Db = createSupabaseAdmin()) {
+export async function closeMailRemovedFromProviderInbox(
+  userId: string,
+  transport: string,
+  messageIds: string[],
+  db: Db = createSupabaseAdmin(),
+  placements: ReadonlyMap<string, "trash" | "spam"> = new Map(),
+) {
   const reason = transport === "gmail_api" ? "Archived in Gmail."
     : transport === "graph" ? "Moved out of the Inbox in Outlook."
     : "Moved out of the Inbox in another email app.";
-  return closeMailLeftInbox(userId, "id", messageIds, reason, db);
+  return closeMailLeftInbox(userId, "id", messageIds, reason, db, placements);
 }
 
-async function closeMailLeftInbox(userId: string, column: "gmail_message_id" | "id", ids: string[], reason: string, db: Db) {
+/** Queues of open Inbox mail that follow the mailbox when it leaves the provider's Inbox. */
+const OPEN_QUEUES = ["needs_reply", "to_do", "review", "fyi"];
+
+async function closeMailLeftInbox(
+  userId: string,
+  column: "gmail_message_id" | "id",
+  ids: string[],
+  reason: string,
+  db: Db,
+  placements: ReadonlyMap<string, "trash" | "spam"> = new Map(),
+) {
   let closed = 0;
   for (let offset = 0; offset < ids.length; offset += CHUNK) {
     const { data, error } = await db.from("email_messages").select("id,triage_user_locked_fields,direction")
       .eq("user_id", userId).in(column, ids.slice(offset, offset + CHUNK))
-      .eq("triage_disposition", "inbox").neq("triage_reason", smtpSenderCheckPendingReason).in("triage_queue", ["needs_reply", "to_do", "review"])
-      .is("user_pinned_at", null).is("matched_rule_id", null).is("matched_organization_rule_id", null);
+      .eq("triage_disposition", "inbox").neq("triage_reason", smtpSenderCheckPendingReason).in("triage_queue", OPEN_QUEUES)
+      .is("user_pinned_at", null);
     if (error) throw new Error(error.message);
     for (const row of (data ?? []) as Array<{ id: string; triage_user_locked_fields: string[] | null; direction: string | null }>) {
       if (row.direction === "outgoing" || row.triage_user_locked_fields?.some(field => field === "queue" || field === "disposition")) continue;
+      const placement = placements.get(row.id);
       try {
-        await writeEmailTriage(userId, row.id, { disposition: "archived", reason }, "system", db);
+        await writeEmailTriage(userId, row.id, {
+          disposition: placement ?? "archived",
+          reason: placement === "trash" ? "Deleted in the mailbox." : placement === "spam" ? "Marked as spam in the mailbox." : reason,
+        }, "system", db);
         closed += 1;
       } catch {
         // Changed by the User or the lifecycle meanwhile; leave it as it now is.
@@ -88,4 +109,33 @@ async function closeMailLeftInbox(userId: string, column: "gmail_message_id" | "
     }
   }
   return { closed };
+}
+
+/**
+ * Mail Albarque filed because it was outside the provider's Inbox (archived there, or found in a
+ * folder) that is back in the provider's Inbox: it returns to the Inbox here too. Mail the User
+ * filed in Albarque, or that a rule files, stays where it is.
+ */
+export async function reopenMailBackInProviderInbox(userId: string, transport: string, messageIds: string[], db: Db = createSupabaseAdmin()) {
+  const reason = transport === "gmail_api" ? "Back in the Inbox in Gmail."
+    : transport === "graph" ? "Back in the Inbox in Outlook."
+    : "Back in the Inbox in another email app.";
+  let reopened = 0;
+  for (let offset = 0; offset < messageIds.length; offset += CHUNK) {
+    const { data, error } = await db.from("email_messages").select("id,triage_user_locked_fields,direction")
+      .eq("user_id", userId).in("id", messageIds.slice(offset, offset + CHUNK))
+      .eq("triage_disposition", "archived").eq("triage_source", "system")
+      .is("matched_rule_id", null).is("matched_organization_rule_id", null);
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Array<{ id: string; triage_user_locked_fields: string[] | null; direction: string | null }>) {
+      if (row.direction === "outgoing" || row.triage_user_locked_fields?.includes("disposition")) continue;
+      try {
+        await writeEmailTriage(userId, row.id, { disposition: "inbox", reason }, "system", db);
+        reopened += 1;
+      } catch {
+        // Changed meanwhile; leave it as it now is.
+      }
+    }
+  }
+  return { reopened };
 }

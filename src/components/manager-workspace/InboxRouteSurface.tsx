@@ -14,9 +14,9 @@ import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchT
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
 import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
-import { ProviderFolderNav } from "./inbox/provider-folder-nav";
+import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
-import { folderSearchQuery, moveMessagesToFolder, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
+import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 import { onInboxSelectionRequest, setSidebarInboxClaimed, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
@@ -27,7 +27,7 @@ import { useTranslations, useLocale } from "next-intl";
 import Link from "next/link";
 import { mailingListNavigation } from "@/lib/mailing-lists";
 import { createPortal } from "react-dom";
-import { AlarmClock, AlarmClockOff, ArrowDownUp, ArrowLeft, Bell, BellOff, ChevronDown, FileText, Flag, FlagOff, FolderPlus, Forward, Inbox as InboxIcon, Mail, MailCheck, MoreHorizontal, OctagonAlert, Plus, Pin, PinOff, ReplyAll, Send, Trash2, X } from "lucide-react";
+import { AlarmClock, AlarmClockOff, ArrowDownUp, ArrowLeft, Bell, BellOff, ChevronDown, FileText, Flag, FlagOff, FolderPlus, Forward, Inbox as InboxIcon, Mail, MailCheck, MoreHorizontal, OctagonAlert, Plus, Pin, PinOff, RefreshCw, ReplyAll, Send, Trash2, X } from "lucide-react";
 import { toComposeRecipients } from "./inbox/compose";
 import { hasConnectedEmailConnector, isMailSetupReady, usesMailForwarding } from "@/components/manager-desk-workflows";
 import { GmailSyncStatus } from "./GmailSyncStatus";
@@ -126,6 +126,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const tMailboxViews = useTranslations("mailboxViews");
   const mailChinese = mailLocale === "zh-CN";
   const mailingListLabel = localizedCopy(mailLocale, "Mailing lists", "邮件订阅", "メールリスト");
+  const refreshLabel = localizedCopy(mailLocale, "Check for new mail", "收取新邮件", "新着メールを確認");
   const manager = useManagerWorkspace();
   const mailAccounts=useMailAccounts();
   const { signatureForAccount, preferencesForAccount, saveDefaultSignature, replyExcludedEmails } = useAccountDrafting(manager, mailAccounts);
@@ -714,24 +715,10 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setEmptyTrashBusy(true);
     setEmptyTrashError(null);
     try {
-      const params = new URLSearchParams({
-        inbox: "true",
-        workflow: "trash",
-        limit: "200",
-      });
-      const { ok, payload } = await mailMessages.queryEmailMessages(params);
-      if (!ok) throw new Error("Could not load trash messages.");
-      const messageIds = (payload.messages ?? [])
-        .map((message) => message.id)
-        .filter(Boolean);
-
-      if (messageIds.length === 0) {
-        setEmptyingTrash(false);
-        return;
-      }
-
-      await mailGmail.permanentDeleteMessages(messageIds, "Failed to empty trash.");
+      await mailMessages.deleteMessagesForever({ emptyTrash: true }, tMailboxViews("emptyTrashFailed"));
       setEmptyingTrash(false);
+      setEmptyTrashBusy(false);
+      clearInboxCache();
       void loadInboxRef.current();
     } catch (error) {
       setEmptyTrashError(
@@ -744,6 +731,20 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   useEffect(() => {
     const refresh = () => { clearInboxCache(); loadInboxRef.current({ background: true }); };
     return onChange("followUps", refresh);
+  }, [clearInboxCache, loadInboxRef]);
+  const [mailRefreshing, setMailRefreshing] = useState(false);
+  /** Asks every account for new mail now; the list reloads as it arrives and once more after a short wait. */
+  const refreshMailNow = useCallback(async () => {
+    setMailRefreshing(true);
+    try {
+      await requestMailRefresh();
+      void refreshMailFolders();
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      clearInboxCache();
+      loadInboxRef.current({ background: true });
+    } finally {
+      setMailRefreshing(false);
+    }
   }, [clearInboxCache, loadInboxRef]);
   const syncGmailInboxInBackground = useCallback(async () => {
     if (!gmailOAuthConnected || gmailSync.inFlight) return 0;
@@ -1947,6 +1948,17 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         navigateClient("/inbox/mailing-lists?" + new URLSearchParams(mailingListNavigation(searchParams, mailAccountFilter)));
       }}>{mailingListLabel}</Link>
       {shortcutsEnabled ? <InboxShortcutsButton onClick={() => setShortcutHelpOpen(true)} /> : null}
+      {emailConnected ? <button
+        type="button"
+        className="om-button om-button-secondary om-inbox-quick-action om-inbox-refresh-button"
+        title={refreshLabel}
+        aria-label={refreshLabel}
+        aria-busy={mailRefreshing}
+        disabled={mailRefreshing}
+        onClick={() => void refreshMailNow()}
+      >
+        <RefreshCw size={16} aria-hidden className={mailRefreshing ? "om-spin" : undefined} />
+      </button> : null}
       <button
         type="button"
         className="om-button om-button-primary om-inbox-quick-action"
@@ -2185,7 +2197,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 pendingPinIds={pendingCategoryPinIds}
                 onPin={label => void toggleCategoryPin(label)}
                 onManage={openCategoryManager}
-              /></div> : null}
+              /><ProviderFolderSelect activeFolderId={searchFolderId(searchQuery)} onPick={openProviderFolder} /></div> : null}
             />
         {sidebarFolders ? createPortal(<InboxFolderNav
           statuses={statusSelection}
@@ -2888,16 +2900,13 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           >
             <div className="om-sheet-header">
               <div>
-                <h2 id="confirm-empty-trash-title">Empty trash</h2>
-                <p className="quiet">
-                  Permanently deletes every message currently in your trash from
-                  Gmail. This cannot be undone.
-                </p>
+                <h2 id="confirm-empty-trash-title">{tMailboxViews("emptyTrash")}</h2>
+                <p className="quiet">{tMailboxViews("emptyTrashSummary")}</p>
               </div>
               <button
                 type="button"
                 className="om-icon-button"
-                aria-label="Cancel empty trash"
+                aria-label={tMailboxViews("cancel")}
                 onClick={() => {
                   if (!emptyTrashBusy) {
                     setEmptyingTrash(false);
@@ -2910,15 +2919,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
             </div>
             <div className="om-sheet-body">
               <section className="om-detail-section">
-                <p>
-                  You are about to permanently delete{" "}
-                  <strong>{trashCount}</strong> message
-                  {trashCount === 1 ? "" : "s"} from Gmail.
-                </p>
-                <p className="quiet">
-                  This removes the emails from Gmail permanently. Gmail&apos;s
-                  30-day trash recovery does not apply.
-                </p>
+                <p>{tMailboxViews("emptyTrashCount", { count: trashCount })}</p>
+                <p className="quiet">{tMailboxViews("deleteForeverNote")}</p>
               </section>
               {emptyTrashError ? (
                 <Banner tone="warning">{emptyTrashError}</Banner>
@@ -2934,7 +2936,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                   setEmptyTrashError(null);
                 }}
               >
-                Cancel
+                {tMailboxViews("cancel")}
               </button>
               <button
                 type="button"
@@ -2942,7 +2944,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 disabled={emptyTrashBusy || trashCount === 0}
                 onClick={() => void emptyTrash()}
               >
-                {emptyTrashBusy ? "Deleting..." : "Empty trash"}
+                {emptyTrashBusy ? tMailboxViews("deleting") : tMailboxViews("emptyTrash")}
               </button>
             </div>
           </aside>

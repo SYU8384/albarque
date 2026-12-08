@@ -184,7 +184,7 @@ export function StandaloneMailboxPanel({
     { ...normalizeEmailDraftingPreferences(manager.workspace.emailDraftingPreferences), ...baseSignature },
     mailAccounts.accounts.find(account => account.id === accountId)?.draftingOverrides,
   ), [manager.workspace.emailDraftingPreferences, baseSignature, mailAccounts.accounts, accountId]);
-  const language = detectEmailLanguage({ subject, text: body }, zh ? "zh" : "en");
+  const language = detectEmailLanguage({ subject, text: body }, interfaceLocale === "ja" ? "ja" : zh ? "zh" : "en");
   // A kanji-only salutation is otherwise indistinguishable from Chinese.
   const composeLanguage = language === "zh" && /(?:先生|様|さま)\s*$/mu.test(body) ? "ja" : language;
   const defaultSignature = useMemo(() => normalizeEmailDraftSignature(
@@ -821,7 +821,7 @@ export function StandaloneMailboxPanel({
           {!inline && mode !== "compose" && resource.error ? <Banner tone="warning">{resource.error} <button type="button" className="om-button om-button-quiet" onClick={() => void loadCachedMailbox(manager.userId, mailbox, mailDrafts.listMailboxDrafts, true)}>{(interfaceLocale === "ja" ? "再試行" : zh ? "重试" : "Retry")}</button></Banner> : null}
           {error ? <Banner tone="warning">{error}</Banner> : null}
           {mode === "compose" && safety.recovery ? <Banner tone="warning">{(interfaceLocale === "ja" ? "未送信のメールが利用可能です。" : zh ? "发现上次未完成的邮件。" : "An unfinished email is available.")} <button type="button" onClick={() => void restoreCompose()}>{(interfaceLocale === "ja" ? "前の下書きを復元" : zh ? "恢复上次编辑" : "Restore previous draft")}</button><button type="button" onClick={() => safety.reset()}>{(interfaceLocale === "ja" ? "復元コピーを破棄" : zh ? "放弃恢复副本" : "Discard recovery copy")}</button></Banner> : null}
-          {!inline && mode === "drafts" ? <button type="button" className={`om-button om-button-quiet ${styles.history}`} aria-expanded={reviewHistory} onClick={() => setReviewHistory(!reviewHistory)}>{zh ? (reviewHistory ? "返回草稿" : "稍后与历史") : (reviewHistory ? "Back to drafts" : "Later & history")}</button> : null}
+          {!inline && mode === "drafts" ? <button type="button" className={`om-button om-button-quiet ${styles.history}`} aria-expanded={reviewHistory} onClick={() => setReviewHistory(!reviewHistory)}>{interfaceLocale === "ja" ? (reviewHistory ? "下書きに戻る" : "後で・履歴") : zh ? (reviewHistory ? "返回草稿" : "稍后与历史") : (reviewHistory ? "Back to drafts" : "Later & history")}</button> : null}
           {mode === "sent" && !selectedSentMessage && justSent?.ownerId === manager.userId && <button type="button" className="om-button om-button-secondary" onClick={()=>setSelectedSentMessage(justSent)}>{(interfaceLocale === "ja" ? "送信済みの会話を見る" : zh?"查看刚发送的会话":"View sent conversation")}</button>}
           {mode === "drafts" && reviewHistory ? <ApprovalInbox destination="inbox" initialView="history" followLinks={false} /> : mode === "compose" ? (
             <>

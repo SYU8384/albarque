@@ -29,6 +29,11 @@ function isHiddenOrTrackingImage(tag: string): boolean {
       || (property === "opacity" && /^0(?:\.0+)?$/.test(value));
   });
 }
+const EMAIL_HTML_CLASSES = [
+  "gmail_quote", "gmail_attr", "gmail_signature", "gmail_extra", "yahoo_quoted",
+  "moz-cite-prefix", "moz-email-headers-table", "moz-signature",
+  "albarque-forwarded-email", "om-email-blocked-image", "om-email-inline-image-unavailable",
+];
 const inlineCidSrcPattern = /\bsrc\s*=\s*("cid:([^"]*)"|'cid:([^']*)'|cid:([^\s>]+))/i;
 
 /**
@@ -219,6 +224,9 @@ export function sanitizeEmailHtmlBody(html: string, options: SanitizeEmailHtmlOp
       tr: ["align", "valign", "bgcolor"],
       "*": ["class", "style"]
     },
+    // A sender's class names could match the app's own styles, so only the markers that mail
+    // clients use for quoted history (and this app's own placeholders) are kept.
+    allowedClasses: { "*": EMAIL_HTML_CLASSES },
     allowedStyles: {
       "*": Object.fromEntries(
         [...SAFE_CSS_PROPERTIES].map((prop) => [prop, [/.*/]])

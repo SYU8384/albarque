@@ -1,5 +1,15 @@
 {
   "mailboxViews": {
+    "emptyTrashSummary": "永久删除废纸篓中的所有邮件，包括邮箱中的副本。此操作无法撤销。",
+    "emptyTrashCount": "将永久删除 {count} 封邮件。",
+    "deleteForever": "永久删除",
+    "deleteForeverNote": "邮件将在此处和邮箱中删除（Outlook 和 IMAP 立即删除；Gmail 会在 30 天后清空其废纸篓）。此操作无法撤销。",
+    "deleteForeverConfirm": "请在下方输入 DELETE 以确认。",
+    "typeDelete": "输入 DELETE 以确认",
+    "deleting": "正在删除…",
+    "cancel": "取消",
+    "emptyTrashFailed": "无法清空废纸篓，请重试。",
+    "deleteForeverFailed": "无法删除邮件，请重试。",
     "inbox": "收件箱",
     "drafts": "草稿",
     "sent": "已发送",
@@ -64,6 +74,8 @@
     "failed": "无法搜索 {address}，请重试。"
   },
   "inboxFilters": {
+    "providerFolderUnread": "{name}，{count} 封未读",
+    "allFolders": "全部邮件",
     "folders": "文件夹",
     "providerFolderHint": "显示此文件夹中的邮件。将邮件拖到这里即可移入。",
     "moveToFolder": "移到文件夹",
@@ -188,6 +200,11 @@
     "clashItem": "{title}（{time}）"
   },
   "emailConversation": {
+    "imagesHidden": "为保护隐私，此邮件中的图片已隐藏。",
+    "showImages": "显示图片",
+    "alwaysShowImages": "始终显示来自 {sender} 的图片",
+    "imagesTrusted": "来自 {sender} 的图片将始终显示。",
+    "imagesError": "无法显示图片，请重试。",
     "messageActions": "此邮件的操作",
     "replyToMessage": "回复此邮件",
     "replyAllToMessage": "全部回复此邮件",

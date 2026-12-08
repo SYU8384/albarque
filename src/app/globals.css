@@ -14428,6 +14428,7 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
   .om-inbox-controls[data-phone-filters] .om-inbox-control-toolbar { flex-wrap: wrap; row-gap: 6px; }
   .om-inbox-controls[data-phone-filters] :is(.om-inbox-toolbar-filters, .om-inbox-toolbar-actions) { display: contents; }
   .om-inbox-controls[data-phone-filters] .om-inbox-quick-action:not(.om-inbox-shortcuts-button) { margin-inline-start: auto; }
+  .om-inbox-controls[data-phone-filters] .om-inbox-refresh-button + .om-inbox-quick-action { margin-inline-start: 0; }
   .om-inbox-controls[data-phone-filters] .om-inbox-control-toolbar::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
   .om-inbox-controls[data-phone-filters] :is(.om-inbox-quick-filters, .om-inbox-sort, .om-mail-account-picker, .om-inbox-mailing-lists, .om-inbox-shortcuts-button) { order: 1; }
   .om-inbox-controls[data-phone-filters] .om-inbox-search-row { order: 2; flex-basis: 100%; }
@@ -15278,3 +15279,19 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
   .om-ai-features-table tr { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
   .om-ai-features-table th, .om-ai-features-table td { padding: 0; border: 0; width: auto; }
 }
+
+/* Check for new mail: the icon turns while the request is out. */
+@keyframes om-spin { to { transform: rotate(360deg); } }
+.om-spin { animation: om-spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .om-spin { animation: none; } }
+
+/* Remote images hidden for privacy, with a way to show them. */
+.email-conversation-images-notice { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font-size:.8rem; }
+.email-conversation-images-notice button { padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; }
+.email-conversation-images-notice button:disabled { opacity:.6; cursor:default; }
+
+/* A folder parent the mailbox can't open, shown only to place its children. */
+.om-provider-folder-parent { margin: 0; color: var(--muted); cursor: default; }
+/* Folder picking on phones, where the sidebar isn't shown. */
+.om-provider-folder-select { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.om-provider-folder-select select { flex: 1; min-width: 0; max-width: 100%; min-height: 32px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; }

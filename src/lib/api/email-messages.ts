@@ -89,11 +89,19 @@ export async function getEmailMessageDetail(
 /** One earlier page of a message's conversation (`offset` is the previous page's `nextOffset`). */
 export function getEmailThreadPage(
   id: string,
-  query: { offset: number; hideImages?: boolean },
+  query: { offset: number; images?: "show" | "hide" },
   fallbacks: { request: string; missingMessage: string },
   init?: RequestInit,
 ): Promise<InboxMessageDetail> {
-  return fetchEmailMessage<InboxMessageDetail>(id, `?thread_offset=${query.offset}${query.hideImages ? "&images=hide" : ""}`, fallbacks, init);
+  return fetchEmailMessage<InboxMessageDetail>(id, `?thread_offset=${query.offset}${query.images ? `&images=${query.images}` : ""}`, fallbacks, init);
+}
+
+/** "Always show images from this sender", for the sender of this message. */
+export async function alwaysShowSenderImages(id: string, fallback: string): Promise<{ sender: string }> {
+  const response = await fetch(`/api/email/messages/${encodeURIComponent(id)}/sender-images`, { method: "POST" });
+  const payload = (await response.json().catch(() => ({}))) as { sender?: string; error?: string };
+  if (!response.ok || !payload.sender) throw new ApiError(response.status, payload.error ?? fallback);
+  return { sender: payload.sender };
 }
 
 export function getEmailMessageBody(
@@ -274,4 +282,21 @@ export async function saveForwardDraft(id: string, body: ForwardInput): Promise<
   );
   invalidateMailboxCaches();
   return draft;
+}
+
+/** Deletes mail in Trash or Spam for good, here and in its mailbox. */
+export async function deleteMessagesForever(
+  input: { messageIds: string[] } | { emptyTrash: true },
+  fallbackMessage: string,
+): Promise<{ deleted: number; skipped: number }> {
+  const response = await fetch("/api/email/messages/delete-forever", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { deleted?: number; skipped?: number; error?: string };
+  if (!response.ok) throw new ApiError(response.status, payload.error ?? fallbackMessage);
+  invalidateMailboxCaches();
+  announceChange("emailConversation");
+  return { deleted: payload.deleted ?? 0, skipped: payload.skipped ?? 0 };
 }

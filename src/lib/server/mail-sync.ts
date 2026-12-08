@@ -7,9 +7,11 @@ import { createHash } from "node:crypto";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { ensureEmailRoute } from "./email-connectors";
 import { routeInboundEmail } from "./email-inbound-routing";
-import { closeMailRemovedFromProviderInbox } from "./email-gmail-archive";
+import { closeMailRemovedFromProviderInbox, reopenMailBackInProviderInbox } from "./email-gmail-archive";
 import { notifyNewMail, type ArrivedMail } from "./mail-notifications";
+import { drainQueuedMailboxActions } from "./mail-actions";
 import { createMailAdapter, type MailItem } from "./mail-adapters";
+import { syncImportPlacement } from "./email-search-import";
 import {
   claimMailAccount,
   releaseMailAccount,
@@ -300,6 +302,23 @@ function leftProviderInbox(transport: string, role: string, item: MailItem) {
   return role === "inbox" && item.removed === true;
 }
 
+/**
+ * Incoming mail found outside the provider's Inbox (archived, or filed in a folder or label) is
+ * stored where it is instead of being sorted into Needs action as new mail. Sent mail is unchanged.
+ */
+export function filedImportOptions(transport: string, role: string, item: MailItem) {
+  if (role === "sent" || item.flags.includes("SENT")) return {};
+  return syncImportPlacement(transport, role, item.flags) === "archived"
+    ? { searchImport: { placement: "archived" as const, origin: "filed" as const } }
+    : {};
+}
+
+/** Stored or new mail the provider has in its Inbox. */
+function inProviderInbox(transport: string, role: string, item: MailItem) {
+  if (transport === "gmail_api") return item.flags.includes("INBOX");
+  return role === "inbox";
+}
+
 export async function syncMailAccount(userId: string, id: string) {
   requireMailAccounts();
   const { account, leaseId } = await claimMailAccount(userId, id);
@@ -315,6 +334,9 @@ export async function syncMailAccount(userId: string, id: string) {
       );
     adapter = await createMailAdapter(account);
     const db = createSupabaseAdmin();
+    // Changes made in Albarque while the account was busy go to the mailbox before it is read again.
+    phase = "queued_actions";
+    if (account.sync_actions) await drainQueuedMailboxActions(account, adapter, db);
     phase = "folders";
     const folders = await adapter.folders();
     phase = "folder_storage";
@@ -354,6 +376,7 @@ export async function syncMailAccount(userId: string, id: string) {
           account_id: id,
           provider_id: folder.id,
           name: folder.name,
+          path: folder.path ?? folder.name,
           role: folder.role,
         })),
         { onConflict: "account_id,provider_id" },
@@ -369,7 +392,9 @@ export async function syncMailAccount(userId: string, id: string) {
       .order("last_sync_at", { ascending: true, nullsFirst: true });
     if (error) throw new Error("Unable to load folders.");
     // The Inbox is read on every pass; the other folders take turns behind it.
-    const isInbox = (folder: { role: string }) => folder.role === "inbox" || folder.role === "all";
+    // Gmail reads all mail through one "all" folder. An IMAP "All Mail" folder (\All) is not the Inbox.
+    const isInbox = (folder: { role: string }) =>
+      folder.role === "inbox" || (folder.role === "all" && account.transport === "gmail_api");
     const plan = [
       ...(stored ?? []).filter(isInbox),
       ...(stored ?? []).filter((folder) => !isInbox(folder)).slice(0, 1),
@@ -378,6 +403,8 @@ export async function syncMailAccount(userId: string, id: string) {
     const knownIds = async (providerIds: string[]) =>
       new Set((await loadExistingProviderMessageIds(userId, id, providerIds, db)).keys());
     let imported = 0;
+    // Mail still waiting when the pass ran out of time or batches: the account is due again at once.
+    let more = false;
     const arrived: ArrivedMail[] = [];
     for (const folder of plan) {
       try {
@@ -396,13 +423,15 @@ export async function syncMailAccount(userId: string, id: string) {
           const existing = await loadExistingProviderMessageIds(userId, id, batch.items.map(item => item.id), db);
           const mappings = [];
           const leftInbox: string[] = [];
+          const placements = new Map<string, "trash" | "spam">();
+          const backInInbox: string[] = [];
           for (const item of batch.items) {
             phase = "message_import";
             const old = existing.get(item.id);
             // Flag-only items carry no message; one that was never imported has nothing to update.
             const messageId = item.removed || !item.raw
               ? old
-              : (old ?? (await importAccountMail(account, item, folder.role)));
+              : (old ?? (await importAccountMail(account, item, folder.role, filedImportOptions(account.transport, folder.role, item))));
             if (!messageId) continue;
             existing.set(item.id, messageId);
             mappings.push({
@@ -418,7 +447,11 @@ export async function syncMailAccount(userId: string, id: string) {
               if (isInbox(folder) && (folder.role !== "all" || item.flags.includes("INBOX")))
                 arrived.push({ messageId, receivedAt: item.receivedAt });
             }
-            if (old && leftProviderInbox(account.transport, folder.role, item)) leftInbox.push(messageId);
+            if (old && leftProviderInbox(account.transport, folder.role, item)) {
+              leftInbox.push(messageId);
+              if (item.flags.includes("TRASH")) placements.set(messageId, "trash");
+              else if (item.flags.includes("SPAM")) placements.set(messageId, "spam");
+            } else if (!item.removed && inProviderInbox(account.transport, folder.role, item)) backInInbox.push(messageId);
           }
           phase = "batch_commit";
           const { error: commitError } = await db.rpc("om_commit_mail_batch", {
@@ -434,10 +467,16 @@ export async function syncMailAccount(userId: string, id: string) {
           cursor = batch.cursor;
           if (leftInbox.length) {
             // Mail archived, deleted or junked in the provider's own apps is handled; it leaves Needs action here too.
-            try { await closeMailRemovedFromProviderInbox(userId, account.transport, leftInbox, db); }
+            try { await closeMailRemovedFromProviderInbox(userId, account.transport, leftInbox, db, placements); }
             catch { console.error("[mail-sync] provider inbox removals were not closed", { accountId: id }); }
           }
-          if (!batch.more || Date.now() > deadline) break;
+          if (backInInbox.length) {
+            // Mail moved back into the Inbox in the provider's own apps returns to the Inbox here.
+            try { await reopenMailBackInProviderInbox(userId, account.transport, backInInbox, db); }
+            catch { console.error("[mail-sync] mail back in the provider inbox was not reopened", { accountId: id }); }
+          }
+          if (!batch.more) break;
+          if (round === MAX_BATCHES_PER_FOLDER - 1 || Date.now() > deadline) { more = true; break; }
         }
       } catch (error) {
         // One folder the server will not open must not stop the Inbox or the account.
@@ -482,7 +521,7 @@ export async function syncMailAccount(userId: string, id: string) {
             throw new Error("Sent confirmation could not be recorded.");
         }
     }
-    return { imported, folders: folders.length };
+    return { imported, folders: folders.length, more };
   } catch (error) {
     failure = error;
     console.error("[mail-sync] failed", { accountId: id, ...mailSyncFailureMetadata(phase, error) });

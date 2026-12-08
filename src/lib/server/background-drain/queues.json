@@ -21,7 +21,7 @@
     ]
   },
   "mail-sync": {
-    "everyMs": 120000,
+    "everyMs": 60000,
     "maxRunMs": 1200000,
     "secrets": [
       "SUPABASE_URL",

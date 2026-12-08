@@ -79,3 +79,15 @@ describe("watchDatabaseChanges in a hosted build", () => {
     expect(FakeEventSource.last).toBeUndefined();
   });
 });
+
+describe("watchDatabaseChanges in the product guide", () => {
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_ALBARQUE_LOCAL", "1"));
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("doesn't contact the server from the guide's frame, which may not", () => {
+    window.history.replaceState(null, "", "/ja/product-guide");
+    const stop = watchDatabaseChanges("inbox", "user-1", [{ table: "email_messages", onChange: vi.fn() }]);
+    expect(FakeEventSource.last).toBeUndefined();
+    stop();
+  });
+});

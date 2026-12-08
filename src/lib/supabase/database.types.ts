@@ -1425,6 +1425,7 @@ export type Database = {
           "last_sync_at": string | null;
           "role": string;
           "cursor": Json;
+          "path": string | null;
         };
         Insert: {
           "id"?: string;
@@ -1435,6 +1436,7 @@ export type Database = {
           "last_sync_at"?: string | null;
           "role"?: string;
           "cursor"?: Json;
+          "path"?: string | null;
         };
         Update: {
           "id"?: string;
@@ -1445,6 +1447,7 @@ export type Database = {
           "last_sync_at"?: string | null;
           "role"?: string;
           "cursor"?: Json;
+          "path"?: string | null;
         };
         Relationships: [{ foreignKeyName: "email_account_folders_user_id_account_id_fkey"; columns: ["user_id","account_id"]; isOneToOne: false; referencedRelation: "email_accounts"; referencedColumns: ["user_id","id"] }];
       };
@@ -3692,6 +3695,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      "email_mailbox_actions": {
+        Row: {
+          "id": string;
+          "user_id": string;
+          "account_id": string;
+          "message_id": string | null;
+          "action_group": string;
+          "action": string;
+          "folder_id": string | null;
+          "provider_id": string | null;
+          "provider_folder": string | null;
+          "message_header": string | null;
+          "attempts": number;
+          "last_error": string | null;
+          "next_attempt_at": string;
+          "created_at": string;
+          "updated_at": string;
+        };
+        Insert: {
+          "id"?: string;
+          "user_id": string;
+          "account_id": string;
+          "message_id"?: string | null;
+          "action_group": string;
+          "action": string;
+          "folder_id"?: string | null;
+          "provider_id"?: string | null;
+          "provider_folder"?: string | null;
+          "message_header"?: string | null;
+          "attempts"?: number;
+          "last_error"?: string | null;
+          "next_attempt_at"?: string;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Update: {
+          "id"?: string;
+          "user_id"?: string;
+          "account_id"?: string;
+          "message_id"?: string | null;
+          "action_group"?: string;
+          "action"?: string;
+          "folder_id"?: string | null;
+          "provider_id"?: string | null;
+          "provider_folder"?: string | null;
+          "message_header"?: string | null;
+          "attempts"?: number;
+          "last_error"?: string | null;
+          "next_attempt_at"?: string;
+          "created_at"?: string;
+          "updated_at"?: string;
+        };
+        Relationships: [];
+      };
       "email_provider_messages": {
         Row: {
           "id": string;
@@ -4015,6 +4072,7 @@ export type Database = {
           "last_seen_at": string | null;
           "relationship_id": string | null;
           "protected_from_model_spam_until": string | null;
+          "show_remote_images": boolean;
           "created_at": string;
           "updated_at": string;
         };
@@ -4031,6 +4089,7 @@ export type Database = {
           "last_seen_at"?: string | null;
           "relationship_id"?: string | null;
           "protected_from_model_spam_until"?: string | null;
+          "show_remote_images"?: boolean;
           "created_at"?: string;
           "updated_at"?: string;
         };
@@ -4047,6 +4106,7 @@ export type Database = {
           "last_seen_at"?: string | null;
           "relationship_id"?: string | null;
           "protected_from_model_spam_until"?: string | null;
+          "show_remote_images"?: boolean;
           "created_at"?: string;
           "updated_at"?: string;
         };
@@ -10474,6 +10534,7 @@ export type Database = {
       "om_contact_signature": { Args: { "p_body": string }; Returns: string };
       "om_contextual_review_list": { Args: { "p_user_id": string; "p_destination": string; "p_view"?: string; "p_search"?: string; "p_type"?: string; "p_offset"?: number; "p_limit"?: number }; Returns: Json };
       "om_conversation_attachment_matches": { Args: { "p_name": string; "p_mime": string; "p_spec": Json }; Returns: boolean };
+      "om_mail_folder_unread": { Args: { "p_user": string }; Returns: { "folder_id": string; "unread": number }[] };
       "om_conversation_head_for_message": { Args: { "p_user": string; "p_message": string }; Returns: (Database["public"]["Tables"]["email_messages"]["Row"])[] };
       "om_conversation_head_rows": { Args: { "p_user": string }; Returns: (Database["public"]["Tables"]["email_messages"]["Row"])[] };
       "om_conversation_inbox_counts": { Args: { "p_user": string; "p_workflows": (string)[]; "p_categories": (string)[]; "p_spec": Json; "p_accounts"?: (string)[]; "p_priority"?: string; "p_flag"?: string; "p_flagged"?: boolean; "p_include_outgoing"?: boolean }; Returns: Json };

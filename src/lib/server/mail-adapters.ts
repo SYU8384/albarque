@@ -19,7 +19,15 @@ import {
 import { requireMailSender } from "./mail-senders";
 import { sendGmailApiMessage } from "./gmail-outbound";
 import { gmailLabelsRead } from "./mail-read-state";
-export type MailFolder = { id: string; name: string; role: string };
+/** `path` is the folder's place in the mailbox's tree, parts joined by "/" ("Projects/2026"). */
+export type MailFolder = { id: string; name: string; role: string; path?: string };
+
+/** An IMAP folder's place in the tree. Servers that keep every folder under INBOX (INBOX.Projects) show it at the top. */
+export function imapFolderPath(path: string, delimiter: string | undefined, name: string) {
+  const parts = delimiter ? path.split(delimiter).filter(Boolean) : [path];
+  if (parts.length > 1 && parts[0]!.toUpperCase() === "INBOX") parts.shift();
+  return parts.length > 1 ? parts.join("/") : name;
+}
 export type MailItem = {
   threadId?: string;
   id: string;
@@ -73,7 +81,17 @@ export type MailSend = {
    */
   icalEvent?: { method: "REPLY"; filename?: string; content: string };
 };
-export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore";
+/** `delete` removes the message for good (Gmail, whose access stops short of that, moves it to Trash). */
+export type MailAction = "read" | "unread" | "archive" | "trash" | "flag" | "unflag" | "spam" | "not_spam" | "restore" | "delete";
+/** What the caller knows about the message beyond its id, for providers whose ids change on a move. */
+export type MailActionHint = {
+  /** The message's Message-ID header, to find it again in Trash or Junk. */
+  messageIdHeader?: string | null;
+  /** The stored copy is known to have left the folder it was synced from. */
+  removed?: boolean;
+};
+/** Where a moved message now is, when its id changed (IMAP): its new id and the folder's provider id. */
+export type MailLanding = { id: string; folderId: string };
 export type MailingListBatch = {
  items: Array<{id:string; sender:string; receivedAt:string; messageHeaderId?:string; metadata:MailingListMetadata}>;
  cursor: Record<string,unknown>; complete:boolean;
@@ -92,7 +110,7 @@ export interface MailAdapter {
     message: MailSend,
     onPrepared?: (id: string) => Promise<void>,
   ): Promise<{ id: string; accepted: boolean }>;
-  action(folder: MailFolder, id: string, action: MailAction): Promise<void>;
+  action(folder: MailFolder, id: string, action: MailAction, hint?: MailActionHint): Promise<MailLanding | void>;
   /** Moves a message into one of the user's own folders (Gmail: adds the label and leaves the Inbox). */
   /** Returns the message's id in the destination when the mailbox gives it a new one and says which. */
   moveToFolder?(source: MailFolder, id: string, destination: MailFolder): Promise<string | void>;
@@ -154,6 +172,32 @@ export class MailSendNotSent extends Error {
 function isProviderRejection(error: unknown) {
   return error instanceof MailAccountError && typeof error.providerStatus === "number" &&
     error.providerStatus >= 400 && error.providerStatus < 500;
+}
+/** Graph requests are limited to 4 MB; the MIME draft (base64) keeps its files under this. */
+const GRAPH_MIME_ATTACHMENT_BYTES = 2.5 * 1024 * 1024;
+/** Files up to this size are added in one request; larger ones through an upload session. */
+const GRAPH_SIMPLE_ATTACHMENT_BYTES = 2.5 * 1024 * 1024;
+/** Upload session chunks must be multiples of 320 KiB and under 4 MB. */
+const GRAPH_UPLOAD_CHUNK_BYTES = 320 * 1024 * 10;
+/**
+ * Which files ride in the MIME draft (smallest first, while they fit) and which are added to the
+ * draft afterwards. Inline images stay in the MIME when they fit so the body keeps its cid links.
+ */
+export function splitGraphAttachments<T extends { content: Buffer; contentId?: string }>(attachments: T[]) {
+  const order = [...attachments.keys()].sort((a, b) =>
+    Number(!attachments[a].contentId) - Number(!attachments[b].contentId) || attachments[a].content.length - attachments[b].content.length);
+  const keep = new Set<number>();
+  let total = 0;
+  for (const index of order) {
+    const size = attachments[index].content.length;
+    if (total + size > GRAPH_MIME_ATTACHMENT_BYTES) continue;
+    keep.add(index);
+    total += size;
+  }
+  return {
+    inline: attachments.filter((_, index) => keep.has(index)),
+    deferred: attachments.filter((_, index) => !keep.has(index)),
+  };
 }
 /** Microsoft Graph accepts at most 20 requests in one JSON batch. */
 const GRAPH_BATCH_LIMIT = 20;
@@ -270,6 +314,31 @@ export async function createMailAdapter(
     ? new GmailAdapter(token, senderEmail)
     : new GraphAdapter(token, account.email, credentialsReadOnly(credentials));
 }
+/** Known IMAP mail whose flags are read on each pass when the server has no CONDSTORE. */
+const IMAP_FLAG_WINDOW = 2000;
+const IMAP_FLAG_INTERVAL_MS = 50_000;
+/** UIDs as "1:40,42,50:51": a folder's known UIDs stay small in the stored cursor. */
+export function encodeUidRanges(uids: number[]) {
+  const sorted = [...new Set(uids)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    while (i + 1 < sorted.length && sorted[i + 1] === sorted[i] + 1) i++;
+    parts.push(start === sorted[i] ? String(start) : `${start}:${sorted[i]}`);
+  }
+  return parts.join(",");
+}
+export function decodeUidRanges(value: string) {
+  const uids: number[] = [];
+  for (const part of value.split(",")) {
+    if (!part) continue;
+    const [from, to] = part.split(":").map(Number);
+    if (!Number.isInteger(from)) continue;
+    const end = Number.isInteger(to) ? Math.min(to, from + 1_000_000) : from;
+    for (let uid = from; uid <= end; uid++) uids.push(uid);
+  }
+  return uids;
+}
 /** SMTP servers that file sent mail in the mailbox themselves. */
 const SERVERS_THAT_SAVE_SENT = new Set(["smtp.gmail.com", "smtp.office365.com", "smtp-mail.outlook.com", "smtp.mail.yahoo.com"]);
 /** Usual folder names, lower case, for servers that do not mark special-use folders. */
@@ -310,6 +379,7 @@ class ImapAdapter implements MailAdapter {
       .map((f) => ({
         id: f.path,
         name: f.name,
+        path: imapFolderPath(f.path, f.delimiter, f.name),
         role:
           f.specialUse?.replace("\\", "").toLowerCase() ??
           (f.path.toUpperCase() === "INBOX" ? "inbox" : "custom"),
@@ -353,9 +423,9 @@ class ImapAdapter implements MailAdapter {
       const sameMailbox = cursor.uidValidity === validity;
       const all =
         (await client.search({ since: new Date(since) }, { uid: true })) || [];
-      const previous = Array.isArray(cursor.knownUids)
-        ? (cursor.knownUids as number[])
-        : [];
+      const previous = typeof cursor.knownRanges === "string"
+        ? decodeUidRanges(cursor.knownRanges)
+        : Array.isArray(cursor.knownUids) ? (cursor.knownUids as number[]) : [];
       // `after` is the highest UID already imported. Older cursors reset it to 0 once they had
       // caught up; their known UIDs say how far they got.
       let after = sameMailbox ? Number(cursor.after ?? 0) : 0;
@@ -407,10 +477,15 @@ class ImapAdapter implements MailAdapter {
       // Read and flag changes on mail already imported: flags only, never the message again.
       // With CONDSTORE only the messages changed since the last pass are asked for.
       const modseq = mailbox.highestModseq;
-      const known = all.filter((uid) => uid <= after);
-      const unchanged =
-        sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" &&
-        cursor.highestModseq !== "0" && String(modseq) === cursor.highestModseq;
+      const condstore = sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" && cursor.highestModseq !== "0";
+      // Without CONDSTORE every flag would be read again on every batch: read the newest mail's
+      // flags (older mail rarely changes) and at most once a minute.
+      const known = condstore
+        ? all.filter((uid) => uid <= after)
+        : all.filter((uid) => uid <= after).slice(-IMAP_FLAG_WINDOW);
+      const flagsAt = typeof cursor.flagsAt === "number" ? cursor.flagsAt : 0;
+      const flagsFresh = !condstore && sameMailbox && Date.now() - flagsAt < IMAP_FLAG_INTERVAL_MS;
+      const unchanged = (condstore && String(modseq) === cursor.highestModseq) || flagsFresh;
       if (known.length && !unchanged) {
         const changedSince =
           sameMailbox && modseq !== undefined && typeof cursor.highestModseq === "string" && cursor.highestModseq !== "0"
@@ -431,7 +506,8 @@ class ImapAdapter implements MailAdapter {
         }
       }
       const reset = cursor.uidValidity && !sameMailbox;
-      for (const uid of previous.filter((uid) => reset || !all.includes(uid)))
+      const present = new Set(all);
+      for (const uid of previous.filter((uid) => reset || !present.has(uid)))
         items.push({
           id: itemId(uid, reset ? String(cursor.uidValidity) : validity),
           flags: [],
@@ -446,8 +522,9 @@ class ImapAdapter implements MailAdapter {
           uidValidity: validity,
           after: lastUid,
           caughtUp: remaining === 0,
-          knownUids: all,
+          knownRanges: encodeUidRanges(all),
           highestModseq: String(modseq ?? 0),
+          flagsAt: known.length && !unchanged ? Date.now() : flagsAt,
         },
       };
     } finally {
@@ -471,7 +548,16 @@ class ImapAdapter implements MailAdapter {
       try {
         if (!client.mailbox) continue;
         const validity = String(client.mailbox.uidValidity);
-        const uids = ((await client.search({ text }, { uid: true })) || [])
+        // imapflow sends non-English text with CHARSET UTF-8; a server without UTF-8 search refuses it.
+        let found: number[] | false | undefined;
+        try {
+          found = await client.search({ text }, { uid: true });
+        } catch (error) {
+          if (/[^\x00-\x7f]/.test(text) && /BADCHARSET|charset/i.test(String((error as { responseText?: unknown })?.responseText ?? (error as Error)?.message ?? "")))
+            throw new MailAccountError("This mail server can't search for text outside English letters. Try an English word, or search the mail already in Albarque.", 422);
+          throw error;
+        }
+        const uids = (found || [])
           .sort((a, b) => b - a)
           .slice(0, limit - items.length);
         if (!uids.length) continue;
@@ -565,8 +651,68 @@ class ImapAdapter implements MailAdapter {
     await client.messageDelete(uid, { uid: true });
     return copied;
   }
-  async action(folder: MailFolder, id: string, action: MailAction) {
+  /** The new id of a message moved with UIDPLUS, else undefined. */
+  private landing(result: Awaited<ReturnType<ImapAdapter["moveMessage"]>>, uid: string, destination: MailFolder): MailLanding | undefined {
+    const landed = result ? result.uidMap?.get(Number(uid)) : undefined;
+    if (!result || !landed || result.uidValidity === undefined) return undefined;
+    return { id: Buffer.from(destination.id).toString("base64url") + ":" + result.uidValidity + ":" + landed, folderId: destination.id };
+  }
+  /**
+   * Finds a message by its Message-ID header in Trash or Junk (where Restore and Not spam look
+   * for it) and moves it to the Inbox. IMAP ids change on a move, so the stored id may be stale.
+   */
+  private async moveBackByHeader(client: ImapFlow, header: string, roles: Array<"trash" | "junk">, inbox: MailFolder) {
+    for (const role of roles) {
+      const source = await this.folderFor(role);
+      if (!source || source.id === inbox.id) continue;
+      const lock = await client.getMailboxLock(source.id);
+      try {
+        const found = await client.search({ header: { "message-id": header } }, { uid: true });
+        const uid = found && found.length ? String(Math.max(...found)) : undefined;
+        if (!uid) continue;
+        return this.landing(await this.moveMessage(client, uid, inbox.id), uid, inbox) ?? { id: "", folderId: inbox.id };
+      } finally {
+        lock.release();
+      }
+    }
+    throw new MailAccountError("The message is no longer in Trash or Junk.", 404);
+  }
+  /** Removes a message for good: where the stored copy says, else found by Message-ID in Trash or Junk. */
+  private async deleteMessage(client: ImapFlow, folder: MailFolder, id: string, hint: MailActionHint) {
+    const [, validity, uid] = id.split(":");
+    if (!hint.removed) {
+      const lock = await client.getMailboxLock(folder.id);
+      try {
+        if (client.mailbox && String(client.mailbox.uidValidity) === validity) {
+          const found = await client.search({ uid }, { uid: true });
+          if (found && found.length) {
+            await client.messageDelete(uid, { uid: true });
+            return;
+          }
+        }
+      } finally {
+        lock.release();
+      }
+    }
+    if (!hint.messageIdHeader) return;
+    for (const role of ["trash", "junk"] as const) {
+      const source = await this.folderFor(role);
+      if (!source) continue;
+      const lock = await client.getMailboxLock(source.id);
+      try {
+        const found = await client.search({ header: { "message-id": hint.messageIdHeader } }, { uid: true });
+        if (found && found.length) {
+          await client.messageDelete(found.join(","), { uid: true });
+          return;
+        }
+      } finally {
+        lock.release();
+      }
+    }
+  }
+  async action(folder: MailFolder, id: string, action: MailAction, hint: MailActionHint = {}) {
     const client = await this.connected();
+    if (action === "delete") return this.deleteMessage(client, folder, id, hint);
     let destination: MailFolder | undefined;
     if (action === "archive" || action === "trash" || action === "spam" || action === "not_spam" || action === "restore") {
       const role = action === "archive" ? "archive" : action === "trash" ? "trash" : action === "spam" ? "junk" : "inbox";
@@ -578,6 +724,12 @@ class ImapAdapter implements MailAdapter {
       }
       if (!destination)
         throw new MailAccountError("This mailbox has no folder for this action.", 409);
+      if (role === "inbox" && (destination.id === folder.id || hint.removed)) {
+        // The stored copy still names the Inbox (or is gone from it): the message is in Trash or Junk now.
+        if (!hint.messageIdHeader) throw new MailAccountError("The message is no longer in Trash or Junk.", 404);
+        const landed = await this.moveBackByHeader(client, hint.messageIdHeader, action === "not_spam" ? ["junk"] : ["trash", "junk"], destination);
+        return landed.id ? landed : undefined;
+      }
       if (destination.id === folder.id) return;
     }
     const lock = await client.getMailboxLock(folder.id);
@@ -592,7 +744,7 @@ class ImapAdapter implements MailAdapter {
       else if (action === "unread") await client.messageFlagsRemove(uid, ["\\Seen"], { uid: true });
       else if (action === "flag") await client.messageFlagsAdd(uid, ["\\Flagged"], { uid: true });
       else if (action === "unflag") await client.messageFlagsRemove(uid, ["\\Flagged"], { uid: true });
-      else await this.moveMessage(client, uid, destination!.id);
+      else return this.landing(await this.moveMessage(client, uid, destination!.id), uid, destination!);
     } finally {
       lock.release();
     }
@@ -605,11 +757,8 @@ class ImapAdapter implements MailAdapter {
       const [, validity, uid] = id.split(":");
       if (!client.mailbox || String(client.mailbox.uidValidity) !== validity)
         throw new MailAccountError("Mailbox changed. Synchronize before retrying.", 409);
-      const result = await this.moveMessage(client, uid, destination.id);
       // With UIDPLUS the server says where the message landed, so the copy is known before the next sync.
-      const landed = result ? result.uidMap?.get(Number(uid)) : undefined;
-      if (result && landed && result.uidValidity !== undefined)
-        return Buffer.from(destination.id).toString("base64url") + ":" + result.uidValidity + ":" + landed;
+      return this.landing(await this.moveMessage(client, uid, destination.id), uid, destination)?.id;
     } finally {
       lock.release();
     }
@@ -674,8 +823,8 @@ export class GraphAdapter implements MailAdapter {
   }
   async folders() {
     const result: MailFolder[] = [];
-    const queue = [
-      "https://graph.microsoft.com/v1.0/me/mailFolders?includeHiddenFolders=false&$top=100",
+    const queue: Array<{ url: string; parent: string }> = [
+      { url: "https://graph.microsoft.com/v1.0/me/mailFolders?includeHiddenFolders=false&$top=100", parent: "" },
     ];
     const roles: Record<string, string> = {};
     for (const role of [
@@ -712,21 +861,25 @@ export class GraphAdapter implements MailAdapter {
     while (queue.length) {
       if (result.length > 2000)
         throw new MailAccountError("Mailbox has too many folders.", 413);
+      const { url, parent } = queue.shift()!;
       const data = await (
-        await api(this.token, graphURL(queue.shift()!))
+        await api(this.token, graphURL(url))
       ).json();
       for (const f of data.value ?? []) {
+        const path = parent ? `${parent}/${f.displayName}` : f.displayName;
         result.push({
           id: f.id,
           name: f.displayName,
+          path,
           role: roles[f.id] ?? "custom",
         });
         if (f.childFolderCount)
-          queue.push(
-            `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(f.id)}/childFolders?$top=100`,
-          );
+          queue.push({
+            url: `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(f.id)}/childFolders?$top=100`,
+            parent: path,
+          });
       }
-      if (data["@odata.nextLink"]) queue.push(data["@odata.nextLink"]);
+      if (data["@odata.nextLink"]) queue.push({ url: data["@odata.nextLink"], parent });
     }
     return result;
   }
@@ -854,6 +1007,9 @@ export class GraphAdapter implements MailAdapter {
 
   async send(m: MailSend, onPrepared?: (id: string) => Promise<void>) {
     if (this.readOnly) throw new MailAccountReadOnlyError();
+    // Graph takes at most 4 MB per request and the MIME draft is sent base64-encoded, so files that
+    // don't fit are added to the draft afterwards, the large ones through an upload session.
+    const { inline: mimeAttachments, deferred } = splitGraphAttachments(m.attachments);
     const transport = nodemailer.createTransport({
       streamTransport: true,
       buffer: true,
@@ -870,7 +1026,7 @@ export class GraphAdapter implements MailAdapter {
       html: m.html,
       inReplyTo: m.inReplyTo,
       references: m.references,
-      attachments: m.attachments.map((a) => ({ ...a, cid: a.contentId })),
+      attachments: mimeAttachments.map((a) => ({ ...a, cid: a.contentId })),
         ...(m.icalEvent ? { icalEvent: m.icalEvent } : {}),
     });
     // Creating the draft never sends anything, so any failure up to the send request is a clean failure.
@@ -886,6 +1042,12 @@ export class GraphAdapter implements MailAdapter {
       if (typeof draft?.id !== "string" || !draft.id) throw new Error("Provider draft identity missing.");
       draftId = draft.id;
     } catch (error) {
+      throw new MailSendNotSent(error instanceof MailAccountError ? error.providerStatus : undefined);
+    }
+    try {
+      for (const attachment of deferred) await this.attachToDraft(draftId, attachment);
+    } catch (error) {
+      await this.discardDraft(draftId);
       throw new MailSendNotSent(error instanceof MailAccountError ? error.providerStatus : undefined);
     }
     try {
@@ -908,6 +1070,54 @@ export class GraphAdapter implements MailAdapter {
     }
     return { id: draftId, accepted: true };
   }
+  /** Adds one file to a draft: in one request when small, else in chunks through an upload session. */
+  private async attachToDraft(draftId: string, a: MailSend["attachments"][number]) {
+    const base = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draftId)}/attachments`;
+    const isInline = Boolean(a.contentId);
+    if (a.content.length <= GRAPH_SIMPLE_ATTACHMENT_BYTES) {
+      await api(this.token, base, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          "@odata.type": "#microsoft.graph.fileAttachment",
+          name: a.filename,
+          contentType: a.contentType ?? "application/octet-stream",
+          contentBytes: a.content.toString("base64"),
+          isInline,
+          ...(a.contentId ? { contentId: a.contentId } : {}),
+        }),
+      });
+      return;
+    }
+    const session = await (await api(this.token, base + "/createUploadSession", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ AttachmentItem: {
+        attachmentType: "file", name: a.filename, size: a.content.length, isInline,
+        ...(a.contentId ? { contentId: a.contentId } : {}),
+      } }),
+    })).json() as { uploadUrl?: unknown };
+    const uploadUrl = typeof session.uploadUrl === "string" ? new URL(session.uploadUrl) : undefined;
+    if (!uploadUrl || uploadUrl.protocol !== "https:" || !/(^|\.)(office\.com|office365\.com|outlook\.com|microsoft\.com)$/.test(uploadUrl.hostname))
+      throw new MailAccountError("Provider returned no upload address.", 503);
+    for (let start = 0; start < a.content.length; start += GRAPH_UPLOAD_CHUNK_BYTES) {
+      const chunk = a.content.subarray(start, Math.min(start + GRAPH_UPLOAD_CHUNK_BYTES, a.content.length));
+      // The upload address carries its own authorization; Microsoft refuses a bearer token on it.
+      const response = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/octet-stream",
+          "content-length": String(chunk.length),
+          "content-range": `bytes ${start}-${start + chunk.length - 1}/${a.content.length}`,
+        },
+        body: new Uint8Array(chunk),
+        signal: AbortSignal.timeout(60000),
+        redirect: "error",
+      });
+      if (!response.ok) throw new MailAccountError("Email provider request failed.", 503, undefined, undefined, response.status);
+      await response.body?.cancel();
+    }
+  }
   /** Best effort: a refused send leaves no stray copy in Drafts. */
   private async discardDraft(id: string) {
     try {
@@ -918,6 +1128,15 @@ export class GraphAdapter implements MailAdapter {
   }
   async action(_folder: MailFolder, id: string, action: MailAction) {
     const url = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}`;
+    if (action === "delete") {
+      try {
+        await api(this.token, url + "/permanentDelete", { method: "POST" });
+      } catch (error) {
+        // Already gone from the mailbox.
+        if (!(error instanceof MailAccountError && error.status === 404)) throw error;
+      }
+      return;
+    }
     const patch = graphActionPatch(action);
     if (patch)
       await api(this.token, url, {
@@ -1037,6 +1256,9 @@ const GMAIL_ACTION_LABELS: Record<MailAction, { addLabelIds: string[]; removeLab
   spam: { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] },
   not_spam: { addLabelIds: ["INBOX"], removeLabelIds: ["SPAM"] },
   restore: { addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] },
+  // Deleting for good needs Gmail's full mail access, which Albarque doesn't ask for. Gmail
+  // empties its Trash after 30 days.
+  delete: { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] },
 };
 class GmailAdapter implements MailAdapter {
   capabilities = mailCapabilities("gmail_api");
@@ -1049,7 +1271,7 @@ class GmailAdapter implements MailAdapter {
     const data = await (await api(this.token, "https://gmail.googleapis.com/gmail/v1/users/me/labels")).json();
     const labels = ((data.labels ?? []) as Array<{ id?: string; name?: string; type?: string }>)
       .filter((label) => label.type === "user" && label.id && label.name)
-      .map((label) => ({ id: label.id!, name: label.name!, role: "label" }));
+      .map((label) => ({ id: label.id!, name: label.name!.split("/").at(-1) || label.name!, path: label.name!, role: "label" }));
     return [{ id: "all", name: "Mail", role: "all" }, ...labels];
   }
   async mailingListBatch(cursor: Record<string,unknown>): Promise<MailingListBatch> {

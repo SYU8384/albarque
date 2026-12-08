@@ -56,7 +56,7 @@ export function UpdatesHighlight({ message, busy, actions, onReply, onDraft, sho
       {highlight?.evidenceCoverage ? <p>{t("boundedHistory")}</p>:null}
       {highlight?.relevanceEvidence?.map((e, index) => <blockquote key={`context-${index}`}>{e.quote}</blockquote>)}
       {highlight?.attachmentCoverage?.some(d => d.status !== "read" || d.truncated) ? <p>{t("attachmentCoverage")} {highlight.attachmentCoverage.filter(d => d.status !== "read" || d.truncated).map(d => d.filename).join(", ")}</p> : null}
-      {highlight?.attachmentEvidence?.map((e, index) => <blockquote key={`attachment-${index}`}><a href={`/api/email/messages/${encodeURIComponent(e.messageId)}/attachments/${encodeURIComponent(e.attachmentId)}?inline=1`} target="_blank" rel="noopener noreferrer">{e.filename}</a> · {e.location}<br/><span>{e.quote}</span></blockquote>)}
+      {highlight?.attachmentEvidence?.map((e, index) => <blockquote key={`attachment-${index}`}><a href={`/api/email/messages/${encodeURIComponent(e.messageId)}/attachments/${encodeURIComponent(e.attachmentId)}?disposition=inline`} target="_blank" rel="noopener noreferrer">{e.filename}</a> · {e.location}<br/><span>{e.quote}</span></blockquote>)}
       {highlight?.evidence.map((e, index) => <blockquote key={index}>{e.quote}</blockquote>)}
     </section>
     {showDraftButton && highlight?.replyAppropriate ? <div className="updates-highlight-primary">

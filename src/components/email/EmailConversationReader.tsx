@@ -71,7 +71,7 @@ export function canRespondToConversationMessage(m: EmailConversationMessage) {
 
 export function EmailConversationReader({
   items,
-  conversation,
+  conversation: conversationProp,
   selectedMessageId,
   hostMetadata,
   tabsTarget,
@@ -92,6 +92,11 @@ export function EmailConversationReader({
   const t = useTranslations("emailConversation");
   const locale = useLocale();
   const { email } = useProductTransport();
+  // The conversation reloaded with remote images shown, after "Show images".
+  const [imagesShown, setImagesShown] = useState<{ source: string; page: EmailConversationPage }>();
+  const [imagesBusy, setImagesBusy] = useState(false);
+  const [imagesTrusted, setImagesTrusted] = useState<string>();
+  const conversation = imagesShown?.source === selectedMessageId && imagesShown.page ? imagesShown.page : conversationProp;
   const [pages, setPages] = useState<EmailConversationMessage[]>([]);
   const [nextOffset, setNextOffset] = useState<number | undefined>(
     conversation?.nextOffset,
@@ -330,13 +335,32 @@ export function EmailConversationReader({
     setNote(status);
     setMobileReading(true);
   }, []);
+  async function showImages(trustSender?: EmailConversationMessage) {
+    if (imagesBusy) return;
+    setImagesBusy(true);
+    setError("");
+    const sourceId = selectedMessageId;
+    try {
+      if (trustSender && email.alwaysShowSenderImages) {
+        const { sender } = await email.alwaysShowSenderImages(trustSender.id, t("imagesError"));
+        if (sourceRef.current === sourceId) setImagesTrusted(sender);
+      }
+      const message = await email.threadPage(sourceId, { offset: 0, images: "show" }, { request: t("imagesError"), missingMessage: t("imagesError") });
+      if (!message.conversation) throw new Error(t("imagesError"));
+      if (sourceRef.current === sourceId) setImagesShown({ source: sourceId, page: message.conversation });
+    } catch (e) {
+      if (sourceRef.current === sourceId) setError(e instanceof Error ? e.message : t("imagesError"));
+    } finally {
+      if (sourceRef.current === sourceId) setImagesBusy(false);
+    }
+  }
   async function loadEarlier() {
     if (nextOffset === undefined || busy) return;
     setBusy(true);
     setError("");
     const sourceId = selectedMessageId;
     try {
-      const message = await email.threadPage(sourceId, { offset: nextOffset, hideImages: conversation?.allowRemoteImages === false }, { request: t("loadError"), missingMessage: t("loadError") });
+      const message = await email.threadPage(sourceId, { offset: nextOffset, ...(conversation?.allowRemoteImages === undefined ? {} : { images: conversation.allowRemoteImages ? "show" as const : "hide" as const }) }, { request: t("loadError"), missingMessage: t("loadError") });
       if (!message.conversation) throw new Error(t("loadError"));
       if (sourceRef.current !== sourceId) return;
       setPages((old) => [...old, ...message.conversation!.messages]);
@@ -389,8 +413,20 @@ export function EmailConversationReader({
         <span aria-hidden="true">•••</span> {t(showTrimmed ? "hideTrimmed" : "showTrimmed")}
       </button>
     ) : null;
+    const imagesNotice = m.source === "stored" && m.hasBlockedRemoteImages ? (
+      <div className="email-conversation-images-notice" role="note">
+        <span>{t("imagesHidden")}</span>
+        <button type="button" disabled={imagesBusy} onClick={() => void showImages()}>{t("showImages")}</button>
+        {email.alwaysShowSenderImages && m.kind === "inbound" && m.fromEmail ? (
+          <button type="button" disabled={imagesBusy} onClick={() => void showImages(m)}>{t("alwaysShowImages", { sender: m.fromEmail })}</button>
+        ) : null}
+      </div>
+    ) : imagesTrusted && m.kind === "inbound" && m.fromEmail?.toLowerCase() === imagesTrusted ? (
+      <p className="email-conversation-images-notice" role="status">{t("imagesTrusted", { sender: imagesTrusted })}</p>
+    ) : null;
     return (
       <div className="email-conversation-body">
+        {imagesNotice}
         {calendarFiles.length ? <EmailInviteCards messageId={m.id} onAvailableChange={onInviteAvailable} /> : null}
         {listedCount ? (
           <section className="email-conversation-attachment-block" aria-label={t("attachments")}>

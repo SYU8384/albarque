@@ -2,6 +2,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
 import { claimMailAccount, loadMailAccount, MailAccountError, releaseMailAccount, requireMailAccounts } from "./mail-accounts";
 import { createMailAdapter, type MailFolder } from "./mail-adapters";
 import { writeEmailTriage } from "./email-triage-settlement";
+import { queueMailboxActions } from "./mail-actions";
 
 type Db = ReturnType<typeof createSupabaseAdmin>;
 
@@ -13,7 +14,11 @@ export type MailFolderSummary = {
   accountId: string;
   accountEmail: string;
   name: string;
+  /** Place in the mailbox's tree, parts joined by "/". */
+  path: string;
   role: string;
+  /** Unread mail filed there. */
+  unread: number;
 };
 
 /** The provider's own folders (IMAP, Outlook) and labels (Gmail) of the user's enabled accounts. */
@@ -23,12 +28,18 @@ export async function listMailFolders(userId: string, db: Db = createSupabaseAdm
   if (accounts.error) throw new Error("Unable to list email accounts.");
   const emails = new Map(((accounts.data ?? []) as Array<{ id: string; email: string }>).map(a => [a.id, a.email]));
   if (!emails.size) return [];
-  const folders = await db.from("email_account_folders").select("id,account_id,name,role")
-    .eq("user_id", userId).in("account_id", [...emails.keys()]).in("role", [...BROWSABLE_FOLDER_ROLES]).order("name");
+  const [folders, unread] = await Promise.all([
+    db.from("email_account_folders").select("id,account_id,name,path,role")
+      .eq("user_id", userId).in("account_id", [...emails.keys()]).in("role", [...BROWSABLE_FOLDER_ROLES]).order("name"),
+    typeof db.rpc === "function" ? db.rpc("om_mail_folder_unread", { p_user: userId }) : undefined,
+  ]);
   if (folders.error) throw new Error("Unable to list mailbox folders.");
-  return ((folders.data ?? []) as Array<{ id: string; account_id: string; name: string; role: string }>)
-    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", name: f.name, role: f.role }))
-    .sort((a, b) => a.accountEmail.localeCompare(b.accountEmail) || a.name.localeCompare(b.name));
+  // Counts are a convenience: the list still shows when they can't be read.
+  const unreadRows = ((unread && !unread.error ? unread.data : null) ?? []) as Array<{ folder_id: string; unread: number }>;
+  const counts = new Map<string, number>(unreadRows.map(row => [row.folder_id, Number(row.unread) || 0]));
+  return ((folders.data ?? []) as Array<{ id: string; account_id: string; name: string; path: string | null; role: string }>)
+    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", name: f.name, path: f.path || f.name, role: f.role, unread: counts.get(f.id) ?? 0 }))
+    .sort((a, b) => a.accountEmail.localeCompare(b.accountEmail) || a.path.localeCompare(b.path));
 }
 
 /**
@@ -77,6 +88,17 @@ export async function withConversationMembers(userId: string, messageIds: string
   return [...messageIds, ...((incoming.data ?? []) as Array<{ id: string }>).map(row => row.id)];
 }
 
+/** Takes moved messages out of the Inbox here, as after Archive. */
+async function fileMovedMessages(userId: string, messageIds: string[], folderName: string, db: Db) {
+  for (const messageId of messageIds) {
+    try {
+      await writeEmailTriage(userId, messageId, { disposition: "archived", reason: `Moved to ${folderName}.` }, "user", db);
+    } catch {
+      // Changed meanwhile; the next sync settles it from the mailbox.
+    }
+  }
+}
+
 /**
  * Moves messages into one of their account's folders or labels in the mailbox itself, then takes
  * them out of the Inbox here (they are filed, as after Archive). The provider move happens first:
@@ -105,8 +127,18 @@ export async function moveMessagesToFolder(userId: string, messageIds: string[],
 
   const account = await loadMailAccount(userId, folder.account_id);
   requireMailAccounts(account.provider);
-  const leased = await claimMailAccount(userId, account.id);
   const moved: string[] = [];
+  let leased: Awaited<ReturnType<typeof claimMailAccount>>;
+  try {
+    leased = await claimMailAccount(userId, account.id);
+  } catch (error) {
+    // A sync holds the account: the move is queued for its next pass and applies here now.
+    if (!(error instanceof MailAccountError) || error.code !== "MAIL_ACCOUNT_LEASE_UNAVAILABLE") throw error;
+    await queueMailboxActions(userId, [...byMessage.keys()].map(messageId => ({ accountId: account.id, messageId, action: "move" as const, folderId: folder.id })), db);
+    moved.push(...byMessage.keys());
+    await fileMovedMessages(userId, moved, folder.name, db);
+    return { moved: moved.length, skipped: ids.length - moved.length, folder: { id: folder.id, name: folder.name }, queued: true };
+  }
   let adapter: Awaited<ReturnType<typeof createMailAdapter>> | undefined;
   try {
     adapter = await createMailAdapter(leased.account);
@@ -120,12 +152,6 @@ export async function moveMessagesToFolder(userId: string, messageIds: string[],
   } finally {
     try { await adapter?.close(); } finally { await releaseMailAccount(leased.account, leased.leaseId); }
   }
-  for (const messageId of moved) {
-    try {
-      await writeEmailTriage(userId, messageId, { disposition: "archived", reason: `Moved to ${folder.name}.` }, "user", db);
-    } catch {
-      // Changed meanwhile; the next sync settles it from the mailbox.
-    }
-  }
+  await fileMovedMessages(userId, moved, folder.name, db);
   return { moved: moved.length, skipped: ids.length - moved.length, folder: { id: folder.id, name: folder.name } };
 }

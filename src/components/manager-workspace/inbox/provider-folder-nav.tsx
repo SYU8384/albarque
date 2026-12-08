@@ -4,8 +4,32 @@ import { useId, useState, type DragEvent } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { setSidebarSectionOpen, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
-import { useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
+import { folderPath, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 import { draggedMessageIds, INBOX_MESSAGE_DRAG_TYPE } from "./inbox-folder-nav";
+
+type TreeRow = { key: string; depth: number; label: string; folder?: MailFolderSummary };
+
+/**
+ * One account's folders as a tree: each folder under its parent, indented by depth. A parent the
+ * mailbox can't open (an IMAP \Noselect folder, or a Gmail label path with no label of its own)
+ * still shows, as a plain heading.
+ */
+export function folderTreeRows(folders: MailFolderSummary[]): TreeRow[] {
+  const byPath = new Map(folders.map(folder => [folderPath(folder), folder]));
+  const rows: TreeRow[] = [];
+  const shown = new Set<string>();
+  for (const path of [...byPath.keys()].sort((a, b) => a.localeCompare(b))) {
+    const parts = path.split("/").filter(Boolean);
+    for (let depth = 0; depth < parts.length; depth++) {
+      const prefix = parts.slice(0, depth + 1).join("/");
+      if (shown.has(prefix)) continue;
+      shown.add(prefix);
+      const folder = byPath.get(prefix) ?? (depth === parts.length - 1 ? byPath.get(path) : undefined);
+      rows.push({ key: folder?.id ?? `path:${prefix}`, depth, label: parts[depth]!, folder });
+    }
+  }
+  return rows;
+}
 
 /**
  * The mailbox's own folders (IMAP, Outlook) and Gmail labels in the sidebar. Picking one lists the
@@ -25,11 +49,19 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
   if (!folders.length) return null;
   const accounts = [...new Set(folders.map(folder => folder.accountEmail))];
 
-  function entry(folder: MailFolderSummary) {
+  function entry(row: TreeRow) {
+    const folder = row.folder;
+    // The marker carries the indent, so the row keeps the sidebar's own padding.
+    const indent = row.depth ? { marginInlineStart: `${row.depth * 12}px` } : undefined;
+    if (!folder) return <p key={row.key} className="om-inbox-folder om-provider-folder-parent">
+      <span className="om-inbox-folder-marker" aria-hidden="true" style={indent} />
+      <span className="om-inbox-folder-name">{row.label}</span>
+    </p>;
     const active = folder.id === activeFolderId;
     return <button type="button" key={folder.id}
       className={"om-inbox-folder" + (active ? " is-included" : "") + (dropTarget === folder.id ? " is-drop-target" : "")}
       aria-pressed={active}
+      aria-label={folder.unread ? copy("providerFolderUnread", { name: folderPath(folder), count: folder.unread }) : folderPath(folder)}
       title={onDropMessages ? copy("providerFolderHint") : undefined}
       onClick={() => onPick(active ? null : folder.id)}
       onDragOver={onDropMessages ? (event: DragEvent) => {
@@ -46,8 +78,9 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
         event.preventDefault();
         onDropMessages(folder, ids);
       } : undefined}>
-      <span className="om-inbox-folder-marker" aria-hidden="true">{active ? "•" : ""}</span>
-      <span className="om-inbox-folder-name">{folder.name}</span>
+      <span className="om-inbox-folder-marker" aria-hidden="true" style={indent}>{active ? "•" : ""}</span>
+      <span className="om-inbox-folder-name">{row.label}</span>
+      {folder.unread ? <span className="om-inbox-folder-count" aria-hidden="true">{folder.unread}</span> : null}
     </button>;
   }
 
@@ -67,10 +100,35 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
         {accounts.map(account => accounts.length > 1
           ? <div key={account} role="group" aria-label={account} className="om-provider-folder-account">
             <p className="om-provider-folder-account-name" title={account}>{account}</p>
-            {folders.filter(folder => folder.accountEmail === account).map(entry)}
+            {folderTreeRows(folders.filter(folder => folder.accountEmail === account)).map(entry)}
           </div>
-          : folders.filter(folder => folder.accountEmail === account).map(entry))}
+          : folderTreeRows(folders.filter(folder => folder.accountEmail === account)).map(entry))}
       </div>
     </div>
   </div>;
+}
+
+/**
+ * Folder picking where the sidebar isn't shown (phones): a list of every folder by its path.
+ */
+export function ProviderFolderSelect({ activeFolderId, onPick }: {
+  activeFolderId: string | null;
+  onPick: (folderId: string | null) => void;
+}) {
+  const copy = useTranslations("inboxFilters");
+  const folders = useMailFolders();
+  if (!folders.length) return null;
+  const accounts = [...new Set(folders.map(folder => folder.accountEmail))];
+  const option = (folder: MailFolderSummary) => <option key={folder.id} value={folder.id}>
+    {folderPath(folder)}{folder.unread ? ` (${folder.unread})` : ""}
+  </option>;
+  return <label className="om-provider-folder-select">
+    <span>{copy("folders")}</span>
+    <select value={activeFolderId ?? ""} onChange={event => onPick(event.target.value || null)}>
+      <option value="">{copy("allFolders")}</option>
+      {accounts.length > 1
+        ? accounts.map(account => <optgroup key={account} label={account}>{folders.filter(folder => folder.accountEmail === account).map(option)}</optgroup>)
+        : folders.map(option)}
+    </select>
+  </label>;
 }

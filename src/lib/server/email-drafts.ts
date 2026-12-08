@@ -44,6 +44,7 @@ import { applySentCalendarReply, calendarReplyForDraft } from "./calendar-invite
 import { claimDraftSend, deliverClaimedSend, emailSendWorkflowError, failClaimedEmailSend } from "./email-send-workflow";
 import { OutboundSendFailure, type OutboundMessage, type OutboundSender } from "./outbound-sender";
 import { draftSendingProvider, resolveOutboundSender, type ResolvedOutboundSender } from "./outbound-sender-resolver";
+import { isInlineImageType } from "@/lib/email-inline-types";
 
 type DraftRecipients = {
   toEmail: string;
@@ -1547,7 +1548,7 @@ function buildForwardDraftHtml(message: EmailMessageRow, note: string | undefine
     if (
       !sourceContentId ||
       !sourceContentIds.has(sourceContentId) ||
-      !attachment.content_type.toLowerCase().startsWith("image/") ||
+      !isInlineImageType(attachment.content_type) ||
       forwardInlineImageContentIds[sourceContentId]
     ) continue;
     const contentId = "forward-" + randomUUID() + "@albarque.local";

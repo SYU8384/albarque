@@ -3,7 +3,11 @@ import { triageInsertFields } from "./email-triage-settlement";
 
 /** Where older mail fetched by a whole-mailbox search lands: its mailbox in the provider. */
 export type SearchImportPlacement = "inbox" | "archived";
-export type SearchImport = { placement: SearchImportPlacement };
+/**
+ * `origin` "filed": mail a sync found outside the provider's Inbox (archived, or in one of the
+ * user's folders or labels). It is stored where it is, as search imports are, not sorted as news.
+ */
+export type SearchImport = { placement: SearchImportPlacement; origin?: "search" | "filed" };
 
 /** The provider folders whose mail a whole-mailbox search never imports. */
 export const SEARCH_IMPORT_SKIPPED_ROLES = new Set(["trash", "junk", "spam", "drafts", "removed"]);
@@ -24,12 +28,24 @@ export function searchImportPlacement(transport: string, folderRole: string, fla
  * and the connected-Updates scan leave it alone. Routing stops after storing it, so rules,
  * triage, work extraction and Today never see it.
  */
+/**
+ * Where a sync stores newly found incoming mail: "inbox" (sorted as usual) when the provider has
+ * it in its Inbox, else "archived" (filed as it is). Gmail decides by the INBOX label; other
+ * providers by the folder it was found in.
+ */
+export function syncImportPlacement(transport: string, folderRole: string, flags: string[]): SearchImportPlacement {
+  if (transport === "gmail_api") return flags.includes("INBOX") ? "inbox" : "archived";
+  return folderRole === "inbox" ? "inbox" : "archived";
+}
+
 export function searchImportInsertFields(
   event: { direction?: "incoming" | "outgoing"; subject: string },
   searchImport: SearchImport,
   now: string,
 ) {
-  const reason = "Older mail found by mailbox search. It was not sorted automatically.";
+  const reason = searchImport.origin === "filed"
+    ? "Already filed outside the Inbox in the mailbox. It was not sorted automatically."
+    : "Older mail found by mailbox search. It was not sorted automatically.";
   return {
     search_imported_at: now,
     classifier_source: "system",
@@ -39,7 +55,7 @@ export function searchImportInsertFields(
       reason,
       searchImport: true,
       skippedLlm: true,
-      skipReason: "mailbox_search_import",
+      skipReason: searchImport.origin === "filed" ? "mailbox_filed_import" : "mailbox_search_import",
       needsLlmConfirmation: false,
     },
     ...(event.direction === "outgoing" ? {} : triageInsertFields({

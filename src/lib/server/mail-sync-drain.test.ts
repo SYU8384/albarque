@@ -12,7 +12,7 @@ function tables(accounts: unknown[] | { error: unknown }, scan: unknown = null) 
   // Like the real query builder, every method chains and the builder itself is awaitable.
   const result = Array.isArray(accounts) ? { data: accounts, error: null } : { data: null, error: accounts.error };
   const account: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const method of ["select", "eq", "neq", "or", "order", "limit"]) account[method] = vi.fn(() => account);
+  for (const method of ["select", "eq", "neq", "or", "order", "limit", "update"]) account[method] = vi.fn(() => account);
   account.then = vi.fn((resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve));
   const scans: Record<string, ReturnType<typeof vi.fn>> = {};
   for (const method of ["select", "in", "order", "limit"]) scans[method] = vi.fn(() => scans);
@@ -24,6 +24,20 @@ function tables(accounts: unknown[] | { error: unknown }, scan: unknown = null) 
 beforeEach(() => { m.db.mockReset(); m.sync.mockReset(); m.scan.mockReset(); });
 
 describe("runMailSyncStep", () => {
+  it("makes an account due again at once when its pass left mail waiting", async () => {
+    const { account } = tables([{ id: "account", user_id: "owner" }]);
+    m.sync.mockResolvedValue({ imported: 100, more: true });
+    await runMailSyncStep(on, now);
+    expect(account.update).toHaveBeenCalledWith({ last_sync_at: null });
+  });
+
+  it("leaves a caught-up account to its usual turn", async () => {
+    const { account } = tables([{ id: "account", user_id: "owner" }]);
+    m.sync.mockResolvedValue({ imported: 0, more: false });
+    await runMailSyncStep(on, now);
+    expect(account.update).not.toHaveBeenCalled();
+  });
+
   it("does nothing while the rollout is disabled", async () => {
     expect(await runMailSyncStep({ ALBARQUE_MULTI_ACCOUNT_EMAIL: "false" }, now)).toEqual({ enabled: false });
     expect(m.db).not.toHaveBeenCalled();
@@ -34,7 +48,7 @@ describe("runMailSyncStep", () => {
     m.sync.mockResolvedValue({ imported: 2 });
     expect(await runMailSyncStep(on, now)).toEqual({ enabled: true, results: [{ id: "account", imported: 2 }] });
     expect(m.sync).toHaveBeenCalledExactlyOnceWith("owner", "account");
-    expect(account.or).toHaveBeenCalledWith("last_sync_at.is.null,last_sync_at.lte.2026-11-19T09:58:00.000Z");
+    expect(account.or).toHaveBeenCalledWith("last_sync_at.is.null,last_sync_at.lte.2026-11-19T09:59:00.000Z");
     expect(account.or).toHaveBeenCalledWith("retry_at.is.null,retry_at.lte.2026-11-19T10:00:00.000Z");
     expect(account.neq).toHaveBeenCalledWith("transport", "legacy_smtp");
     expect(account.limit).toHaveBeenCalledWith(1);

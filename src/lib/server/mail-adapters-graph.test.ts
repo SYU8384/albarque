@@ -23,6 +23,55 @@ function requests(fetch: ReturnType<typeof vi.fn>) {
   return fetch.mock.calls.map(([url, init]) => ({ url: String(url), method: init?.method ?? "GET", body: init?.body }));
 }
 
+describe("Graph send with large attachments", () => {
+  it("keeps small files in the draft and uploads a large one in chunks before sending", async () => {
+    const big = Buffer.alloc(5 * 1024 * 1024, 1);
+    const fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const href = String(url);
+      if (href.endsWith("/me/messages")) return Response.json({ id: "draft-1" }, { status: 201 });
+      if (href.endsWith("/createUploadSession")) return Response.json({ uploadUrl: "https://outlook.office.com/api/v2.0/upload/abc" });
+      if (href.startsWith("https://outlook.office.com")) {
+        expect(new Headers(init?.headers).get("authorization")).toBeNull();
+        return new Response(null, { status: 200 });
+      }
+      return new Response(null, { status: 202 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const result = await (await createMailAdapter(graph)).send({
+      ...message,
+      attachments: [
+        { filename: "small.txt", content: Buffer.from("hi"), contentType: "text/plain" },
+        { filename: "big.bin", content: big, contentType: "application/octet-stream" },
+      ],
+    }, async () => {});
+    expect(result).toEqual({ id: "draft-1", accepted: true });
+    const calls = requests(fetch).map(({ url, method }) => [method, url]);
+    expect(calls[0]).toEqual(["POST", "https://graph.microsoft.com/v1.0/me/messages"]);
+    expect(calls[1]).toEqual(["POST", "https://graph.microsoft.com/v1.0/me/messages/draft-1/attachments/createUploadSession"]);
+    // 5 MiB in 3.125 MiB chunks: two PUTs.
+    expect(calls.filter(([method]) => method === "PUT")).toHaveLength(2);
+    expect(calls.at(-1)).toEqual(["POST", "https://graph.microsoft.com/v1.0/me/messages/draft-1/send"]);
+    const mime = Buffer.from(String(requests(fetch)[0].body), "base64").toString("utf8");
+    expect(mime).toContain("small.txt");
+    expect(mime).not.toContain("big.bin");
+  });
+
+  it("removes the draft and reports not sent when an upload fails", async () => {
+    const fetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const href = String(url);
+      if (href.endsWith("/me/messages")) return Response.json({ id: "draft-1" }, { status: 201 });
+      if (href.endsWith("/createUploadSession")) return Response.json({ uploadUrl: "https://outlook.office.com/api/v2.0/upload/abc" });
+      if (href.startsWith("https://outlook.office.com")) return new Response(null, { status: 500 });
+      return new Response(null, { status: init?.method === "DELETE" ? 204 : 202 });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const error = await (await createMailAdapter(graph)).send({ ...message, attachments: [{ filename: "big.bin", content: Buffer.alloc(4 * 1024 * 1024) }] }, async () => {}).catch(e => e);
+    expect(error).toBeInstanceOf(MailSendNotSent);
+    expect(requests(fetch).some(({ url, method }) => method === "DELETE" && url.endsWith("/me/messages/draft-1"))).toBe(true);
+    expect(requests(fetch).some(({ url }) => url.endsWith("/send"))).toBe(false);
+  });
+});
+
 describe("Graph send results", () => {
   it("treats 202 Accepted as a send and records the draft identity first", async () => {
     const fetch = vi.fn()
@@ -180,7 +229,7 @@ describe("Moving mail to the mailbox's own folders", () => {
   it("Gmail adds the label and takes the message out of the inbox, keeping its id", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({}));
     vi.stubGlobal("fetch", fetch);
-    const landed = await (await createMailAdapter(gmail)).moveToFolder!({ id: "all", name: "Mail", role: "all" }, "g-1", { id: "Label_9", name: "Receipts", role: "label" });
+    const landed = await (await createMailAdapter(gmail)).moveToFolder!({ id: "all", name: "Mail", role: "all" }, "g-1", { id: "Label_9", name: "Receipts", path: "Receipts", role: "label" });
     expect(landed).toBe("g-1");
     const [request] = requests(fetch);
     expect(request.url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/g-1/modify");
@@ -195,8 +244,30 @@ describe("Moving mail to the mailbox's own folders", () => {
     ] })));
     await expect((await createMailAdapter(gmail)).folders()).resolves.toEqual([
       { id: "all", name: "Mail", role: "all" },
-      { id: "Label_9", name: "Receipts", role: "label" },
-      { id: "Label_10", name: "Clients/Acme", role: "label" },
+      { id: "Label_9", name: "Receipts", path: "Receipts", role: "label" },
+      { id: "Label_10", name: "Acme", path: "Clients/Acme", role: "label" },
     ]);
+  });
+});
+
+describe("Delete forever", () => {
+  it("deletes Outlook mail for good, and treats mail already gone as done", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(Response.json({ error: { code: "ErrorItemNotFound" } }, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    const adapter = await createMailAdapter(graph);
+    await adapter.action(inbox, "m1", "delete");
+    await adapter.action(inbox, "m2", "delete");
+    expect(requests(fetch).map(r => [r.method, r.url])).toEqual([
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages/m1/permanentDelete"],
+      ["POST", "https://graph.microsoft.com/v1.0/me/messages/m2/permanentDelete"],
+    ]);
+  });
+
+  it("moves Gmail mail to Trash, since deleting for good needs wider Gmail access", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    await (await createMailAdapter(gmail)).action(inbox, "g1", "delete");
+    expect(requests(fetch)[0]).toMatchObject({ method: "POST", url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/g1/modify" });
+    expect(JSON.parse(String(requests(fetch)[0]!.body))).toEqual({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] });
   });
 });

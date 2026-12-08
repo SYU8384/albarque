@@ -52,7 +52,7 @@ describe("readBackgroundDrainHealth", () => {
     expect(health.startedAt).toBe("2026-11-19T09:00:00+00:00");
     expect(health.queues).toContainEqual({ name: "agent-memory", everyMs: 60_000, lastOkAt: "2026-11-19T10:09:30+00:00", lastErrorAt: null, state: "healthy" });
     // A scheduled queue with no heartbeat is reported, a heartbeat for an unscheduled queue is not.
-    expect(health.queues).toContainEqual({ name: "mail-sync", everyMs: 120_000, lastOkAt: null, lastErrorAt: null, state: "never" });
+    expect(health.queues).toContainEqual({ name: "mail-sync", everyMs: 60_000, lastOkAt: null, lastErrorAt: null, state: "never" });
     expect(health.queues.map((queue) => queue.name)).not.toContain("retired-queue");
   });
   it("shows a queue that has never run when the host process is absent", async () => {

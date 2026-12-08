@@ -18,6 +18,8 @@ import {
   type EmailDraftRow,
 } from "./email-service-types";
 import { createSupabaseAdmin } from "./supabase-admin";
+import { isInlineImageType } from "@/lib/email-inline-types";
+import { remoteImageDecider, type RemoteImagePolicy } from "./email-remote-images";
 
 type DB = ReturnType<typeof createSupabaseAdmin>;
 
@@ -271,7 +273,7 @@ export async function loadEmailConversation(
   legacy: EmailThreadItem[],
   db: DB,
   offset = 0,
-  allowRemoteImages = true,
+  imagePolicy: RemoteImagePolicy = true,
   mapDraft?: (row: EmailDraftRow) => EmailThreadItem | Promise<EmailThreadItem>,
 ): Promise<EmailConversationPage> {
   if (source.user_id !== userId)
@@ -488,17 +490,18 @@ export async function loadEmailConversation(
     }>,
     db,
   );
+  const showImages = await remoteImageDecider(userId, page, imagePolicy, db);
   const messages = page.map((m) => {
     const files = (attachments.data ?? []).filter((a) => a.message_id === m.id);
     const inlineImageUrls: Record<string, string> = {};
     for (const a of files) {
       const cid = normalizeEmailContentId(a.content_id ?? undefined);
-      if (cid && a.storage_path && a.content_type.startsWith("image/"))
+      if (cid && a.storage_path && isInlineImageType(a.content_type))
         inlineImageUrls[cid] =
           `/api/email/messages/${m.id}/attachments/${a.id}?disposition=inline`;
     }
     const html = sanitizeEmailHtmlBody(m.html_body ?? "", {
-      allowRemoteImages,
+      allowRemoteImages: showImages(m),
       inlineImageUrls,
     });
     const bodyText = normalizeFullEmailBody({ textBody: m.text_body, htmlBody: m.html_body });
@@ -585,7 +588,7 @@ export async function loadEmailConversation(
     messages: [...messages, ...extra],
     nextOffset,
     truncated,
-    allowRemoteImages,
+    ...(imagePolicy === "auto" ? {} : { allowRemoteImages: imagePolicy }),
     contentLanguage: { mode: contentPreferences.languageMode, language: contentPreferences.language },
   };
 }

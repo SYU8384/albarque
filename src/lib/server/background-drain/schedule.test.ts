@@ -29,10 +29,10 @@ it("declares unique, heartbeat-safe queue names with sane timings", () => {
   }
 });
 
-it("keeps every queue at the cadence its old trigger had, except scheduled sends and project replies at 15 seconds and email triage at 30 seconds, and runs note learning every five minutes", () => {
+it("keeps every queue at the cadence its old trigger had, except scheduled sends and project replies at 15 seconds, email triage at 30 seconds and mail sync every minute, and runs note learning every five minutes", () => {
   const cadence = Object.fromEntries(BACKGROUND_DRAIN_SCHEDULE.map((queue) => [queue.name, queue.everyMs]));
   expect(cadence).toEqual({
-    "recurring-tasks": 60_000, "agent-memory": 60_000, "mail-sync": 120_000, "email-send-queue": 15_000, "connected-updates": 60_000,
+    "recurring-tasks": 60_000, "agent-memory": 60_000, "mail-sync": 60_000, "email-send-queue": 15_000, "connected-updates": 60_000,
     "connected-updates-calendar": 60_000, "email-triage": 30_000, "manager-routines": 300_000, "manager-chats": 60_000, "project-replies": 15_000, "note-memory-learning": 300_000,
   });
 });

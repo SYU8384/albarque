@@ -23,7 +23,7 @@ export async function mailProviderFailureCode(response: Response) {
   return `MAIL_PROVIDER_HTTP_${response.status}${reason ? "_" + reason : ""}`;
 }
 
-export type MailSyncPhase = "authorization" | "folders" | "folder_storage" | "batch_read" | "message_lookup" | "message_import" | "batch_commit" | "sent_reconciliation" | "import_route_lookup" | "mime_parse" | "sent_lineage" | "mail_routing" | "persistence_lookup";
+export type MailSyncPhase = "authorization" | "queued_actions" | "folders" | "folder_storage" | "batch_read" | "message_lookup" | "message_import" | "batch_commit" | "sent_reconciliation" | "import_route_lookup" | "mime_parse" | "sent_lineage" | "mail_routing" | "persistence_lookup";
 
 /** Only fixed categories and allowlisted codes leave the server-side error. */
 export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
