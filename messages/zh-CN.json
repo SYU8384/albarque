@@ -1337,11 +1337,16 @@
         "matchTypes": {
         "semantic_matches": "语义符合",
           "exact_sender": "发件人是",
-          "authenticated_sender": "已验证发件人是",
-          "authenticated_domain": "已验证域名是",
+          "authenticated_sender": "已验证的发件人是",
+          "authenticated_domain": "已验证的发件人域名是",
           "list_id": "邮件列表是",
           "subject_contains": "主题包含",
-          "text_contains": "正文包含"
+          "text_contains": "正文包含",
+          "sender_domain": "发件人域名是",
+          "recipient": "收件人包含",
+          "account": "收件账户是",
+          "sender_name_contains": "发件人名称包含",
+          "has_attachment": "有附件"
         },
         "matchTypeHints": {
           "exact_sender": "匹配原始 From 头。",
@@ -1349,7 +1354,12 @@
           "authenticated_domain": "匹配任何邮箱域名已验证的发件人。",
           "list_id": "匹配邮件列表的 List-Id 头。",
           "subject_contains": "对主题做不区分大小写的子串匹配。",
-          "text_contains": "对正文文本做不区分大小写的子串匹配。"
+          "text_contains": "对正文文本做不区分大小写的子串匹配。",
+          "sender_domain": "匹配发件地址的域名及其子域名。",
+          "recipient": "收件人或抄送中的地址或域名，适用于别名和共享地址。",
+          "account": "仅限收到此邮箱的邮件。",
+          "sender_name_contains": "匹配发件人显示名称（不区分大小写）。",
+          "has_attachment": "匹配至少带有一个附件的邮件。"
         },
         "matchTypeExamples": {
           "exact_sender": "name@example.com",
@@ -1357,7 +1367,12 @@
           "authenticated_domain": "example.com",
           "list_id": "announce.example.com",
           "subject_contains": "合作",
-          "text_contains": "赞助"
+          "text_contains": "赞助",
+          "sender_domain": "example.com",
+          "recipient": "team@example.com 或 example.com",
+          "account": "",
+          "sender_name_contains": "Northwind",
+          "has_attachment": ""
         },
         "customCategoryFallback": "自定义分类",
         "ruleEnabled": "已启用",
@@ -1391,8 +1406,17 @@
           "authenticated_domain": "经过验证的发件域名是“{value}”",
           "list_id": "邮件列表是“{value}”",
           "subject_contains": "主题包含“{value}”",
-          "text_contains": "主题或邮件内容包含“{value}”"
+          "text_contains": "主题或邮件内容包含“{value}”",
+          "sender_domain": "发件人域名是“{value}”",
+          "recipient": "发送给“{value}”",
+          "account": "收件账户是“{value}”",
+          "sender_name_contains": "发件人名称包含“{value}”",
+          "has_attachment": "带有附件"
         },
+        "rulePlainExcept": "但不包括 {condition} 的邮件",
+        "exceptWhen": "排除条件",
+        "exceptWhenHint": "排除符合此条件的邮件。",
+        "chooseAccount": "选择账户",
         "rulePlainAll": "以下条件全部符合：{conditions}",
         "rulePlainAny": "以下任意一组条件符合：{groups}",
         "rulePlainSeparator": "；",

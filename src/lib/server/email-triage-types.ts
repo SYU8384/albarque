@@ -232,6 +232,7 @@ export type EmailTriageRuleSetRow = {
     condition_index: number;
     match_type: EmailTriageRuleMatchType;
     match_value: string;
+    negated?: boolean | null;
   }>;
 };
 

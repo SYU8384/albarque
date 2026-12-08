@@ -12,7 +12,12 @@ const matchTypes = new Set<EmailTriageRuleMatchType>([
   "list_id",
   "subject_contains",
   "text_contains",
-  "semantic_matches"
+  "semantic_matches",
+  "sender_domain",
+  "recipient",
+  "account",
+  "sender_name_contains",
+  "has_attachment"
 ]);
 
 const mailStatuses = new Set<MailStatus>([
@@ -55,7 +60,8 @@ export function parseEmailTriageRuleGroups(value: unknown): EmailTriageRuleCondi
       const item = condition as Record<string, unknown>;
       if (typeof item.matchType !== "string" || !matchTypes.has(item.matchType as EmailTriageRuleMatchType)) return undefined;
       if (typeof item.matchValue !== "string" || !item.matchValue.trim() || item.matchValue.trim().length > 300) return undefined;
-      return { matchType: item.matchType as EmailTriageRuleMatchType, matchValue: item.matchValue.trim() };
+      if (item.negated !== undefined && typeof item.negated !== "boolean") return undefined;
+      return { matchType: item.matchType as EmailTriageRuleMatchType, matchValue: item.matchValue.trim(), ...(item.negated ? { negated: true } : {}) };
     });
     return conditions.some((condition) => !condition)
       ? undefined

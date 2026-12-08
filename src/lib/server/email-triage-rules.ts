@@ -45,6 +45,7 @@ import {
   matchValueForMessage,
   normalizeRuleMatchValue,
   ruleMatchesMessageValue,
+  conditionMatchesMessage,
 } from "./email-triage-message";
 import { resolveConfirmedEmailLabelMatches } from "./email-triage-label-policy";
 
@@ -71,7 +72,7 @@ export async function listEmailTriageRuleSets(
   const { data, error } = await db
     .from("email_triage_rule_sets")
     .select(
-      "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value)",
+      "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value,negated)",
     )
     .eq("user_id", userId)
     .order("enabled", { ascending: false })
@@ -124,6 +125,7 @@ export async function createEmailTriageRuleSet(
         condition.matchType,
         condition.matchValue,
       ),
+      negated: Boolean(condition.negated),
     })),
   );
   const inserted = await db
@@ -193,6 +195,7 @@ export async function updateEmailTriageRuleSet(
             condition.matchType,
             condition.matchValue,
           ),
+          negated: Boolean(condition.negated),
         })),
       ),
     );
@@ -714,7 +717,12 @@ function previewMessageColumns(groups: EmailTriageRuleConditionGroup[]) {
     list_id: ["list_id"],
     subject_contains: ["subject"],
     semantic_matches: ["sender", "subject", "text_body", "html_body"],
-    text_contains: ["subject", "text_body", "html_body"]
+    text_contains: ["subject", "text_body", "html_body"],
+    sender_domain: ["sender", "normalized_from_email"],
+    recipient: ["recipients", "cc"],
+    account: ["account_id"],
+    sender_name_contains: ["sender"],
+    has_attachment: ["attachment_summaries"],
   };
   for (const group of groups) for (const condition of group.conditions) {
     for (const field of fieldsByType[condition.matchType]) fields.add(field);
@@ -750,20 +758,8 @@ export async function startEmailTriageRuleSetRecentPreview(
     for (const message of rows) {
       if (
         groups.some((group) =>
-          group.conditions.every((condition) => {
-            if (condition.matchType === "semantic_matches") return true;
-            const value = matchValueForMessage(message, condition.matchType);
-            return Boolean(
-              value &&
-              ruleMatchesMessageValue(
-                {
-                  match_type: condition.matchType,
-                  match_value: condition.matchValue,
-                },
-                { matchType: condition.matchType, matchValue: value },
-              ),
-            );
-          }),
+          group.conditions.every((condition) =>
+            condition.matchType === "semantic_matches" || conditionMatchesMessage(message, condition)),
         )
       ) {
         messageIds.push(message.id);
@@ -1199,7 +1195,7 @@ async function getEmailTriageRuleSetRow(
   const { data, error } = await db
     .from("email_triage_rule_sets")
     .select(
-      "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value)",
+      "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value,negated)",
     )
     .eq("user_id", userId)
     .eq("id", ruleSetId)
@@ -1316,6 +1312,7 @@ function mapEmailTriageRuleSetRow(
     current.push({
       matchType: condition.match_type,
       matchValue: condition.match_value,
+      ...(condition.negated ? { negated: true } : {}),
     });
     groups.set(condition.group_index, current);
   }
@@ -1337,7 +1334,7 @@ function mapEmailTriageRuleSetRow(
   };
 }
 
-function normalizeEmailTriageRuleGroups(
+export function normalizeEmailTriageRuleGroups(
   groups: EmailTriageRuleConditionGroup[],
 ) {
   if (!Array.isArray(groups) || groups.length < 1 || groups.length > 3) {
@@ -1351,16 +1348,22 @@ function normalizeEmailTriageRuleGroups(
     ) {
       throw new Error("Each AND group needs one to four conditions.");
     }
+    if (group.conditions.every((condition) => condition.negated)) {
+      throw new Error("Each AND group needs at least one condition that is not an exception.");
+    }
     return {
       conditions: group.conditions.map((condition) => {
         if (!condition.matchValue?.trim())
           throw new Error("Rule condition must not be empty.");
+        if (condition.negated && condition.matchType === "semantic_matches")
+          throw new Error("A meaning condition can't be an exception.");
         return {
           matchType: condition.matchType,
           matchValue: normalizeRuleMatchValue(
             condition.matchType,
             condition.matchValue,
           ),
+          ...(condition.negated ? { negated: true } : {}),
         };
       }),
     };
@@ -1689,7 +1692,7 @@ async function matchingEmailTriageRuleSetRows(
     const { data, error } = await db
       .from("email_triage_rule_sets")
       .select(
-        "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value)",
+        "*, email_triage_rule_conditions(group_index,condition_index,match_type,match_value,negated)",
       )
       .eq("user_id", userId)
       .eq("enabled", true);
@@ -1891,10 +1894,7 @@ export function messageWithUserRuleClaims(
 }
 
 function matchingRuleGroups(userId: string, message: EmailMessageTriageRow, rules: Parameters<typeof matchingSemanticRuleGroups>[2], db: SupabaseLike, strict = true) {
-  return matchingSemanticRuleGroups(userId, message, rules, db, condition => {
-    const value = matchValueForMessage(message, condition.matchType);
-    return Boolean(value && ruleMatchesMessageValue({ match_type: condition.matchType, match_value: normalizeRuleMatchValue(condition.matchType, condition.matchValue) }, { matchType: condition.matchType, matchValue: value }));
-  }, strict);
+  return matchingSemanticRuleGroups(userId, message, rules, db, condition => conditionMatchesMessage(message, condition), strict);
 }
 
 /** Recent-mail jobs evaluate meaning before invoking full triage; nonmatches stay untouched. */

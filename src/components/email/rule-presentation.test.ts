@@ -40,6 +40,16 @@ for (const locale of ["en", "zh-CN"] as const) {
       expect(mathematicalRuleDescription(rule, names)).toContain(formula);
       expect(mathematicalRuleDescription(rule, names)).not.toContain("addCategory");
     });
+    it("describes the new condition types and Except when", () => {
+      const rule = draft([{ conditions: [{ matchType: "sender_domain", matchValue: "hollin.jp" }, { matchType: "account", matchValue: "acct-1" }, { matchType: "has_attachment", matchValue: "yes", negated: true }] }]);
+      const accountNames = { ...names, displayValue: (condition: { matchType: EmailTriageRuleMatchType; matchValue: string }) => condition.matchType === "account" ? "work@example.com" : condition.matchValue };
+      const plain = plainRuleDescription(rule, accountNames, copy);
+      expect(plain).toContain("hollin.jp");
+      expect(plain).toContain("work@example.com");
+      expect(plain).not.toContain("acct-1");
+      if (locale === "en") expect(plain).toContain("not when it has an attachment");
+      expect(mathematicalRuleDescription(rule, accountNames)).toBe('senderDomain(email) ∈ domainFamily("hollin.jp") ∧ account(email) = "work@example.com" ∧ ¬(hasAttachment(email)) ⇒ addCategory(email, "Hollin")');
+    });
     it("escapes literal values and preserves an incomplete draft placeholder", () => {
       expect(mathematicalRuleDescription(draft([group("subject_contains", 'say "yes"')]), names)).toContain('"say \\"yes\\""'.replaceAll('\\\\', '\\'));
       expect(plainRuleDescription(draft([group("subject_contains", "")]), names, copy)).toContain("…");

@@ -1277,6 +1277,26 @@ it("saves a no-AI category's sender condition as a category rule and sorts recen
   await waitFor(()=>expect(fetch).toHaveBeenCalledWith("/api/email/triage-rule-sets",expect.objectContaining({method:"POST",body:JSON.stringify({groups:[{conditions:[{matchType:"exact_sender",matchValue:"shop@example.com"}]}],target:{kind:"category",labelId:"label-2"}})})));
   await waitFor(()=>expect(fetch).toHaveBeenCalledWith("/api/email/triage-rule-sets/set-1/apply-to-recent",expect.objectContaining({method:"POST"})));
 });
+it("saves a sender domain condition with an attachment exception", async () => {
+  const originalFetch = fetch;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === "/api/email/triage-rule-sets" && init?.method === "POST") return new Response(JSON.stringify({ ruleSet: { id: "set-1", ...JSON.parse(String(init.body)), enabled: true, source: "user_explicit", matchCount: 0 } }), { status: 201 });
+    if (url === "/api/email/triage-rule-sets/set-1/apply-to-recent") return new Response(JSON.stringify({ result: { enqueued: 0, matched: 0 } }));
+    return originalFetch(input, init);
+  }));
+  renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, {locale:"en"});
+  fireEvent.click(await screen.findByRole("button",{name:"New category"}));
+  fireEvent.change(await screen.findByLabelText("Name"),{target:{value:"School"}});
+  fireEvent.change(screen.getByLabelText("Condition"),{target:{value:"sender_domain"}});
+  fireEvent.change(screen.getByLabelText("Value"),{target:{value:"@hollin.jp"}});
+  fireEvent.click(screen.getByRole("button",{name:"Add condition"}));
+  fireEvent.change(screen.getAllByLabelText("Condition")[1],{target:{value:"has_attachment"}});
+  expect(screen.getAllByLabelText("Value")).toHaveLength(1);
+  fireEvent.click(screen.getAllByRole("checkbox",{name:"Except when"})[1]);
+  fireEvent.click(screen.getByRole("button",{name:"Create category"}));
+  await waitFor(()=>expect(fetch).toHaveBeenCalledWith("/api/email/triage-rule-sets",expect.objectContaining({method:"POST",body:JSON.stringify({groups:[{conditions:[{matchType:"sender_domain",matchValue:"@hollin.jp"},{matchType:"has_attachment",matchValue:"yes",negated:true}]}],target:{kind:"category",labelId:"label-2"}})})));
+});
 it("saves a name-only manual category edit without requesting AI", async () => {
   mocks.params = new URLSearchParams("manage=categories&manageCategory=custom%3Alabel-1");
   const originalFetch = fetch;

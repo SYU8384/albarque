@@ -22,7 +22,8 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { usePathname, useSearchParams as useNextSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMailAccounts } from "./use-mail-accounts";
 import type {
   EmailLabelIntentConditionType,
   EmailLabelPolicyVersionSummary,
@@ -109,8 +110,24 @@ const matchTypeLabels: Record<EmailTriageRuleMatchType, string> = {
   list_id: "Mailing list is",
   subject_contains: "Subject contains",
   semantic_matches: "Meaning matches",
-  text_contains: "Email text contains"
+  text_contains: "Email text contains",
+  sender_domain: "Sender domain is",
+  recipient: "Sent to",
+  account: "Received in account",
+  sender_name_contains: "Sender name contains",
+  has_attachment: "Has an attachment"
 };
+
+/** Account ids map to addresses so an "account" condition reads as the mailbox, not its id. */
+const AccountNamesContext = createContext<Record<string, string>>({});
+
+type RuleCondition = EmailTriageRuleConditionGroup["conditions"][number];
+
+function conditionDisplayValue(condition: RuleCondition, accountNames: Record<string, string>) {
+  if (condition.matchType === "account") return accountNames[condition.matchValue] ?? condition.matchValue;
+  if (condition.matchType === "has_attachment") return "";
+  return condition.matchValue;
+}
 
 const destructiveMailStatuses = new Set<MailStatus>(["done", "spam", "trash"]);
 
@@ -141,6 +158,8 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   const c = useTranslations("route.email.categoryManager");
   const wfT = useTranslations("route.email.workflowDestinations");
   const statusT = useTranslations("inbox.queues.steps");
+  const { accounts: mailAccounts } = useMailAccounts(open);
+  const accountNames = useMemo(() => Object.fromEntries(mailAccounts.map((account) => [account.id, account.email])), [mailAccounts]);
   const mailStatusDestinations: Array<{ view: MailStatus; name: string; description: string }> = useMemo(() => [
     { view: "suggestions", name: statusT("suggestions"), description: wfT("suggestions.description") },
     { view: "important", name: statusT("important"), description: wfT("important.description") },
@@ -1183,16 +1202,16 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
     </>}
   ><p>{c("discardBody")}</p></ConfirmDialog>;
 
-  if (variant === "page") return <>{panel}{discardDialog}</>;
+  if (variant === "page") return <AccountNamesContext.Provider value={accountNames}>{panel}{discardDialog}</AccountNamesContext.Provider>;
   return (
-    <>
+    <AccountNamesContext.Provider value={accountNames}>
       <div className="om-sheet-overlay om-category-manager-overlay" onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}>
         {panel}
       </div>
       {discardDialog}
-    </>
+    </AccountNamesContext.Provider>
   );
 }
 
@@ -1808,7 +1827,8 @@ function RuleScopeSummary({ copy: c, scopeLabel, target, labels, mailStatusDesti
 }
 
 function RulePresentation({ draft, labels, mailStatusDestinations, copy: c }: { draft: RuleDraft; labels: EmailLabelSummary[]; mailStatusDestinations: Array<{ view: MailStatus; name: string }>; copy: ReturnType<typeof useTranslations> }) {
-  const names = rulePresentationNames(draft, labels, mailStatusDestinations, c("customCategoryFallback"));
+  const accountNames = useContext(AccountNamesContext);
+  const names = { ...rulePresentationNames(draft, labels, mailStatusDestinations, c("customCategoryFallback")), displayValue: (condition: RuleCondition) => conditionDisplayValue(condition, accountNames) };
   const plain = plainRuleDescription(draft, names, c);
   const formula = mathematicalRuleDescription(draft, names);
   return <div className="om-rule-presentation">
@@ -1832,6 +1852,7 @@ function rulePresentationNames(draft: RuleDraft, labels: EmailLabelSummary[], ma
 function RuleGroupEditor({ copy: c, groups, onGroups, allowMeaning }: { copy: ReturnType<typeof useTranslations>; groups: EmailTriageRuleConditionGroup[]; onGroups: (groups: EmailTriageRuleConditionGroup[]) => void; allowMeaning?: boolean }) {
   const ai = useAiCapabilities();
   const meaningAvailable = allowMeaning ?? ai?.available !== false;
+  const accountNames = useContext(AccountNamesContext);
   function updateCondition(groupIndex: number, conditionIndex: number, patch: Partial<EmailTriageRuleConditionGroup["conditions"][number]>) {
     onGroups(groups.map((group, index) => index === groupIndex ? { conditions: group.conditions.map((condition, childIndex) => childIndex === conditionIndex ? { ...condition, ...patch } : condition) } : group));
   }
@@ -1856,8 +1877,11 @@ function RuleGroupEditor({ copy: c, groups, onGroups, allowMeaning }: { copy: Re
         <legend>{c("matchGroup", { number: groupIndex + 1 })}</legend>
         {group.conditions.map((condition, conditionIndex) => <div className="om-rule-condition-row" key={conditionIndex}>
           {conditionIndex > 0 ? <span className="om-rule-and-label">{c("andLabel")}</span> : null}
-          <label className="om-field"><span className="om-label">{c("condition")}</span><select className="om-input" value={condition.matchType} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchType: event.target.value as EmailTriageRuleMatchType })}>{Object.entries(matchTypes).filter(([value]) => value !== "semantic_matches" || meaningAvailable || condition.matchType === value).map(([value, label]) => <option key={value} value={value}>{label as string}</option>)}</select></label>
-          <label className="om-field"><span className="om-label">{c("value")}</span><input className="om-input" value={condition.matchValue} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })} placeholder={matchTypeExamples[condition.matchType]} /></label>
+          <label className="om-field"><span className="om-label">{c("condition")}</span><select className="om-input" value={condition.matchType} onChange={(event) => { const matchType = event.target.value as EmailTriageRuleMatchType; updateCondition(groupIndex, conditionIndex, { matchType, matchValue: matchType === "has_attachment" ? "yes" : matchType === "account" || condition.matchType === "account" || condition.matchType === "has_attachment" ? "" : condition.matchValue, negated: matchType === "semantic_matches" ? false : condition.negated }); }}>{Object.entries(matchTypes).filter(([value]) => value !== "semantic_matches" || meaningAvailable || condition.matchType === value).map(([value, label]) => <option key={value} value={value}>{label as string}</option>)}</select></label>
+          {condition.matchType === "has_attachment" ? <span aria-hidden="true" /> : condition.matchType === "account"
+            ? <label className="om-field"><span className="om-label">{c("value")}</span><select className="om-input" value={condition.matchValue} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })}><option value="">{c("chooseAccount")}</option>{Object.entries(accountNames).map(([id, email]) => <option key={id} value={id}>{email}</option>)}</select></label>
+            : <label className="om-field"><span className="om-label">{c("value")}</span><input className="om-input" value={condition.matchValue} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })} placeholder={matchTypeExamples[condition.matchType]} /></label>}
+          {condition.matchType === "semantic_matches" ? null : <label className="om-rule-except" title={c("exceptWhenHint")}><input type="checkbox" checked={Boolean(condition.negated)} onChange={(event) => updateCondition(groupIndex, conditionIndex, { negated: event.target.checked })} /> {c("exceptWhen")}</label>}
           {groups.length > 1 ? <label className="om-field om-rule-group-select"><span className="om-label">{c("matchGroup", { number: "" })}</span><select className="om-input" value={groupIndex} onChange={(event) => moveCondition(groupIndex, conditionIndex, Number(event.target.value))}>{groups.map((_, optionIndex) => <option key={optionIndex} value={optionIndex}>{optionIndex + 1}</option>)}</select></label> : null}
           <button type="button" className="om-icon-button" aria-label={c("removeCondition")} disabled={group.conditions.length === 1} onClick={() => removeCondition(groupIndex, conditionIndex)}><Trash2 size={16} /></button>
           <p className="om-hint">{matchTypeHints[condition.matchType]}</p>
@@ -1874,7 +1898,12 @@ function RuleGroupEditor({ copy: c, groups, onGroups, allowMeaning }: { copy: Re
 
 function RuleRow({ rule, categoryLabels, labels, mailStatusDestinations, customCategoryFallback, enabledLabel, disabledLabel, t, onOpen }: { rule: ManagedRule; categoryLabels: EmailLabelSummary[]; labels: Record<EmailTriageRuleMatchType, string>; mailStatusDestinations: Array<{ view: MailStatus; name: string }>; customCategoryFallback: string; enabledLabel: string; disabledLabel: string; t: ReturnType<typeof useTranslations>; onOpen: () => void }) {
   const firstGroup = rule.groups[0];
-  const summary = firstGroup.conditions.map((condition) => `${labels[condition.matchType]} “${condition.matchValue}”`).join(t("ruleSummaryAnd"));
+  const accountNames = useContext(AccountNamesContext);
+  const summary = firstGroup.conditions.map((condition) => {
+    const value = conditionDisplayValue(condition, accountNames);
+    const text = value ? `${labels[condition.matchType]} “${value}”` : labels[condition.matchType];
+    return condition.negated ? `${t("exceptWhen")}: ${text}` : text;
+  }).join(t("ruleSummaryAnd"));
   const destination = targetLabel(rule.target, categoryLabels, mailStatusDestinations, customCategoryFallback);
   const action = rule.target.kind === "category" ? t("addToCategory", { category: destination }) : destination;
   const workflow = rule.target.kind === "category" && rule.target.workflowView

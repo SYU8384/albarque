@@ -8525,6 +8525,14 @@ h3 {
 .om-rule-condition-row > .om-rule-and-label {
   grid-column: 1 / -1;
 }
+.om-rule-except {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
 .om-rule-and-label {
   color: var(--accent);
   font-size: var(--text-xs);

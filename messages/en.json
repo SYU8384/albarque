@@ -1337,11 +1337,16 @@
         "matchTypes": {
         "semantic_matches": "Meaning matches",
           "exact_sender": "Sender is",
-          "authenticated_sender": "Authenticated sender is",
-          "authenticated_domain": "Authenticated domain is",
+          "authenticated_sender": "Verified sender is",
+          "authenticated_domain": "Verified sender domain is",
           "list_id": "Mailing list is",
           "subject_contains": "Subject contains",
-          "text_contains": "Email text contains"
+          "text_contains": "Email text contains",
+          "sender_domain": "Sender domain is",
+          "recipient": "Sent to",
+          "account": "Received in account",
+          "sender_name_contains": "Sender name contains",
+          "has_attachment": "Has an attachment"
         },
         "matchTypeHints": {
           "exact_sender": "Matches the literal From header.",
@@ -1349,7 +1354,12 @@
           "authenticated_domain": "Matches any sender whose email domain verifies.",
           "list_id": "Matches the List-Id header for mailing lists.",
           "subject_contains": "Case-insensitive substring match on the subject line.",
-          "text_contains": "Case-insensitive substring match on the body text."
+          "text_contains": "Case-insensitive substring match on the body text.",
+          "sender_domain": "Matches the domain in the From address, and its subdomains.",
+          "recipient": "An address, or a domain, in To or Cc. Useful for aliases and shared addresses.",
+          "account": "Only mail that arrived in this mailbox.",
+          "sender_name_contains": "Case-insensitive match on the sender's display name.",
+          "has_attachment": "Matches emails with at least one attachment."
         },
         "matchTypeExamples": {
           "exact_sender": "name@example.com",
@@ -1357,7 +1367,12 @@
           "authenticated_domain": "example.com",
           "list_id": "announce.example.com",
           "subject_contains": "collaboration",
-          "text_contains": "sponsorship"
+          "text_contains": "sponsorship",
+          "sender_domain": "example.com",
+          "recipient": "team@example.com or example.com",
+          "account": "",
+          "sender_name_contains": "Northwind",
+          "has_attachment": ""
         },
         "customCategoryFallback": "Custom category",
         "ruleEnabled": "enabled",
@@ -1391,8 +1406,17 @@
           "authenticated_domain": "the verified sending domain is “{value}”",
           "list_id": "the mailing list is “{value}”",
           "subject_contains": "the subject contains “{value}”",
-          "text_contains": "the subject or message text contains “{value}”"
+          "text_contains": "the subject or message text contains “{value}”",
+          "sender_domain": "the sender's domain is “{value}”",
+          "recipient": "it was sent to “{value}”",
+          "account": "it arrived in “{value}”",
+          "sender_name_contains": "the sender's name contains “{value}”",
+          "has_attachment": "it has an attachment"
         },
+        "rulePlainExcept": "not when {condition}",
+        "exceptWhen": "Except when",
+        "exceptWhenHint": "Leave out mail that matches this condition.",
+        "chooseAccount": "Choose an account",
         "rulePlainAll": "all of these match: {conditions}",
         "rulePlainAny": "any of these groups match: {groups}",
         "rulePlainSeparator": "; ",

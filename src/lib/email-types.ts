@@ -94,7 +94,13 @@ export type EmailTriageRuleMatchType =
   | "authenticated_domain"
   | "subject_contains"
   | "text_contains"
-  | "semantic_matches";
+  | "semantic_matches"
+  // Rule sets only: the older single-condition rules keep the types above.
+  | "sender_domain"
+  | "recipient"
+  | "account"
+  | "sender_name_contains"
+  | "has_attachment";
 
 export type EmailTriageRuleAction =
   | "always_spam"
@@ -117,6 +123,8 @@ export type EmailTriageRuleTarget =
 export type EmailTriageRuleCondition = {
   matchType: EmailTriageRuleMatchType;
   matchValue: string;
+  /** "Except when": the group matches only when this condition does not. */
+  negated?: boolean;
 };
 
 /** Conditions inside a group are ANDed; groups inside a rule set are ORed. */

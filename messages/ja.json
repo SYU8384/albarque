@@ -1340,11 +1340,16 @@
         "matchTypes": {
           "semantic_matches": "意味一致",
           "exact_sender": "送信者は",
-          "authenticated_sender": "認証された送信者は",
-          "authenticated_domain": "認証ドメインは",
+          "authenticated_sender": "確認済みの送信者",
+          "authenticated_domain": "確認済みの送信者ドメイン",
           "list_id": "メールリストは",
           "subject_contains": "件名に",
-          "text_contains": "メール本文に"
+          "text_contains": "メール本文に",
+          "sender_domain": "送信者のドメイン",
+          "recipient": "宛先",
+          "account": "受信アカウント",
+          "sender_name_contains": "送信者名に含む",
+          "has_attachment": "添付ファイルあり"
         },
         "matchTypeHints": {
           "exact_sender": "From ヘッダーの文字列と一致します。",
@@ -1352,7 +1357,12 @@
           "authenticated_domain": "メールドメインが認証された送信者と一致します。",
           "list_id": "メールリストの List-Id ヘッダーと一致します。",
           "subject_contains": "件名の部分文字列と大文字小文字を区別せずに一致します。",
-          "text_contains": "メール本文の部分文字列と大文字小文字を区別せずに一致します。"
+          "text_contains": "メール本文の部分文字列と大文字小文字を区別せずに一致します。",
+          "sender_domain": "差出人アドレスのドメインとそのサブドメインに一致します。",
+          "recipient": "宛先または CC のアドレスかドメイン。エイリアスや共有アドレスに便利です。",
+          "account": "このメールボックスに届いたメールのみ。",
+          "sender_name_contains": "送信者の表示名に含まれるか（大文字小文字を区別しません）。",
+          "has_attachment": "添付ファイルが 1 つ以上あるメールに一致します。"
         },
         "matchTypeExamples": {
           "exact_sender": "送信者: name@example.com",
@@ -1360,7 +1370,12 @@
           "authenticated_domain": "認証ドメイン: example.com",
           "list_id": "リストID: announce.example.com",
           "subject_contains": "件名に含む: collaboration",
-          "text_contains": "本文に含む: sponsorship"
+          "text_contains": "本文に含む: sponsorship",
+          "sender_domain": "example.com",
+          "recipient": "team@example.com または example.com",
+          "account": "",
+          "sender_name_contains": "Northwind",
+          "has_attachment": ""
         },
         "customCategoryFallback": "カスタムカテゴリ",
         "ruleEnabled": "有効",
@@ -1396,8 +1411,17 @@
           "authenticated_domain": "検証済みの送信ドメインは「{value}」です",
           "list_id": "メーリングリストは「{value}」です",
           "subject_contains": "件名に「{value}」が含まれています",
-          "text_contains": "件名または本文に「{value}」が含まれています"
+          "text_contains": "件名または本文に「{value}」が含まれています",
+          "sender_domain": "送信者のドメインが「{value}」",
+          "recipient": "宛先に「{value}」が含まれる",
+          "account": "「{value}」に届いた",
+          "sender_name_contains": "送信者名に「{value}」が含まれる",
+          "has_attachment": "添付ファイルがある"
         },
+        "rulePlainExcept": "ただし {condition} 場合を除く",
+        "exceptWhen": "除外条件",
+        "exceptWhenHint": "この条件に一致するメールを除外します。",
+        "chooseAccount": "アカウントを選択",
         "rulePlainAll": "これらすべてが一致します：{conditions}",
         "rulePlainAny": "これらのグループのいずれかが一致します：{groups}",
         "rulePlainSeparator": "； ",

@@ -74,12 +74,70 @@ export function matchValueForMessage(
     if (!hasAuthenticatedSender(message)) return undefined;
     return message.normalized_from_email || normalizeAddress(message.sender);
   }
+  // The rule-set-only types have no single value; literalConditionHolds compares them.
+  if (matchType !== "authenticated_domain") return undefined;
   if (!hasAuthenticatedSender(message)) return undefined;
   return (
     normalizeDomain(message.dkim_domain) ||
     domainFromAddress(message.return_path) ||
     domainFromAddress(message.normalized_from_email)
   );
+}
+
+function domainInFamily(domain: string | undefined, expected: string) {
+  return Boolean(domain && (domain === expected || domain.endsWith(`.${expected}`)));
+}
+
+function senderDisplayName(sender: string) {
+  const angle = sender.indexOf("<");
+  return (angle > 0 ? sender.slice(0, angle) : "").replace(/["']/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function hasAttachments(value: unknown) {
+  return Array.isArray(value) && value.length > 0;
+}
+
+/**
+ * Whether one rule condition holds for a message, before negation. Meaning conditions are never
+ * literal and return false here. Values are compared in the normalized form the rule stores.
+ */
+export function literalConditionHolds(
+  message: EmailMessageTriageRow,
+  condition: { matchType: EmailTriageRuleMatchType; matchValue: string },
+) {
+  const value = normalizeRuleMatchValue(condition.matchType, condition.matchValue);
+  if (!value) return false;
+  switch (condition.matchType) {
+    case "semantic_matches":
+      return false;
+    case "sender_domain":
+      return domainInFamily(domainFromAddress(message.normalized_from_email) ?? domainFromAddress(message.sender), value);
+    case "recipient": {
+      const addresses = [...(message.recipients ?? []), ...(message.cc ?? [])].map(normalizeAddress).filter((item): item is string => Boolean(item));
+      return value.includes("@")
+        ? addresses.includes(value)
+        : addresses.some((address) => domainInFamily(address.split("@")[1], value));
+    }
+    case "account":
+      return Boolean(message.account_id && message.account_id.toLowerCase() === value);
+    case "sender_name_contains":
+      return senderDisplayName(message.sender ?? "").includes(value);
+    case "has_attachment":
+      return hasAttachments(message.attachment_summaries);
+    default: {
+      const matchValue = matchValueForMessage(message, condition.matchType);
+      return Boolean(matchValue && ruleMatchesMessageValue({ match_type: condition.matchType, match_value: value }, { matchType: condition.matchType, matchValue }));
+    }
+  }
+}
+
+/** A rule-set condition, with "Except when" conditions inverted. */
+export function conditionMatchesMessage(
+  message: EmailMessageTriageRow,
+  condition: { matchType: EmailTriageRuleMatchType; matchValue: string; negated?: boolean },
+) {
+  const holds = literalConditionHolds(message, condition);
+  return condition.negated ? !holds : holds;
 }
 
 export function ruleMatchesMessageValue(
@@ -104,9 +162,15 @@ export function normalizeRuleMatchValue(
   if (matchType === "subject_contains" || matchType === "text_contains") {
     return normalizeRuleSearchText(value).slice(0, 300);
   }
-  if (matchType === "authenticated_domain") {
-    return normalizeDomain(value) ?? value.trim().toLowerCase();
+  if (matchType === "authenticated_domain" || matchType === "sender_domain") {
+    return normalizeDomain(value.trim().replace(/^@/, "")) ?? value.trim().toLowerCase();
   }
+  if (matchType === "recipient") {
+    const trimmed = value.trim().toLowerCase().replace(/^@/, "");
+    return trimmed.includes("@") ? normalizeAddress(trimmed) ?? trimmed : normalizeDomain(trimmed) ?? trimmed;
+  }
+  if (matchType === "sender_name_contains") return value.replace(/["']/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 300);
+  if (matchType === "has_attachment") return "yes";
   return value.trim().toLowerCase();
 }
 

@@ -89,7 +89,7 @@ describe("local user", () => {
         [LOCAL_USER_ID]
       );
       await second.close();
-      expect(rows).toEqual([{ display_name: "Kept", migrations: 11 }]);
+      expect(rows).toEqual([{ display_name: "Kept", migrations: 12 }]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
