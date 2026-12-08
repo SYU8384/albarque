@@ -65,8 +65,11 @@
 <h3>Keeping and deleting it</h3>
 <p>Google user data stays on your computer until you delete it. Disconnecting an account in the app’s settings revokes Albarque’s access with Google and stops syncing, and you can choose to delete that account’s stored mail from your computer at the same time. You can also revoke Albarque’s access at any time from your <a href="https://myaccount.google.com/connections">Google account’s connections page</a>. Mail held by Google is not affected.</p>
 
-<h2>Microsoft and other mail accounts</h2>
-<p>Outlook and IMAP accounts are handled the same way: their mail is stored on your computer, used only to run the mail client, and shared only with the AI provider you connect. You can revoke Albarque’s access to a Microsoft account from your Microsoft account settings.</p>
+<h2 id="microsoft-and-imap">Microsoft and other mail accounts</h2>
+<h3>Outlook and Microsoft 365</h3>
+<p>When you sign in with Microsoft, Albarque asks to read, change and send your mail, or only to read it if you choose read-only access, plus your basic profile to tell your accounts apart. Albarque uses that access only to show, organise and send your mail, stores the mail and sign-in tokens on your computer, and shares it with no one except the AI provider you connect, as described above. Disconnecting the account in the app deletes its sign-in tokens from your computer. To also withdraw the permission on Microsoft’s side, remove Albarque from your Microsoft account’s app permissions.</p>
+<h3>Yahoo, iCloud, QQ and other IMAP accounts</h3>
+<p>For other providers, Albarque connects directly to your provider’s IMAP and SMTP servers with the address, user name and password or app password you enter. The password is encrypted with a key held in your system’s keychain and is only ever sent to your own provider’s servers. The mail is stored on your computer and treated exactly like Gmail and Outlook mail: used only to run the mail client, and shared only with the AI provider you connect. Disconnecting the account in the app deletes the stored password from your computer. If you made an app password, you can also revoke it with your provider.</p>
 
 <h2>Deleting all your data</h2>
 <p>Uninstalling the app leaves the data folder in place, so you don’t lose mail by accident. Delete that folder to remove everything Albarque stored on that computer. Nothing is held anywhere else by Albarque, so there is nothing for us to delete.</p>
