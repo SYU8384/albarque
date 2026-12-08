@@ -64,6 +64,8 @@
     "failed": "{address} を検索できませんでした。もう一度お試しください。"
   },
   "inboxFilters": {
+    "providerFolderUnread": "{name}、未読 {count} 件",
+    "allFolders": "すべてのメール",
     "folders": "フォルダ",
     "providerFolderHint": "このフォルダのメールを表示します。メールをここにドラッグすると移動します。",
     "moveToFolder": "フォルダに移動",

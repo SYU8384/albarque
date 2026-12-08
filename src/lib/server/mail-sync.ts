@@ -376,6 +376,7 @@ export async function syncMailAccount(userId: string, id: string) {
           account_id: id,
           provider_id: folder.id,
           name: folder.name,
+          path: folder.path ?? folder.name,
           role: folder.role,
         })),
         { onConflict: "account_id,provider_id" },

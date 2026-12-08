@@ -229,7 +229,7 @@ describe("Moving mail to the mailbox's own folders", () => {
   it("Gmail adds the label and takes the message out of the inbox, keeping its id", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({}));
     vi.stubGlobal("fetch", fetch);
-    const landed = await (await createMailAdapter(gmail)).moveToFolder!({ id: "all", name: "Mail", role: "all" }, "g-1", { id: "Label_9", name: "Receipts", role: "label" });
+    const landed = await (await createMailAdapter(gmail)).moveToFolder!({ id: "all", name: "Mail", role: "all" }, "g-1", { id: "Label_9", name: "Receipts", path: "Receipts", role: "label" });
     expect(landed).toBe("g-1");
     const [request] = requests(fetch);
     expect(request.url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/g-1/modify");
@@ -244,8 +244,8 @@ describe("Moving mail to the mailbox's own folders", () => {
     ] })));
     await expect((await createMailAdapter(gmail)).folders()).resolves.toEqual([
       { id: "all", name: "Mail", role: "all" },
-      { id: "Label_9", name: "Receipts", role: "label" },
-      { id: "Label_10", name: "Clients/Acme", role: "label" },
+      { id: "Label_9", name: "Receipts", path: "Receipts", role: "label" },
+      { id: "Label_10", name: "Acme", path: "Clients/Acme", role: "label" },
     ]);
   });
 });

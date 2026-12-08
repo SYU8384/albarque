@@ -19,7 +19,7 @@ import {
 } from "@/lib/email-search";
 import { inboxAccountIds, inboxAccountScope, normalizeSavedInboxQuery, type InboxQuery, type SavedInboxQuery } from "@/lib/inbox-query";
 import type { MailAccount } from "@/lib/email-accounts";
-import { useMailFolders } from "@/lib/mail-folders-client";
+import { folderPath, useMailFolders } from "@/lib/mail-folders-client";
 import styles from "./EmailSearchTools.module.css";
 
 type SearchAvailability = "loading" | "available" | "unsupported" | "failed";
@@ -79,7 +79,7 @@ function SearchEditor({ userId, query, accounts, accountsLoaded, advancedTarget,
   // A mailbox folder picked in the sidebar is shown in the summary but doesn't open the editor.
   const hasAdvancedCriteria = Boolean(applied?.structured && Object.keys(applied.spec).filter(key => key !== "folder").length > 1);
   const folderList = useMailFolders(Boolean(applied?.spec.folder));
-  const folderName = applied?.spec.folder ? folderList.find(folder => folder.id === applied.spec.folder)?.name ?? null : null;
+  const folderName = applied?.spec.folder ? (() => { const folder = folderList.find(entry => entry.id === applied.spec.folder); return folder ? folderPath(folder) : null; })() : null;
   const [open, setOpen] = useState(hasAdvancedCriteria);
   const showAdvanced = directAdvancedSearch || open;
   const [availability, setAvailability] = useState<SearchAvailability>("loading");

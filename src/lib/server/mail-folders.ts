@@ -14,7 +14,11 @@ export type MailFolderSummary = {
   accountId: string;
   accountEmail: string;
   name: string;
+  /** Place in the mailbox's tree, parts joined by "/". */
+  path: string;
   role: string;
+  /** Unread mail filed there. */
+  unread: number;
 };
 
 /** The provider's own folders (IMAP, Outlook) and labels (Gmail) of the user's enabled accounts. */
@@ -24,12 +28,18 @@ export async function listMailFolders(userId: string, db: Db = createSupabaseAdm
   if (accounts.error) throw new Error("Unable to list email accounts.");
   const emails = new Map(((accounts.data ?? []) as Array<{ id: string; email: string }>).map(a => [a.id, a.email]));
   if (!emails.size) return [];
-  const folders = await db.from("email_account_folders").select("id,account_id,name,role")
-    .eq("user_id", userId).in("account_id", [...emails.keys()]).in("role", [...BROWSABLE_FOLDER_ROLES]).order("name");
+  const [folders, unread] = await Promise.all([
+    db.from("email_account_folders").select("id,account_id,name,path,role")
+      .eq("user_id", userId).in("account_id", [...emails.keys()]).in("role", [...BROWSABLE_FOLDER_ROLES]).order("name"),
+    typeof db.rpc === "function" ? db.rpc("om_mail_folder_unread", { p_user: userId }) : undefined,
+  ]);
   if (folders.error) throw new Error("Unable to list mailbox folders.");
-  return ((folders.data ?? []) as Array<{ id: string; account_id: string; name: string; role: string }>)
-    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", name: f.name, role: f.role }))
-    .sort((a, b) => a.accountEmail.localeCompare(b.accountEmail) || a.name.localeCompare(b.name));
+  // Counts are a convenience: the list still shows when they can't be read.
+  const unreadRows = ((unread && !unread.error ? unread.data : null) ?? []) as Array<{ folder_id: string; unread: number }>;
+  const counts = new Map<string, number>(unreadRows.map(row => [row.folder_id, Number(row.unread) || 0]));
+  return ((folders.data ?? []) as Array<{ id: string; account_id: string; name: string; path: string | null; role: string }>)
+    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", name: f.name, path: f.path || f.name, role: f.role, unread: counts.get(f.id) ?? 0 }))
+    .sort((a, b) => a.accountEmail.localeCompare(b.accountEmail) || a.path.localeCompare(b.path));
 }
 
 /**

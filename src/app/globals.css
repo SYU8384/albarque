@@ -15289,3 +15289,9 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .email-conversation-images-notice { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 10px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:var(--muted); font-size:.8rem; }
 .email-conversation-images-notice button { padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:none; color:inherit; font:inherit; cursor:pointer; }
 .email-conversation-images-notice button:disabled { opacity:.6; cursor:default; }
+
+/* A folder parent the mailbox can't open, shown only to place its children. */
+.om-provider-folder-parent { margin: 0; color: var(--muted); cursor: default; }
+/* Folder picking on phones, where the sidebar isn't shown. */
+.om-provider-folder-select { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.om-provider-folder-select select { flex: 1; min-width: 0; max-width: 100%; min-height: 32px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; }

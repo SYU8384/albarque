@@ -19,7 +19,15 @@ import {
 import { requireMailSender } from "./mail-senders";
 import { sendGmailApiMessage } from "./gmail-outbound";
 import { gmailLabelsRead } from "./mail-read-state";
-export type MailFolder = { id: string; name: string; role: string };
+/** `path` is the folder's place in the mailbox's tree, parts joined by "/" ("Projects/2026"). */
+export type MailFolder = { id: string; name: string; role: string; path?: string };
+
+/** An IMAP folder's place in the tree. Servers that keep every folder under INBOX (INBOX.Projects) show it at the top. */
+export function imapFolderPath(path: string, delimiter: string | undefined, name: string) {
+  const parts = delimiter ? path.split(delimiter).filter(Boolean) : [path];
+  if (parts.length > 1 && parts[0]!.toUpperCase() === "INBOX") parts.shift();
+  return parts.length > 1 ? parts.join("/") : name;
+}
 export type MailItem = {
   threadId?: string;
   id: string;
@@ -370,6 +378,7 @@ class ImapAdapter implements MailAdapter {
       .map((f) => ({
         id: f.path,
         name: f.name,
+        path: imapFolderPath(f.path, f.delimiter, f.name),
         role:
           f.specialUse?.replace("\\", "").toLowerCase() ??
           (f.path.toUpperCase() === "INBOX" ? "inbox" : "custom"),
@@ -770,8 +779,8 @@ export class GraphAdapter implements MailAdapter {
   }
   async folders() {
     const result: MailFolder[] = [];
-    const queue = [
-      "https://graph.microsoft.com/v1.0/me/mailFolders?includeHiddenFolders=false&$top=100",
+    const queue: Array<{ url: string; parent: string }> = [
+      { url: "https://graph.microsoft.com/v1.0/me/mailFolders?includeHiddenFolders=false&$top=100", parent: "" },
     ];
     const roles: Record<string, string> = {};
     for (const role of [
@@ -808,21 +817,25 @@ export class GraphAdapter implements MailAdapter {
     while (queue.length) {
       if (result.length > 2000)
         throw new MailAccountError("Mailbox has too many folders.", 413);
+      const { url, parent } = queue.shift()!;
       const data = await (
-        await api(this.token, graphURL(queue.shift()!))
+        await api(this.token, graphURL(url))
       ).json();
       for (const f of data.value ?? []) {
+        const path = parent ? `${parent}/${f.displayName}` : f.displayName;
         result.push({
           id: f.id,
           name: f.displayName,
+          path,
           role: roles[f.id] ?? "custom",
         });
         if (f.childFolderCount)
-          queue.push(
-            `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(f.id)}/childFolders?$top=100`,
-          );
+          queue.push({
+            url: `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(f.id)}/childFolders?$top=100`,
+            parent: path,
+          });
       }
-      if (data["@odata.nextLink"]) queue.push(data["@odata.nextLink"]);
+      if (data["@odata.nextLink"]) queue.push({ url: data["@odata.nextLink"], parent });
     }
     return result;
   }
@@ -1202,7 +1215,7 @@ class GmailAdapter implements MailAdapter {
     const data = await (await api(this.token, "https://gmail.googleapis.com/gmail/v1/users/me/labels")).json();
     const labels = ((data.labels ?? []) as Array<{ id?: string; name?: string; type?: string }>)
       .filter((label) => label.type === "user" && label.id && label.name)
-      .map((label) => ({ id: label.id!, name: label.name!, role: "label" }));
+      .map((label) => ({ id: label.id!, name: label.name!.split("/").at(-1) || label.name!, path: label.name!, role: "label" }));
     return [{ id: "all", name: "Mail", role: "all" }, ...labels];
   }
   async mailingListBatch(cursor: Record<string,unknown>): Promise<MailingListBatch> {

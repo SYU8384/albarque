@@ -21,7 +21,7 @@ afterEach(()=>vi.useRealTimers());
 it("lists folders through another validated address when the first endpoint times out",async()=>{
  m.plans.push(Object.assign(new Error("private provider prose"),{code:"CONNECT_TIMEOUT"}),"ok");
  const adapter=await createMailAdapter(account);
- await expect(adapter.folders()).resolves.toEqual([{id:"INBOX",name:"Inbox",role:"inbox"}]);
+ await expect(adapter.folders()).resolves.toEqual([{id:"INBOX",name:"Inbox",path:"Inbox",role:"inbox"}]);
  expect(m.clients.map(c=>c.options.host)).toEqual(["8.8.8.8","1.1.1.1"]);
  expect(m.lookup).toHaveBeenCalledTimes(1);
  for(const client of m.clients)expect(client.options.tls).toEqual({servername:"imap.example.com",rejectUnauthorized:true});
@@ -29,7 +29,7 @@ it("lists folders through another validated address when the first endpoint time
 });
 it("bounds a hung connection and tries the healthy address without a manual retry",async()=>{
  vi.useFakeTimers();m.plans.push("hang","ok");const adapter=await createMailAdapter(account);const result=adapter.folders();
- const checked=expect(result).resolves.toEqual([{id:"INBOX",name:"Inbox",role:"inbox"}]);
+ const checked=expect(result).resolves.toEqual([{id:"INBOX",name:"Inbox",path:"Inbox",role:"inbox"}]);
  await vi.advanceTimersByTimeAsync(15000);await checked;expect(m.clients).toHaveLength(2);expect(m.clients[0].close).toHaveBeenCalled();expect(vi.getTimerCount()).toBe(0);await adapter.close();
 });
 it("replaces a closed client instead of reusing its dead session",async()=>{
@@ -67,7 +67,7 @@ it("bounds two stalled endpoints to thirty seconds and leaves no timer behind",a
 });
 it("does not replay a mail mutation after its command fails",async()=>{
  m.plans.push("ok");const adapter=await createMailAdapter(account);await adapter.folders();const error=Object.assign(new Error("private"),{code:"ECONNRESET"});m.clients[0].messageFlagsAdd.mockRejectedValue(error);
- await expect(adapter.action({id:"INBOX",name:"Inbox",role:"inbox"},"SU5CT1g:7:5","read")).rejects.toBe(error);expect(m.clients[0].messageFlagsAdd).toHaveBeenCalledTimes(1);expect(m.clients).toHaveLength(1);await adapter.close();
+ await expect(adapter.action({id:"INBOX",name:"Inbox",path:"Inbox",role:"inbox"},"SU5CT1g:7:5","read")).rejects.toBe(error);expect(m.clients[0].messageFlagsAdd).toHaveBeenCalledTimes(1);expect(m.clients).toHaveLength(1);await adapter.close();
 });
 
 it("shares one connection attempt across simultaneous folder requests",async()=>{

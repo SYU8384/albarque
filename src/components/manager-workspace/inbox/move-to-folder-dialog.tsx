@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { DismissibleDialog } from "@/components/primitives/DismissibleDialog";
 import { useOptionalToast } from "@/components/primitives/Toast";
 import { announceChange } from "@/lib/change-events";
-import { moveMessagesToFolder, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
+import { folderPath, moveMessagesToFolder, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 
 /** The folders a set of messages can move to: those of their one account. */
 export function moveTargets(folders: MailFolderSummary[], accountIds: Array<string | undefined>) {
@@ -72,7 +72,7 @@ export function MoveToFolderDialog({ open, accountId, messageIds, onClose, onMov
       <h2 id={titleId}>{copy("moveToFolder")}</h2>
       <div className="om-snooze-dialog-fields">
         <select aria-label={copy("folderSearch")} value={chosen} disabled={busy} onChange={event => setFolderId(event.target.value)}>
-          {targets.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          {targets.map(folder => <option key={folder.id} value={folder.id}>{folderPath(folder)}</option>)}
         </select>
       </div>
       {error ? <p role="alert" className="om-snooze-dialog-error">{error}</p> : null}

@@ -4,7 +4,7 @@ import { renderWithIntl } from "../../../../tests/utils/renderWithIntl";
 import { resetMailFoldersForTests, folderSearchQuery, searchFolderId } from "@/lib/mail-folders-client";
 import { INBOX_MESSAGE_DRAG_TYPE } from "./inbox-folder-nav";
 import { moveTargets } from "./move-to-folder-dialog";
-import { ProviderFolderNav } from "./provider-folder-nav";
+import { ProviderFolderNav, ProviderFolderSelect } from "./provider-folder-nav";
 
 const FOLDER_A = "00000000-0000-4000-8000-00000000000a";
 const FOLDER_B = "00000000-0000-4000-8000-00000000000b";
@@ -66,5 +66,30 @@ describe("folder helpers", () => {
     expect(moveTargets(folders, ["acct-1", "acct-1"]).map(f => f.name)).toEqual(["Projects", "Archive"]);
     expect(moveTargets(folders, ["acct-1", "acct-2"])).toEqual([]);
     expect(moveTargets(folders, [undefined])).toEqual([]);
+  });
+});
+
+describe("folder tree", () => {
+  it("nests folders under their parents and shows unread counts", async () => {
+    serve([
+      { id: FOLDER_A, accountId: "acct-1", accountEmail: "me@work.example", name: "2026", path: "Projects/2026", role: "custom", unread: 3 },
+      { id: FOLDER_B, accountId: "acct-1", accountEmail: "me@work.example", name: "Archive", path: "Archive", role: "archive", unread: 0 },
+    ]);
+    const { container } = renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={vi.fn()} />, { locale: "en" });
+    expect(await screen.findByRole("button", { name: "Projects/2026, 3 unread" })).toHaveTextContent("20263");
+    // "Projects" exists only as a parent here, so it is a heading, not a folder to open.
+    expect(container.querySelector(".om-provider-folder-parent")).toHaveTextContent("Projects");
+    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
+  });
+
+  it("lets phones pick a folder from a list", async () => {
+    serve(folders);
+    const onPick = vi.fn();
+    renderWithIntl(<ProviderFolderSelect activeFolderId={null} onPick={onPick} />, { locale: "en" });
+    const select = await screen.findByRole("combobox", { name: "Folders" });
+    fireEvent.change(select, { target: { value: LABEL } });
+    expect(onPick).toHaveBeenLastCalledWith(LABEL);
+    fireEvent.change(select, { target: { value: "" } });
+    expect(onPick).toHaveBeenLastCalledWith(null);
   });
 });

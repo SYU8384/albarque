@@ -64,6 +64,8 @@
     "failed": "Could not search {address}. Try again."
   },
   "inboxFilters": {
+    "providerFolderUnread": "{name}, {count} unread",
+    "allFolders": "All mail",
     "folders": "Folders",
     "providerFolderHint": "Show the mail in this folder. Drag emails here to move them.",
     "moveToFolder": "Move to folder",

@@ -14,7 +14,7 @@ import { EmailSearchTools, MailboxSearch } from "@/components/email/EmailSearchT
 import { attentionWorkflows } from "./inbox/mail-navigation";
 import { InboxSelectionChips } from "./inbox/inbox-selection-chips";
 import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-nav";
-import { ProviderFolderNav } from "./inbox/provider-folder-nav";
+import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
 import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 import { onInboxSelectionRequest, setSidebarInboxClaimed, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
@@ -2211,7 +2211,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 pendingPinIds={pendingCategoryPinIds}
                 onPin={label => void toggleCategoryPin(label)}
                 onManage={openCategoryManager}
-              /></div> : null}
+              /><ProviderFolderSelect activeFolderId={searchFolderId(searchQuery)} onPick={openProviderFolder} /></div> : null}
             />
         {sidebarFolders ? createPortal(<InboxFolderNav
           statuses={statusSelection}

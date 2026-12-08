@@ -5,7 +5,31 @@ import { jsonRequest, requestOutcome, type Outcome } from "./api/outcome";
 import { decodeEmailSearch, encodeEmailSearch } from "./email-search";
 
 /** One of the provider's own folders (IMAP, Outlook) or a Gmail label. */
-export type MailFolderSummary = { id: string; accountId: string; accountEmail: string; name: string; role: string };
+export type MailFolderSummary = {
+  id: string; accountId: string; accountEmail: string; name: string; role: string;
+  /** Place in the mailbox's tree, parts joined by "/". */
+  path?: string;
+  /** Unread mail filed there. */
+  unread?: number;
+};
+
+/** Sync files new mail and changes counts, so a shown list reloads now and then and on return to the app. */
+const FOLDER_REFRESH_MS = 120_000;
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+function onVisible() {
+  if (document.visibilityState === "visible") void refreshMailFolders();
+}
+function startRefreshing() {
+  if (refreshTimer || typeof window === "undefined") return;
+  refreshTimer = setInterval(() => { if (document.visibilityState !== "hidden") void refreshMailFolders(); }, FOLDER_REFRESH_MS);
+  document.addEventListener("visibilitychange", onVisible);
+}
+function stopRefreshing() {
+  if (!refreshTimer) return;
+  clearInterval(refreshTimer);
+  refreshTimer = null;
+  document.removeEventListener("visibilitychange", onVisible);
+}
 
 let folders: MailFolderSummary[] | null = null;
 let loading: Promise<MailFolderSummary[]> | null = null;
@@ -36,7 +60,11 @@ export function useMailFolders(load = true): MailFolderSummary[] {
   return useSyncExternalStore(listener => {
     listeners.add(listener);
     if (load && folders === null) void refreshMailFolders();
-    return () => { listeners.delete(listener); };
+    startRefreshing();
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) stopRefreshing();
+    };
   }, () => folders ?? EMPTY, () => EMPTY);
 }
 const EMPTY: MailFolderSummary[] = [];
@@ -52,8 +80,16 @@ export function searchFolderId(query: string) {
 }
 
 /** Moves messages into a folder or label in the mailbox; they leave the Inbox here as after Archive. */
-export function moveMessagesToFolder(folderId: string, messageIds: string[]): Promise<Outcome<{ moved: number; skipped: number; folder: { id: string; name: string } }>> {
-  return requestOutcome("/api/email/folders/move", jsonRequest("POST", { folderId, messageIds }));
+export async function moveMessagesToFolder(folderId: string, messageIds: string[]): Promise<Outcome<{ moved: number; skipped: number; folder: { id: string; name: string } }>> {
+  const outcome = await requestOutcome<{ moved: number; skipped: number; folder: { id: string; name: string } }>("/api/email/folders/move", jsonRequest("POST", { folderId, messageIds }));
+  // Unread counts change with the move.
+  if (outcome.ok) void refreshMailFolders();
+  return outcome;
+}
+
+/** The folder's place in its account's tree, for lists that show every folder at once. */
+export function folderPath(folder: Pick<MailFolderSummary, "name" | "path">) {
+  return folder.path || folder.name;
 }
 
 /** Asks every connected account for new mail now. The sync runs in the background. */
@@ -65,4 +101,5 @@ export function requestMailRefresh(): Promise<Outcome<{ accounts: number }>> {
 export function resetMailFoldersForTests() {
   folders = null;
   loading = null;
+  stopRefreshing();
 }
