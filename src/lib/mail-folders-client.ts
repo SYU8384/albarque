@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { jsonRequest, requestOutcome, type Outcome } from "./api/outcome";
 import { decodeEmailSearch, encodeEmailSearch } from "./email-search";
+import { startVisiblePolling } from "./visible-polling";
 
 /** One of the provider's own folders (IMAP, Outlook) or a Gmail label. */
 export type MailFolderSummary = {
@@ -15,20 +16,19 @@ export type MailFolderSummary = {
 
 /** Sync files new mail and changes counts, so a shown list reloads now and then and on return to the app. */
 const FOLDER_REFRESH_MS = 120_000;
-let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let stopPolling: (() => void) | null = null;
 function onVisible() {
   if (document.visibilityState === "visible") void refreshMailFolders();
 }
 function startRefreshing() {
-  if (refreshTimer || typeof window === "undefined") return;
-  refreshTimer = setInterval(() => { if (document.visibilityState !== "hidden") void refreshMailFolders(); }, FOLDER_REFRESH_MS);
+  if (stopPolling || typeof window === "undefined") return;
+  const stop = startVisiblePolling(FOLDER_REFRESH_MS, FOLDER_REFRESH_MS * 5, () => void refreshMailFolders(), () => void refreshMailFolders());
   document.addEventListener("visibilitychange", onVisible);
+  stopPolling = () => { stop(); document.removeEventListener("visibilitychange", onVisible); };
 }
 function stopRefreshing() {
-  if (!refreshTimer) return;
-  clearInterval(refreshTimer);
-  refreshTimer = null;
-  document.removeEventListener("visibilitychange", onVisible);
+  stopPolling?.();
+  stopPolling = null;
 }
 
 let folders: MailFolderSummary[] | null = null;
