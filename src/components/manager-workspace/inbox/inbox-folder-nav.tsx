@@ -173,7 +173,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
           </button> : null}
         </div>;
       })}
-      {!filtering && (hiddenCount > 0 || expanded) && customLabels.length > 0 ? <button type="button" className="om-button om-button-quiet om-inbox-folder-more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      {!filtering && (hiddenCount > 0 || expanded) && customLabels.length > 0 ? <button type="button" className="om-inbox-folder-more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         {expanded ? copy("showFewerCategories") : copy("showAllCategories", { count: customLabels.length })}
       </button> : null}
       </div>

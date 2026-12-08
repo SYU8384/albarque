@@ -38,70 +38,76 @@ export function NavigationSections({
   const NAV: { id: string; label: string; icon: ReactNode; badge?: number }[] = [
     { id: "today", label: t("today"), icon: <Sun size={18} /> },
     { id: "manager", label: t("manager"), icon: <AlbatrossIcon size={18} /> },
-    { id: "inbox", label: t("inbox"), icon: <Mail size={18} /> },
     { id: "projects", label: t("projects"), icon: <FolderKanban size={18} /> },
     { id: "calendar", label: t("calendar"), icon: <CalendarDays size={18} /> },
     { id: "relationships", label: t("relationships"), icon: <Users size={18} /> },
-    { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={18} /> },
-    { id: "feedback", label: t("feedback"), icon: <MessageSquareText size={18} /> }
+    { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={18} /> }
   ];
+  const INBOX = { id: "inbox", label: t("inbox"), icon: <Mail size={18} /> };
+  const FEEDBACK = { id: "feedback", label: t("feedback"), icon: <MessageSquareText size={18} /> };
+
+  function navItem(item: { id: string; label: string; icon: ReactNode; badge?: number }) {
+    const isToday = item.id === "today";
+    const badge = isToday && active === "today" ? 0 : counts?.[item.id] ?? item.badge;
+    const unreadToday = isToday && badge ? localizedCopy(
+      locale,
+      badge === 1 ? "1 unread item" : `${badge} unread items`,
+      `${badge} 项未读`,
+      `未読 ${badge} 件`,
+    ) : undefined;
+    // Unread mail in Needs action and For review: a plain count, not a filter.
+    const unreadInbox = item.id === "inbox" && badge ? localizedCopy(
+      locale,
+      `${badge} unread in Needs action and For review`,
+      `待处理和待查看中有 ${badge} 封未读`,
+      `要対応と確認待ちに未読 ${badge} 件`,
+    ) : undefined;
+    const unreadLabel = unreadToday ?? unreadInbox;
+    const accessibleLabel = unreadLabel ? `${item.label} · ${unreadLabel}` : collapsed ? item.label : undefined;
+    const navButton = (
+      <button
+        key={item.id}
+        type="button"
+        className="om-nav-item"
+        title={collapsed ? accessibleLabel : unreadInbox}
+        data-guide-nav={item.id}
+        aria-label={accessibleLabel}
+        aria-current={active === item.id ? "page" : undefined}
+        onFocus={() => onPrefetch?.(item.id)}
+        onPointerEnter={() => onPrefetch?.(item.id)}
+        onClick={() => onSelect(item.id)}
+      >
+        <span className="om-nav-item-icon" aria-hidden="true">{item.icon}</span>
+        <span className="om-nav-item-label">{item.label}</span>
+        {badge ? (
+          <span className={isToday ? "om-nav-item-count om-nav-today-count" : "om-nav-item-count"}>
+            {badge}
+          </span>
+        ) : null}
+      </button>
+    );
+    const slot = item.id === "inbox" && inboxSlot
+      ? <div key="inbox-folders" className="om-sidebar-inbox-folders">
+        <div ref={setSidebarInboxSlot} className="om-sidebar-inbox-folders-slot" />
+        {inboxClaimed ? null : inboxSections}
+      </div>
+      : null;
+    return slot ? [navButton, slot] : navButton;
+  }
 
   return (
     <>
       <div className="om-sidebar-kicker">{t("workspace")}</div>
       <nav className="om-sidebar-section" aria-label="Primary workspace functions">
-        {NAV.map((item) => {
-          const isToday = item.id === "today";
-          const badge = isToday && active === "today" ? 0 : counts?.[item.id] ?? item.badge;
-          const unreadToday = isToday && badge ? localizedCopy(
-            locale,
-            badge === 1 ? "1 unread item" : `${badge} unread items`,
-            `${badge} 项未读`,
-            `未読 ${badge} 件`,
-          ) : undefined;
-          // Unread mail in Needs action and For review: a plain count, not a filter.
-          const unreadInbox = item.id === "inbox" && badge ? localizedCopy(
-            locale,
-            `${badge} unread in Needs action and For review`,
-            `待处理和待查看中有 ${badge} 封未读`,
-            `要対応と確認待ちに未読 ${badge} 件`,
-          ) : undefined;
-          const unreadLabel = unreadToday ?? unreadInbox;
-          const accessibleLabel = unreadLabel ? `${item.label} · ${unreadLabel}` : collapsed ? item.label : undefined;
-          const navButton = (
-            <button
-              key={item.id}
-              type="button"
-              className="om-nav-item"
-              title={collapsed ? accessibleLabel : unreadInbox}
-              data-guide-nav={item.id}
-              data-utility={item.id === "feedback" ? "true" : undefined}
-              aria-label={accessibleLabel}
-              aria-current={active === item.id ? "page" : undefined}
-              onFocus={() => onPrefetch?.(item.id)}
-              onPointerEnter={() => onPrefetch?.(item.id)}
-              onClick={() => onSelect(item.id)}
-            >
-              <span className="om-nav-item-icon" aria-hidden="true">{item.icon}</span>
-              <span className="om-nav-item-label">{item.label}</span>
-              {badge ? (
-                <span className={isToday ? "om-nav-item-count om-nav-today-count" : "om-nav-item-count"}>
-                  {badge}
-                </span>
-              ) : null}
-            </button>
-          );
-          const slot = item.id === "inbox" && inboxSlot
-            ? <div key="inbox-folders" className="om-sidebar-inbox-folders">
-              <div ref={setSidebarInboxSlot} className="om-sidebar-inbox-folders-slot" />
-              {inboxClaimed ? null : inboxSections}
-            </div>
-            : null;
-          return slot ? [navButton, slot] : navButton;
-        })}
+        {NAV.map(navItem)}
+      </nav>
+      <div className="om-sidebar-kicker">{t("mailSection")}</div>
+      <nav className="om-sidebar-section om-sidebar-mail" aria-label={t("mailSection")}>
+        {navItem(INBOX)}
       </nav>
       <div className="om-sidebar-kicker">{t("settingsSection")}</div>
       <div className="om-sidebar-section">
+        {navItem(FEEDBACK)}
         <button
           type="button"
           className="om-nav-item"

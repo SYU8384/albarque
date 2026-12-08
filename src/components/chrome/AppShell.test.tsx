@@ -120,7 +120,10 @@ describe("Marketplace retirement", () => {
     );
 
     const workspace = screen.getByRole("navigation", { name: "Primary workspace functions" });
-    expect(within(workspace).getByRole("button", { name: enMessages.nav.inbox })).toBeVisible();
+    expect(within(workspace).getByRole("button", { name: enMessages.nav.today })).toBeVisible();
+    // Inbox has its own Mail section, apart from the workspace pages.
+    const mail = screen.getByRole("navigation", { name: enMessages.nav.mailSection });
+    expect(within(mail).getByRole("button", { name: enMessages.nav.inbox })).toBeVisible();
     expect(screen.queryByRole("button", { name: /marketplace/i })).not.toBeInTheDocument();
   });
 });
