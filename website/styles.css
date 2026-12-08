@@ -110,7 +110,7 @@ p { margin: 0; }
    and cropped to fit. A light wash of its own sky colour on the left keeps the
    words readable without hiding the picture. */
 .sky:has(.banner) { position: relative; display: flex; flex-direction: column; min-height: clamp(600px, 100svh - 56px, 860px); }
-.sky:has(.banner) .nav { position: relative; z-index: 2; }
+.sky:has(.banner) .nav { position: relative; z-index: 3; }
 .sky:has(.banner) .hero { flex: 1; display: flex; align-items: flex-start; padding-top: clamp(40px, 10vh, 120px); }
 .banner { position: absolute; inset: 0; z-index: 1; overflow: hidden; container-type: size; }
 /* .art is the picture's own box, covering the banner like object-fit: cover
