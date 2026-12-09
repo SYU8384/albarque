@@ -44,6 +44,14 @@ function server(status: unknown, handlers: { put?: () => Response; del?: () => R
   return fetchMock;
 }
 
+/** Picks a provider the way a person does: focus the field, type, click the option. */
+function chooseProvider(text: string, option: string | RegExp = text) {
+  const field = screen.getByRole("combobox", { name: "Provider" });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
+
 it("renders nothing outside the desktop app", async () => {
   const fetchMock = vi.fn(async () => json(404, { error: "not_desktop" }));
   vi.stubGlobal("fetch", fetchMock);
@@ -56,7 +64,7 @@ it("tests and saves a provider from the catalog", async () => {
   const fetchMock = server({ configured: false }, { put: () => json(200, saved({ provider: "anthropic", providerName: "Anthropic", baseUrl: "https://api.anthropic.com/v1", model: "claude-x", keyHint: "sk-a…1234" })) });
   renderWithIntl(<AiProviderSettings />);
   await screen.findByText(/No AI provider yet/);
-  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "anthropic" } });
+  chooseProvider("Anthropic");
   expect(screen.getByText(/Address: https:\/\/api.anthropic.com\/v1/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-1234" } });
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "claude-x" } });
@@ -72,11 +80,16 @@ it("finds OpenCode Go by search, suggests its models and warns about a model wit
   server({ configured: false });
   renderWithIntl(<AiProviderSettings />);
   await screen.findByText(/No AI provider yet/);
-  fireEvent.change(screen.getByLabelText("Find a provider"), { target: { value: "go" } });
-  const select = screen.getByLabelText(/^Provider/) as HTMLSelectElement;
-  expect([...select.options].map((option) => option.textContent)).toContain("OpenCode Go");
-  expect([...select.options].map((option) => option.textContent)).not.toContain("Anthropic");
-  fireEvent.change(select, { target: { value: "opencode-go" } });
+  const field = screen.getByRole("combobox", { name: "Provider" });
+  expect(field).toHaveValue("OpenAI");
+  fireEvent.focus(field);
+  expect(screen.getAllByRole("option")).toHaveLength(providers.length + 1);
+  fireEvent.change(field, { target: { value: "go" } });
+  const names = screen.getAllByRole("option").map((option) => option.textContent);
+  expect(names).toEqual(["OpenCode Go", "Other address (OpenAI-compatible)"]);
+  fireEvent.click(screen.getByRole("option", { name: "OpenCode Go" }));
+  expect(field).toHaveValue("OpenCode Go");
+  expect(screen.getByRole("listbox", { hidden: true })).not.toBeVisible();
   expect(screen.getByRole("link", { name: "Models and prices" })).toHaveAttribute("href", "https://opencode.ai/docs/go");
   await waitFor(() => expect(document.querySelectorAll("#ai-provider-models option")).toHaveLength(2));
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "plain-model" } });
@@ -85,11 +98,34 @@ it("finds OpenCode Go by search, suggests its models and warns about a model wit
   expect(screen.queryByRole("note")).toBeNull();
 });
 
+it("lists names starting with the typed text first, picks with the keyboard and says when nothing matches", async () => {
+  server({ configured: false });
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/No AI provider yet/);
+  const field = screen.getByRole("combobox", { name: "Provider" });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "open" } });
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["OpenAI", "OpenCode Go", "Other address (OpenAI-compatible)"]);
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(field).toHaveValue("OpenCode Go");
+  expect(field).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("link", { name: "Models and prices" })).toBeInTheDocument();
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.change(field, { target: { value: "zzz" } });
+  expect(screen.getByText("No provider matches “zzz”.")).toBeInTheDocument();
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Other address (OpenAI-compatible)"]);
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(field).toHaveValue("OpenCode Go");
+  fireEvent.blur(field);
+  expect(field).toHaveAttribute("aria-expanded", "false");
+});
+
 it("fills in the recommended model and lists prices, recommended then cheapest first", async () => {
   server({ configured: false });
   renderWithIntl(<AiProviderSettings />);
   await screen.findByText(/No AI provider yet/);
-  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "deepseek" } });
+  chooseProvider("DeepSeek");
   await waitFor(() => expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-flash"));
   const options = [...document.querySelectorAll("#ai-provider-models option")];
   expect(options.map((option) => option.getAttribute("value"))).toEqual(["deepseek-flash", "deepseek-cheap", "deepseek-v4-pro", "deepseek-unpriced"]);
@@ -157,11 +193,11 @@ it("keeps the saved key, needs no key for a server on this computer, and asks fo
   expect(key).not.toBeRequired();
   expect(key).toHaveAttribute("placeholder", "Leave blank to keep the saved key");
   expect(screen.queryByLabelText(/^Address/)).toBeNull();
-  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "ollama" } });
+  chooseProvider("oll", "Ollama (this computer)");
   expect(screen.getByLabelText("API key")).not.toBeRequired();
-  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "anthropic" } });
+  chooseProvider("Anthropic");
   expect(screen.getByLabelText("API key")).toBeRequired();
-  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "compatible" } });
+  chooseProvider("", "Other address (OpenAI-compatible)");
   expect(screen.getByLabelText(/^Address/)).toBeRequired();
   expect(screen.getByLabelText("API key")).toBeRequired();
   fireEvent.change(screen.getByLabelText(/^Address/), { target: { value: "http://localhost:8080/v1" } });

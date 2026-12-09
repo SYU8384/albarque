@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { AiProviderPicker } from "./AiProviderPicker";
 
 type Status =
   | { configured: false }
@@ -43,7 +44,6 @@ export function AiProviderSettings() {
   const [catalogDate, setCatalogDate] = useState<string | null>(null);
   const [models, setModels] = useState<ProviderModels | null>(null);
   const [hidden, setHidden] = useState(false);
-  const [search, setSearch] = useState("");
   const [provider, setProvider] = useState("openai");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -101,12 +101,6 @@ export function AiProviderSettings() {
   }, [provider, providers, models?.provider]);
 
   const chosen = providers.find((entry) => entry.id === provider);
-  const visible = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const matches = needle ? providers.filter((entry) => entry.name.toLowerCase().includes(needle) || entry.id.includes(needle)) : providers;
-    // The chosen provider stays in the list while searching, so the select keeps its value.
-    return chosen && !matches.includes(chosen) ? [chosen, ...matches] : matches;
-  }, [providers, search, chosen]);
   const recommendedId = models?.provider === provider ? models.recommended : undefined;
   const modelList = useMemo(() => {
     if (models?.provider !== provider) return [];
@@ -197,30 +191,15 @@ export function AiProviderSettings() {
       {unhealthy ? <p className="om-hint" role="alert">{t(`errors.${status.health}`)}</p> : null}
       {savedNoTools ? <p className="om-hint" role="note">{t("noToolCalls")}</p> : null}
       <form onSubmit={(event) => void save(event)} aria-label={t("title")}>
-        {providers.length > 8 ? (
-          <label className="om-field">
-            <span className="om-label">{t("searchProviders")}</span>
-            <input className="om-input" type="search" value={search} disabled={Boolean(busy)} placeholder={t("searchPlaceholder")}
-              onChange={(event) => setSearch(event.target.value)} />
-          </label>
-        ) : null}
-        <label className="om-field">
-          <span className="om-label">{t("provider")}</span>
-          <select className="om-select" value={provider} disabled={Boolean(busy)}
-            onChange={(event) => { setProvider(event.target.value); setModel(""); setTaskModels({}); }}>
-            {visible.map((entry) => (
-              <option key={entry.id} value={entry.id}>{entry.local ? t("localProvider", { name: entry.name }) : entry.name}</option>
-            ))}
-            {/* An entered address stays reachable whatever the search says. */}
-            <option value={CUSTOM}>{t("customProvider")}</option>
-          </select>
+        <AiProviderPicker providers={providers} value={provider} customId={CUSTOM} disabled={Boolean(busy)}
+          onChange={(id) => { setProvider(id); setModel(""); setTaskModels({}); }}>
           {chosen ? (
             <span className="om-hint">
               {t("providerAddress", { address: chosen.baseUrl })}
               {chosen.doc ? <> · <a href={chosen.doc} target="_blank" rel="noreferrer">{t("providerDoc")}</a></> : null}
             </span>
           ) : null}
-        </label>
+        </AiProviderPicker>
         {custom ? (
           <label className="om-field">
             <span className="om-label">{t("address")}</span>
