@@ -5,10 +5,12 @@
  * background and installs it when the app quits, or straight away when the
  * user chooses "Restart to update".
  *
- * Release channels: stable versions (0.2.0) reach everyone. Preview versions
- * (0.2.0-beta.1) are GitHub pre-releases that reach only copies with "Get
- * preview updates" on. Development builds (0.2.0-dev.42) come from a workflow
- * run, not a release, and never update themselves (docs/maintenance/releases.md).
+ * Release channels (docs/maintenance/releases.md): stable versions (0.2.0) are
+ * GitHub releases; preview (0.2.0-beta.1) and development (0.2.1-dev.42)
+ * versions are GitHub pre-releases. Each copy follows the update channel the
+ * user picks in Settings: stable takes stable versions, preview takes the
+ * newest preview or stable version, and dev takes development builds. Test
+ * builds of a branch (0.2.1-test.7) are portable and never update themselves.
  *
  * Kept free of Electron imports: electron-updater's `autoUpdater` and the
  * notification function are passed in, so the logic can be tested.
@@ -20,11 +22,12 @@ export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /**
  * @typedef {"unsupported" | "idle" | "checking" | "downloading" | "ready" | "current" | "error"} UpdateStatus
  * @typedef {"stable" | "preview" | "dev"} ReleaseChannel
- * @typedef {{ status: UpdateStatus, currentVersion: string, availableVersion: string | null, progress: number | null, checkedAt: string | null, reason: string | null, channel: ReleaseChannel, preview: boolean }} UpdateState
+ * @typedef {{ status: UpdateStatus, currentVersion: string, availableVersion: string | null, progress: number | null, checkedAt: string | null, reason: string | null, channel: ReleaseChannel, updateChannel: ReleaseChannel }} UpdateState
  * @typedef {{
  *   autoDownload: boolean,
  *   allowPrerelease: boolean,
  *   allowDowngrade: boolean,
+ *   channel: string | null,
  *   autoInstallOnAppQuit: boolean,
  *   logger: unknown,
  *   on(event: string, listener: (...args: any[]) => void): unknown,
@@ -33,17 +36,47 @@ export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
  * }} UpdaterLike
  */
 
+export const RELEASE_CHANNELS = /** @type {const} */ (["stable", "preview", "dev"]);
+
+/**
+ * The first part of a version's pre-release tag ("beta" in 0.2.0-beta.1), or
+ * null for a plain version.
+ * @param {string} version
+ */
+function prereleaseId(version) {
+  return /^[^-+]+-([^.+]+)/.exec(String(version))?.[1] ?? null;
+}
+
 /**
  * The channel a version belongs to, from its pre-release part: none is
- * stable, "dev" is a development build, anything else (beta, rc) a preview.
+ * stable, "dev" (or a "test" build of a branch) is development, anything else
+ * (beta, rc) a preview.
  * @param {string} version
  * @returns {ReleaseChannel}
  */
 export function releaseChannel(version) {
-  const prerelease = /^[^-+]+-([^+]+)/.exec(String(version))?.[1];
-  if (!prerelease) return "stable";
-  return prerelease.split(".")[0] === "dev" ? "dev" : "preview";
+  const id = prereleaseId(version);
+  if (!id) return "stable";
+  return id === "dev" || id === "test" ? "dev" : "preview";
 }
+
+/**
+ * @param {unknown} value
+ * @returns {value is ReleaseChannel}
+ */
+export function isReleaseChannel(value) {
+  return typeof value === "string" && /** @type {readonly string[]} */ (RELEASE_CHANNELS).includes(value);
+}
+
+/**
+ * The name electron-updater knows each channel by. It picks a GitHub release
+ * by the pre-release part of its tag: "latest" reads /releases/latest only,
+ * "beta" the newest preview or stable release, "dev" the newest development
+ * build. The release's update file is named the same way (beta.yml, dev.yml;
+ * electron-builder.config.cjs).
+ * @type {Record<ReleaseChannel, string>}
+ */
+const UPDATER_CHANNEL = { stable: "latest", preview: "beta", dev: "dev" };
 
 /**
  * Whether this copy of the app can update itself.
@@ -52,8 +85,9 @@ export function releaseChannel(version) {
  */
 export function updateUnsupportedReason({ isPackaged, platform, env, profile, hasUpdateConfig, version = "" }) {
   if (!isPackaged) return "development";
-  // Replacing a development build with a release would quietly end the test.
-  if (releaseChannel(version) === "dev") return "dev-build";
+  // A portable test build runs from wherever it was unpacked; replacing it
+  // with a release would quietly end the test.
+  if (prereleaseId(version) === "test") return "test-build";
   if (profile) return "profile";
   if (!hasUpdateConfig) return "no-update-source";
   // Only the AppImage can replace itself on Linux; a .deb updates through the package manager.
@@ -66,7 +100,7 @@ export function updateUnsupportedReason({ isPackaged, platform, env, profile, ha
  *   autoUpdater: UpdaterLike,
  *   currentVersion: string,
  *   unsupportedReason: string | null,
- *   preview?: boolean,
+ *   channel?: ReleaseChannel,
  *   notify: (message: { title: string, body: string }) => void,
  *   onChange?: (state: UpdateState) => void,
  *   log?: (message: string) => void,
@@ -79,7 +113,7 @@ export function createUpdater({
   autoUpdater,
   currentVersion,
   unsupportedReason,
-  preview = false,
+  channel = "stable",
   notify,
   onChange = () => {},
   log = (message) => console.log(`[updates] ${message}`),
@@ -96,7 +130,7 @@ export function createUpdater({
     checkedAt: null,
     reason: unsupportedReason,
     channel: releaseChannel(currentVersion),
-    preview
+    updateChannel: channel
   };
   let notifiedVersion = /** @type {string | null} */ (null);
   /** @param {Partial<UpdateState>} patch */
@@ -107,11 +141,7 @@ export function createUpdater({
 
   if (!unsupportedReason) {
     autoUpdater.autoDownload = true;
-    // electron-updater turns pre-releases on by itself for a pre-release
-    // version; here only the setting decides. Never downgrade: leaving
-    // previews keeps the preview until a newer stable version comes out.
-    autoUpdater.allowPrerelease = preview;
-    autoUpdater.allowDowngrade = false;
+    followChannel(autoUpdater, channel);
     // The app quits through its own path (it stops the server first), so
     // installing on quit is done there, not by electron-updater's quit hook.
     autoUpdater.autoInstallOnAppQuit = false;
@@ -157,14 +187,15 @@ export function createUpdater({
       setRepeat(() => void check(), CHECK_INTERVAL_MS);
     },
     /**
-     * Turns preview updates on or off, then looks for one straight away.
-     * @param {boolean} on
+     * Follows another update channel, then looks for an update on it straight
+     * away. A version already installed is never replaced by an older one.
+     * @param {ReleaseChannel} next
      */
-    setPreview(on) {
-      if (state.preview === on) return state;
-      if (state.status !== "unsupported") autoUpdater.allowPrerelease = on;
-      update({ preview: on });
-      if (on) void check();
+    setChannel(next) {
+      if (state.updateChannel === next) return state;
+      if (state.status !== "unsupported") followChannel(autoUpdater, next);
+      update({ updateChannel: next });
+      void check();
       return state;
     },
     /** True when an update is waiting, so quitting should install it. */
@@ -180,4 +211,20 @@ export function createUpdater({
       return true;
     }
   };
+}
+
+/**
+ * Points electron-updater at a channel. It would otherwise choose by itself
+ * from the running version, so that a preview copy took development builds or
+ * a copy left on a preview kept taking previews; here only the setting decides.
+ * Never downgrade: leaving the dev or preview channel keeps the installed
+ * version until the chosen channel has a newer one.
+ * @param {UpdaterLike} autoUpdater
+ * @param {ReleaseChannel} channel
+ */
+function followChannel(autoUpdater, channel) {
+  // Setting the channel turns downgrades on, so it goes first.
+  autoUpdater.channel = UPDATER_CHANNEL[channel];
+  autoUpdater.allowPrerelease = channel !== "stable";
+  autoUpdater.allowDowngrade = false;
 }

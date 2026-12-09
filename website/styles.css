@@ -216,6 +216,14 @@ p { margin: 0; }
 .platform .button { margin-top: auto; }
 .platform.is-yours { background: var(--paper-deep); }
 .unsigned { margin-top: 22px; max-width: 48em; color: var(--muted); font-size: 0.95rem; }
+/* Preview and Dev: quieter than the stable download above. */
+.other-channels .heading h2 { font-size: clamp(1.5rem, 2.6vw, 1.9rem); }
+.channels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.channel { padding: 22px 24px; border: 1px solid var(--rule); border-radius: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.channel h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.channel p { color: var(--muted); font-size: 0.93rem; }
+.channel a { margin-top: auto; color: var(--sky); font-weight: 600; font-size: 0.93rem; }
+.channel-tag { font-family: var(--sans); font-size: 0.78rem; font-weight: 600; color: var(--sky); border: 1px dashed var(--sky); border-radius: 999px; padding: 2px 10px; }
 
 /* Footer */
 .footer { margin-top: clamp(64px, 9vw, 112px); border-top: 1px solid var(--rule); padding-block: 28px 40px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 0.92rem; color: var(--muted); }
@@ -257,7 +265,7 @@ p { margin: 0; }
   .brand img { width: 32px; height: 32px; }
   .lang summary { padding: 0 6px; }
   .nav .button { padding: 0 14px; }
-  .promises, .platforms, .features li { grid-template-columns: 1fr; }
+  .promises, .platforms, .channels, .features li { grid-template-columns: 1fr; }
   .promises { gap: 22px; }
   .features li { gap: 10px; }
   .compare { overflow: visible; }

@@ -43,12 +43,12 @@ const APP_DIR = path.resolve(DESKTOP_DIR, "..");
 const DEV = !app.isPackaged && process.env.NODE_ENV !== "production";
 const SERVER_START_TIMEOUT_MS = 5 * 60_000;
 const MAC = process.platform === "darwin";
-// A development build (docs/maintenance/releases.md) runs from wherever it was
-// unpacked, next to the installed app and on the same data.
-const DEV_BUILD = releaseChannel(app.getVersion()) === "dev";
+// A test build of a branch (docs/maintenance/releases.md) runs from wherever
+// it was unpacked, next to the installed app and on the same data.
+const TEST_BUILD = /^[^-+]+-test\./.test(app.getVersion());
 // The OS keeps "open at login" for Windows and macOS; Linux has no API for it.
-// A development build leaves it alone: it would point login at the unpacked copy.
-const LOGIN_ITEM_SUPPORTED = (process.platform === "win32" || MAC) && !DEV_BUILD;
+// A test build leaves it alone: it would point login at the unpacked copy.
+const LOGIN_ITEM_SUPPORTED = (process.platform === "win32" || MAC) && !TEST_BUILD;
 // Notifications take a PNG on every platform.
 const ICON = path.join(ICONS_DIR, "albarque-256.png");
 
@@ -152,8 +152,8 @@ async function startUpdater() {
       hasUpdateConfig: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
       version: app.getVersion()
     }),
-    // Until the user chooses, a preview copy stays on previews.
-    preview: preferences.previewUpdates ?? releaseChannel(app.getVersion()) === "preview",
+    // Until the user chooses, a copy follows the channel it came from.
+    channel: preferences.updateChannel ?? releaseChannel(app.getVersion()),
     notify: (message) => showNotification({ ...message, url: "/settings/app" }),
     onChange: () => refreshTrayMenu()
   });
@@ -216,9 +216,9 @@ function registerSettingsBridge() {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const patch = parseSettingsPatch(value);
     if (patch.closeToTray !== undefined && !MAC) await writeDesktopPreferences(dataDir, { closeToTray: patch.closeToTray });
-    if (patch.previewUpdates !== undefined && updater && updater.state().status !== "unsupported") {
-      await writeDesktopPreferences(dataDir, { previewUpdates: patch.previewUpdates });
-      updater.setPreview(patch.previewUpdates);
+    if (patch.updateChannel !== undefined && updater && updater.state().status !== "unsupported") {
+      await writeDesktopPreferences(dataDir, { updateChannel: patch.updateChannel });
+      updater.setChannel(patch.updateChannel);
     }
     // A profile is for testing and demos; only the default data folder starts at login.
     if (patch.openAtLogin !== undefined && LOGIN_ITEM_SUPPORTED && !profile) app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });

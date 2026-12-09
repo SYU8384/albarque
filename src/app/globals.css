@@ -15219,6 +15219,32 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .om-settings-app > .om-settings-group,
 .om-usage > .om-card { margin-block-start: var(--space-4); }
 .om-desktop-path { overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); }
+/* Update channel choice (DesktopAppSettings.tsx). */
+.om-update-channels { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; border: 0; }
+.om-update-channels legend { margin-bottom: var(--space-2); padding: 0; font-weight: 700; }
+.om-update-channel {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.om-update-channel:has(input:checked) { border-color: var(--green); background: var(--surface-muted); }
+.om-update-channel input { margin-top: 3px; }
+.om-update-channel-body { display: grid; gap: 2px; }
+.om-update-channel-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-weight: 600; }
+.om-update-channel-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.om-update-channel-tag-dev { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+.om-update-channels > .om-hint { margin-top: var(--space-1); }
 
 /* Settings > AI usage (AiUsageSettings.tsx). */
 .om-usage-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block: var(--space-4); }

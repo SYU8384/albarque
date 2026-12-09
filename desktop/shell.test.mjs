@@ -140,7 +140,7 @@ describe("linkTarget", () => {
 
 describe("desktop preferences", () => {
   it("defaults to keep running in the tray, with the notice not yet shown", async () => {
-    expect(await readDesktopPreferences(await tempDir())).toEqual({ closeToTray: true, closeNoticeShown: false, previewUpdates: null });
+    expect(await readDesktopPreferences(await tempDir())).toEqual({ closeToTray: true, closeNoticeShown: false, updateChannel: null });
   });
 
   it("saves preferences without losing the port", async () => {
@@ -148,21 +148,38 @@ describe("desktop preferences", () => {
     const port = await chooseAppPort(dir);
     await writeDesktopPreferences(dir, { closeToTray: false });
     await writeDesktopPreferences(dir, { closeNoticeShown: true });
-    await writeDesktopPreferences(dir, { previewUpdates: true });
-    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: false, closeNoticeShown: true, previewUpdates: true });
-    expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).port).toBe(port);
+    await writeDesktopPreferences(dir, { updateChannel: "dev" });
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: false, closeNoticeShown: true, updateChannel: "dev" });
+    const saved = JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8"));
+    expect(saved.port).toBe(port);
+    // 0.1.3 reads only the on/off form.
+    expect(saved.previewUpdates).toBe(true);
+    await writeDesktopPreferences(dir, { updateChannel: "stable" });
+    expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).previewUpdates).toBe(false);
+  });
+
+  it("reads the update channel from 0.1.3's preview setting", async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ previewUpdates: true }));
+    expect((await readDesktopPreferences(dir)).updateChannel).toBe("preview");
+    await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ previewUpdates: false }));
+    expect((await readDesktopPreferences(dir)).updateChannel).toBe("stable");
+    await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ previewUpdates: true, updateChannel: "dev" }));
+    expect((await readDesktopPreferences(dir)).updateChannel).toBe("dev");
+    await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ updateChannel: "nightly" }));
+    expect((await readDesktopPreferences(dir)).updateChannel).toBeNull();
   });
 
   it("ignores a damaged file", async () => {
     const dir = await tempDir();
     await writeFile(path.join(dir, "desktop.json"), "[1,2");
-    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: true, closeNoticeShown: false, previewUpdates: null });
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: true, closeNoticeShown: false, updateChannel: null });
   });
 
-  it("accepts only known boolean settings from a page", () => {
+  it("accepts only known settings with the right kind of value from a page", () => {
     expect(parseSettingsPatch({ closeToTray: false, openAtLogin: true, port: 1, closeNoticeShown: true })).toEqual({ closeToTray: false, openAtLogin: true });
-    expect(parseSettingsPatch({ previewUpdates: false })).toEqual({ previewUpdates: false });
-    expect(parseSettingsPatch({ closeToTray: "no", previewUpdates: "yes" })).toEqual({});
+    expect(parseSettingsPatch({ updateChannel: "dev" })).toEqual({ updateChannel: "dev" });
+    expect(parseSettingsPatch({ closeToTray: "no", updateChannel: "nightly", previewUpdates: true })).toEqual({});
     expect(parseSettingsPatch(null)).toEqual({});
   });
 });

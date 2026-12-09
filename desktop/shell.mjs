@@ -8,6 +8,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
+import { isReleaseChannel } from "./updates.mjs";
 
 export const LAUNCH_COOKIE = "albarque_launch";
 export const LOOPBACK_HOST = "127.0.0.1";
@@ -216,10 +217,15 @@ export function signInReturnPage(acceptLanguage) {
  *   mail keeps syncing and scheduled mail goes out (Windows and Linux; on
  *   macOS the app stays in the Dock, as Mac apps do).
  * - closeNoticeShown: the first close has explained how to quit.
- * - previewUpdates: also take preview (pre-release) versions. null until the
- *   user chooses, so a preview copy can default to staying on previews.
+ * - updateChannel: which versions to update to: "stable", "preview" or
+ *   "dev" (desktop/updates.mjs). null until the user chooses, so a copy
+ *   follows the channel it was downloaded from.
+ * - previewUpdates: the older on/off form of updateChannel, from 0.1.3. It
+ *   is still read when updateChannel is missing, and written beside it so a
+ *   0.1.3 copy opening the same data keeps a similar choice.
  * "Open at login" is not stored here: the operating system owns it.
- * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, previewUpdates: boolean | null }} DesktopPreferences
+ * @typedef {import("./updates.mjs").ReleaseChannel} UpdateChannel
+ * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, updateChannel: UpdateChannel | null }} DesktopPreferences
  */
 
 /** @param {string} dataDir */
@@ -241,9 +247,20 @@ export async function readDesktopPreferences(dataDir) {
   return {
     closeToTray: typeof saved.closeToTray === "boolean" ? saved.closeToTray : true,
     closeNoticeShown: saved.closeNoticeShown === true,
-    previewUpdates: typeof saved.previewUpdates === "boolean" ? saved.previewUpdates : null
+    updateChannel: savedUpdateChannel(saved)
   };
 }
+
+/**
+ * @param {Record<string, unknown>} saved
+ * @returns {UpdateChannel | null}
+ */
+function savedUpdateChannel(saved) {
+  if (isReleaseChannel(saved.updateChannel)) return saved.updateChannel;
+  if (typeof saved.previewUpdates === "boolean") return saved.previewUpdates ? "preview" : "stable";
+  return null;
+}
+
 
 /**
  * Saves preferences, keeping everything else in the file (such as the port).
@@ -252,24 +269,27 @@ export async function readDesktopPreferences(dataDir) {
  */
 export async function writeDesktopPreferences(dataDir, patch) {
   const saved = await readDesktopFile(dataDir);
+  /** @type {Record<string, unknown>} */
+  const next = { ...saved, ...patch };
+  if (patch.updateChannel) next.previewUpdates = patch.updateChannel !== "stable";
   await mkdir(dataDir, { recursive: true });
-  await writeFile(path.join(dataDir, "desktop.json"), JSON.stringify({ ...saved, ...patch }, null, 2) + "\n");
+  await writeFile(path.join(dataDir, "desktop.json"), JSON.stringify(next, null, 2) + "\n");
 }
 
 /**
  * The settings a page may change, from untrusted renderer input. Unknown keys
- * and non-boolean values are dropped.
+ * and values of the wrong kind are dropped.
  * @param {unknown} value
- * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, previewUpdates?: boolean }}
+ * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }}
  */
 export function parseSettingsPatch(value) {
-  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, previewUpdates?: boolean }} */
+  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }} */
   const patch = {};
   if (!value || typeof value !== "object") return patch;
   const input = /** @type {Record<string, unknown>} */ (value);
   if (typeof input.closeToTray === "boolean") patch.closeToTray = input.closeToTray;
   if (typeof input.openAtLogin === "boolean") patch.openAtLogin = input.openAtLogin;
-  if (typeof input.previewUpdates === "boolean") patch.previewUpdates = input.previewUpdates;
+  if (isReleaseChannel(input.updateChannel)) patch.updateChannel = input.updateChannel;
   return patch;
 }
 

@@ -11,6 +11,8 @@
  * drives Electron through it. Never ship that build.
  */
 const smokeBuild = process.env.ALBARQUE_SMOKE_BUILD === "1";
+// "beta" for 0.2.0-beta.1, "dev" for 0.2.1-dev.42, null for a stable version.
+const prerelease = /^[^-+]+-([^.+]+)/.exec(require("./package.json").version)?.[1] ?? null;
 
 /** @type {import("electron-builder").Configuration} */
 module.exports = {
@@ -77,7 +79,10 @@ module.exports = {
   },
   // Updates come from this repository's GitHub releases (desktop/updates.mjs).
   // The packaged app reads this from resources/app-update.yml. Builds upload
-  // only with --publish (the release workflow), into the draft release that
-  // workflow creates and later publishes; CI passes --publish never.
-  publish: [{ provider: "github", owner: "SYU8384", repo: "albarque", releaseType: "draft" }]
+  // only with --publish (the release and development build workflows), into
+  // the draft release the workflow creates and later publishes; CI passes
+  // --publish never. A pre-release's update file is named after its channel
+  // (beta.yml, dev.yml rather than latest.yml), which is the file the app asks
+  // for on that channel.
+  publish: [{ provider: "github", owner: "SYU8384", repo: "albarque", releaseType: "draft", ...(prerelease ? { channel: prerelease } : {}) }]
 };

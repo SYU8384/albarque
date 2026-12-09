@@ -1,17 +1,26 @@
-# Development builds (docs/maintenance/releases.md). Builds the app from the
-# chosen branch (main unless --ref says otherwise) as a portable copy, with a
-# version such as 0.1.2-dev.42, and keeps it as a download on the workflow
-# run for 14 days. It is not a release: nothing is published, and installed
-# copies never see it.
+# Development builds (docs/maintenance/releases.md).
 #
-# A development build uses the same data folder as the installed app, so it
-# opens your real mail. It doesn't install: unpack the zip and run Albarque
-# from there, next to the installed copy, which stays as it is. Only one copy
-# can have the data open at a time. Before a build changes the database, it
-# keeps a copy in database-backups in the data folder.
+# By default this publishes a development release: the installers for
+# Windows, macOS and Linux, built from the chosen branch (main unless --ref
+# says otherwise), as a GitHub pre-release with a version such as
+# 0.1.4-dev.42. Copies on the Dev update channel (Settings > Desktop app >
+# Updates) update to it; stable copies never see it, and preview copies skip
+# it. Only the newest three development releases are kept, so the release
+# feed the app reads never fills up with them.
 #
-#   gh workflow run dev-build.yml                       Windows, from main
-#   gh workflow run dev-build.yml -f os=all --ref my-branch
+#   gh workflow run dev-build.yml                         publish from main
+#
+# With -f publish=false it makes a test build instead: a portable copy (a zip,
+# or an AppImage on Linux) with a version such as 0.1.4-test.43, kept as a
+# download on the workflow run for 14 days. Nothing is published, and a test
+# build never updates itself. Use it to try a branch before it lands.
+#
+#   gh workflow run dev-build.yml -f publish=false              Windows
+#   gh workflow run dev-build.yml -f publish=false -f os=all --ref my-branch
+#
+# Every build uses the same data folder as the installed app, so it opens your
+# real mail. Only one copy can have the data open at a time. Before a build
+# changes the database, it keeps a copy in database-backups in the data folder.
 #
 # Start it by hand only; it does not run on pushes.
 name: Development build
@@ -19,18 +28,24 @@ name: Development build
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: Publish a development release (off makes a portable test build kept on the run)
+        type: boolean
+        default: true
       os:
-        description: Which systems to build for
+        description: Which systems a test build is for (a development release is always all three)
         type: choice
         options: [windows, macos, linux, all]
         default: windows
 
 permissions:
-  contents: read
+  contents: write
 
+# Development releases go out one at a time; a newer test build of the same
+# branch replaces one still running.
 concurrency:
-  group: dev-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ inputs.publish && 'dev-release' || format('test-build-{0}', github.ref) }}
+  cancel-in-progress: ${{ !inputs.publish }}
 
 env:
   NODE_VERSION: "24"
@@ -38,14 +53,55 @@ env:
   NODE_OPTIONS: --max-old-space-size=6144
 
 jobs:
+  prepare:
+    name: Choose the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The build goes after the version in package.json: a plain version is
+      # already (or about to be) released, so the build is of the next patch;
+      # a beta's build is of the version that beta leads to. Either way it
+      # sorts after what it was built from, so updating to it is never a
+      # downgrade. "dev" marks a development release, "test" a test build.
+      - id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          KIND: ${{ inputs.publish && 'dev' || 'test' }}
+        run: |
+          current="$(node -p 'require("./package.json").version')"
+          base="${current%%[-+]*}"
+          if [ "$current" = "$base" ]; then
+            IFS=. read -r major minor patch <<< "$base"
+            base="$major.$minor.$((patch + 1))"
+          fi
+          version="$base-$KIND.$RUN_NUMBER"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Albarque $version from $GITHUB_REF_NAME ($GITHUB_SHA)"
+      - name: Create the draft, unless a re-run already did
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Reusing the draft for $TAG."
+          else
+            gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
+              --title "Albarque ${TAG#v} (development)" \
+              --notes "Development build of Albarque from $GITHUB_REF_NAME ($GITHUB_SHA). Recommended only if you want to help develop Albarque: it has the newest changes and may be unstable. Installed copies on the Dev update channel take it; everyone else stays on stable or preview releases."
+          fi
+
   build:
-    name: Development build (${{ matrix.os }})
+    name: Build (${{ matrix.os }})
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.os == 'all' && '["windows-latest","macos-latest","ubuntu-latest"]' || inputs.os == 'macos' && '["macos-latest"]' || inputs.os == 'linux' && '["ubuntu-latest"]' || '["windows-latest"]') }}
+        os: ${{ fromJSON((inputs.publish || inputs.os == 'all') && '["windows-latest","macos-latest","ubuntu-latest"]' || inputs.os == 'macos' && '["macos-latest"]' || inputs.os == 'linux' && '["ubuntu-latest"]' || '["windows-latest"]') }}
     env:
       # Unsigned, like the releases until code signing is set up (Phase 5d).
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -56,19 +112,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      # The "dev" pre-release part is what turns updates and "open at login"
-      # off in the app (desktop/updates.mjs).
-      - name: Mark the version as a development build
-        id: version
-        shell: bash
+      # The pre-release part of the version is what the app reads its channel
+      # from, and a test build's turns updates and "open at login" off
+      # (desktop/updates.mjs).
+      - name: Set the version
         env:
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          base="$(node -p 'require("./package.json").version.split("-")[0]')"
-          version="$base-dev.$RUN_NUMBER"
-          npm pkg set version="$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Building Albarque $version from $GITHUB_REF_NAME ($GITHUB_SHA)"
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: npm pkg set version="$VERSION"
       # Same sign-in registrations as a release, so mail accounts signed in
       # with the installed app keep working.
       - name: Add the mail sign-in registrations
@@ -79,9 +129,15 @@ jobs:
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       - name: Build the app
         run: npm run desktop:build
+      - name: Build and upload the installers to the draft
+        if: inputs.publish
+        run: npm run desktop:package -- --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Portable formats only: a zip (Windows, macOS) or an AppImage (Linux)
       # runs where it is unpacked and leaves the installed app alone.
-      - name: Package
+      - name: Package the test build
+        if: ${{ !inputs.publish }}
         shell: bash
         run: |
           case "$RUNNER_OS" in
@@ -90,12 +146,38 @@ jobs:
             Linux)   target=(--linux AppImage) ;;
           esac
           npx electron-builder --config electron-builder.config.cjs --publish never "${target[@]}"
-      - name: Keep the build
+      - name: Keep the test build
+        if: ${{ !inputs.publish }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: albarque-${{ steps.version.outputs.version }}-${{ runner.os }}
+          name: albarque-${{ needs.prepare.outputs.version }}-${{ runner.os }}
           path: |
             dist-desktop/*.zip
             dist-desktop/*.AppImage
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish the development release
+    if: inputs.publish
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.prepare.outputs.version }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+      # The app finds releases through GitHub's release feed, which lists only
+      # the newest few. Keeping three development releases leaves room in it
+      # for the latest preview.
+      - name: Remove older development releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt \
+            --jq '[.[] | select((.isDraft | not) and (.tagName | test("-dev\\.")))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
+          while read -r tag; do
+            echo "Removing $tag"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done

@@ -94,22 +94,28 @@ it("shows the data folder and opens it", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it("turns preview updates on, and labels a preview copy", async () => {
-  const setSettings = vi.fn(async (patch: { previewUpdates?: boolean }) => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", preview: patch.previewUpdates }) }));
-  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", preview: false }) })), setSettings };
+it("lets the user choose an update channel, and labels a preview copy", async () => {
+  type Channel = "stable" | "preview" | "dev";
+  const setSettings = vi.fn(async (patch: { updateChannel?: Channel }) => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", updateChannel: patch.updateChannel }) }));
+  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", updateChannel: "preview" }) })), setSettings };
   renderWithIntl(<DesktopAppSettings />);
   expect(await screen.findByText("Version 0.2.0-beta.1 · Preview")).toBeInTheDocument();
-  const preview = screen.getByRole("checkbox", { name: "Get preview updates" });
-  expect(preview).not.toBeChecked();
-  fireEvent.click(preview);
-  await waitFor(() => expect(setSettings).toHaveBeenCalledWith({ previewUpdates: true }));
-  await waitFor(() => expect(preview).toBeChecked());
+  expect(screen.getByRole("group", { name: "Update channel" })).toBeInTheDocument();
+  const preview = screen.getByRole("radio", { name: /^Preview/ });
+  const dev = screen.getByRole("radio", { name: /^Dev/ });
+  expect(preview).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^Stable/ })).not.toBeChecked();
+  // Dev says who it is for.
+  expect(dev).toHaveAccessibleName(expect.stringContaining("For helping develop Albarque"));
+  fireEvent.click(dev);
+  await waitFor(() => expect(setSettings).toHaveBeenCalledWith({ updateChannel: "dev" }));
+  await waitFor(() => expect(dev).toBeChecked());
 });
 
-it("explains that a development build doesn't update, with no preview switch", async () => {
-  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: null, version: "0.2.0-dev.4", update: update({ status: "unsupported", reason: "dev-build", channel: "dev", preview: false }) })), setSettings: vi.fn() };
+it("explains that a test build doesn't update, with no channel choice", async () => {
+  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: null, version: "0.2.1-test.4", update: update({ status: "unsupported", reason: "test-build", channel: "dev", updateChannel: "dev" }) })), setSettings: vi.fn() };
   renderWithIntl(<DesktopAppSettings />);
-  expect(await screen.findByText("Version 0.2.0-dev.4 · Development build")).toBeInTheDocument();
-  expect(screen.getByText(/This is a development build/)).toBeInTheDocument();
-  expect(screen.queryByRole("checkbox", { name: "Get preview updates" })).not.toBeInTheDocument();
+  expect(await screen.findByText("Version 0.2.1-test.4 · Dev")).toBeInTheDocument();
+  expect(screen.getByText(/This is a test build/)).toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 });

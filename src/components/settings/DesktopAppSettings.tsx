@@ -7,12 +7,13 @@ import { Download, FolderOpen, RefreshCw } from "lucide-react";
 type KeyProtection = "os" | "weak" | "none";
 /** desktop/updates.mjs */
 type UpdateStatus = "unsupported" | "idle" | "checking" | "downloading" | "ready" | "current" | "error";
+type ReleaseChannel = "stable" | "preview" | "dev";
 type UpdateState = {
   status: UpdateStatus; currentVersion: string; availableVersion: string | null; progress: number | null; checkedAt: string | null; reason: string | null;
-  /** Older desktop builds leave these out. */
-  channel?: "stable" | "preview" | "dev"; preview?: boolean;
+  /** The channel this version belongs to, and the one it updates from. Older desktop builds leave these out. */
+  channel?: ReleaseChannel; updateChannel?: ReleaseChannel;
 };
-type SettingsPatch = { closeToTray?: boolean; openAtLogin?: boolean; previewUpdates?: boolean };
+type SettingsPatch = { closeToTray?: boolean; openAtLogin?: boolean; updateChannel?: ReleaseChannel };
 type DesktopSettings = {
   platform: string;
   closeToTray: boolean | null;
@@ -36,6 +37,7 @@ export function desktopBridge(): DesktopBridge | undefined {
 }
 
 const BUSY: UpdateStatus[] = ["checking", "downloading"];
+const CHANNELS: ReleaseChannel[] = ["stable", "preview", "dev"];
 
 /** Settings that belong to the desktop app itself. In a browser it says where to find them. */
 export function DesktopAppSettings() {
@@ -115,14 +117,24 @@ export function DesktopAppSettings() {
           ) : null}
         </div>
         <p className="om-hint" role="status">{updateMessage(update, t)}</p>
-        {update && update.status !== "unsupported" && typeof update.preview === "boolean" ? (
-          <>
-            <label className="om-check-row">
-              <input type="checkbox" checked={update.preview} disabled={saving} onChange={(event) => void change({ previewUpdates: event.target.checked })} />
-              {t("updates.preview")}
-            </label>
-            <p className="om-hint">{t("updates.previewHint")}</p>
-          </>
+        {update && update.status !== "unsupported" && update.updateChannel ? (
+          <fieldset className="om-update-channels" disabled={saving}>
+            <legend>{t("updates.channelChoice.title")}</legend>
+            {CHANNELS.map((channel) => (
+              <label key={channel} className="om-update-channel" data-channel={channel}>
+                <input type="radio" name="update-channel" value={channel} checked={update.updateChannel === channel} onChange={() => void change({ updateChannel: channel })} />
+                <span className="om-update-channel-body">
+                  <span className="om-update-channel-name">
+                    {t(`updates.channelChoice.${channel}.label`)}
+                    {channel === "stable" ? <span className="om-update-channel-tag">{t("updates.channelChoice.recommended")}</span> : null}
+                    {channel === "dev" ? <span className="om-update-channel-tag om-update-channel-tag-dev">{t("updates.channelChoice.forContributors")}</span> : null}
+                  </span>
+                  <span className="om-hint">{t(`updates.channelChoice.${channel}.hint`)}</span>
+                </span>
+              </label>
+            ))}
+            <p className="om-hint">{t("updates.channelChoice.noDowngrade")}</p>
+          </fieldset>
         ) : null}
       </section>
 
@@ -177,7 +189,7 @@ function updateMessage(update: UpdateState | null, t: ReturnType<typeof useTrans
     case "unsupported":
       if (update.reason === "package-manager") return t("updates.packageManager");
       if (update.reason === "development") return t("updates.development");
-      if (update.reason === "dev-build") return t("updates.devBuild");
+      if (update.reason === "test-build" || update.reason === "dev-build") return t("updates.testBuild");
       return t("updates.unavailable");
     case "checking": return t("updates.checking");
     case "downloading": return t("updates.downloading", { version: update.availableVersion ?? "", progress: update.progress ?? 0 });

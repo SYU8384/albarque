@@ -30,6 +30,12 @@ soon. At launch, replace the "Coming soon" labels there with links to
 `https://github.com/SYU8384/albarque/releases/latest`, and add a source-code
 link to the footers once the repository is public.
 
+Below the stable downloads, a quieter "Other update channels" section links
+the Preview and Dev pre-releases on GitHub (docs/maintenance/releases.md).
+Keep the main buttons on `/releases/latest`, which only ever points to a
+stable release, and keep the note that Dev is only recommended for people who
+want to help develop Albarque.
+
 The privacy policy is the page Google's OAuth verification checks. Keep its
 Google user data section in step with the scopes the app requests
 (`src/lib/server/gmail-oauth.ts`, `src/lib/server/mail-oauth.ts`,

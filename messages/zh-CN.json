@@ -3909,10 +3909,17 @@
       "packageManager": "请用系统的软件包管理器更新 Albarque。",
       "checkError": "无法检查更新。",
       "installError": "无法安装更新。",
-      "preview": "获取预览版更新",
-      "previewHint": "抢先体验新功能。预览版可能有更多问题。关闭后，Albarque 会停留在当前预览版，直到有更新的正式版本发布。",
-      "devBuild": "这是开发版本，不会自动更新。请下载更新的开发版本，或回到已安装的 Albarque。",
-      "channel": {"preview": "预览版", "dev": "开发版本"}
+      "testBuild": "这是测试版本，不会自动更新。请下载更新的版本，或回到已安装的 Albarque。",
+      "channelChoice": {
+        "title": "更新渠道",
+        "recommended": "推荐",
+        "forContributors": "适合参与开发的人",
+        "stable": {"label": "稳定版", "hint": "经过测试的版本，适合日常收发邮件。"},
+        "preview": {"label": "预览版", "hint": "比其他人早一步体验新功能。预览版可能有更多问题。"},
+        "dev": {"label": "开发版", "hint": "最新的改动，频繁构建，测试很少。只推荐给想帮助开发 Albarque 的人：会有问题，欢迎反馈。"},
+        "noDowngrade": "切换到更稳定的渠道不会安装旧版本：Albarque 会保留当前版本，直到该渠道有更新的版本。"
+      },
+      "channel": {"preview": "预览版", "dev": "开发版"}
     }
   },
   "updatesSettings": {

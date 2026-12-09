@@ -9,6 +9,11 @@ function fakeAutoUpdater() {
     autoDownload: false,
     allowPrerelease: true,
     allowDowngrade: true,
+    /** @type {string | null} */
+    _channel: null,
+    get channel() { return this._channel; },
+    // Like electron-updater, setting the channel turns downgrades on.
+    set channel(value) { this._channel = value; this.allowDowngrade = true; },
     autoInstallOnAppQuit: true,
     logger: console,
     checkForUpdates: vi.fn(async () => undefined),
@@ -26,12 +31,14 @@ describe("releaseChannel", () => {
     expect(releaseChannel("0.2.0-rc.2")).toBe("preview");
     expect(releaseChannel("0.2.0-dev.42")).toBe("dev");
     expect(releaseChannel("0.2.0-dev.42+sha.1a2b3c4")).toBe("dev");
+    expect(releaseChannel("0.2.0-test.7")).toBe("dev");
   });
 });
 
 describe("updateUnsupportedReason", () => {
-  it("never updates a development build", () => {
-    expect(updateUnsupportedReason({ ...base, version: "0.2.0-dev.42" })).toBe("dev-build");
+  it("never updates a portable test build, but updates development and preview builds", () => {
+    expect(updateUnsupportedReason({ ...base, version: "0.2.0-test.7" })).toBe("test-build");
+    expect(updateUnsupportedReason({ ...base, version: "0.2.0-dev.42" })).toBeNull();
     expect(updateUnsupportedReason({ ...base, version: "0.2.0-beta.1" })).toBeNull();
   });
 
@@ -110,28 +117,47 @@ describe("createUpdater", () => {
     expect(updater.state().status).toBe("ready");
   });
 
-  it("takes pre-releases only with preview updates on, and never downgrades", async () => {
+  it("follows only the chosen channel, and never downgrades", () => {
     const autoUpdater = fakeAutoUpdater();
-    // electron-updater would allow pre-releases by itself for a beta version.
+    // electron-updater would pick a channel by itself from a beta version.
     const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0-beta.1", unsupportedReason: null, notify: vi.fn() });
-    expect(autoUpdater.allowPrerelease).toBe(false);
-    expect(autoUpdater.allowDowngrade).toBe(false);
-    expect(updater.state()).toMatchObject({ channel: "preview", preview: false });
-    updater.setPreview(true);
-    expect(autoUpdater.allowPrerelease).toBe(true);
-    expect(updater.state().preview).toBe(true);
-    // Turning it on looks for a preview straight away.
-    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
-    autoUpdater.emit("update-not-available", {});
-    updater.setPreview(false);
-    expect(autoUpdater.allowPrerelease).toBe(false);
-    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(autoUpdater).toMatchObject({ channel: "latest", allowPrerelease: false, allowDowngrade: false });
+    expect(updater.state()).toMatchObject({ channel: "preview", updateChannel: "stable" });
   });
 
-  it("starts with preview updates on when asked", () => {
+  it("switches channel and looks for an update on it straight away", () => {
     const autoUpdater = fakeAutoUpdater();
-    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0", unsupportedReason: null, preview: true, notify: vi.fn() });
-    expect(autoUpdater.allowPrerelease).toBe(true);
-    expect(updater.state()).toMatchObject({ channel: "stable", preview: true });
+    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0", unsupportedReason: null, notify: vi.fn() });
+    updater.setChannel("dev");
+    expect(autoUpdater).toMatchObject({ channel: "dev", allowPrerelease: true, allowDowngrade: false });
+    expect(updater.state().updateChannel).toBe("dev");
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    autoUpdater.emit("update-not-available", {});
+    updater.setChannel("preview");
+    expect(autoUpdater).toMatchObject({ channel: "beta", allowPrerelease: true, allowDowngrade: false });
+    autoUpdater.emit("update-not-available", {});
+    updater.setChannel("stable");
+    expect(autoUpdater).toMatchObject({ channel: "latest", allowPrerelease: false, allowDowngrade: false });
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(3);
+    // Choosing the same channel again changes nothing.
+    autoUpdater.emit("update-not-available", {});
+    updater.setChannel("stable");
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts on the channel it is given", () => {
+    const autoUpdater = fakeAutoUpdater();
+    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.1-dev.42", unsupportedReason: null, channel: "dev", notify: vi.fn() });
+    expect(autoUpdater).toMatchObject({ channel: "dev", allowPrerelease: true, allowDowngrade: false });
+    expect(updater.state()).toMatchObject({ channel: "dev", updateChannel: "dev" });
+  });
+
+  it("remembers the chosen channel when updating isn't supported", () => {
+    const autoUpdater = fakeAutoUpdater();
+    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0", unsupportedReason: "package-manager", notify: vi.fn() });
+    updater.setChannel("preview");
+    expect(updater.state().updateChannel).toBe("preview");
+    expect(autoUpdater.channel).toBeNull();
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
   });
 });

@@ -8,14 +8,15 @@
 # the last job publishes it only when all three succeeded, so installed
 # copies never see a release with an installer missing.
 #
-# Two channels (docs/maintenance/releases.md):
+# Two of the three channels (docs/maintenance/releases.md; development
+# releases come from dev-build.yml):
 # - stable: a plain version such as 0.2.0. Published as the latest release;
 #   every installed copy takes it.
 #     gh workflow run release.yml
 # - preview: a beta version such as 0.2.0-beta.1. Published as a GitHub
-#   pre-release, which /releases/latest and the website skip; only copies
-#   with "Get preview updates" on take it. The installers write beta.yml
-#   (beta-mac.yml, beta-linux.yml) instead of latest*.yml.
+#   pre-release, which /releases/latest skips; only copies on the Preview
+#   update channel take it. The installers write beta.yml (beta-mac.yml,
+#   beta-linux.yml) instead of latest*.yml.
 #     gh workflow run release.yml -f channel=preview
 # The channel must match the version, so a beta can't go out as stable.
 #
@@ -85,7 +86,7 @@ jobs:
             echo "Reusing the draft for $TAG."
           else
             if [ "$CHANNEL" = preview ]; then
-              gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Albarque ${TAG#v} (preview)" --notes "Preview of Albarque ${TAG#v}. Installed copies with Get preview updates on take this; everyone else stays on the latest stable release."
+              gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Albarque ${TAG#v} (preview)" --notes "Preview of Albarque ${TAG#v}. Installed copies on the Preview update channel take this; everyone else stays on the latest stable release."
             else
               gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Albarque ${TAG#v}" --notes "Albarque ${TAG#v}."
             fi
