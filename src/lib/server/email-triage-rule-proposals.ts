@@ -62,7 +62,7 @@ export async function proposeEmailTriageRule(
       throw new EmailTriageRuleProposalRequestError("Rule scope must be an active customized category.");
     }
   }
-  if (input.target.kind === "category" && input.target.labelId !== input.scopeLabelId) {
+  if ((input.target.kind === "category" || input.target.kind === "exclude_category") && input.target.labelId !== input.scopeLabelId) {
     const label = await getEmailLabel(userId, input.target.labelId, db);
     if (label.kind !== "custom" || label.status !== "active") {
       throw new EmailTriageRuleProposalRequestError("Rule destination must be an active customized category.");
@@ -120,6 +120,8 @@ function ruleProposalMessage(input: {
   return [
     `Selected destination and effects (fixed): ${JSON.stringify(input.target)}`,
     input.target.kind === "category" ? `Add category ${input.target.labelId} to matching mail even when not already assigned. ${input.target.workflowView ? `Also set workflow to ${input.target.workflowView}.` : "Do not set a workflow; normal per-message triage continues."}` : "",
+    input.target.kind === "exclude_workflow" ? `Keep matching mail out of workflow ${input.target.view}. Normal triage still runs and chooses another status. The conditions describe the mail to keep out, not the mail to put there.` : "",
+    input.target.kind === "exclude_category" ? `Keep category ${input.target.labelId} off matching mail. The conditions describe the mail to keep out of that category.` : "",
     input.scopeLabelId ? `Customized-category scope (fixed): ${input.scopeLabelId}` : "Scope: all matching mail",
     input.currentProposal ? `Current editable draft: ${JSON.stringify(input.currentProposal)}` : "",
     input.currentProposal ? `Requested change: ${input.instruction}` : `Matching description: ${input.instruction}`,
