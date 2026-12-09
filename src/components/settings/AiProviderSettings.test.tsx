@@ -93,14 +93,15 @@ it("fills in the recommended model and lists prices, recommended then cheapest f
   await waitFor(() => expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-flash"));
   const options = [...document.querySelectorAll("#ai-provider-models option")];
   expect(options.map((option) => option.getAttribute("value"))).toEqual(["deepseek-flash", "deepseek-cheap", "deepseek-v4-pro", "deepseek-unpriced"]);
-  expect(options[0].textContent).toBe("DeepSeek V4.1 Flash · $0.15 input, $0.60 output per million tokens · recommended");
+  expect(options[0].textContent).toBe("DeepSeek V4.1 Flash · $0.15 in · $0.60 out per 1M tokens · recommended");
   expect(options[3].textContent).toBe("DeepSeek Unpriced");
-  expect(screen.getByText(/Recommended for DeepSeek: DeepSeek V4.1 Flash/)).toBeInTheDocument();
-  expect(screen.queryByText(/^Price:/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Use it" })).toBeNull();
+  expect(screen.getByText("DeepSeek V4.1 Flash", { selector: "strong" })).toBeInTheDocument();
+  expect(screen.getByText("In use")).toBeInTheDocument();
+  expect(screen.getAllByText("$0.15 in · $0.60 out per 1M tokens")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "deepseek-v4-pro" } });
-  expect(screen.getByText(/Price: \$0.66 input, \$1.98 output per million tokens/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Use it" }));
+  expect(screen.getByText("$0.66 in · $1.98 out per 1M tokens")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use this model" }));
   expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-flash");
 });
 
@@ -108,7 +109,7 @@ it("keeps a saved model rather than the recommended one", async () => {
   server(saved({ provider: "deepseek", providerName: "DeepSeek", baseUrl: "https://api.deepseek.com", model: "deepseek-v4-pro" }));
   renderWithIntl(<AiProviderSettings />);
   await screen.findByText(/Using DeepSeek, model deepseek-v4-pro/);
-  await screen.findByRole("button", { name: "Use it" });
+  await screen.findByRole("button", { name: "Use this model" });
   expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-v4-pro");
 });
 
@@ -117,9 +118,11 @@ it("saves a model for some tasks under Advanced and names a task whose model fai
   const fetchMock = server(saved(), { put: () => reply });
   renderWithIntl(<AiProviderSettings />);
   await screen.findByText(/Using OpenAI, model gpt-6-luna/);
-  fireEvent.click(screen.getByText("Advanced: a different model for some tasks"));
-  expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above (gpt-6-luna)");
+  fireEvent.click(screen.getByText("Model for each task"));
+  expect(screen.getByText("All tasks use the model above")).toBeInTheDocument();
+  expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above · gpt-6-luna");
   fireEvent.change(screen.getByLabelText("Chat with the manager"), { target: { value: "gpt-6.2-sol" } });
+  expect(screen.getByText("1 task uses its own model")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with the manager: Could not reach the provider/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
@@ -133,7 +136,7 @@ it("opens Advanced when tasks already have their own model", async () => {
   server(saved({ taskModels: { inbox: "gpt-cheap" } }));
   renderWithIntl(<AiProviderSettings />);
   await waitFor(() => expect(screen.getByLabelText("Sorting mail and categories")).toHaveValue("gpt-cheap"));
-  expect(screen.getByText("Advanced: a different model for some tasks").closest("details")).toHaveAttribute("open");
+  expect(screen.getByText("Model for each task").closest("details")).toHaveAttribute("open");
 });
 
 it("explains a rejected key and keeps the form", async () => {
