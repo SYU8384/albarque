@@ -6,3 +6,4 @@ export type BuiltProvider = { id: string; name: string; baseUrl: string; protoco
 export type BuiltCatalog = { source: string; license: string; generatedAt: string; providers: BuiltProvider[] };
 export function buildCatalog(source: Record<string, unknown>): BuiltCatalog;
 export function priceOf(cost: Record<string, unknown> | undefined): { cost?: BuiltPrice };
+export function offered(providerId: string, modelId?: string): boolean;

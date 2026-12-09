@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../../../scripts/update-ai-catalog.mjs";
-import { aiCatalogProvider, aiCatalogSummaries, resolveCatalogModel } from "./ai-catalog";
+import { aiCatalogProvider, aiCatalogSummaries, BUNDLED_AI_CATALOG, resolveCatalogModel, setAiCatalog } from "./ai-catalog";
 
 const model = (id: string, extra: object = {}) => ({ id, name: id.toUpperCase(), tool_call: true, modalities: { output: ["text"] }, limit: { context: 1000 }, ...extra });
 type Built = { id: string; baseUrl?: string; protocol?: string; models: Array<Record<string, unknown> & { id: string }> };
@@ -45,9 +45,28 @@ describe("buildCatalog", () => {
   });
 });
 
+describe("providers that refuse Albarque", () => {
+  it("leaves out OpenCode Go and OpenCode's free models, also from a list an earlier version cached", () => {
+    const built = buildCatalog({
+      "opencode-go": { id: "opencode-go", name: "OpenCode Go", npm: "@ai-sdk/openai-compatible", api: "https://opencode.ai/inference/go/openai/v1", models: { m: { id: "m", name: "M", modalities: { output: ["text"] } } } },
+      opencode: { id: "opencode", name: "OpenCode Zen", npm: "@ai-sdk/openai-compatible", api: "https://opencode.ai/inference/openai/v1", models: {
+        paid: { id: "paid", name: "Paid", modalities: { output: ["text"] } }, gift: { id: "gift-free", name: "Gift", modalities: { output: ["text"] } } } },
+    });
+    expect((built.providers as Built[]).map((p) => p.id)).toEqual(["ollama", "opencode"]);
+    expect((built.providers as Built[]).find((p) => p.id === "opencode")!.models.map((m) => m.id)).toEqual(["paid"]);
+    const cached = { ...BUNDLED_AI_CATALOG, providers: [...BUNDLED_AI_CATALOG.providers,
+      { id: "opencode-go", name: "OpenCode Go", baseUrl: "https://opencode.ai/inference/go/openai/v1", protocol: "openai" as const, models: [] }] };
+    setAiCatalog(cached);
+    try {
+      expect(aiCatalogProvider("opencode-go")).toBeUndefined();
+      expect(aiCatalogProvider("opencode")!.models.some((m) => m.id.endsWith("-free"))).toBe(false);
+    } finally { setAiCatalog(BUNDLED_AI_CATALOG); }
+  });
+});
+
 describe("the bundled catalog", () => {
-  it("offers the main providers first, with OpenCode Go among them", () => {
-    expect(aiCatalogSummaries().slice(0, 4).map((p) => p.id)).toEqual(["openai", "anthropic", "opencode-go", "openrouter"]);
+  it("offers the main providers first", () => {
+    expect(aiCatalogSummaries().slice(0, 4).map((p) => p.id)).toEqual(["openai", "anthropic", "openrouter", "ollama"]);
     expect(aiCatalogSummaries().find((p) => p.id === "ollama")).toMatchObject({ local: true, baseUrl: "http://localhost:11434/v1" });
   });
 

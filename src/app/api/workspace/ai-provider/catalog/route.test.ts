@@ -13,12 +13,12 @@ it("lists providers without their models", async () => {
   expect(body.source).toBe("https://models.dev");
   expect(body.providers[0]).toMatchObject({ id: "openai", name: "OpenAI" });
   expect(body.providers[0].models).toBeUndefined();
-  expect(body.providers.find((p: { id: string }) => p.id === "opencode-go").modelCount).toBeGreaterThan(0);
+  expect(body.providers.find((p: { id: string }) => p.id === "opencode").modelCount).toBeGreaterThan(0);
 });
 
 it("lists one provider's models", async () => {
   const { GET } = await import("./route");
-  const body = await (await GET(new NextRequest(`${url}?provider=opencode-go`))).json();
+  const body = await (await GET(new NextRequest(`${url}?provider=opencode`))).json();
   expect(body.models.length).toBeGreaterThan(0);
   expect(Object.keys(body.models[0])).toEqual(expect.arrayContaining(["id", "name", "toolCall"]));
   expect(body.models[0].baseUrl).toBeUndefined();

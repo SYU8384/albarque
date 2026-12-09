@@ -156,21 +156,21 @@ describe("localAiConfig", () => {
     const saved = localAiConfig({ provider: "openai", apiKey: "sk-openai", model: "m" });
     expect(() => localAiConfig({ provider: "anthropic", model: "m" }, saved)).toThrow(expect.objectContaining({ code: "key_required" }));
   });
-  it("takes the address and format from the catalog, per model on a gateway like OpenCode Go", () => {
-    const go = aiCatalogProvider("opencode-go")!;
+  it("takes the address and format from the catalog, per model on a gateway like OpenCode Zen", () => {
+    const go = aiCatalogProvider("opencode")!;
     const anthropicStyle = go.models.find((m) => m.protocol === "anthropic")!;
-    expect(localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model" })).toMatchObject({ baseUrl: go.baseUrl, protocol: "openai" });
-    expect(localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: anthropicStyle.id })).toMatchObject({ baseUrl: anthropicStyle.baseUrl, protocol: "anthropic" });
+    expect(localAiConfig({ provider: "opencode", apiKey: "go-key", model: "some-new-model" })).toMatchObject({ baseUrl: go.baseUrl, protocol: "openai" });
+    expect(localAiConfig({ provider: "opencode", apiKey: "go-key", model: anthropicStyle.id })).toMatchObject({ baseUrl: anthropicStyle.baseUrl, protocol: "anthropic" });
     // Moving to a model at another address on the same gateway keeps the key.
-    const saved = localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model" });
-    expect(localAiConfig({ provider: "opencode-go", model: anthropicStyle.id }, saved).apiKey).toBe("go-key");
+    const saved = localAiConfig({ provider: "opencode", apiKey: "go-key", model: "some-new-model" });
+    expect(localAiConfig({ provider: "opencode", model: anthropicStyle.id }, saved).apiKey).toBe("go-key");
   });
   it("refuses a task model at another address or in another format of the same gateway", () => {
-    const go = aiCatalogProvider("opencode-go")!;
+    const go = aiCatalogProvider("opencode")!;
     const anthropicStyle = go.models.find((m) => m.protocol === "anthropic")!;
-    expect(() => localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model", taskModels: { manager: anthropicStyle.id } }))
+    expect(() => localAiConfig({ provider: "opencode", apiKey: "go-key", model: "some-new-model", taskModels: { manager: anthropicStyle.id } }))
       .toThrow(expect.objectContaining({ code: "task_model_address", task: "manager" }));
-    expect(localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model", taskModels: { manager: "another-model" } }).taskModels).toEqual({ manager: "another-model" });
+    expect(localAiConfig({ provider: "opencode", apiKey: "go-key", model: "some-new-model", taskModels: { manager: "another-model" } }).taskModels).toEqual({ manager: "another-model" });
     expect(() => localAiConfig({ provider: "openai", apiKey: "k", model: "m", taskModels: { inbox: "bad name" } })).toThrow(expect.objectContaining({ code: "invalid_model", task: "inbox" }));
   });
   it("needs no key for a catalog server on this computer, and refuses an unknown provider", () => {

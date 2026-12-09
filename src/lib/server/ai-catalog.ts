@@ -1,4 +1,5 @@
 import catalog from "./ai-catalog.json";
+import { offered } from "./ai-catalog-build.mjs";
 import { isLoopbackAddress } from "./model-call/connection";
 import type { ModelProtocol } from "./model-call";
 
@@ -26,8 +27,11 @@ let byId = new Map(current.providers.map((provider) => [provider.id, provider]))
 
 /** Replaces the catalog in use, for the refresh and for tests. */
 export function setAiCatalog(next: AiCatalog) {
-  current = next;
-  byId = new Map(next.providers.map((provider) => [provider.id, provider]));
+  // A list cached by an earlier version may still hold a provider Albarque no longer offers.
+  const providers = next.providers.filter((provider) => offered(provider.id))
+    .map((provider) => ({ ...provider, models: provider.models.filter((model) => offered(provider.id, model.id)) }));
+  current = { ...next, providers };
+  byId = new Map(providers.map((provider) => [provider.id, provider]));
 }
 
 /** Where the list came from and when models.dev produced it. */
@@ -40,7 +44,7 @@ export function aiCatalogProviders(): readonly CatalogProvider[] {
 }
 
 /** Shown first, in this order; the rest follow by name. */
-const FEATURED = ["openai", "anthropic", "opencode-go", "openrouter", "ollama", "lmstudio"];
+const FEATURED = ["openai", "anthropic", "openrouter", "ollama", "lmstudio"];
 
 
 export function aiCatalogProvider(id: string): CatalogProvider | undefined {

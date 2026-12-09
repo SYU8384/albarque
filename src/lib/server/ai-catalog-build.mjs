@@ -27,6 +27,25 @@ const KNOWN_ADDRESS = {
 };
 /** SDK packages that speak the OpenAI chat API at the provider's address. */
 const OPENAI_STYLE = new Set(["@ai-sdk/openai-compatible", "@openrouter/ai-sdk-provider"]);
+/**
+ * Providers that refuse an app like Albarque. OpenCode Go is a subscription for
+ * coding agents and refuses any request without an OpenCode session header
+ * (https://opencode.ai/docs/console/go/#where-can-i-use-it); OpenCode's
+ * pay-as-you-go service ("opencode") takes other clients.
+ */
+const UNSUPPORTED = new Set(["opencode-go"]);
+/** Models a provider serves only to its own client: OpenCode's free models need OpenCode itself. */
+const OWN_CLIENT_ONLY = { opencode: /-free$/ };
+/**
+ * Whether Albarque offers this provider, or this model of it. Also applied to
+ * a catalog cached by an earlier version, which may still list them.
+ * @param {string} providerId @param {string} [modelId]
+ */
+export function offered(providerId, modelId) {
+  if (UNSUPPORTED.has(providerId)) return false;
+  const ownClientOnly = OWN_CLIENT_ONLY[/** @type {keyof typeof OWN_CLIENT_ONLY} */ (providerId)];
+  return !(modelId && ownClientOnly?.test(modelId));
+}
 /** Servers on this computer that models.dev doesn't list. */
 const EXTRA = [
   { id: "ollama", name: "Ollama", baseUrl: "http://localhost:11434/v1", protocol: "openai", doc: "https://ollama.com/library", models: [] },
@@ -72,6 +91,7 @@ export function priceOf(cost) {
 export function buildCatalog(source) {
   const providers = [];
   for (const provider of Object.values(source)) {
+    if (!offered(provider.id)) continue;
     const known = KNOWN_ADDRESS[/** @type {keyof typeof KNOWN_ADDRESS} */ (provider.id)];
     const protocol = known?.protocol ?? protocolOf(provider.npm, provider.api);
     const baseUrl = known?.baseUrl ?? provider.api;
@@ -80,6 +100,7 @@ export function buildCatalog(source) {
     for (const model of Object.values(provider.models ?? {})) {
       if (model.status === "deprecated" || (model.type && model.type !== "chat")) continue;
       if (!model.modalities?.output?.includes("text")) continue;
+      if (!offered(provider.id, model.id)) continue;
       const entry = {
         id: model.id,
         name: model.name,
