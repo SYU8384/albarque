@@ -29,6 +29,8 @@ export type MailSyncPhase = "authorization" | "queued_actions" | "folders" | "fo
 /** Only fixed categories and allowlisted codes leave the server-side error. */
 export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
   const providerCode = error instanceof MailAccountError && /^MAIL_PROVIDER_HTTP_[45][0-9]{2}(?:_(?:INSUFFICIENT_PERMISSIONS|RATE_LIMIT|USER_RATE_LIMIT|DAILY_LIMIT|QUOTA|API_DISABLED|FORBIDDEN|ACCESS_DENIED|INVALID_AUTHENTICATION_TOKEN))?$/.test(error.code ?? "") ? error.code : undefined;
+  // A refused token refresh (mailAccessToken) names its HTTP status and OAuth error code.
+  const oauthCode = error instanceof MailAccountError && /^(?:OAUTH_CLIENT_MISSING|OAUTH_REFRESH_HTTP_[1-5][0-9]{2}(?:_[A-Z_]{1,40})?)$/.test(error.code ?? "") ? error.code : undefined;
   const transportTimeoutCodes = ["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "ETIMEOUT", "ETIMEDOUT"];
   const transportFailureCodes = ["NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText", "ECONNRESET", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "DEPTH_ZERO_SELF_SIGNED_CERT"];
   const candidateCode = error instanceof Error && "code" in error ? error.code : undefined;
@@ -52,7 +54,8 @@ export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
   const errorClass = error instanceof TypeError ? "TypeError" : error instanceof RangeError ? "RangeError" : undefined;
   const kind = error instanceof MailAccountError && error.status === 413 ? "size_limit"
     : error instanceof MailAccountError && error.status === 401 ? "authorization"
-    : providerCode ? "provider"
+    : oauthCode === "OAUTH_CLIENT_MISSING" ? "setup"
+    : providerCode || oauthCode ? "provider"
     : transportCode && transportTimeoutCodes.includes(transportCode) ? "timeout"
     : transportCode ? "transport"
     : (error instanceof Error || error instanceof DOMException) && ["TimeoutError", "AbortError"].includes(error.name) ? "timeout"
@@ -60,7 +63,7 @@ export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
     : message === "Message MIME missing." ? "mime_missing"
     : phase === "message_import" ? "message_import"
     : "internal";
-  return { phase, kind, ...(providerCode || transportCode || importCode ? { code: providerCode ?? transportCode ?? importCode } : {}), ...(errorClass ? { errorClass } : {}), ...(error instanceof MailAccountError ? { status: error.status } : {}) };
+  return { phase, kind, ...(providerCode || oauthCode || transportCode || importCode ? { code: providerCode ?? oauthCode ?? transportCode ?? importCode } : {}), ...(errorClass ? { errorClass } : {}), ...(error instanceof MailAccountError ? { status: error.status } : {}) };
 }
 
 /** A system error code on the error or anywhere along its cause chain. */
@@ -85,6 +88,7 @@ export function mailSyncFailureReason(phase: MailSyncPhase, error: unknown): Mai
   if (codes.includes("ENOSPC") || codes.includes("53100") || /no space left on device/i.test(message)) return "disk_full";
   const metadata = mailSyncFailureMetadata(phase, error);
   if (metadata.kind === "authorization") return "reauth";
+  if (metadata.kind === "setup") return "app_setup";
   const code = metadata.code ?? "";
   const providerStatus = error instanceof MailAccountError ? error.providerStatus : undefined;
   if (/_(?:RATE_LIMIT|USER_RATE_LIMIT|QUOTA)$/.test(code) || providerStatus === 429) return "rate_limited";
@@ -92,6 +96,7 @@ export function mailSyncFailureReason(phase: MailSyncPhase, error: unknown): Mai
   if (code.endsWith("_API_DISABLED")) return "api_disabled";
   if (code.endsWith("_INVALID_AUTHENTICATION_TOKEN")) return "reauth";
   if (/_(?:INSUFFICIENT_PERMISSIONS|ACCESS_DENIED|FORBIDDEN)$/.test(code) || providerStatus === 403) return "permission_missing";
+  if (code.startsWith("OAUTH_REFRESH_")) return "sign_in_refresh";
   if (metadata.kind === "provider") return "provider_unavailable";
   if (metadata.kind === "timeout") return "timeout";
   if (metadata.kind === "transport") return "network";

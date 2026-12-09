@@ -429,6 +429,36 @@ export async function releaseMailAccount(
     .eq("lease_id", leaseId);
   if (dbError) throw new Error("Unable to release mailbox lease.");
 }
+/**
+ * OAuth's own error codes for a refused token refresh (RFC 6749 section 5.2,
+ * plus Google's and Microsoft's additions). They name the failure and never
+ * carry account data, so they can be logged.
+ */
+const OAUTH_REFRESH_ERRORS = [
+  "invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "invalid_scope",
+  "unsupported_grant_type", "access_denied", "admin_policy_enforced", "invalid_rapt",
+  "temporarily_unavailable", "server_error", "interaction_required",
+];
+/** Errors that a new sign-in fixes, whatever HTTP status they came with. */
+const OAUTH_REAUTH_ERRORS = ["invalid_grant", "unauthorized_client", "access_denied", "admin_policy_enforced", "invalid_rapt", "interaction_required"];
+
+/**
+ * The error for a token refresh the provider refused, with a code such as
+ * OAUTH_REFRESH_HTTP_503_TEMPORARILY_UNAVAILABLE that says which refusal it
+ * was. A refusal that only a new sign-in fixes is a 401 (Reconnect).
+ */
+export async function oauthRefreshError(response: Response) {
+  let error: string | undefined;
+  try {
+    const body = (await response.json()) as { error?: unknown };
+    if (typeof body.error === "string" && OAUTH_REFRESH_ERRORS.includes(body.error)) error = body.error;
+  } catch {
+    // Not JSON: the status alone says what happened.
+  }
+  const reauth = response.status === 400 || response.status === 401 || (error !== undefined && OAUTH_REAUTH_ERRORS.includes(error));
+  const code = `OAUTH_REFRESH_HTTP_${response.status}${error ? `_${error.toUpperCase()}` : ""}`;
+  return new MailAccountError("OAuth refresh failed.", reauth ? 401 : 503, undefined, code, response.status);
+}
 export async function mailAccessToken(
   account: StoredMailAccount,
 ): Promise<string> {
@@ -443,7 +473,7 @@ export async function mailAccessToken(
   const google = account.provider === "gmail";
   const client = mailOAuthClient(google ? "gmail" : "outlook");
   if (!client)
-    throw new MailAccountError("OAuth application setup is required.", 503);
+    throw new MailAccountError("OAuth application setup is required.", 503, undefined, "OAUTH_CLIENT_MISSING");
   const response = await fetch(
     google
       ? "https://oauth2.googleapis.com/token"
@@ -458,11 +488,7 @@ export async function mailAccessToken(
       signal: AbortSignal.timeout(20000),
     },
   );
-  if (!response.ok)
-    throw new MailAccountError(
-      "OAuth refresh failed.",
-      response.status === 400 || response.status === 401 ? 401 : 503,
-    );
+  if (!response.ok) throw await oauthRefreshError(response);
   const tokens = await response.json();
   credentials.accessToken = tokens.access_token;
   credentials.refreshToken = tokens.refresh_token ?? credentials.refreshToken;

@@ -36,6 +36,8 @@ export const MAIL_SYNC_FAILURE_REASONS = [
   "daily_limit",
   "api_disabled",
   "provider_unavailable",
+  "sign_in_refresh",
+  "app_setup",
   "network",
   "timeout",
   "disk_full",
@@ -78,6 +80,16 @@ export function mailSyncFailureReasonText(reason: MailSyncFailureReason, languag
       "The mail provider refused this version of Albarque. Update Albarque; retrying won't fix it.",
       "邮件服务商拒绝了此版本的 Albarque。请更新 Albarque，重试无法解决。",
       "メールサービスがこのバージョンの Albarque を拒否しました。Albarque を更新してください。再試行では解決しません。",
+    ],
+    sign_in_refresh: [
+      "The mail provider didn't renew Albarque's access. Albarque will retry on its own; if this keeps happening, reconnect the account.",
+      "邮件服务商没有续期 Albarque 的访问权限。Albarque 会自动重试；如果一直这样，请重新连接该账户。",
+      "メールサービスが Albarque のアクセスを更新しませんでした。自動で再試行します。続く場合はアカウントを再接続してください。",
+    ],
+    app_setup: [
+      "This copy of Albarque is missing its sign-in setup for this provider. Install the latest version of Albarque.",
+      "此 Albarque 缺少该服务商的登录设置。请安装最新版本的 Albarque。",
+      "この Albarque にはこのサービスのサインイン設定がありません。最新版の Albarque をインストールしてください。",
     ],
     provider_unavailable: [
       "The mail provider had a temporary problem. Albarque will retry on its own.",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyAgentAnswerToWorkspace,
   celebrateEmailConnection,
@@ -306,6 +306,15 @@ describe("usesMailForwarding / isMailSetupReady OAuth vs forwarding split", () =
 
   it("returns true from usesMailForwarding for an SMTP workspace", () => {
     expect(usesMailForwarding(smtpWorkspace)).toBe(true);
+  });
+
+  it("never uses forwarding in the desktop app, which reads every mailbox directly", () => {
+    vi.stubEnv("NEXT_PUBLIC_ALBARQUE_LOCAL", "1");
+    try {
+      expect(usesMailForwarding(smtpWorkspace)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("isMailSetupReady is true for Gmail OAuth regardless of forwardingVerified", () => {

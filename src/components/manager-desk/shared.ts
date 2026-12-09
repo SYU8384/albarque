@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import { normalizeBootstrapAnswers, normalizeBootstrapStep } from "@/lib/workspace";
 import { queueMutations, type WorkspaceMutationResult } from "@/lib/workspace-mutations";
+import { isLocalMode } from "@/lib/local-user";
 
 export type WorkspaceApiResponse = {
   contentDeferred?: boolean;
@@ -199,6 +200,9 @@ export function isEmailSetupComplete(workspace: Pick<Workspace, "connectors" | "
  * should consult this helper before reading `emailRoute.forwardingVerified`.
  */
 export function usesMailForwarding(workspace: Pick<Workspace, "connectors">): boolean {
+  // The desktop app reads every mailbox directly (OAuth or IMAP). Forwarding
+  // to an inbound address is a hosted-service setup it never uses.
+  if (isLocalMode()) return false;
   const gmailConnector = workspace.connectors.find((connector) => connector.kind === "gmail");
   if (gmailConnector?.emailAuthMethod === "oauth") {
     return false;
