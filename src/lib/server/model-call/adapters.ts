@@ -132,6 +132,22 @@ function bearerHeaders(request: AdapterRequest) {
 
 const chatStops: Record<string, ModelStopReason> = { stop: "end", length: "truncated", tool_calls: "tool_use", function_call: "tool_use", content_filter: "refused" };
 
+/**
+ * The task's reasoning level, for the two first-party servers of this format
+ * that take one. Others get nothing, since a gateway may refuse an unknown
+ * field. Gemini thinks at the level asked. DeepSeek thinks by default, so a
+ * low-effort task such as triage turns thinking off and saves its tokens.
+ */
+export function chatCompletionsEffort(request: Pick<AdapterRequest, "connection" | "effort">): Record<string, unknown> {
+  const host = hostOf(request.connection.baseUrl);
+  if (host === "generativelanguage.googleapis.com") return { reasoning_effort: request.effort };
+  if (host === "api.deepseek.com" && request.effort === "low") return { thinking: { type: "disabled" } };
+  return {};
+}
+function hostOf(url: string) {
+  try { return new URL(url).host; } catch { return ""; }
+}
+
 export const chatCompletionsAdapter: ModelAdapter = async (request, fetcher) => {
   const { turn } = request;
   if (turn.webSearch) throw new LlmCallFailure("invalid_output", false, true);
@@ -147,6 +163,7 @@ export const chatCompletionsAdapter: ModelAdapter = async (request, fetcher) => 
       // Current Claude models, also behind an OpenAI-format gateway, reject sampling parameters.
       ...(claude ? {} : { temperature: 0.3 }),
       ...(claude ? { max_tokens: Math.max(limit ?? 0, CLAUDE_MAX_TOKENS) } : limit ? { max_tokens: limit } : {}),
+      ...chatCompletionsEffort(request),
       ...(turn.tools?.length ? { tools: turn.tools, tool_choice: "auto" }
         : output === "text" ? {}
         : { response_format: output === "json" ? { type: "json_object" } : { type: "json_schema", json_schema: { ...output, strict: true } } }),

@@ -11,9 +11,17 @@ const providers = [
   { id: "anthropic", name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", local: false, modelCount: 1 },
   { id: "opencode-go", name: "OpenCode Go", baseUrl: "https://opencode.ai/inference/go/openai/v1", local: false, modelCount: 2, doc: "https://opencode.ai/docs/go" },
   { id: "ollama", name: "Ollama", baseUrl: "http://localhost:11434/v1", local: true, modelCount: 0 },
+  { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com", local: false, modelCount: 4 },
   ...["a", "b", "c", "d", "e", "f"].map((id) => ({ id, name: `Provider ${id.toUpperCase()}`, baseUrl: `https://${id}.example/v1`, local: false, modelCount: 0 })),
 ];
+const RECOMMENDED: Record<string, string> = { deepseek: "deepseek-flash" };
 const MODELS: Record<string, unknown[]> = {
+  deepseek: [
+    { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", toolCall: true, cost: { input: 0.66, output: 1.98 } },
+    { id: "deepseek-unpriced", name: "DeepSeek Unpriced", toolCall: true },
+    { id: "deepseek-cheap", name: "DeepSeek Cheap", toolCall: true, cost: { input: 0.1, output: 0.2 } },
+    { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", toolCall: true, cost: { input: 0.15, output: 0.6 } },
+  ],
   openai: [{ id: "gpt-6-luna", name: "GPT-6 Luna", toolCall: true }],
   anthropic: [{ id: "claude-x", name: "Claude X", toolCall: true }],
   "opencode-go": [{ id: "glm-5.4", name: "GLM-5.4", toolCall: true }, { id: "plain-model", name: "Plain", toolCall: false }],
@@ -25,7 +33,7 @@ function server(status: unknown, handlers: { put?: () => Response; del?: () => R
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("/api/workspace/ai-provider/catalog?provider=")) {
       const id = decodeURIComponent(url.split("=")[1]);
-      return json(200, { id, models: MODELS[id] ?? [] });
+      return json(200, { id, models: MODELS[id] ?? [], ...(RECOMMENDED[id] ? { recommended: RECOMMENDED[id] } : {}) });
     }
     if (url === "/api/workspace/ai-provider/catalog") return json(200, { providers });
     if (init?.method === "PUT") return handlers.put?.() ?? json(500, {});
@@ -75,6 +83,33 @@ it("finds OpenCode Go by search, suggests its models and warns about a model wit
   expect(screen.getByRole("note")).toHaveTextContent(/can't call tools/);
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "glm-5.4" } });
   expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("fills in the recommended model and lists prices, recommended then cheapest first", async () => {
+  server({ configured: false });
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/No AI provider yet/);
+  fireEvent.change(screen.getByLabelText(/^Provider/), { target: { value: "deepseek" } });
+  await waitFor(() => expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-flash"));
+  const options = [...document.querySelectorAll("#ai-provider-models option")];
+  expect(options.map((option) => option.getAttribute("value"))).toEqual(["deepseek-flash", "deepseek-cheap", "deepseek-v4-pro", "deepseek-unpriced"]);
+  expect(options[0].textContent).toBe("DeepSeek V4.1 Flash · $0.15 input, $0.60 output per million tokens · recommended");
+  expect(options[3].textContent).toBe("DeepSeek Unpriced");
+  expect(screen.getByText(/Recommended for DeepSeek: DeepSeek V4.1 Flash/)).toBeInTheDocument();
+  expect(screen.queryByText(/^Price:/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Use it" })).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "deepseek-v4-pro" } });
+  expect(screen.getByText(/Price: \$0.66 input, \$1.98 output per million tokens/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use it" }));
+  expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-flash");
+});
+
+it("keeps a saved model rather than the recommended one", async () => {
+  server(saved({ provider: "deepseek", providerName: "DeepSeek", baseUrl: "https://api.deepseek.com", model: "deepseek-v4-pro" }));
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/Using DeepSeek, model deepseek-v4-pro/);
+  await screen.findByRole("button", { name: "Use it" });
+  expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-v4-pro");
 });
 
 it("explains a rejected key and keeps the form", async () => {

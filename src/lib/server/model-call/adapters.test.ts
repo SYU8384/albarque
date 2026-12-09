@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callConnection, LlmCallFailure, type ModelProtocol, type ModelStopReason, type ModelTurn, type ModelUsage } from "./index";
 import { anthropicStream, chatStream } from "./testing";
+import { chatCompletionsEffort } from "./adapters";
 
 /*
  * One contract for every provider format. Each adapter is driven through the
@@ -231,5 +232,21 @@ describe("web search", () => {
     const { fetcher } = provider(FORMATS[0].reply({ text: "{}", stop: "end" }));
     await expect(call(FORMATS[0], fetcher, { ...turn, webSearch: { maxResults: 3 } })).rejects.toMatchObject({ code: "invalid_output", beforeInference: true });
     expect(fetcher.mock.calls).toHaveLength(0);
+  });
+});
+
+describe("chat completions reasoning level", () => {
+  const at = (baseUrl: string, effort: "low" | "medium" | "high") => chatCompletionsEffort({ connection: { baseUrl, apiKey: "k", protocol: "openai" }, effort });
+  it("asks Gemini for the task's level", () => {
+    expect(at("https://generativelanguage.googleapis.com/v1beta/openai", "low")).toEqual({ reasoning_effort: "low" });
+    expect(at("https://generativelanguage.googleapis.com/v1beta/openai", "high")).toEqual({ reasoning_effort: "high" });
+  });
+  it("turns DeepSeek's thinking off for low-effort tasks only", () => {
+    expect(at("https://api.deepseek.com", "low")).toEqual({ thinking: { type: "disabled" } });
+    expect(at("https://api.deepseek.com", "medium")).toEqual({});
+  });
+  it("sends nothing to other servers", () => {
+    expect(at("https://openrouter.ai/api/v1", "low")).toEqual({});
+    expect(at("not a url", "low")).toEqual({});
   });
 });

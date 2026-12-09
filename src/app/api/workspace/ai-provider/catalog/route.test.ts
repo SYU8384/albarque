@@ -25,6 +25,13 @@ it("lists one provider's models", async () => {
   expect((await GET(new NextRequest(`${url}?provider=nope`))).status).toBe(404);
 });
 
+it("gives each model's price and the recommended model", async () => {
+  const { GET } = await import("./route");
+  const body = await (await GET(new NextRequest(`${url}?provider=deepseek`))).json();
+  expect(body.recommended).toBe("deepseek-flash");
+  expect(body.models.find((m: { id: string }) => m.id === "deepseek-flash").cost).toEqual({ input: expect.any(Number), output: expect.any(Number) });
+});
+
 it("is only in the desktop app", async () => {
   vi.stubEnv("ALBARQUE_DESKTOP", "");
   const { GET } = await import("./route");

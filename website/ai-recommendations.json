@@ -1,0 +1,20 @@
+{
+  "about": "The model Albarque's settings suggest first for each AI provider: cheap and fast enough for sorting mail and drafting replies. The desktop app downloads this file once a day and keeps a built-in copy. For each provider, the first model that provider still lists is used. Keys are models.dev provider ids.",
+  "updated": "2026-12-09",
+  "providers": {
+    "openai": ["gpt-6-luna"],
+    "anthropic": ["claude-haiku-5-5"],
+    "google": ["gemini-3.5-flash-lite", "gemini-flash-lite-latest"],
+    "deepseek": ["deepseek-flash"],
+    "xai": ["grok-4.3"],
+    "mistral": ["mistral-small-latest"],
+    "alibaba": ["qwen3.8-flash"],
+    "alibaba-cn": ["qwen3.8-flash"],
+    "zhipuai": ["glm-5.3-flash"],
+    "zai": ["glm-5.3-flash"],
+    "minimax": ["MiniMax-M3.1-Flash"],
+    "minimax-cn": ["MiniMax-M3.1-Flash"],
+    "groq": ["openai/gpt-oss-120b"],
+    "openrouter": ["deepseek/deepseek-v4.1-flash", "openai/gpt-6-luna", "anthropic/claude-haiku-5.5"]
+  }
+}

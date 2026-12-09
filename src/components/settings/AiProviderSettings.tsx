@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 type Status =
   | { configured: false }
@@ -9,7 +9,8 @@ type Status =
     keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
   };
 type CatalogProvider = { id: string; name: string; baseUrl: string; local: boolean; modelCount: number; doc?: string };
-type CatalogModel = { id: string; name: string; toolCall: boolean; context?: number };
+type CatalogModel = { id: string; name: string; toolCall: boolean; context?: number; cost?: { input: number; output: number } };
+type ProviderModels = { provider: string; list: CatalogModel[]; recommended?: string };
 
 const ENDPOINT = "/api/workspace/ai-provider";
 /** Sent on the window after the provider is saved or removed. */
@@ -23,15 +24,18 @@ const ERROR_CODES = new Set([
 /**
  * Your own AI provider (desktop app, Phase 4f-ii). Providers and models come
  * from the models.dev catalog, refreshed daily; "Other address" takes any
- * OpenAI-compatible server. One model serves every AI feature. Renders
- * nothing outside the desktop app, where the routes answer 404.
+ * OpenAI-compatible server. One model serves every AI feature. Choosing a
+ * provider fills in its recommended model (ai-recommendations.ts), and the
+ * model list shows prices, cheapest first. Renders nothing outside the
+ * desktop app, where the routes answer 404.
  */
 export function AiProviderSettings() {
   const t = useTranslations("aiProviderSettings");
+  const locale = useLocale();
   const [status, setStatus] = useState<Status | null>(null);
   const [providers, setProviders] = useState<CatalogProvider[]>([]);
   const [catalogDate, setCatalogDate] = useState<string | null>(null);
-  const [models, setModels] = useState<{ provider: string; list: CatalogModel[] } | null>(null);
+  const [models, setModels] = useState<ProviderModels | null>(null);
   const [hidden, setHidden] = useState(false);
   const [search, setSearch] = useState("");
   const [provider, setProvider] = useState("openai");
@@ -76,7 +80,11 @@ export function AiProviderSettings() {
     let active = true;
     fetch(`${ENDPOINT}/catalog?provider=${encodeURIComponent(provider)}`)
       .then(async (response) => {
-        if (active && response.ok) setModels({ provider, list: (await response.json()).models ?? [] });
+        if (!active || !response.ok) return;
+        const body = (await response.json()) as { models?: CatalogModel[]; recommended?: string };
+        setModels({ provider, list: body.models ?? [], recommended: body.recommended });
+        // A provider just chosen starts on its recommended model; a saved or typed one stays.
+        if (body.recommended) setModel((current) => current || body.recommended!);
       })
       .catch(() => undefined);
     return () => { active = false; };
@@ -89,8 +97,27 @@ export function AiProviderSettings() {
     // The chosen provider stays in the list while searching, so the select keeps its value.
     return chosen && !matches.includes(chosen) ? [chosen, ...matches] : matches;
   }, [providers, search, chosen]);
-  const modelList = models?.provider === provider ? models.list : [];
+  const recommendedId = models?.provider === provider ? models.recommended : undefined;
+  const modelList = useMemo(() => {
+    if (models?.provider !== provider) return [];
+    const total = (entry: CatalogModel) => entry.cost ? entry.cost.input + entry.cost.output : Number.POSITIVE_INFINITY;
+    // The recommended model first, then cheapest first; models without a price last, in the catalog's order.
+    return [...models.list].sort((a, b) => Number(b.id === models.recommended) - Number(a.id === models.recommended) || total(a) - total(b));
+  }, [models, provider]);
   const modelEntry = modelList.find((entry) => entry.id === model.trim());
+  const recommendedEntry = modelList.find((entry) => entry.id === recommendedId);
+  const usd = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 }), [locale]);
+  function priceOf(entry: CatalogModel) {
+    if (!entry.cost) return null;
+    if (entry.cost.input === 0 && entry.cost.output === 0) return t("modelFree");
+    return t("modelPrice", { input: usd.format(entry.cost.input), output: usd.format(entry.cost.output) });
+  }
+  function optionLabel(entry: CatalogModel) {
+    const name = entry.toolCall ? entry.name : t("modelNoTools", { name: entry.name });
+    const price = priceOf(entry);
+    if (!price) return name;
+    return t(entry.id === recommendedId ? "modelOptionRecommended" : "modelOption", { name, price });
+  }
 
   function messageFor(code: unknown) {
     return typeof code === "string" && ERROR_CODES.has(code) ? t(`errors.${code}`) : t("saveError");
@@ -203,10 +230,21 @@ export function AiProviderSettings() {
         </label>
         {modelList.length ? (
           <datalist id="ai-provider-models">
-            {modelList.map((entry) => <option key={entry.id} value={entry.id}>{entry.toolCall ? entry.name : t("modelNoTools", { name: entry.name })}</option>)}
+            {modelList.map((entry) => <option key={entry.id} value={entry.id}>{optionLabel(entry)}</option>)}
           </datalist>
         ) : null}
         {modelEntry && !modelEntry.toolCall ? <p className="om-hint" role="note">{t("noToolCalls")}</p> : null}
+        {modelEntry && modelEntry !== recommendedEntry && priceOf(modelEntry) ? <p className="om-hint">{t("chosenPrice", { price: priceOf(modelEntry)! })}</p> : null}
+        {recommendedEntry && chosen ? (
+          <p className="om-hint">
+            {t("recommended", { provider: chosen.name, name: recommendedEntry.name, price: priceOf(recommendedEntry) ?? "" })}
+            {model.trim() !== recommendedEntry.id ? (
+              <> <button type="button" className="om-button om-button-secondary" disabled={Boolean(busy)} onClick={() => setModel(recommendedEntry.id)}>
+                {t("useRecommended")}
+              </button></>
+            ) : null}
+          </p>
+        ) : null}
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
           <button type="submit" className="om-button om-button-primary" disabled={Boolean(busy)}>
             {busy === "save" ? t("testing") : t("save")}

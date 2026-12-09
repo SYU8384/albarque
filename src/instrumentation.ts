@@ -17,6 +17,9 @@ export async function register() {
     // Today's model list and prices from models.dev, in the background.
     const { ensureAiCatalog } = await import("@/lib/server/ai-catalog-refresh");
     void ensureAiCatalog();
+    // And the suggested model for each provider, from albarque.com.
+    const { ensureAiRecommendations } = await import("@/lib/server/ai-recommendations");
+    void ensureAiRecommendations();
     // The browser development server turns background work off by default
     // (scripts/dev-web.mjs), so a copy of real mail never syncs or sends by itself.
     if (process.env.ALBARQUE_BACKGROUND === "off") return;
