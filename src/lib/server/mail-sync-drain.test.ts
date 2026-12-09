@@ -28,7 +28,8 @@ describe("runMailSyncStep", () => {
     const { account } = tables([{ id: "account", user_id: "owner" }]);
     m.sync.mockResolvedValue({ imported: 100, more: true });
     await runMailSyncStep(on, now);
-    expect(account.update).toHaveBeenCalledWith({ last_sync_at: null });
+    // Due again at the next step's cutoff, yet still a recorded sync rather than "Not recorded".
+    expect(account.update).toHaveBeenCalledWith({ last_sync_at: "2026-11-19T09:59:00.000Z" });
   });
 
   it("leaves a caught-up account to its usual turn", async () => {

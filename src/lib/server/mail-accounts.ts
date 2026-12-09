@@ -12,6 +12,7 @@ import {
   type MailProvider,
 } from "@/lib/email-accounts";
 import type { RecentTriageDays } from "@/lib/email-recent-triage";
+import type { MailSyncFailureReason } from "@/lib/mail-account-health";
 import { requestRecentMailTriageAfterConnect } from "./email-recent-triage";
 import { recordProductEvent } from "./product-activity";
 import { mailOAuthClient, mailOAuthClientFields } from "./mail-oauth-client";
@@ -213,6 +214,7 @@ export async function saveMailAccount(
     lease_id: null,
     lease_until: null,
     last_error: null,
+    last_error_reason: null,
     retry_at: null,
     failure_count: 0,
     updated_at: new Date().toISOString(),
@@ -380,6 +382,8 @@ export async function releaseMailAccount(
   leaseId: string,
   error?: unknown,
   synced = false,
+  /** Why the sync failed, as a fixed category the account panel explains. Unknown when left out. */
+  reason?: MailSyncFailureReason,
 ) {
   const reauth = (error instanceof MailAccountError && error.status === 401) ||
     (typeof error === "object" && error !== null && "authenticationFailed" in error && error.authenticationFailed === true);
@@ -394,6 +398,7 @@ export async function releaseMailAccount(
             last_error: reauth
               ? "Reconnect this account."
               : "Email synchronization failed. Retry later.",
+            last_error_reason: reauth ? "reauth" : (reason ?? null),
             failure_count: (account.failure_count ?? 0) + 1,
             retry_at: new Date(
               Date.now() +
@@ -412,6 +417,7 @@ export async function releaseMailAccount(
           ? {
               last_sync_at: new Date().toISOString(),
               last_error: null,
+              last_error_reason: null,
               retry_at: null,
               failure_count: 0,
             }

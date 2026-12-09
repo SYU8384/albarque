@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MailAccountError } from "./mail-accounts";
-import { mailProviderFailureCode, mailSyncFailureMetadata, mailDatabaseFailureMetadata } from "./mail-sync-diagnostics";
+import { mailProviderFailureCode, mailSyncFailureMetadata, mailSyncFailureReason, mailDatabaseFailureMetadata } from "./mail-sync-diagnostics";
 
 describe("content-free mail sync diagnostics", () => {
   it.each([
@@ -54,6 +54,34 @@ it.each(["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "ETIMEOUT", "ETIMEDOUT"])("ident
 it.each(["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "ERR_TLS_CERT_ALTNAME_INVALID", "NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText"])("retains fixed transport code %s", code => {
  expect(mailSyncFailureMetadata("folders",Object.assign(new Error("private"),{code}))).toEqual({phase:"folders",kind:"transport",code});
 });
+describe("mailSyncFailureReason", () => {
+  const provider = (status: number, code: string, providerStatus: number) => new MailAccountError("private provider prose", status, 120000, code, providerStatus);
+  it.each([
+    ["rate limit from Google", provider(503, "MAIL_PROVIDER_HTTP_429_USER_RATE_LIMIT", 429), "rate_limited"],
+    ["403 rate limit", provider(503, "MAIL_PROVIDER_HTTP_403_RATE_LIMIT", 403), "rate_limited"],
+    ["429 without a reason", provider(503, "MAIL_PROVIDER_HTTP_429", 429), "rate_limited"],
+    ["daily limit", provider(503, "MAIL_PROVIDER_HTTP_403_DAILY_LIMIT", 403), "daily_limit"],
+    ["missing consent scope", provider(503, "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS", 403), "permission_missing"],
+    ["API turned off", provider(503, "MAIL_PROVIDER_HTTP_403_API_DISABLED", 403), "api_disabled"],
+    ["provider outage", provider(503, "MAIL_PROVIDER_HTTP_500", 500), "provider_unavailable"],
+    ["expired sign-in", new MailAccountError("private", 401), "reauth"],
+    ["unreachable host", new TypeError("fetch failed", { cause: Object.assign(new Error("private"), { code: "ENOTFOUND" }) }), "network"],
+    ["request timeout", new DOMException("private", "TimeoutError"), "timeout"],
+    ["full disk", Object.assign(new Error("private"), { code: "ENOSPC" }), "disk_full"],
+    ["full disk in the database", new Error("private", { cause: { code: "53100" } }), "disk_full"],
+    ["lost lease", new Error("Mailbox lease expired."), "busy"],
+    ["local database step", new Error("Unable to load existing mailbox messages."), "storage"],
+    ["oversized message", new MailAccountError("private", 413), "message_too_large"],
+  ] as const)("explains %s", (_label, error, reason) => {
+    expect(mailSyncFailureReason("batch_read", error)).toBe(reason);
+  });
+  it("keeps message and unknown failures apart", () => {
+    expect(mailSyncFailureReason("message_import", new Error("private"))).toBe("message_import");
+    expect(mailSyncFailureReason("sent_reconciliation", new Error("private"))).toBe("storage");
+    expect(mailSyncFailureReason("folders", new Error("private"))).toBe("internal");
+  });
+});
+
 it.each(["private-token", "toString", "__proto__"])("discards unknown transport codes (%s)", code => {
  expect(mailSyncFailureMetadata("folders",Object.assign(new Error("private"),{code}))).toEqual({phase:"folders",kind:"internal"});
 });

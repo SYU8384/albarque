@@ -23,7 +23,7 @@ import { MailAccountConnectDialog } from "./MailAccountConnectDialog";
 import { MailAccountConnectForm } from "./MailAccountConnectForm";
 import { useMailAccounts } from "./use-mail-accounts";
 import { useAiCapabilities } from "@/components/manager-workspace/AiFeatureNotice";
-import { mailAccountHealth, mailAccountHealthLabel, mailStatusDate } from "@/lib/mail-account-health";
+import { mailAccountFailureReason, mailAccountHealth, mailAccountHealthLabel, mailStatusDate, mailSyncFailureReasonText } from "@/lib/mail-account-health";
 /** Reads AI capabilities only while a connect form is open, so the closed panel makes no extra request. */
 function WithAiCapabilities({ children }: { children: (ai: ReturnType<typeof useAiCapabilities>) => ReactNode }) {
   return <>{children(useAiCapabilities())}</>;
@@ -178,6 +178,7 @@ export function MailAccountsPanel({
                 {primaryAccountId === account.id && <span className="om-badge">{text("Primary", "主邮箱", "既定")}</span>}
                 {account.enabled !== false && account.aiEnabled === false && <span className="om-account-state">{text("Automatic AI off", "自动 AI 已关闭", "AI自動支援はオフ")}</span>}
                 <span className="om-account-sync-status" role="status">{syncingId === account.id ? text("Syncing mail…", "正在同步邮件…", "メールを同期中…") : mailAccountHealthLabel(mailAccountHealth(account), healthLanguage)}</span>
+                {syncingId !== account.id && mailAccountFailureReason(account) ? <span className="om-account-sync-reason">{mailSyncFailureReasonText(mailAccountFailureReason(account)!, healthLanguage)}</span> : null}
               </span>
               <span className="om-account-summary-affordance">
                 {text("Details", "详情", "詳細")}

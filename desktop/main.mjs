@@ -28,6 +28,7 @@ import {
   linkTarget,
   newLaunchSecret,
   notificationTarget,
+  openServerLog,
   otherVersionRunningMessage,
   parseProfileArg,
   parseSettingsPatch,
@@ -276,6 +277,13 @@ async function startServer(encryptionKey, { allowNewerData = false } = {}) {
   });
   child.stdout?.pipe(process.stdout);
   child.stderr?.pipe(process.stderr);
+  // Piping to the console alone loses them in a packaged app, so they also go to logs/server.log.
+  const serverLog = openServerLog(dataDir, app.getVersion());
+  if (serverLog) {
+    child.stdout?.pipe(serverLog, { end: false });
+    child.stderr?.pipe(serverLog, { end: false });
+    child.once("exit", () => serverLog.end());
+  }
   serverProcess = child;
 
   await new Promise((resolve, reject) => {

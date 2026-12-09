@@ -211,6 +211,8 @@
   overflow-wrap: anywhere;
 }
 .om-account-sync-status { font-size: .875rem; color: var(--text-muted); }
+/* Why the last sync stopped: its own line under the status, so the explanation is read whole. */
+.om-account-sync-reason { flex-basis: 100%; font-size: .875rem; color: var(--text-muted); }
 .om-account-quick-action > .om-hint { max-inline-size: 16rem; }
 .om-account-quick-action > .om-button { white-space: normal; }
 .om-smtp-fieldset > section { min-width: 0; }

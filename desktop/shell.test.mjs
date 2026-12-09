@@ -11,6 +11,7 @@ import {
   linkTarget,
   newLaunchSecret,
   notificationTarget,
+  openServerLog,
   otherVersionRunningMessage,
   parseSettingsPatch,
   readDesktopPreferences,
@@ -32,6 +33,37 @@ async function tempDir() {
 
 afterEach(async () => {
   await Promise.all(folders.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+describe("openServerLog", () => {
+  /** @param {import("node:fs").WriteStream} stream */
+  const close = (stream) => new Promise((resolve) => stream.end(resolve));
+  it("appends each launch's output to logs/server.log in the data folder", async () => {
+    const dir = await tempDir();
+    const first = openServerLog(dir, "0.1.4");
+    first?.write("[mail-sync] failed\n");
+    await close(/** @type {import("node:fs").WriteStream} */ (first));
+    const second = openServerLog(dir, "0.1.4");
+    await close(/** @type {import("node:fs").WriteStream} */ (second));
+    const log = await readFile(path.join(dir, "logs", "server.log"), "utf8");
+    expect(log.match(/Albarque 0\.1\.4 started/g)).toHaveLength(2);
+    expect(log).toContain("[mail-sync] failed");
+  });
+  it("starts a fresh log once the old one passes the size limit", async () => {
+    const dir = await tempDir();
+    const first = openServerLog(dir, "0.1.4", 10);
+    first?.write("an old log longer than ten bytes\n");
+    await close(/** @type {import("node:fs").WriteStream} */ (first));
+    const second = openServerLog(dir, "0.1.4", 10);
+    await close(/** @type {import("node:fs").WriteStream} */ (second));
+    expect(await readFile(path.join(dir, "logs", "server.log.1"), "utf8")).toContain("an old log");
+    expect(await readFile(path.join(dir, "logs", "server.log"), "utf8")).not.toContain("an old log");
+  });
+  it("never stops the app when the log can't be opened", async () => {
+    const dir = await tempDir();
+    await writeFile(path.join(dir, "logs"), "a file where the folder should be");
+    expect(openServerLog(dir, "0.1.4")).toBeNull();
+  });
 });
 
 describe("parseProfileArg", () => {

@@ -1,4 +1,4 @@
-import { mailSyncFailureMetadata, type MailSyncPhase } from "./mail-sync-diagnostics";
+import { mailSyncFailureMetadata, mailSyncFailureReason, type MailSyncPhase } from "./mail-sync-diagnostics";
 import { accountSendReceipt, nativeSendId } from "@/lib/email-accounts";
 import { mailingListHeaders } from "./mailing-list-headers";
 import PostalMime from "postal-mime";
@@ -527,7 +527,8 @@ export async function syncMailAccount(userId: string, id: string) {
     console.error("[mail-sync] failed", { accountId: id, ...mailSyncFailureMetadata(phase, error) });
     throw error;
   } finally {
-    await adapter?.close();
-    await releaseMailAccount(account, leaseId, failure, true);
+    // A connection that fails to close must not keep the account leased or hide the sync's own outcome.
+    try { await adapter?.close(); } catch { console.warn("[mail-sync] adapter close failed", { accountId: id }); }
+    await releaseMailAccount(account, leaseId, failure, true, failure === undefined ? undefined : mailSyncFailureReason(phase, failure));
   }
 }

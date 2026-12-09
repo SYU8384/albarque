@@ -5,12 +5,46 @@
  * imports so they can be tested in Node.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createWriteStream, mkdirSync, renameSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { isReleaseChannel } from "./updates.mjs";
 
 export const LAUNCH_COOKIE = "albarque_launch";
+
+/** The server log is kept to this size; at launch a larger one becomes `server.log.1`. */
+export const SERVER_LOG_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Opens `logs/server.log` in the data folder for the app server's output. A
+ * packaged Windows app has no console, so without it the server's errors
+ * (such as why a mail sync failed) are lost. The server logs only fixed
+ * categories for mail, never mailbox text. A log that can't be written
+ * (a full disk, say) is dropped silently: it must never stop the app.
+ * @param {string} dataDir
+ * @param {string} version
+ * @param {number} [maxBytes]
+ * @returns {import("node:fs").WriteStream | null}
+ */
+export function openServerLog(dataDir, version, maxBytes = SERVER_LOG_MAX_BYTES) {
+  try {
+    const dir = path.join(dataDir, "logs");
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "server.log");
+    try {
+      if (statSync(file).size > maxBytes) renameSync(file, `${file}.1`);
+    } catch {
+      // No log yet.
+    }
+    const stream = createWriteStream(file, { flags: "a" });
+    stream.on("error", () => undefined);
+    stream.write(`--- ${new Date().toISOString()} Albarque ${version} started\n`);
+    return stream;
+  } catch {
+    return null;
+  }
+}
 export const LOOPBACK_HOST = "127.0.0.1";
 
 const PROFILE_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;

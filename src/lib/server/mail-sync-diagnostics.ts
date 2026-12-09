@@ -1,4 +1,5 @@
 import { MailAccountError } from "./mail-accounts";
+import type { MailSyncFailureReason } from "@/lib/mail-account-health";
 
 const providerReasons: Record<string, string> = {
   insufficientPermissions: "INSUFFICIENT_PERMISSIONS",
@@ -60,6 +61,48 @@ export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
     : phase === "message_import" ? "message_import"
     : "internal";
   return { phase, kind, ...(providerCode || transportCode || importCode ? { code: providerCode ?? transportCode ?? importCode } : {}), ...(errorClass ? { errorClass } : {}), ...(error instanceof MailAccountError ? { status: error.status } : {}) };
+}
+
+/** A system error code on the error or anywhere along its cause chain. */
+function errorCodes(error: unknown) {
+  const codes: string[] = [];
+  for (let current = error, depth = 0; typeof current === "object" && current !== null && depth < 5; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string") codes.push(code);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return codes;
+}
+
+/**
+ * The fixed category the account panel explains. Built from the same
+ * content-free metadata as the logs, so no provider or mailbox text is kept.
+ */
+export function mailSyncFailureReason(phase: MailSyncPhase, error: unknown): MailSyncFailureReason {
+  const codes = errorCodes(error);
+  const message = error instanceof Error ? error.message : "";
+  // ENOSPC from the file system, 53100 (disk_full) from PostgreSQL.
+  if (codes.includes("ENOSPC") || codes.includes("53100") || /no space left on device/i.test(message)) return "disk_full";
+  const metadata = mailSyncFailureMetadata(phase, error);
+  if (metadata.kind === "authorization") return "reauth";
+  const code = metadata.code ?? "";
+  const providerStatus = error instanceof MailAccountError ? error.providerStatus : undefined;
+  if (/_(?:RATE_LIMIT|USER_RATE_LIMIT|QUOTA)$/.test(code) || providerStatus === 429) return "rate_limited";
+  if (code.endsWith("_DAILY_LIMIT")) return "daily_limit";
+  if (code.endsWith("_API_DISABLED")) return "api_disabled";
+  if (code.endsWith("_INVALID_AUTHENTICATION_TOKEN")) return "reauth";
+  if (/_(?:INSUFFICIENT_PERMISSIONS|ACCESS_DENIED|FORBIDDEN)$/.test(code) || providerStatus === 403) return "permission_missing";
+  if (metadata.kind === "provider") return "provider_unavailable";
+  if (metadata.kind === "timeout") return "timeout";
+  if (metadata.kind === "transport") return "network";
+  // fetch() reports an unreachable host as a TypeError whose cause carries the code.
+  if (error instanceof TypeError && message === "fetch failed") return "network";
+  if (metadata.kind === "size_limit") return "message_too_large";
+  if (metadata.kind === "lease_or_commit") return "busy";
+  if (metadata.kind === "message_import" || metadata.kind === "mime_missing") return "message_import";
+  // The sync's own database steps fail with fixed "Unable to …" messages.
+  if (/^Unable to /.test(message) || ["folder_storage", "message_lookup", "sent_reconciliation"].includes(phase)) return "storage";
+  return "internal";
 }
 
 /** PostgreSQL/PostgREST codes and owned constraint names are metadata, never row data. */

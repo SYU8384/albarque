@@ -17,7 +17,7 @@ it("reports authorization-stage failures using metadata and preserves the origin
   mocks.createAdapter.mockRejectedValue(error);
   await expect(syncMailAccount("owner", "account")).rejects.toBe(error);
   expect(console.error).toHaveBeenCalledExactlyOnceWith("[mail-sync] failed", { accountId: "account", phase: "authorization", kind: "authorization", status: 401 });
-  expect(mocks.release).toHaveBeenCalledWith(expect.anything(), "lease", error, true);
+  expect(mocks.release).toHaveBeenCalledWith(expect.anything(), "lease", error, true, "reauth");
 });
 it("reports the provider batch-read phase without logging message bodies or token-bearing errors", async () => {
   const error = new MailAccountError("private provider prose", 503, 120000, "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS");
@@ -26,5 +26,6 @@ it("reports the provider batch-read phase without logging message bodies or toke
   await expect(syncMailAccount("owner", "account")).rejects.toBe(error);
   expect(console.error).toHaveBeenCalledExactlyOnceWith("[mail-sync] failed", { accountId: "account", phase: "batch_read", kind: "provider", status: 503, code: "MAIL_PROVIDER_HTTP_403_INSUFFICIENT_PERMISSIONS" });
   expect(close).toHaveBeenCalledOnce();
-  expect(mocks.release).toHaveBeenCalledWith(expect.anything(), "lease", error, true);
+  // The panel is told why: Gmail refused for a missing permission, so the person reconnects.
+  expect(mocks.release).toHaveBeenCalledWith(expect.anything(), "lease", error, true, "permission_missing");
 });

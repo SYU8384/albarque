@@ -19,3 +19,13 @@ it("keeps a network timeout retryable and preserves the last successful sync tim
   expect(update).not.toHaveProperty("last_sync_at");
   expect(Date.parse(update.retry_at)).toBeGreaterThan(Date.now());
 });
+it("stores why a sync failed and clears it once a sync succeeds", async () => {
+  await releaseMailAccount(account, "lease", new Error("private"), true, "rate_limited");
+  expect(mocks.update.mock.calls[0][0]).toMatchObject({ last_error_reason: "rate_limited" });
+  await releaseMailAccount(account, "lease", undefined, true);
+  expect(mocks.update.mock.calls[1][0]).toMatchObject({ last_error: null, last_error_reason: null });
+});
+it("records a rejected sign-in as a reconnect reason whatever the caller passed", async () => {
+  await releaseMailAccount(account, "lease", Object.assign(new Error("private"), { authenticationFailed: true }), true, "internal");
+  expect(mocks.update.mock.calls[0][0]).toMatchObject({ last_error_reason: "reauth" });
+});

@@ -1486,6 +1486,7 @@ export type Database = {
           "last_sync_at": string | null;
           "retry_at": string | null;
           "last_error": string | null;
+          "last_error_reason": string | null;
           "lease_id": string | null;
           "lease_until": string | null;
           "created_at": string;
@@ -1516,6 +1517,7 @@ export type Database = {
           "last_sync_at"?: string | null;
           "retry_at"?: string | null;
           "last_error"?: string | null;
+          "last_error_reason"?: string | null;
           "lease_id"?: string | null;
           "lease_until"?: string | null;
           "created_at"?: string;
@@ -1546,6 +1548,7 @@ export type Database = {
           "last_sync_at"?: string | null;
           "retry_at"?: string | null;
           "last_error"?: string | null;
+          "last_error_reason"?: string | null;
           "lease_id"?: string | null;
           "lease_until"?: string | null;
           "created_at"?: string;

@@ -55,8 +55,10 @@ export async function runMailSyncStep(env: Env = process.env, now: () => number 
     try {
       const result = await syncMailAccount(account.user_id, account.id);
       // A first import or a burst: keep going at once instead of waiting for the next turn.
+      // Back-dating the pass by the due interval makes it due again while the panel still
+      // shows that a sync succeeded; clearing it read as "Not recorded" for the whole import.
       if (result.more) {
-        await createSupabaseAdmin().from("email_accounts").update({ last_sync_at: null })
+        await createSupabaseAdmin().from("email_accounts").update({ last_sync_at: new Date(now() - DUE_AFTER_MS).toISOString() })
           .eq("id", account.id).eq("user_id", account.user_id).eq("status", "connected");
       }
       return { id: account.id, ...result };

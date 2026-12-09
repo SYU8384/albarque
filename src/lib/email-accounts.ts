@@ -23,6 +23,8 @@ export type MailAccount = {
   last_sync_at: string | null;
   retry_at: string | null;
   last_error: string | null;
+  /** A fixed category for why the last sync failed (see mail-account-health); never provider text. */
+  last_error_reason?: string | null;
   generation: number;
 };
 export const MAIL_PROVIDERS: MailProvider[] = [
@@ -77,7 +79,7 @@ export function isMailProvider(value: unknown): value is MailProvider {
   );
 }
 export const MAIL_ACCOUNT_FIELDS =
-  "id,provider,transport,email,status,sync_actions,import_since,last_sync_at,retry_at,last_error,generation,enabled,aiEnabled:ai_enabled,learningSourceEnabled:learning_source_enabled,draftingOverrides:drafting_overrides,automation_revision,automation_since,displayName:display_name,notifyNewMail:notify_new_mail";
+  "id,provider,transport,email,status,sync_actions,import_since,last_sync_at,retry_at,last_error,last_error_reason,generation,enabled,aiEnabled:ai_enabled,learningSourceEnabled:learning_source_enabled,draftingOverrides:drafting_overrides,automation_revision,automation_since,displayName:display_name,notifyNewMail:notify_new_mail";
 
 // Existing send-attempt uniqueness predates multiple accounts. Namespace receipts
 // while preserving the exact native ID reversibly for provider reconciliation.
