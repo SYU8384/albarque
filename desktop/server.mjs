@@ -7,8 +7,10 @@
  * the window with it.
  *
  * Protocol over `process.parentPort`:
- *   parent → { type: "start", port, secret, dev, appDir, dataDir }
- *   child  → { type: "ready" } or { type: "failed", message }
+ *   parent → { type: "start", port, secret, dev, appDir, dataDir, allowNewerData }
+ *   child  → { type: "ready" } or { type: "failed", message, code }
+ *            code "newer-data": a newer Albarque changed the database, and
+ *            allowNewerData was not set (src/lib/server/local-db/database.ts).
  *   parent → { type: "stop" }   child stops background work, closes the server
  *                               and database, then exits.
  *   child  → { type: "notify", title, body, url }   show an OS notification.
@@ -29,12 +31,30 @@ if (!parentPort) throw new Error("desktop/server.mjs must run as an Electron uti
 parentPort.on("message", (/** @type {{ data: any }} */ event) => {
   const message = event.data;
   if (message?.type === "start") {
-    const { port, secret, encryptionKey, dev, appDir, dataDir } = message;
-    startServer({ port, secret, encryptionKey, dev, appDir, dataDir }).then(
+    const { port, secret, encryptionKey, dev, appDir, dataDir, allowNewerData } = message;
+    startServer({ port, secret, encryptionKey, dev, appDir, dataDir, allowNewerData: allowNewerData === true }).then(
       () => parentPort.postMessage({ type: "ready" }),
-      (error) => parentPort.postMessage({ type: "failed", message: error instanceof Error ? error.stack ?? error.message : String(error) })
+      (error) =>
+        parentPort.postMessage({
+          type: "failed",
+          code: isNewerDataError(error) ? "newer-data" : null,
+          message: error instanceof Error ? error.stack ?? error.message : String(error)
+        })
     );
   } else if (message?.type === "stop") {
     void stopServer().finally(() => process.exit(0));
   }
 });
+
+/**
+ * Next.js passes an error from its startup hook on as it is, with a longer
+ * message; look at the code along the cause chain, not the class, which the
+ * bundle has its own copy of.
+ * @param {unknown} error
+ */
+function isNewerDataError(error) {
+  for (let e = /** @type {any} */ (error), depth = 0; e && depth < 5; e = e.cause, depth += 1) {
+    if (e.code === "ALBARQUE_NEWER_DATABASE") return true;
+  }
+  return false;
+}

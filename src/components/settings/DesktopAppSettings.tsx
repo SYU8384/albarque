@@ -7,7 +7,12 @@ import { Download, FolderOpen, RefreshCw } from "lucide-react";
 type KeyProtection = "os" | "weak" | "none";
 /** desktop/updates.mjs */
 type UpdateStatus = "unsupported" | "idle" | "checking" | "downloading" | "ready" | "current" | "error";
-type UpdateState = { status: UpdateStatus; currentVersion: string; availableVersion: string | null; progress: number | null; checkedAt: string | null; reason: string | null };
+type UpdateState = {
+  status: UpdateStatus; currentVersion: string; availableVersion: string | null; progress: number | null; checkedAt: string | null; reason: string | null;
+  /** Older desktop builds leave these out. */
+  channel?: "stable" | "preview" | "dev"; preview?: boolean;
+};
+type SettingsPatch = { closeToTray?: boolean; openAtLogin?: boolean; previewUpdates?: boolean };
 type DesktopSettings = {
   platform: string;
   closeToTray: boolean | null;
@@ -19,7 +24,7 @@ type DesktopSettings = {
 };
 type DesktopBridge = {
   getSettings(): Promise<DesktopSettings>;
-  setSettings(patch: { closeToTray?: boolean; openAtLogin?: boolean }): Promise<DesktopSettings>;
+  setSettings(patch: SettingsPatch): Promise<DesktopSettings>;
   checkForUpdates?(): Promise<DesktopSettings>;
   installUpdate?(): Promise<DesktopSettings>;
   openDataFolder?(): Promise<boolean>;
@@ -57,7 +62,7 @@ export function DesktopAppSettings() {
     return () => window.clearInterval(timer);
   }, [status, refresh]);
 
-  async function change(patch: { closeToTray?: boolean; openAtLogin?: boolean }) {
+  async function change(patch: SettingsPatch) {
     const bridge = desktopBridge();
     if (!bridge) return;
     setSaving(true); setError("");
@@ -92,7 +97,12 @@ export function DesktopAppSettings() {
         <div className="om-settings-card-head">
           <div className="om-object-row-body">
             <h3 id="desktop-updates-title" className="om-object-row-title">{t("updates.title")}</h3>
-            {version ? <div className="om-object-row-meta">{t("updates.version", { version })}</div> : null}
+            {version ? (
+              <div className="om-object-row-meta">
+                {t("updates.version", { version })}
+                {update?.channel === "preview" || update?.channel === "dev" ? ` · ${t(`updates.channel.${update.channel}`)}` : null}
+              </div>
+            ) : null}
           </div>
           {update?.status === "ready" ? (
             <button type="button" className="om-button om-button-primary" onClick={() => void installNow()}>
@@ -105,6 +115,15 @@ export function DesktopAppSettings() {
           ) : null}
         </div>
         <p className="om-hint" role="status">{updateMessage(update, t)}</p>
+        {update && update.status !== "unsupported" && typeof update.preview === "boolean" ? (
+          <>
+            <label className="om-check-row">
+              <input type="checkbox" checked={update.preview} disabled={saving} onChange={(event) => void change({ previewUpdates: event.target.checked })} />
+              {t("updates.preview")}
+            </label>
+            <p className="om-hint">{t("updates.previewHint")}</p>
+          </>
+        ) : null}
       </section>
 
       <section className="om-card" aria-labelledby="desktop-settings-title">
@@ -156,7 +175,10 @@ function updateMessage(update: UpdateState | null, t: ReturnType<typeof useTrans
   if (!update) return t("updates.unavailable");
   switch (update.status) {
     case "unsupported":
-      return update.reason === "package-manager" ? t("updates.packageManager") : update.reason === "development" ? t("updates.development") : t("updates.unavailable");
+      if (update.reason === "package-manager") return t("updates.packageManager");
+      if (update.reason === "development") return t("updates.development");
+      if (update.reason === "dev-build") return t("updates.devBuild");
+      return t("updates.unavailable");
     case "checking": return t("updates.checking");
     case "downloading": return t("updates.downloading", { version: update.availableVersion ?? "", progress: update.progress ?? 0 });
     case "ready": return t("updates.ready", { version: update.availableVersion ?? "" });

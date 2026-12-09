@@ -93,3 +93,23 @@ it("shows the data folder and opens it", async () => {
   await waitFor(() => expect(openDataFolder).toHaveBeenCalled());
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("turns preview updates on, and labels a preview copy", async () => {
+  const setSettings = vi.fn(async (patch: { previewUpdates?: boolean }) => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", preview: patch.previewUpdates }) }));
+  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: false, version: "0.2.0-beta.1", update: update({ channel: "preview", preview: false }) })), setSettings };
+  renderWithIntl(<DesktopAppSettings />);
+  expect(await screen.findByText("Version 0.2.0-beta.1 · Preview")).toBeInTheDocument();
+  const preview = screen.getByRole("checkbox", { name: "Get preview updates" });
+  expect(preview).not.toBeChecked();
+  fireEvent.click(preview);
+  await waitFor(() => expect(setSettings).toHaveBeenCalledWith({ previewUpdates: true }));
+  await waitFor(() => expect(preview).toBeChecked());
+});
+
+it("explains that a development build doesn't update, with no preview switch", async () => {
+  win.albarqueDesktop = { getSettings: vi.fn(async () => ({ platform: "win32", closeToTray: true, openAtLogin: null, version: "0.2.0-dev.4", update: update({ status: "unsupported", reason: "dev-build", channel: "dev", preview: false }) })), setSettings: vi.fn() };
+  renderWithIntl(<DesktopAppSettings />);
+  expect(await screen.findByText("Version 0.2.0-dev.4 · Development build")).toBeInTheDocument();
+  expect(screen.getByText(/This is a development build/)).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Get preview updates" })).not.toBeInTheDocument();
+});

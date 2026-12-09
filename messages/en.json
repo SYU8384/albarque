@@ -3908,7 +3908,11 @@
       "development": "Updates are off while running from source.",
       "packageManager": "Update Albarque with your system's package manager.",
       "checkError": "Could not check for updates.",
-      "installError": "Could not install the update."
+      "installError": "Could not install the update.",
+      "preview": "Get preview updates",
+      "previewHint": "Try new features before everyone else. Previews can have more bugs. If you turn this off, Albarque stays on the preview you have until a newer regular version comes out.",
+      "devBuild": "This is a development build. It doesn't update itself: download a newer one, or go back to your installed Albarque.",
+      "channel": {"preview": "Preview", "dev": "Development build"}
     }
   },
   "updatesSettings": {

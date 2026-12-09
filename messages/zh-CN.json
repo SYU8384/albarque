@@ -3908,7 +3908,11 @@
       "development": "从源代码运行时不检查更新。",
       "packageManager": "请用系统的软件包管理器更新 Albarque。",
       "checkError": "无法检查更新。",
-      "installError": "无法安装更新。"
+      "installError": "无法安装更新。",
+      "preview": "获取预览版更新",
+      "previewHint": "抢先体验新功能。预览版可能有更多问题。关闭后，Albarque 会停留在当前预览版，直到有更新的正式版本发布。",
+      "devBuild": "这是开发版本，不会自动更新。请下载更新的开发版本，或回到已安装的 Albarque。",
+      "channel": {"preview": "预览版", "dev": "开发版本"}
     }
   },
   "updatesSettings": {

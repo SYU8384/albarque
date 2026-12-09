@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { CHECK_INTERVAL_MS, createUpdater, FIRST_CHECK_DELAY_MS, updateUnsupportedReason } from "./updates.mjs";
+import { CHECK_INTERVAL_MS, createUpdater, FIRST_CHECK_DELAY_MS, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
 
 function fakeAutoUpdater() {
   const emitter = new EventEmitter();
   return Object.assign(emitter, {
     autoDownload: false,
+    allowPrerelease: true,
+    allowDowngrade: true,
     autoInstallOnAppQuit: true,
     logger: console,
     checkForUpdates: vi.fn(async () => undefined),
@@ -16,7 +18,23 @@ function fakeAutoUpdater() {
 
 const base = { isPackaged: true, platform: /** @type {NodeJS.Platform} */ ("win32"), env: {}, profile: null, hasUpdateConfig: true };
 
+describe("releaseChannel", () => {
+  it("reads the channel from the version's pre-release part", () => {
+    expect(releaseChannel("0.2.0")).toBe("stable");
+    expect(releaseChannel("0.2.0+build.5")).toBe("stable");
+    expect(releaseChannel("0.2.0-beta.1")).toBe("preview");
+    expect(releaseChannel("0.2.0-rc.2")).toBe("preview");
+    expect(releaseChannel("0.2.0-dev.42")).toBe("dev");
+    expect(releaseChannel("0.2.0-dev.42+sha.1a2b3c4")).toBe("dev");
+  });
+});
+
 describe("updateUnsupportedReason", () => {
+  it("never updates a development build", () => {
+    expect(updateUnsupportedReason({ ...base, version: "0.2.0-dev.42" })).toBe("dev-build");
+    expect(updateUnsupportedReason({ ...base, version: "0.2.0-beta.1" })).toBeNull();
+  });
+
   it("updates only an installed copy with an update source", () => {
     expect(updateUnsupportedReason(base)).toBeNull();
     expect(updateUnsupportedReason({ ...base, isPackaged: false })).toBe("development");
@@ -90,5 +108,30 @@ describe("createUpdater", () => {
     autoUpdater.emit("update-downloaded", { version: "0.2.0" });
     autoUpdater.emit("error", new Error("later"));
     expect(updater.state().status).toBe("ready");
+  });
+
+  it("takes pre-releases only with preview updates on, and never downgrades", async () => {
+    const autoUpdater = fakeAutoUpdater();
+    // electron-updater would allow pre-releases by itself for a beta version.
+    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0-beta.1", unsupportedReason: null, notify: vi.fn() });
+    expect(autoUpdater.allowPrerelease).toBe(false);
+    expect(autoUpdater.allowDowngrade).toBe(false);
+    expect(updater.state()).toMatchObject({ channel: "preview", preview: false });
+    updater.setPreview(true);
+    expect(autoUpdater.allowPrerelease).toBe(true);
+    expect(updater.state().preview).toBe(true);
+    // Turning it on looks for a preview straight away.
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    autoUpdater.emit("update-not-available", {});
+    updater.setPreview(false);
+    expect(autoUpdater.allowPrerelease).toBe(false);
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts with preview updates on when asked", () => {
+    const autoUpdater = fakeAutoUpdater();
+    const updater = createUpdater({ autoUpdater, currentVersion: "0.2.0", unsupportedReason: null, preview: true, notify: vi.fn() });
+    expect(autoUpdater.allowPrerelease).toBe(true);
+    expect(updater.state()).toMatchObject({ channel: "stable", preview: true });
   });
 });

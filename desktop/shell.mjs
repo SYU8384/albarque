@@ -153,8 +153,10 @@ export function linkTarget(url, appOrigin) {
  *   mail keeps syncing and scheduled mail goes out (Windows and Linux; on
  *   macOS the app stays in the Dock, as Mac apps do).
  * - closeNoticeShown: the first close has explained how to quit.
+ * - previewUpdates: also take preview (pre-release) versions. null until the
+ *   user chooses, so a preview copy can default to staying on previews.
  * "Open at login" is not stored here: the operating system owns it.
- * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean }} DesktopPreferences
+ * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, previewUpdates: boolean | null }} DesktopPreferences
  */
 
 /** @param {string} dataDir */
@@ -175,7 +177,8 @@ export async function readDesktopPreferences(dataDir) {
   const saved = await readDesktopFile(dataDir);
   return {
     closeToTray: typeof saved.closeToTray === "boolean" ? saved.closeToTray : true,
-    closeNoticeShown: saved.closeNoticeShown === true
+    closeNoticeShown: saved.closeNoticeShown === true,
+    previewUpdates: typeof saved.previewUpdates === "boolean" ? saved.previewUpdates : null
   };
 }
 
@@ -194,15 +197,16 @@ export async function writeDesktopPreferences(dataDir, patch) {
  * The settings a page may change, from untrusted renderer input. Unknown keys
  * and non-boolean values are dropped.
  * @param {unknown} value
- * @returns {{ closeToTray?: boolean, openAtLogin?: boolean }}
+ * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, previewUpdates?: boolean }}
  */
 export function parseSettingsPatch(value) {
-  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean }} */
+  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, previewUpdates?: boolean }} */
   const patch = {};
   if (!value || typeof value !== "object") return patch;
   const input = /** @type {Record<string, unknown>} */ (value);
   if (typeof input.closeToTray === "boolean") patch.closeToTray = input.closeToTray;
   if (typeof input.openAtLogin === "boolean") patch.openAtLogin = input.openAtLogin;
+  if (typeof input.previewUpdates === "boolean") patch.previewUpdates = input.previewUpdates;
   return patch;
 }
 
@@ -220,4 +224,19 @@ export function notificationTarget(url, appOrigin) {
   } catch {
     return null;
   }
+}
+
+/**
+ * What a second copy of Albarque says when the data folder is already open.
+ * Every build (stable, preview, development) uses the same folder and lock,
+ * so a different build is told to wait instead of opening the window of the
+ * one that is running, which would look like the wrong version started.
+ * @param {unknown} running the version that holds the lock
+ * @param {unknown} starting what the second copy sent with its request
+ * @returns {string | null} a message, or null when it is the same version
+ */
+export function otherVersionRunningMessage(running, starting) {
+  const version = starting && typeof starting === "object" ? /** @type {{ version?: unknown }} */ (starting).version : undefined;
+  if (typeof version !== "string" || !version || version === running) return null;
+  return `Albarque ${running} is already open with your data. Quit it from the tray (or Cmd+Q) before opening Albarque ${version.slice(0, 40)}: two versions can't use the same mail at once.`;
 }

@@ -1,0 +1,101 @@
+# Development builds (docs/maintenance/releases.md). Builds the app from the
+# chosen branch (main unless --ref says otherwise) as a portable copy, with a
+# version such as 0.1.2-dev.42, and keeps it as a download on the workflow
+# run for 14 days. It is not a release: nothing is published, and installed
+# copies never see it.
+#
+# A development build uses the same data folder as the installed app, so it
+# opens your real mail. It doesn't install: unpack the zip and run Albarque
+# from there, next to the installed copy, which stays as it is. Only one copy
+# can have the data open at a time. Before a build changes the database, it
+# keeps a copy in database-backups in the data folder.
+#
+#   gh workflow run dev-build.yml                       Windows, from main
+#   gh workflow run dev-build.yml -f os=all --ref my-branch
+#
+# Start it by hand only; it does not run on pushes.
+name: Development build
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Which systems to build for
+        type: choice
+        options: [windows, macos, linux, all]
+        default: windows
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  build:
+    name: Development build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os == 'all' && '["windows-latest","macos-latest","ubuntu-latest"]' || inputs.os == 'macos' && '["macos-latest"]' || inputs.os == 'linux' && '["ubuntu-latest"]' || '["windows-latest"]') }}
+    env:
+      # Unsigned, like the releases until code signing is set up (Phase 5d).
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      # The "dev" pre-release part is what turns updates and "open at login"
+      # off in the app (desktop/updates.mjs).
+      - name: Mark the version as a development build
+        id: version
+        shell: bash
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          base="$(node -p 'require("./package.json").version.split("-")[0]')"
+          version="$base-dev.$RUN_NUMBER"
+          npm pkg set version="$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Albarque $version from $GITHUB_REF_NAME ($GITHUB_SHA)"
+      # Same sign-in registrations as a release, so mail accounts signed in
+      # with the installed app keep working.
+      - name: Add the mail sign-in registrations
+        run: node scripts/write-oauth-clients.mjs
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+      - name: Build the app
+        run: npm run desktop:build
+      # Portable formats only: a zip (Windows, macOS) or an AppImage (Linux)
+      # runs where it is unpacked and leaves the installed app alone.
+      - name: Package
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) target=(--win zip) ;;
+            macOS)   target=(--mac zip) ;;
+            Linux)   target=(--linux AppImage) ;;
+          esac
+          npx electron-builder --config electron-builder.config.cjs --publish never "${target[@]}"
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: albarque-${{ steps.version.outputs.version }}-${{ runner.os }}
+          path: |
+            dist-desktop/*.zip
+            dist-desktop/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

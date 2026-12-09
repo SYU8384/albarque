@@ -13,7 +13,9 @@ import { isAllowedRequest, LAUNCH_COOKIE, LOOPBACK_HOST } from "./shell.mjs";
 /**
  * `browserLogin` is for development only: it lets a normal browser receive the
  * launch cookie, which the desktop window otherwise sets itself.
- * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, turbopack?: boolean }} StartOptions
+ * `allowNewerData` opens a database that a newer Albarque has changed, after
+ * the user chose "Open anyway".
+ * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, turbopack?: boolean, allowNewerData?: boolean }} StartOptions
  */
 
 export const BROWSER_LOGIN_PATH = "/__dev/login";
@@ -28,6 +30,7 @@ export async function startServer(start) {
   process.env.ALBARQUE_DATABASE = "local";
   process.env.ALBARQUE_DATA_DIR = start.dataDir;
   process.env.ALBARQUE_MIGRATIONS_DIR = path.join(start.appDir, "db", "migrations");
+  if (start.allowNewerData) process.env.ALBARQUE_ALLOW_NEWER_DATA = "1";
   // Code that reads the app's own files uses this, not the working folder,
   // which can't be inside app.asar (src/lib/server/app-root.ts).
   process.env.ALBARQUE_APP_DIR = start.appDir;
@@ -56,6 +59,7 @@ export async function startServer(start) {
   // and the locale redirect then loops.
   const nextApp = next({ dev: start.dev, turbopack: Boolean(start.turbopack), dir: start.appDir, hostname: "localhost", port: start.port });
   await nextApp.prepare();
+  await databaseOpened();
   const handle = nextApp.getRequestHandler();
   const upgrade = nextApp.getUpgradeHandler();
 
@@ -87,6 +91,26 @@ export async function startServer(start) {
     // Loopback only: nothing on the network can connect.
     server?.listen(start.port, LOOPBACK_HOST, () => resolve(undefined));
   });
+}
+
+/**
+ * Waits for the startup hook (src/instrumentation.ts) to open the database,
+ * and fails the start if it couldn't, such as when a newer Albarque changed
+ * it. In production Next.js runs the hook in the background and only logs
+ * its errors, so without this the window would open on a broken app.
+ * Gives up waiting after a while rather than hold the start forever.
+ */
+async function databaseOpened(timeoutMs = 4 * 60_000) {
+  const store = /** @type {{ __albarqueLocalDatabase?: Promise<unknown>, __albarqueLocalDatabaseError?: unknown }} */ (globalThis);
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (store.__albarqueLocalDatabaseError) throw store.__albarqueLocalDatabaseError;
+    if (store.__albarqueLocalDatabase) {
+      await store.__albarqueLocalDatabase;
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   linkTarget,
   newLaunchSecret,
   notificationTarget,
+  otherVersionRunningMessage,
   parseSettingsPatch,
   readDesktopPreferences,
   writeDesktopPreferences,
@@ -136,7 +137,7 @@ describe("linkTarget", () => {
 
 describe("desktop preferences", () => {
   it("defaults to keep running in the tray, with the notice not yet shown", async () => {
-    expect(await readDesktopPreferences(await tempDir())).toEqual({ closeToTray: true, closeNoticeShown: false });
+    expect(await readDesktopPreferences(await tempDir())).toEqual({ closeToTray: true, closeNoticeShown: false, previewUpdates: null });
   });
 
   it("saves preferences without losing the port", async () => {
@@ -144,20 +145,31 @@ describe("desktop preferences", () => {
     const port = await chooseAppPort(dir);
     await writeDesktopPreferences(dir, { closeToTray: false });
     await writeDesktopPreferences(dir, { closeNoticeShown: true });
-    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: false, closeNoticeShown: true });
+    await writeDesktopPreferences(dir, { previewUpdates: true });
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: false, closeNoticeShown: true, previewUpdates: true });
     expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).port).toBe(port);
   });
 
   it("ignores a damaged file", async () => {
     const dir = await tempDir();
     await writeFile(path.join(dir, "desktop.json"), "[1,2");
-    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: true, closeNoticeShown: false });
+    expect(await readDesktopPreferences(dir)).toEqual({ closeToTray: true, closeNoticeShown: false, previewUpdates: null });
   });
 
   it("accepts only known boolean settings from a page", () => {
     expect(parseSettingsPatch({ closeToTray: false, openAtLogin: true, port: 1, closeNoticeShown: true })).toEqual({ closeToTray: false, openAtLogin: true });
-    expect(parseSettingsPatch({ closeToTray: "no" })).toEqual({});
+    expect(parseSettingsPatch({ previewUpdates: false })).toEqual({ previewUpdates: false });
+    expect(parseSettingsPatch({ closeToTray: "no", previewUpdates: "yes" })).toEqual({});
     expect(parseSettingsPatch(null)).toEqual({});
+  });
+});
+
+describe("otherVersionRunningMessage", () => {
+  it("speaks up only when a different version tried to open the same data", () => {
+    expect(otherVersionRunningMessage("0.1.2", { version: "0.1.2" })).toBeNull();
+    expect(otherVersionRunningMessage("0.1.2", undefined)).toBeNull();
+    expect(otherVersionRunningMessage("0.1.2", { version: 3 })).toBeNull();
+    expect(otherVersionRunningMessage("0.1.2", { version: "0.2.0-dev.7" })).toMatch(/^Albarque 0\.1\.2 is already open .* Albarque 0\.2\.0-dev\.7:/);
   });
 });
 

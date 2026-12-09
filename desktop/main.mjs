@@ -20,13 +20,14 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, s
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
 import { badgeDescription, badgeDotPng } from "./badge.mjs";
 import { loadMasterKey } from "./keys.mjs";
-import { createUpdater, updateUnsupportedReason } from "./updates.mjs";
+import { createUpdater, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
 import {
   chooseAppPort,
   LAUNCH_COOKIE,
   linkTarget,
   newLaunchSecret,
   notificationTarget,
+  otherVersionRunningMessage,
   parseProfileArg,
   parseSettingsPatch,
   readDesktopPreferences,
@@ -39,8 +40,12 @@ const APP_DIR = path.resolve(DESKTOP_DIR, "..");
 const DEV = !app.isPackaged && process.env.NODE_ENV !== "production";
 const SERVER_START_TIMEOUT_MS = 5 * 60_000;
 const MAC = process.platform === "darwin";
+// A development build (docs/maintenance/releases.md) runs from wherever it was
+// unpacked, next to the installed app and on the same data.
+const DEV_BUILD = releaseChannel(app.getVersion()) === "dev";
 // The OS keeps "open at login" for Windows and macOS; Linux has no API for it.
-const LOGIN_ITEM_SUPPORTED = process.platform === "win32" || MAC;
+// A development build leaves it alone: it would point login at the unpacked copy.
+const LOGIN_ITEM_SUPPORTED = (process.platform === "win32" || MAC) && !DEV_BUILD;
 // Notifications take a PNG on every platform.
 const ICON = path.join(ICONS_DIR, "albarque-256.png");
 
@@ -66,7 +71,9 @@ let keyProtectionLevel = "os";
 let updater = null;
 let restartAfterUpdate = false;
 
-if (!app.requestSingleInstanceLock()) {
+// The lock belongs to the data folder, so it also keeps a stable, a preview
+// and a development build from opening the same data at once.
+if (!app.requestSingleInstanceLock({ version: app.getVersion() })) {
   // Another window already has this data folder open; two writers would corrupt it.
   app.quit();
 } else {
@@ -76,7 +83,13 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-app.on("second-instance", () => showWindow());
+app.on("second-instance", (_event, _argv, _cwd, additionalData) => {
+  showWindow();
+  const message = otherVersionRunningMessage(app.getVersion(), additionalData);
+  if (!message) return;
+  const options = { type: /** @type {const} */ ("info"), title: "Albarque", message: "Another version of Albarque tried to open", detail: message };
+  void (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options));
+});
 // macOS: clicking the Dock icon brings the hidden window back.
 app.on("activate", () => showWindow());
 
@@ -123,7 +136,8 @@ function restartToUpdate() {
   app.quit();
 }
 
-function startUpdater() {
+async function startUpdater() {
+  const preferences = await readDesktopPreferences(dataDir);
   updater = createUpdater({
     autoUpdater: /** @type {any} */ (electronUpdater.autoUpdater),
     currentVersion: app.getVersion(),
@@ -132,8 +146,11 @@ function startUpdater() {
       platform: process.platform,
       env: process.env,
       profile,
-      hasUpdateConfig: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml"))
+      hasUpdateConfig: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
+      version: app.getVersion()
     }),
+    // Until the user chooses, a preview copy stays on previews.
+    preview: preferences.previewUpdates ?? releaseChannel(app.getVersion()) === "preview",
     notify: (message) => showNotification({ ...message, url: "/settings/app" }),
     onChange: () => refreshTrayMenu()
   });
@@ -196,6 +213,10 @@ function registerSettingsBridge() {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const patch = parseSettingsPatch(value);
     if (patch.closeToTray !== undefined && !MAC) await writeDesktopPreferences(dataDir, { closeToTray: patch.closeToTray });
+    if (patch.previewUpdates !== undefined && updater && updater.state().status !== "unsupported") {
+      await writeDesktopPreferences(dataDir, { previewUpdates: patch.previewUpdates });
+      updater.setPreview(patch.previewUpdates);
+    }
     // A profile is for testing and demos; only the default data folder starts at login.
     if (patch.openAtLogin !== undefined && LOGIN_ITEM_SUPPORTED && !profile) app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
     return current();
@@ -230,8 +251,11 @@ function keepRunningOnClose(window) {
   });
 }
 
-/** @param {string} encryptionKey */
-async function startServer(encryptionKey) {
+/**
+ * @param {string} encryptionKey
+ * @param {{ allowNewerData?: boolean }} [options]
+ */
+async function startServer(encryptionKey, { allowNewerData = false } = {}) {
   const port = await chooseAppPort(dataDir);
   const secret = newLaunchSecret();
   const child = utilityProcess.fork(path.join(DESKTOP_DIR, "server.mjs"), [], {
@@ -258,7 +282,7 @@ async function startServer(encryptionKey) {
         resolve(undefined);
       } else if (message?.type === "failed") {
         clearTimeout(timer);
-        reject(new Error(`The app server failed to start.\n\n${message.message}`));
+        reject(Object.assign(new Error(`The app server failed to start.\n\n${message.message}`), { code: message.code ?? null }));
       }
     });
     child.once("exit", (code) => {
@@ -266,7 +290,7 @@ async function startServer(encryptionKey) {
       reject(new Error(`The app server stopped while starting (exit code ${code}).`));
     });
     child.once("spawn", () => {
-      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir });
+      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData });
     });
   });
 
@@ -285,6 +309,58 @@ async function startServer(encryptionKey) {
   // The server listens on 127.0.0.1 only; the window calls it `localhost`, which
   // Chromium always resolves to this machine, so page, redirects and cookie share one origin.
   return { origin: `http://localhost:${port}`, secret };
+}
+
+/**
+ * Starts the server. When a newer Albarque has changed the database, asks
+ * first: quit (the default), or open it anyway.
+ * @param {string} encryptionKey
+ */
+async function startServerOrAsk(encryptionKey) {
+  try {
+    return await startServer(encryptionKey);
+  } catch (error) {
+    if (/** @type {{ code?: unknown }} */ (error)?.code !== "newer-data") throw error;
+    await stopFailedServer();
+    const { response } = await dialog.showMessageBox({
+      type: "warning",
+      title: "Albarque",
+      message: "This data was last opened by a newer version of Albarque",
+      detail:
+        `A newer build, such as a preview or development build, changed your mail database in ways Albarque ${app.getVersion()} doesn't know. ` +
+        "Opening it anyway may show errors, or undo some of what the newer version saved.\n\n" +
+        "The safest choice is to quit and open the newer version, or wait until this one updates. " +
+        "Before changing the database, the newer version kept a copy in the database-backups folder inside your Albarque data folder.",
+      buttons: ["Quit", "Open anyway"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    });
+    if (response !== 1) {
+      // Nothing to report: the user chose to quit.
+      void quitAfterStopping(0);
+      return new Promise(() => {});
+    }
+    return startServer(encryptionKey, { allowNewerData: true });
+  }
+}
+
+/** A server that failed to start may still be running; end it before the next try. */
+async function stopFailedServer() {
+  const child = serverProcess;
+  serverProcess = null;
+  if (!child) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 5_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    });
+    if (!child.kill()) {
+      clearTimeout(timer);
+      resolve(undefined);
+    }
+  });
 }
 
 /** @param {string} origin */
@@ -314,10 +390,10 @@ async function start() {
   // safeStorage works only once the app is ready.
   const masterKey = await loadMasterKey(dataDir, safeStorage);
   keyProtectionLevel = masterKey.protection;
-  const { origin, secret } = await startServer(masterKey.key);
+  const { origin, secret } = await startServerOrAsk(masterKey.key);
   appOrigin = origin;
   lockDownContents(origin);
-  startUpdater();
+  await startUpdater();
   registerSettingsBridge();
   createTray();
   await session.defaultSession.cookies.set({

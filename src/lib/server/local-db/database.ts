@@ -3,7 +3,7 @@
  * data directory. Opening it applies any migrations in `db/migrations` that have not
  * run yet, in file-name order.
  */
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -26,7 +26,83 @@ export type OpenLocalDatabaseOptions = {
   dataDir?: string;
   /** Folder of `NNNN_name.sql` migrations. Defaults to `db/migrations` in the app folder. */
   migrationsDir?: string;
+  /**
+   * Where to copy the database before migrations change it. Each copy is a
+   * plain folder: to go back, quit Albarque and put it in place of `database`.
+   * Only an existing database on disk is copied, never a new one.
+   */
+  backupDir?: string;
+  /** Open a database that a newer Albarque has migrated past this one. */
+  allowNewerSchema?: boolean;
 };
+
+/** Backups kept in `backupDir`; older ones are removed after a new one is made. */
+export const KEPT_BACKUPS = 3;
+
+/**
+ * A newer Albarque (such as a preview or development build) changed this
+ * database in ways this version doesn't know. Thrown before anything is
+ * written. `code` survives bundling, where `instanceof` may not.
+ */
+export class NewerDatabaseError extends Error {
+  readonly code = "ALBARQUE_NEWER_DATABASE";
+  constructor(readonly unknownMigrations: string[]) {
+    super(
+      `This data was last opened by a newer version of Albarque. It has changes this version doesn't know (${unknownMigrations.join(", ")}). ` +
+        "Open it with the newer version, or wait for this one to update."
+    );
+    this.name = "NewerDatabaseError";
+  }
+}
+
+async function migrationFiles(migrationsDir: string) {
+  return (await readdir(migrationsDir)).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
+}
+
+async function appliedMigrations(pg: Pick<PGlite, "query">) {
+  const { rows } = await pg.query<{ ok: boolean }>("select to_regclass('albarque_meta.migrations') is not null as ok");
+  if (!rows[0]?.ok) return [];
+  return (await pg.query<{ name: string }>("select name from albarque_meta.migrations")).rows.map((r) => r.name);
+}
+
+/**
+ * Compare what the database has run with what this version ships.
+ * `unknown`: migrations only a newer version has. `pending`: ours not yet run.
+ */
+export async function migrationStatus(pg: Pick<PGlite, "query">, migrationsDir: string) {
+  const files = await migrationFiles(migrationsDir);
+  const applied = await appliedMigrations(pg);
+  const shipped = new Set(files);
+  const ran = new Set(applied);
+  return {
+    applied,
+    unknown: applied.filter((name) => !shipped.has(name)).sort(),
+    pending: files.filter((name) => !ran.has(name))
+  };
+}
+
+/**
+ * Copy a closed database folder into `backupDir`, then keep only the newest
+ * KEPT_BACKUPS copies. A failed copy is removed and the error thrown, so the
+ * migration that needed it does not run.
+ */
+export async function backupDatabase(dataDir: string, backupDir: string, label: string, now = new Date()) {
+  await mkdir(backupDir, { recursive: true });
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const target = path.join(backupDir, `${stamp}-before-${label.replace(/[^A-Za-z0-9_-]/g, "_")}`);
+  try {
+    await cp(dataDir, target, { recursive: true, errorOnExist: true, force: false });
+  } catch (error) {
+    await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    throw new Error(`Albarque could not back up its database before updating it, so it left it unchanged: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+  // Names start with the time, so name order is age order.
+  const backups = (await readdir(backupDir, { withFileTypes: true })).filter((e) => e.isDirectory() && /^\d{8}T\d{6}Z-before-/.test(e.name)).map((e) => e.name).sort();
+  for (const old of backups.slice(0, Math.max(0, backups.length - KEPT_BACKUPS))) {
+    await rm(path.join(backupDir, old), { recursive: true, force: true }).catch(() => undefined);
+  }
+  return target;
+}
 
 export function defaultMigrationsDir() {
   return process.env.ALBARQUE_MIGRATIONS_DIR ?? path.join(process.env.ALBARQUE_APP_DIR || process.cwd(), "db", "migrations");
@@ -43,7 +119,7 @@ export async function applyMigrations(pg: PGlite, migrationsDir: string) {
     );
   `);
   const applied = new Set((await pg.query<{ name: string }>("select name from albarque_meta.migrations")).rows.map((r) => r.name));
-  const files = (await readdir(migrationsDir)).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
+  const files = await migrationFiles(migrationsDir);
   const ran: string[] = [];
   for (const file of files) {
     if (applied.has(file)) continue;
@@ -67,11 +143,22 @@ export async function applyMigrations(pg: PGlite, migrationsDir: string) {
 export async function openLocalDatabase(options: OpenLocalDatabaseOptions = {}): Promise<LocalDatabase> {
   // PGlite creates its own folder but not missing parents, as on a first launch.
   if (options.dataDir) await mkdir(options.dataDir, { recursive: true });
-  const pg = await PGlite.create({
-    dataDir: options.dataDir,
-    extensions: { pg_trgm, pgcrypto, vector }
-  });
-  await applyMigrations(pg, options.migrationsDir ?? defaultMigrationsDir());
+  const create = () => PGlite.create({ dataDir: options.dataDir, extensions: { pg_trgm, pgcrypto, vector } });
+  const migrationsDir = options.migrationsDir ?? defaultMigrationsDir();
+  let pg = await create();
+  const status = await migrationStatus(pg, migrationsDir);
+  if (status.unknown.length && !options.allowNewerSchema) {
+    await pg.close();
+    throw new NewerDatabaseError(status.unknown);
+  }
+  if (options.dataDir && options.backupDir && status.pending.length && status.applied.length) {
+    // Copy the files only while no one has them open.
+    await pg.close();
+    const backup = await backupDatabase(options.dataDir, options.backupDir, status.pending[0].replace(/\.sql$/, ""));
+    console.log(`[database] backed up to ${backup} before ${status.pending.length} migration(s)`);
+    pg = await create();
+  }
+  await applyMigrations(pg, migrationsDir);
   await pg.exec(SESSION_DEFAULTS);
   await ensureLocalUser(pg);
 
@@ -112,7 +199,14 @@ export async function ensureLocalUser(db: Pick<PGlite, "query">) {
   );
 }
 
-type LocalDatabaseGlobal =typeof globalThis & { __albarqueLocalDatabase?: Promise<LocalDatabase> };
+type LocalDatabaseGlobal = typeof globalThis & {
+  __albarqueLocalDatabase?: Promise<LocalDatabase>;
+  /**
+   * Why the last open failed. The desktop app server reads it at startup
+   * (desktop/app-server.mjs): in production Next.js only logs a failed startup hook.
+   */
+  __albarqueLocalDatabaseError?: unknown;
+};
 
 /** The database folder inside the user's data directory. */
 export function localDatabaseDir(dataDir = process.env.ALBARQUE_DATA_DIR) {
@@ -120,11 +214,24 @@ export function localDatabaseDir(dataDir = process.env.ALBARQUE_DATA_DIR) {
   return path.join(dataDir, "database");
 }
 
+/** Copies of the database made before migrations, next to it. */
+export function localDatabaseBackupDir(dataDir = process.env.ALBARQUE_DATA_DIR) {
+  if (!dataDir) throw new Error("ALBARQUE_DATA_DIR is not set; the local database needs a data folder.");
+  return path.join(dataDir, "database-backups");
+}
+
 /** One database per process, shared across requests (and across Next.js hot reloads). */
 export function getLocalDatabase(): Promise<LocalDatabase> {
   const store = globalThis as LocalDatabaseGlobal;
-  store.__albarqueLocalDatabase ??= openLocalDatabase({ dataDir: localDatabaseDir() }).catch((error) => {
+  if (!store.__albarqueLocalDatabase) store.__albarqueLocalDatabaseError = undefined;
+  store.__albarqueLocalDatabase ??= openLocalDatabase({
+    dataDir: localDatabaseDir(),
+    backupDir: localDatabaseBackupDir(),
+    // Set by the desktop app when the user chose "Open anyway" (desktop/main.mjs).
+    allowNewerSchema: process.env.ALBARQUE_ALLOW_NEWER_DATA === "1"
+  }).catch((error) => {
     store.__albarqueLocalDatabase = undefined;
+    store.__albarqueLocalDatabaseError = error;
     throw error;
   });
   return store.__albarqueLocalDatabase;
