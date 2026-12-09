@@ -46,6 +46,7 @@ export type {
   EmailTriageRuleMatchType,
   EmailTriageRuleAction,
   EmailTriageRuleTarget,
+  ExcludableMailStatus,
   EmailTriageRuleCondition,
   EmailTriageRuleConditionGroup,
   EmailTriageRuleSet,

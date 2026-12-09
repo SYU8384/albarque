@@ -3633,6 +3633,7 @@ h3 {
 .om-card-more-menu .om-card-menu-list .om-email-card-action {
   white-space: normal;
   overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .om-card-menu-list .om-email-card-action {
@@ -10313,6 +10314,7 @@ h3 {
 .om-segmented { display:inline-flex; padding:3px; border:1px solid var(--border); border-radius:9px; background:var(--surface-muted); }
 .om-segmented button { border:0; border-radius:6px; padding:7px 12px; background:transparent; color:var(--muted); cursor:pointer; }
 .om-segmented button[aria-pressed="true"] { background:var(--surface); color:var(--foreground); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+.om-rule-mode { justify-self:start; width:fit-content; max-width:100%; margin-block-end:4px; }
 .om-inline-filter { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
 .om-inline-filter select,.om-rule-sheet select,.om-rule-sheet input,.om-rule-sheet textarea { border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--foreground); padding:9px 10px; }
 .om-rule-list { display:grid; gap:9px; }

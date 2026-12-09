@@ -35,6 +35,7 @@ import { EmailTriageConflictError } from "./email-triage-types";
 import { ensureDefaultEmailLabels, getEmailLabelIdsForSlugs } from "./email-triage-label-store";
 import { legacyToTriageV2 } from "./email-triage-classification";
 import { asRecord, normalizeLockedFields, uniqueStringArray } from "./email-triage-message";
+import { mailStatusExclusionPlacement } from "@/lib/mail-status-exclusions";
 import {
   evaluatePersonalTriageRules,
   messageWithUserRuleClaims,
@@ -135,8 +136,10 @@ export async function settleEmailTriage(input: {
   const organizationRule = organization?.matched ? organization : undefined;
 
   // Before evidence-based triage, any Personal rule match settled the message.
+  // "Never put in" rules never settle on their own: classification still runs
+  // and they shape its result below.
   const rulesSettle = Boolean(
-    (personalRule && (personalRule.routesMail || !evidenceTriageMode())) ||
+    (personalRule && (personalRule.routesMail || (!evidenceTriageMode() && !personalRule.onlyExclusions))) ||
     (organizationRule && !organizationRule.priorityOnly),
   );
 
@@ -159,11 +162,16 @@ export async function settleEmailTriage(input: {
     return { message: stored, settledBy: "unchanged", ...outcome };
   }
 
+  const excluded = personalRule ? await applyRuleExclusions(userId, stored, personalRule, candidate, db) : undefined;
   const decision: Record<string, unknown> = candidate
-    ? { ...await normalizeEmailTriagePatch(userId, candidate.patch, db), respectPersonalClaims: true }
+    ? { ...await normalizeEmailTriagePatch(userId, excluded?.candidate?.patch ?? candidate.patch, db), respectPersonalClaims: true }
     : {};
   if (candidate?.copy) decision.copy = candidate.copy;
-  if (personalRule) decision.personalRule = personalRule.placement;
+  if (personalRule) decision.personalRule = excluded?.placement ?? personalRule.placement;
+  if (excluded?.statusNote !== undefined) {
+    const copy = (decision.copy ?? {}) as EmailTriageCopy;
+    decision.copy = { ...copy, evidence: { ...copy.evidence, ruleExclusion: excluded.statusNote } };
+  }
   if (organizationRule) {
     decision.organizationRule = {
       scope: organizationRule.scope, ruleIds: organizationRule.ruleIds, queue: organizationRule.queue,
@@ -276,6 +284,66 @@ async function loadMessage(userId: string, messageId: string, db: SupabaseLike) 
     .single();
   if (error || !data) throw new Error(error?.message ?? "Email message not found.");
   return data as EmailMessageTriageRow;
+}
+
+/**
+ * Applies "never put in" rules to a settlement. Status exclusions move the
+ * message to the nearest allowed status when the classifier (AI or the no-AI
+ * fallback) or its stored placement would leave it in an excluded one; the move
+ * rides on the Personal-rule layer, so it wins over classification but not over
+ * a field the User locked, and it claims nothing, so the next triage chooses
+ * again. Category exclusions drop the category from the classifier's labels and
+ * take it off where it was applied automatically; the User's own labels stay.
+ */
+async function applyRuleExclusions(
+  userId: string,
+  stored: EmailMessageTriageRow,
+  personalRule: PersonalTriageRuleMatch,
+  candidate: EmailTriageCandidate | undefined,
+  db: SupabaseLike,
+) {
+  const { views, labelIds } = personalRule.exclusions;
+  let nextCandidate = candidate;
+  if (labelIds.length) {
+    const blocked = new Set(labelIds);
+    if (candidate) {
+      const keep = (ids?: string[]) => ids?.filter((id) => !blocked.has(id));
+      nextCandidate = {
+        ...candidate,
+        patch: {
+          ...candidate.patch,
+          ...(candidate.patch.addLabelIds ? { addLabelIds: keep(candidate.patch.addLabelIds) } : {}),
+          ...(candidate.patch.suggestLabelIds ? { suggestLabelIds: keep(candidate.patch.suggestLabelIds) } : {}),
+        },
+      };
+    }
+    if (!normalizeLockedFields(stored.triage_user_locked_fields).includes("labels")) {
+      const { error } = await db.from("email_message_labels").delete()
+        .eq("user_id", userId).eq("message_id", stored.id)
+        .in("label_id", labelIds).neq("source", "user");
+      if (error) throw new Error(error.message);
+    }
+  }
+
+  const hadNote = Boolean(asRecord(stored.triage_decision_evidence).ruleExclusion);
+  if (!views.length) return { candidate: nextCandidate, ...(hadNote ? { statusNote: null } : {}) };
+  const locked = normalizeLockedFields(stored.triage_user_locked_fields);
+  const userPlaced = locked.includes("queue") || locked.includes("disposition");
+  const moved = userPlaced ? undefined : mailStatusExclusionPlacement({
+    stored: { queue: stored.triage_queue, disposition: stored.triage_disposition },
+    proposed: { queue: candidate?.patch.queue, disposition: candidate?.patch.disposition },
+    excluded: views,
+  });
+  if (!moved) return { candidate: nextCandidate, ...(hadNote ? { statusNote: null } : {}) };
+  return {
+    candidate: nextCandidate,
+    placement: {
+      ...personalRule.placement,
+      queue: moved.queue,
+      disposition: moved.disposition,
+    },
+    statusNote: { from: moved.from, to: moved.to },
+  };
 }
 
 /** The stored row as it will stand once the matched rules apply, for the classifier to read. */

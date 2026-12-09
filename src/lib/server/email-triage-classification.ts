@@ -25,6 +25,7 @@ import type {
   EmailTriageSource,
   EmailTriageV2,
   InboundEmailEvent,
+  MailStatus,
 } from "@/lib/types";
 import type {
   EmailRelevanceInput,
@@ -1084,10 +1085,19 @@ export function buildEmailTriageFromRow(
     policyGuardReason: readPolicyGuardReason(row.triage_decision_evidence),
     // Rows written before migration 0019 hold the note in their reason instead.
     ...(asRecord(row.triage_decision_evidence).trashGuard === true ? { trashGuarded: true as const } : {}),
+    ...readRuleExclusion(row.triage_decision_evidence),
     userLockedFields: normalizeLockedFields(row.triage_user_locked_fields),
     version: row.triage_version ?? 1,
     updatedAt: row.triage_updated_at ?? undefined,
   };
+}
+
+function readRuleExclusion(evidence: unknown): { ruleExcluded?: { from: MailStatus; to: MailStatus } } {
+  const note = asRecord(asRecord(evidence).ruleExclusion);
+  const statuses = new Set(["suggestions", "important", "waiting", "fyi", "done"]);
+  return typeof note.from === "string" && typeof note.to === "string" && statuses.has(note.from) && statuses.has(note.to)
+    ? { ruleExcluded: { from: note.from as MailStatus, to: note.to as MailStatus } }
+    : {};
 }
 
 function emailReviewState(row: EmailMessageTriageRow): NonNullable<EmailTriageV2["reviewState"]> {

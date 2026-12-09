@@ -12,9 +12,18 @@ export function hasSemanticRuleGroups(groups: EmailTriageRuleConditionGroup[]) {
 }
 
 export function assertSemanticRuleTarget(groups: EmailTriageRuleConditionGroup[], target: EmailTriageRuleTarget) {
+  // "Never put in" rules only keep mail out, so meaning can decide them for any status or category.
+  if (target.kind === "exclude_workflow" || target.kind === "exclude_category") return;
   if (hasSemanticRuleGroups(groups) && (target.kind !== "workflow" || !["suggestions", "important", "waiting", "fyi"].includes(target.view))) {
     throw new Error("Meaning matches supports only Suggestions, Important, Waiting, and FYI destinations.");
   }
+}
+
+/** What the meaning evaluator is told the rule does. Exclusions only ask whether the mail matches. */
+function semanticPolicyTarget(target: EmailTriageRuleTarget): CompiledMailPolicyV2["target"] | undefined {
+  if (target.kind === "workflow") return target;
+  if (target.kind === "exclude_workflow" || target.kind === "exclude_category") return { kind: "base_triage", id: target.kind };
+  return undefined;
 }
 
 /** Hard gates run before inference. All eligible meanings are evaluated in one cached, metered bundle. */
@@ -33,8 +42,8 @@ export async function matchingSemanticRuleGroups(
       const id = `${rule.id}:${index}`;
       if (!meaning.length) { matched.add(id); continue; }
       assertSemanticRuleTarget([group], rule.target);
-      const target = rule.target;
-      if (target.kind !== "workflow") continue;
+      const target = semanticPolicyTarget(rule.target);
+      if (!target) continue;
       const definitionHash = createHash("sha256").update(JSON.stringify({ group, target })).digest("hex");
       policies.push({ id, version: 1, policy: {
         version: 2, definitionHash, target,
