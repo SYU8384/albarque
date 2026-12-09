@@ -158,16 +158,16 @@ it("saves a model for some tasks under Advanced and names a task whose model fai
   fireEvent.click(screen.getByText("Model for each task"));
   expect(screen.getByText("All tasks use the model above")).toBeInTheDocument();
   expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above · gpt-6-luna");
-  fireEvent.change(screen.getByLabelText("Chat with the manager"), { target: { value: "gpt-6.2-sol" } });
+  fireEvent.change(screen.getByLabelText("Chat with Alba"), { target: { value: "gpt-6.2-sol" } });
   expect(screen.getByText("1 task uses its own model")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with the manager: Could not reach the provider/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with Alba: Could not reach the provider/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
   expect(JSON.parse(String(put[1]!.body)).taskModels).toEqual({ manager: "gpt-6.2-sol" });
   reply = json(200, saved({ taskModels: { manager: "gpt-6.2-sol" } }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
-  await screen.findByText(/Some tasks use their own model: Chat with the manager gpt-6.2-sol/);
+  await screen.findByText(/Some tasks use their own model: Chat with Alba gpt-6.2-sol/);
 });
 
 it("opens Advanced when tasks already have their own model", async () => {
