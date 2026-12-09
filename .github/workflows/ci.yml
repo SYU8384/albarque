@@ -45,7 +45,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Check the public OAuth template
-        run: node -e "const c=require('./desktop/oauth-clients.json'); if(Object.values(c).some(p=>Object.values(p).some(Boolean))) process.exit(1)"
+        run: |
+          node <<'NODE'
+          const { "//": comment, ...providers } = require("./desktop/oauth-clients.json");
+          const blank = { google: { clientId: "", clientSecret: "" }, microsoft: { clientId: "" } };
+          if (!require("node:util").isDeepStrictEqual(providers, blank)) {
+            console.error("Keep the public OAuth registration template blank.");
+            process.exitCode = 1;
+          }
+          NODE
       - run: npm ci
       # Route types come from the build; a fresh checkout has to generate them.
       - name: Type check
