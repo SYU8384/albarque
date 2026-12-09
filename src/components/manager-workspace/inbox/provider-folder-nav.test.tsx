@@ -29,7 +29,8 @@ describe("ProviderFolderNav", () => {
     const onPick = vi.fn();
     const { rerender } = renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={onPick} />, { locale: "en" });
     expect(await screen.findByRole("button", { name: "Receipts" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "me@work.example" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Mail folders · me@work.example" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Gmail labels · me@gmail.example" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(onPick).toHaveBeenLastCalledWith(FOLDER_A);
     rerender(<ProviderFolderNav activeFolderId={FOLDER_A} onPick={onPick} />);
@@ -57,6 +58,40 @@ describe("ProviderFolderNav", () => {
     expect(screen.getByRole("button", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Projects/Clients" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Hidden/ })).toBeNull();
+  });
+
+  it("hides every folder at once and shows them again", async () => {
+    serve(folders);
+    renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={vi.fn()} />, { locale: "en" });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Hide all mail folders" }))[0]!);
+    expect(screen.queryByRole("button", { name: "Projects" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show mail folders (3)" }));
+    expect(screen.getByRole("button", { name: "Projects" })).toBeInTheDocument();
+  });
+
+  it("deletes a Gmail label only after a warning that names Gmail", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "DELETE"
+      ? Response.json({ deleted: { id: LABEL, name: "Receipts" }, removed: 1 })
+      : Response.json({ folders: [{ ...folders[2], provider: "gmail" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={vi.fn()} />, { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Receipts" }));
+    expect(screen.getByRole("dialog", { name: "Delete the label “Receipts” in Gmail?" })).toHaveTextContent("Your mail stays in Gmail");
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining(LABEL), expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Delete in Gmail" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`/api/email/folders/${LABEL}`, { method: "DELETE" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the dialog open with the mailbox's reason when the delete is refused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => init?.method === "DELETE"
+      ? Response.json({ error: "Move the mail and subfolders out of this folder first." }, { status: 409 })
+      : Response.json({ folders: [folders[0]] })));
+    renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={vi.fn()} />, { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete on server" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Move the mail and subfolders out");
+    expect(screen.getByRole("button", { name: "Projects" })).toBeInTheDocument();
   });
 
   it("keeps the open folder listed even when it is hidden", async () => {

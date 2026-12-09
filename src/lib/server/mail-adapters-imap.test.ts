@@ -225,3 +225,25 @@ describe("From header", () => {
     expect(fromHeader("a@example.com")).toBe("a@example.com");
   });
 });
+
+describe("IMAP folder delete", () => {
+  it("deletes an empty folder without subfolders", async () => {
+    const client = Object.assign(fakeClient({ uids: [], folders: [{ path: "INBOX", name: "INBOX" }, { path: "Old", name: "Old" }] }), {
+      status: vi.fn(async () => ({ path: "Old", messages: 0 })), mailboxDelete: vi.fn(),
+    });
+    imap.client = client;
+    const adapter = await createMailAdapter(account);
+    await adapter.deleteFolder!({ id: "Old", name: "Old", role: "custom" });
+    expect(client.mailboxDelete).toHaveBeenCalledWith("Old");
+  });
+
+  it("refuses a folder that still holds mail, since IMAP would delete the mail for good", async () => {
+    const client = Object.assign(fakeClient({ uids: [] }), {
+      status: vi.fn(async () => ({ path: "Old", messages: 4 })), mailboxDelete: vi.fn(),
+    });
+    imap.client = client;
+    const adapter = await createMailAdapter(account);
+    await expect(adapter.deleteFolder!({ id: "Old", name: "Old", role: "custom" })).rejects.toMatchObject({ status: 409 });
+    expect(client.mailboxDelete).not.toHaveBeenCalled();
+  });
+});

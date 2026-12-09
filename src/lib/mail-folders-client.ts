@@ -8,6 +8,8 @@ import { startVisiblePolling } from "./visible-polling";
 /** One of the provider's own folders (IMAP, Outlook) or a Gmail label. */
 export type MailFolderSummary = {
   id: string; accountId: string; accountEmail: string; name: string; role: string;
+  /** The account's provider ("gmail", "outlook", or an IMAP one), to name the list by its source. */
+  provider?: string;
   /** Place in the mailbox's tree, parts joined by "/". */
   path?: string;
   /** Unread mail filed there. */
@@ -85,6 +87,26 @@ export async function moveMessagesToFolder(folderId: string, messageIds: string[
   // Unread counts change with the move.
   if (outcome.ok) void refreshMailFolders();
   return outcome;
+}
+
+/**
+ * Deletes one of the user's own folders or labels in the mailbox itself (Gmail drops the label,
+ * Outlook moves the folder to Deleted Items, IMAP deletes an empty folder), then reloads the list.
+ */
+export async function deleteMailFolder(folderId: string): Promise<Outcome<{ deleted: { id: string; name: string }; removed: number }>> {
+  const outcome = await requestOutcome<{ deleted: { id: string; name: string }; removed: number }>(`/api/email/folders/${encodeURIComponent(folderId)}`, { method: "DELETE" });
+  if (outcome.ok) {
+    // Drop it at once; the reload confirms.
+    if (folders) publish(folders.filter(folder => folder.id !== folderId));
+    void refreshMailFolders();
+  }
+  return outcome;
+}
+
+/** Which list a folder belongs to: Gmail labels, Outlook folders, or another mailbox's folders. */
+export function folderSource(folder: Pick<MailFolderSummary, "provider" | "role">): "gmail" | "outlook" | "other" {
+  if (folder.provider === "gmail" || folder.role === "label") return "gmail";
+  return folder.provider === "outlook" ? "outlook" : "other";
 }
 
 /** The folder's place in its account's tree, for lists that show every folder at once. */

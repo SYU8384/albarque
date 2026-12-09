@@ -138,7 +138,10 @@ export function setFolderHidden(folderId: string, hidden: boolean) {
   for (const listener of hiddenFolderListeners) listener();
 }
 
-/** The ids of the folders hidden from the sidebar. */
+/** Marks every mailbox folder hidden at once ("Hide all mail folders"). */
+export const ALL_FOLDERS_HIDDEN = "*";
+
+/** The ids of the folders hidden from the sidebar; ALL_FOLDERS_HIDDEN when the whole list is. */
 export function useHiddenFolders(): ReadonlySet<string> {
   const value = useSyncExternalStore(listener => {
     hiddenFolderListeners.add(listener);

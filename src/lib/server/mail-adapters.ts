@@ -114,6 +114,11 @@ export interface MailAdapter {
   /** Moves a message into one of the user's own folders (Gmail: adds the label and leaves the Inbox). */
   /** Returns the message's id in the destination when the mailbox gives it a new one and says which. */
   moveToFolder?(source: MailFolder, id: string, destination: MailFolder): Promise<string | void>;
+  /**
+   * Deletes one of the user's own folders or labels in the mailbox. Gmail drops the label from its
+   * mail; Outlook moves the folder, with its mail, to Deleted Items; IMAP deletes only empty folders.
+   */
+  deleteFolder?(folder: MailFolder): Promise<void>;
   batchReadState?(ids: string[], action: "read" | "unread"): Promise<void>;
   confirmSent?(id: string): Promise<boolean>;
   /**
@@ -749,6 +754,15 @@ class ImapAdapter implements MailAdapter {
       lock.release();
     }
   }
+  async deleteFolder(folder: MailFolder) {
+    const client = await this.connected();
+    // IMAP deletes a folder's mail with it, for good, so only an empty folder without subfolders goes.
+    const status = await client.status(folder.id, { messages: true });
+    const children = (await client.list()).some(other => other.parentPath === folder.id);
+    if (!status || (status.messages ?? 0) > 0 || children)
+      throw new MailAccountError("Move the mail and subfolders out of this folder first. On this mailbox, deleting a folder deletes its mail for good.", 409);
+    await client.mailboxDelete(folder.id);
+  }
   async moveToFolder(source: MailFolder, id: string, destination: MailFolder) {
     if (destination.id === source.id) return;
     const client = await this.connected();
@@ -1151,6 +1165,11 @@ export class GraphAdapter implements MailAdapter {
         body: JSON.stringify({ destinationId: graphMoveDestination(action) }),
       });
   }
+  async deleteFolder(folder: MailFolder) {
+    if (this.readOnly) throw new MailAccountError("This account is read only. Reconnect it to change folders.", 409);
+    // Outlook keeps a deleted folder, with its mail and subfolders, in Deleted Items.
+    await api(this.token, `https://graph.microsoft.com/v1.0/me/mailFolders/${encodeURIComponent(folder.id)}`, { method: "DELETE" });
+  }
   async moveToFolder(_source: MailFolder, id: string, destination: MailFolder) {
     // Outlook gives a moved message a new id and returns it.
     const moved = await (await api(this.token, `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(id)}/move`, {
@@ -1485,6 +1504,10 @@ class GmailAdapter implements MailAdapter {
     });
   }
 
+  async deleteFolder(folder: MailFolder) {
+    // Gmail removes the label from its mail; the mail itself stays in All Mail.
+    await api(this.token, `https://gmail.googleapis.com/gmail/v1/users/me/labels/${encodeURIComponent(folder.id)}`, { method: "DELETE" });
+  }
   async moveToFolder(_source: MailFolder, id: string, destination: MailFolder) {
     await api(this.token, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`, {
       method: "POST",

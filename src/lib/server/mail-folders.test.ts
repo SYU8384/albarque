@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  moveToFolder: vi.fn(), close: vi.fn(), triage: vi.fn(), release: vi.fn(),
+  moveToFolder: vi.fn(), deleteFolder: vi.fn(), close: vi.fn(), triage: vi.fn(), release: vi.fn(),
   folder: { id: "f-projects", account_id: "acct", provider_id: "Projects", name: "Projects", role: "custom" } as Record<string, string> | null,
   mappings: [] as unknown[],
   directions: [] as Array<{ id: string }>,
@@ -17,9 +17,9 @@ vi.mock("./mail-accounts", async (original) => ({
   claimMailAccount: vi.fn(async () => ({ account: { id: "acct" }, leaseId: "lease" })),
   releaseMailAccount: m.release,
 }));
-vi.mock("./mail-adapters", () => ({ createMailAdapter: vi.fn(async () => ({ moveToFolder: m.moveToFolder, close: m.close })) }));
+vi.mock("./mail-adapters", () => ({ createMailAdapter: vi.fn(async () => ({ moveToFolder: m.moveToFolder, deleteFolder: m.deleteFolder, close: m.close })) }));
 
-import { moveMessagesToFolder } from "./mail-folders";
+import { deleteMailFolder, moveMessagesToFolder } from "./mail-folders";
 
 function db() {
   return {
@@ -102,4 +102,28 @@ it("adds the Gmail label to the stored copy and takes it out of the inbox", asyn
   m.moveToFolder.mockImplementation(async (_source: unknown, id: string) => id);
   await moveMessagesToFolder("owner", ["m1"], "f-label", db());
   expect(m.updates[0].slice(0, 2)).toEqual(["email_provider_messages", { flags: ["UNREAD", "Label_9"] }]);
+});
+
+it("deletes a folder in the mailbox first, then keeps it here as removed", async () => {
+  m.deleteFolder.mockResolvedValue(undefined);
+  await expect(deleteMailFolder("owner", "f-projects", db())).resolves.toEqual({ deleted: { id: "f-projects", name: "Projects" }, removed: 1 });
+  expect(m.deleteFolder).toHaveBeenCalledWith({ id: "Projects", name: "Projects", role: "custom" });
+  expect(m.updates.map(([table, value]) => [table, value])).toEqual([
+    ["email_account_folders", { role: "removed" }],
+    ["email_provider_messages", { removed: true }],
+  ]);
+  expect(m.release).toHaveBeenCalledWith({ id: "acct" }, "lease");
+});
+
+it("changes nothing here when the mailbox refuses the delete", async () => {
+  m.deleteFolder.mockRejectedValueOnce(new Error("NO folder not empty"));
+  await expect(deleteMailFolder("owner", "f-projects", db())).rejects.toThrow("not empty");
+  expect(m.updates).toEqual([]);
+  expect(m.release).toHaveBeenCalled();
+});
+
+it("refuses to delete the mailbox's own folders, such as Archive", async () => {
+  m.folder = { id: "f-archive", account_id: "acct", provider_id: "Archive", name: "Archive", role: "archive" };
+  await expect(deleteMailFolder("owner", "f-archive", db())).rejects.toMatchObject({ status: 404 });
+  expect(m.deleteFolder).not.toHaveBeenCalled();
 });

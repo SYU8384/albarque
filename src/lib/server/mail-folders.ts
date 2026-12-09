@@ -13,6 +13,8 @@ export type MailFolderSummary = {
   id: string;
   accountId: string;
   accountEmail: string;
+  /** The account's provider, so the list can say "Gmail labels" or "Outlook folders". */
+  provider: string;
   name: string;
   /** Place in the mailbox's tree, parts joined by "/". */
   path: string;
@@ -23,10 +25,12 @@ export type MailFolderSummary = {
 
 /** The provider's own folders (IMAP, Outlook) and labels (Gmail) of the user's enabled accounts. */
 export async function listMailFolders(userId: string, db: Db = createSupabaseAdmin()): Promise<MailFolderSummary[]> {
-  const accounts = await db.from("email_accounts").select("id,email")
+  const accounts = await db.from("email_accounts").select("id,email,provider")
     .eq("user_id", userId).eq("enabled", true).neq("transport", "legacy_smtp").order("created_at");
   if (accounts.error) throw new Error("Unable to list email accounts.");
-  const emails = new Map(((accounts.data ?? []) as Array<{ id: string; email: string }>).map(a => [a.id, a.email]));
+  const rows = (accounts.data ?? []) as Array<{ id: string; email: string; provider?: string | null }>;
+  const emails = new Map(rows.map(a => [a.id, a.email]));
+  const providers = new Map(rows.map(a => [a.id, a.provider ?? "imap"]));
   if (!emails.size) return [];
   const [folders, unread] = await Promise.all([
     db.from("email_account_folders").select("id,account_id,name,path,role")
@@ -38,7 +42,7 @@ export async function listMailFolders(userId: string, db: Db = createSupabaseAdm
   const unreadRows = ((unread && !unread.error ? unread.data : null) ?? []) as Array<{ folder_id: string; unread: number }>;
   const counts = new Map<string, number>(unreadRows.map(row => [row.folder_id, Number(row.unread) || 0]));
   return ((folders.data ?? []) as Array<{ id: string; account_id: string; name: string; path: string | null; role: string }>)
-    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", name: f.name, path: f.path || f.name, role: f.role, unread: counts.get(f.id) ?? 0 }))
+    .map(f => ({ id: f.id, accountId: f.account_id, accountEmail: emails.get(f.account_id) ?? "", provider: providers.get(f.account_id) ?? "imap", name: f.name, path: f.path || f.name, role: f.role, unread: counts.get(f.id) ?? 0 }))
     .sort((a, b) => a.accountEmail.localeCompare(b.accountEmail) || a.path.localeCompare(b.path));
 }
 
@@ -154,4 +158,59 @@ export async function moveMessagesToFolder(userId: string, messageIds: string[],
   }
   await fileMovedMessages(userId, moved, folder.name, db);
   return { moved: moved.length, skipped: ids.length - moved.length, folder: { id: folder.id, name: folder.name } };
+}
+
+/** Folders the user may delete: their own folders and labels, not the mailbox's Archive. */
+const DELETABLE_FOLDER_ROLES = ["custom", "label"];
+
+/**
+ * Deletes one of the user's own folders or labels in the mailbox, then forgets it here (and, for
+ * Outlook, the subfolders that went with it). The mailbox goes first: if it refuses, nothing changes
+ * here. Mail filed there is not deleted here; the next sync finds it wherever the mailbox kept it.
+ */
+export async function deleteMailFolder(userId: string, folderId: string, db: Db = createSupabaseAdmin()) {
+  const target = await db.from("email_account_folders").select("id,account_id,provider_id,name,path,role")
+    .eq("user_id", userId).eq("id", folderId).maybeSingle();
+  if (target.error) throw new Error("Unable to load the folder.");
+  const folder = target.data as { id: string; account_id: string; provider_id: string; name: string; path: string | null; role: string } | null;
+  if (!folder || !DELETABLE_FOLDER_ROLES.includes(folder.role))
+    throw new MailAccountError("Only your own folders and labels can be deleted.", 404);
+  const account = await loadMailAccount(userId, folder.account_id);
+  requireMailAccounts(account.provider);
+  let leased: Awaited<ReturnType<typeof claimMailAccount>>;
+  try {
+    leased = await claimMailAccount(userId, account.id);
+  } catch (error) {
+    if (error instanceof MailAccountError && error.code === "MAIL_ACCOUNT_LEASE_UNAVAILABLE")
+      throw new MailAccountError("This account is syncing. Try again in a moment.", 409);
+    throw error;
+  }
+  let adapter: Awaited<ReturnType<typeof createMailAdapter>> | undefined;
+  try {
+    adapter = await createMailAdapter(leased.account);
+    if (!adapter.deleteFolder) throw new MailAccountError("This mailbox can't delete folders.", 409);
+    try {
+      await adapter.deleteFolder({ id: folder.provider_id, name: folder.name, role: folder.role });
+    } catch (error) {
+      // Already gone in the mailbox: forget it here too.
+      if (!(error instanceof MailAccountError && error.status === 404)) throw error;
+    }
+  } finally {
+    try { await adapter?.close(); } finally { await releaseMailAccount(leased.account, leased.leaseId); }
+  }
+  // Outlook deletes subfolders with their parent; Gmail labels and IMAP folders go one at a time.
+  const path = folder.path || folder.name;
+  let ids = [folder.id];
+  if (account.transport === "graph") {
+    const all = await db.from("email_account_folders").select("id,path").eq("user_id", userId).eq("account_id", folder.account_id);
+    if (!all.error) ids = [folder.id, ...((all.data ?? []) as Array<{ id: string; path: string | null }>)
+      .filter(row => row.path?.startsWith(`${path}/`)).map(row => row.id)];
+  }
+  // Kept as "removed", as sync does for folders that disappear, so the mail records stay valid.
+  const removed = await db.from("email_account_folders").update({ role: "removed" })
+    .eq("user_id", userId).eq("account_id", folder.account_id).in("id", ids);
+  if (removed.error) throw new Error("The folder was deleted in the mailbox, but Albarque could not update its list. Sync the account.");
+  await db.from("email_provider_messages").update({ removed: true })
+    .eq("user_id", userId).eq("account_id", folder.account_id).in("folder_id", ids);
+  return { deleted: { id: folder.id, name: folder.name }, removed: ids.length };
 }
