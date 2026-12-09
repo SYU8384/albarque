@@ -4,6 +4,7 @@ import type {
   EmailTriageRuleTarget,
   MailStatus
 } from "@/lib/types";
+import { isExcludableMailStatus } from "@/lib/mail-status-exclusions";
 
 const matchTypes = new Set<EmailTriageRuleMatchType>([
   "exact_sender",
@@ -45,6 +46,12 @@ export function parseEmailTriageRuleTarget(value: unknown): EmailTriageRuleTarge
   }
   if (candidate.kind === "protection" && candidate.protection === "never_spam") {
     return { kind: "protection", protection: "never_spam" };
+  }
+  if (candidate.kind === "exclude_workflow" && isExcludableMailStatus(candidate.view)) {
+    return { kind: "exclude_workflow", view: candidate.view };
+  }
+  if (candidate.kind === "exclude_category" && typeof candidate.labelId === "string" && candidate.labelId.trim()) {
+    return { kind: "exclude_category", labelId: candidate.labelId.trim() };
   }
   return undefined;
 }

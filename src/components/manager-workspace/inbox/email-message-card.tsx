@@ -63,15 +63,16 @@ function openReviewRoute() {
  * Opens the rule editor seeded from this email: its mailing list when it has one, else its sender,
  * moving matches to the status the email is in now. Every part stays editable before saving.
  */
-export function emailRuleHref(message: Pick<InboxMessageListItem, "listId" | "normalizedFromEmail" | "fromEmail" | "workflowState">, pathname: string, search: string) {
+export function emailRuleHref(message: Pick<InboxMessageListItem, "listId" | "normalizedFromEmail" | "fromEmail" | "workflowState">, pathname: string, search: string, options: { keepOut?: boolean } = {}) {
   const params = new URLSearchParams(search);
-  for (const key of ["refine", "categoryPicker", "manageView"]) params.delete(key);
+  for (const key of ["refine", "categoryPicker", "manageView", "ruleMode"]) params.delete(key);
   const listId = message.listId?.trim();
   params.set("manage", "categories");
   params.set("manageCategory", `workflow:${message.workflowState}`);
   params.set("manageRule", "new");
   params.set("ruleMatch", listId ? "list_id" : "exact_sender");
   params.set("ruleValue", listId || message.normalizedFromEmail || message.fromEmail);
+  if (options.keepOut) params.set("ruleMode", "keep_out");
   return `${pathname}?${params.toString()}`;
 }
 
@@ -81,6 +82,9 @@ function manualReplyRecipients(message: InboxMessageListItem) {
   if (!address.length) return parsed;
   return [{ ...address[0], displayName: parsed[0]?.displayName || message.sender || undefined }];
 }
+
+/** Statuses the More menu offers a "Don't mark mail like this as …" rule for. */
+const keepOutStatuses = new Set<MailStatus>(["suggestions", "important", "fyi"]);
 
 const statusCommands: Record<MailStatus, EmailMessageCommand> = {
   suggestions: "mark_suggestions",
@@ -369,6 +373,7 @@ export function EmailMessageCard({
   const statusSource = savedStatus ?? (messageDetail?.conversationHeadId ? messageDetail : message);
   const mailStatus = mailStatusFor(getMessageTriage(statusSource));
   const statusReason = mailStatus === "waiting" ? undefined : statusSource.triage?.reason?.trim();
+  const ruleExcluded = statusSource.triage?.ruleExcluded && statusSource.triage.ruleExcluded.to === mailStatus ? statusSource.triage.ruleExcluded : undefined;
   const categoryTriage = getMessageTriage(savedCategories ?? message);
   const isVisibleCategory = (label: EmailLabelSummary) =>
     label.kind === "custom" && label.status === "active" && !label.isHidden;
@@ -1850,6 +1855,13 @@ export function EmailMessageCard({
             className: "om-button om-button-secondary om-email-card-action",
             onSelect: () => navigateClient(emailRuleHref(message, window.location.pathname, window.location.search)),
           }]),
+          // "Never put in": the quickest way to stop similar mail landing in this status again.
+          ...(message.direction === "outgoing" || !keepOutStatuses.has(message.workflowState) ? [] : [{
+            key: "keep-out-rule",
+            label: tInbox("keepOutRuleFromEmail", { status: tInbox(`queues.steps.${message.workflowState}`) }),
+            className: "om-button om-button-secondary om-email-card-action",
+            onSelect: () => navigateClient(emailRuleHref(message, window.location.pathname, window.location.search, { keepOut: true })),
+          }]),
           ...moreSupportActions.map((action) => ({
             key: action.label,
             label: outcomeButtonLabel(action),
@@ -2733,6 +2745,11 @@ export function EmailMessageCard({
                 <p id={`triage-status-reason-${message.id}`} className="om-triage-reason quiet">
                   <strong>{tInbox("classification.statusReason")}</strong>{" "}
                   {statusReason}
+                </p>
+              )}
+              {ruleExcluded && (
+                <p className="om-triage-reason quiet">
+                  {tInbox("classification.ruleExcluded", { from: tInbox(`classification.workflows.${ruleExcluded.from}`), to: tInbox(`classification.workflows.${ruleExcluded.to}`) })}
                 </p>
               )}
               <section className="om-triage-setting om-triage-categories">

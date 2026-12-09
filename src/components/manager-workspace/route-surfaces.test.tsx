@@ -3045,6 +3045,7 @@ describe("InboxRouteSurface", () => {
       "Mute",
       "Start project from email",
       "Make a rule from this email",
+      "Don't mark mail like this as Needs action",
       "Triage details",
       "Mark as spam",
       "Delete",
@@ -6930,6 +6931,7 @@ describe("InboxRouteSurface", () => {
       "Mute",
       "Start project from email",
       "Make a rule from this email",
+      "Don't mark mail like this as For review",
       "Triage details",
       "Mark as spam",
       "Delete",
@@ -7733,6 +7735,7 @@ describe("InboxRouteSurface", () => {
       "Mute",
       "Start project from email",
       "Make a rule from this email",
+      "Don't mark mail like this as Needs action",
       "Triage details",
     ]);
     expect(actionLabelsForSubject("Already sent")).not.toContain("Draft reply");

@@ -2,7 +2,7 @@ import type { EmailTriageRuleConditionGroup, EmailTriageRuleMatchType, EmailTria
 
 type PresentationDraft = { groups: EmailTriageRuleConditionGroup[]; target: EmailTriageRuleTarget; scopeLabelId?: string };
 type Names = { category: string; workflow: string; scope?: string; /** How a stored value reads, such as an account's address for its id. */ displayValue?: (condition: EmailTriageRuleConditionGroup["conditions"][number]) => string };
-type Copy = (key: `rulePlainConditions.${EmailTriageRuleMatchType}` | "rulePlainAll" | "rulePlainAny" | "rulePlainSeparator" | "rulePlainExcept" | "rulePlainAdd" | "rulePlainMove" | "rulePlainIf" | "rulePlainSenderCategory" | "rulePlainScope" | "rulePlainAlsoMove" | "rulePlainKeepWorkflow", values?: Record<string, string>) => string;
+type Copy = (key: `rulePlainConditions.${EmailTriageRuleMatchType}` | "rulePlainAll" | "rulePlainAny" | "rulePlainSeparator" | "rulePlainExcept" | "rulePlainAdd" | "rulePlainMove" | "rulePlainIf" | "rulePlainSenderCategory" | "rulePlainScope" | "rulePlainAlsoMove" | "rulePlainKeepWorkflow" | "rulePlainKeepOut", values?: Record<string, string>) => string;
 
 export function plainRuleDescription(draft: PresentationDraft, names: Names, copy: Copy) {
   const conditionText = (condition: EmailTriageRuleConditionGroup["conditions"][number]) => {
@@ -13,7 +13,10 @@ export function plainRuleDescription(draft: PresentationDraft, names: Names, cop
     ? conditionText(group.conditions[0])
     : copy("rulePlainAll", { conditions: group.conditions.map(conditionText).join(copy("rulePlainSeparator")) }));
   const expression = groups.length === 1 ? groups[0] : copy("rulePlainAny", { groups: groups.map(group => `(${group})`).join(copy("rulePlainSeparator")) });
-  const action = draft.target.kind === "category" ? copy("rulePlainAdd", { category: names.category }) : copy("rulePlainMove", { destination: names.workflow });
+  const action = draft.target.kind === "category" ? copy("rulePlainAdd", { category: names.category })
+    : draft.target.kind === "exclude_workflow" ? copy("rulePlainKeepOut", { destination: names.workflow })
+    : draft.target.kind === "exclude_category" ? copy("rulePlainKeepOut", { destination: names.category })
+    : copy("rulePlainMove", { destination: names.workflow });
   const onlySender = draft.groups.length === 1 && draft.groups[0].conditions.length === 1 && draft.groups[0].conditions[0].matchType === "exact_sender" && !draft.groups[0].conditions[0].negated;
   const sentence = draft.target.kind === "category" && onlySender
     ? copy("rulePlainSenderCategory", { sender: draft.groups[0].conditions[0].matchValue.trim() || "…", category: names.category })
@@ -53,6 +56,8 @@ export function mathematicalRuleDescription(draft: PresentationDraft, names: Nam
   if (names.scope) expression = `inCategory(email, ${literal(names.scope)}) ∧ (${expression})`;
   const actions = draft.target.kind === "category"
     ? [`addCategory(email, ${literal(names.category)})`, ...(draft.target.workflowView ? [`setWorkflow(email, ${literal(names.workflow)})`] : [])]
+    : draft.target.kind === "exclude_workflow" ? [`workflow(email) ≠ ${literal(names.workflow)}`]
+    : draft.target.kind === "exclude_category" ? [`${literal(names.category)} ∉ categories(email)`]
     : [`setWorkflow(email, ${literal(names.workflow)})`];
   return `${expression} ⇒ ${actions.join(" ∧ ")}`;
 }
