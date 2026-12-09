@@ -36,16 +36,16 @@ describe("email workflow controls", () => {
     expect(screen.getByRole("option", { name: "FYI" })).toBeInTheDocument();
   });
   it.each([
-    ["pending", "Initial classification · review pending"], ["delayed", "Review delayed"], ["completed", "Reviewed by Manager"], ["rule", "Matched your rule"], ["organization_rule", "Matched an organization rule"], ["edited", "Edited by you"], ["paused", "Automatic review paused"],
+    ["pending", "Initial classification · review pending"], ["delayed", "Review delayed"], ["completed", "Reviewed by Alba"], ["rule", "Matched your rule"], ["organization_rule", "Matched an organization rule"], ["edited", "Edited by you"], ["paused", "Automatic review paused"],
   ] as const)("shows evidence-backed %s state", (reviewState, label) => {
     renderWithIntl(<EmailClassificationReview triage={{ ...triage, reviewState }} onReanalyze={async () => {}} />);
     expect(screen.getByRole("status")).toHaveTextContent(label);
     expect(screen.queryByText("Deterministic fallback triage.")).not.toBeInTheDocument();
   });
   it.each([
-    ["en", "Only you move mail to Trash, so Manager archived this message instead."],
-    ["ja", "ゴミ箱に移すのはあなただけなので、マネージャーはこのメッセージを代わりにアーカイブしました。"],
-    ["zh-CN", "只有你可以把邮件移到废纸篓，因此 Manager 改为归档了这封邮件。"],
+    ["en", "Only you move mail to Trash, so Alba archived this message instead."],
+    ["ja", "ゴミ箱に移すのはあなただけなので、Albaはこのメッセージを代わりにアーカイブしました。"],
+    ["zh-CN", "只有你可以把邮件移到废纸篓，因此 Alba 改为归档了这封邮件。"],
   ] as const)("says in %s why the Agent's Trash was archived", (locale, note) => {
     renderWithIntl(<EmailClassificationReview triage={{ ...triage, reviewState: "completed", trashGuarded: true }} onReanalyze={async () => {}} />, { locale });
     expect(screen.getByText(note)).toBeInTheDocument();
