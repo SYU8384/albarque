@@ -29,6 +29,8 @@ import { WebUpdateBanner } from "./WebUpdateBanner";
 import { isPrimaryWorkspaceHref, navigateClient, useClientPathname } from "@/lib/client-navigation";
 import { prefetchPrimarySurface } from "../manager-workspace/primary-surface-loaders";
 import { useInstalledExtensions } from "../extensions/extensions-client";
+
+const PINS_CACHE = "albarque.extensions.pins";
 import type { PinnedExtension } from "./Sidebar";
 import { localize } from "@/lib/extensions/manifest";
 
@@ -145,11 +147,20 @@ export function AppShell({ children }: AppShellProps) {
   }, [desktopBadge]);
   const active = useMemo(() => mapPathToNav(pathname), [pathname]);
   const extensionListings = useInstalledExtensions(Boolean(managerUserId));
-  const pins = useMemo<PinnedExtension[]>(() => (extensionListings ?? [])
+  // The last pins seen on this device draw the top bar at once; the list replaces them when it loads.
+  const [cachedPins, setCachedPins] = useState<PinnedExtension[]>([]);
+  useEffect(() => {
+    try { const value = JSON.parse(window.localStorage.getItem(PINS_CACHE) ?? "[]"); if (Array.isArray(value)) setCachedPins(value.slice(0, 5)); } catch { /* no cache */ }
+  }, []);
+  const pins = useMemo<PinnedExtension[]>(() => extensionListings === null ? cachedPins : extensionListings
     .filter(listing => listing.install?.pinned && listing.state === "ready")
     .sort((a, b) => a.install!.pinOrder - b.install!.pinOrder)
     .slice(0, 5)
-    .map(listing => ({ id: listing.manifest.toolPrefix, label: localize(listing.manifest.name, locale), icon: listing.manifest.icon })), [extensionListings, locale]);
+    .map(listing => ({ id: listing.manifest.toolPrefix, label: localize(listing.manifest.name, locale), icon: listing.manifest.icon })), [extensionListings, cachedPins, locale]);
+  useEffect(() => {
+    if (extensionListings === null) return;
+    try { window.localStorage.setItem(PINS_CACHE, JSON.stringify(pins)); } catch { /* storage full or off */ }
+  }, [extensionListings, pins]);
   const counts = useMemo(
     () => ({
       inbox: inboxActions?.owner === managerUserId ? inboxActions?.count : undefined,

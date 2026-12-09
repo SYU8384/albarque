@@ -59,7 +59,7 @@ export function useInstalledExtensions(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    const refresh = () => { void extensionsApi.list().then((r) => { if (active) setExtensions(r.extensions); }).catch(() => undefined); };
+    const refresh = () => { void extensionsApi.list().then((r) => { if (active && Array.isArray(r?.extensions)) setExtensions(r.extensions); }).catch(() => undefined); };
     refresh();
     const stop = onExtensionsChanged(refresh);
     return () => { active = false; stop(); };

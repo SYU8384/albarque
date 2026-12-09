@@ -114,7 +114,7 @@
 /* Extension page */
 .extensionHeader { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .extensionTitleBlock { flex: 1; min-inline-size: 200px; display: grid; gap: 2px; }
-.headerActions { display: flex; gap: var(--space-2); }
+.headerActions { display: flex; align-items: center; align-self: center; gap: var(--space-2); }
 .headerActions :global(.om-button) { display: inline-flex; align-items: center; gap: 6px; }
 .viewTabs { display: flex; gap: var(--space-1); border-block-end: 1px solid var(--line); overflow-x: auto; }
 .viewTab {
@@ -131,7 +131,7 @@
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
 .panel { margin: 0; display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); min-inline-size: 0; }
 .panelTitle { margin: 0; font-size: var(--text-md); font-weight: 700; color: var(--ink); }
-.stat { display: grid; gap: 4px; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.stat { display: grid; gap: 4px; align-content: start; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
 .statLabel { color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 .statValue { font-family: var(--font-display); font-size: var(--text-3xl); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .statValue small { font-size: var(--text-md); font-weight: 600; color: var(--muted); }
