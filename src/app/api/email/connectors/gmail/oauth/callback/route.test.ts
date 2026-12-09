@@ -92,6 +92,7 @@ describe("GET /api/email/connectors/gmail/oauth/callback", () => {
 
     expect(response.headers.get("location")).toBe("http://localhost:3000/settings/email?gmail_oauth=connected");
     expect(exchangeGmailOAuthCodeMock).toHaveBeenCalledWith({
+      state,
       code: "code-1",
       redirectUri: "http://localhost:3000/api/email/connectors/gmail/oauth/callback"
     });

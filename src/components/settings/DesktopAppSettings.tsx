@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Download, FolderOpen, RefreshCw } from "lucide-react";
 
 /** How the master key is protected (desktop/keys.mjs). */
-type KeyProtection = "os" | "weak" | "none";
+type KeyProtection = "os" | "weak" | "none" | "session";
 /** desktop/updates.mjs */
 type UpdateStatus = "unsupported" | "idle" | "checking" | "downloading" | "ready" | "current" | "error";
 type ReleaseChannel = "stable" | "preview" | "dev";
@@ -177,6 +177,7 @@ export function DesktopAppSettings() {
           {folderError ? <p className="om-hint" role="alert">{t("openFolderError")}</p> : null}
         </section>
       ) : null}
+      {settings?.keyProtection === "session" ? <p className="om-hint" role="note">{t("keySession")}</p> : null}
       {settings?.keyProtection === "weak" ? <p className="om-hint" role="note">{t("keyWeak")}</p> : null}
       {settings?.keyProtection === "none" ? <p className="om-hint" role="note">{t("keyNone")}</p> : null}
     </>

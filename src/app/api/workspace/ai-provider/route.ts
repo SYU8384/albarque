@@ -8,7 +8,7 @@ import { LocalAiError, readLocalAiStatus, removeLocalAiProvider, saveLocalAiProv
  * change it. Errors carry a code the settings screen turns into a message.
  */
 const STATUS: Record<LocalAiError["code"], number> = {
-  not_desktop: 404,
+  not_desktop: 404, privacy_confirmation: 400,
   invalid_provider: 400, invalid_model: 400, invalid_address: 400, key_required: 400, task_model_address: 400,
   authentication_failed: 422, insufficient_balance: 422, invalid_output: 422, not_configured: 422,
   rate_limited: 503, unreachable: 503,
@@ -32,6 +32,7 @@ export const PUT = withRouteAuth(async (_user, request) => {
     model: typeof body.model === "string" ? body.model : "",
     baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
     apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+    ...(body.noTrainingConfirmed === true ? { noTrainingConfirmed: true } : {}),
     taskModels: body.taskModels && typeof body.taskModels === "object" && !Array.isArray(body.taskModels) ? body.taskModels : undefined,
   };
   return NextResponse.json(await saveLocalAiProvider(input), { headers: noStore });

@@ -98,7 +98,9 @@ export function MailAccountsPanel({
         throw new Error(
           text("Account operation failed. Refresh the status and check the recovery action below.", "邮箱操作未完成，请刷新状态并查看下方的恢复操作。", "アカウント操作に失敗しました。状態を更新し、下に表示される復旧手順をご確認ください。"),
         );
-      setNotice(kind === "sync"
+      if (response.value && typeof response.value === "object" && "googleRevocationUnconfirmed" in response.value && response.value.googleRevocationUnconfirmed) {
+        setNotice(text("Disconnected on this device. Google revocation could not be confirmed. Remove Albarque in your Google Account connections.", "已在本设备断开。未能确认 Google 已撤销授权，请在 Google 账号的关联应用中移除 Albarque。", "この端末で接続を解除しました。Google 側の権限取り消しを確認できませんでした。Google アカウントの接続から Albarque を削除してください。"));
+      } else setNotice(kind === "sync"
         ? text("Sync batch completed. Larger mailboxes may need more batches; refresh to see the latest status.", "本批邮件同步完成，较大的邮箱可能仍需继续同步；可刷新查看最新状态。", "今回の同期が完了しました。メールが多い場合は同期が続くことがあります。最新の状態を確認するには画面を更新してください。")
         : text("Saved.", "已保存。", "保存しました。"));
       await refresh();
@@ -284,6 +286,7 @@ export function MailAccountsPanel({
               </div>
             </div>
           </details>
+          {account.provider === "gmail" && account.status === "disconnected" ? <p className="om-hint"><a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">{text("Review access in your Google Account", "在 Google 账号中检查授权", "Google アカウントの接続を確認")}</a></p> : null}
           {account.provider === "outlook" && account.status === "disconnected" ? <p className="om-hint">{tPanel("outlookConsent")}</p> : null}
           <div className="om-account-quick-action">
             {account.enabled === false ? <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={() => void mutate(() => mailApi.update(account.id, { enabled: true }))}>{text("Resume account", "恢复邮箱", "アカウントを再開")}</button>

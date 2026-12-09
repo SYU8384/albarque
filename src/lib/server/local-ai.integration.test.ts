@@ -43,7 +43,7 @@ const snapshot = async () => ({
 
 describe("saving your own AI provider", () => {
   it("makes the model the route for every AI feature, ready for routing", async () => {
-    const status = await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-secret-1234", model: "claude-example" }, db, passes);
+    const status = await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "anthropic", apiKey: "sk-ant-secret-1234", model: "claude-example" }, db, passes);
     expect(status).toMatchObject({ configured: true, provider: "anthropic", providerName: "Anthropic", baseUrl: "https://api.anthropic.com/v1", model: "claude-example", toolCall: null, health: "working" });
     expect(status.configured && status.keyHint).not.toContain("secret");
     const plan = await snapshot();
@@ -56,7 +56,7 @@ describe("saving your own AI provider", () => {
   });
 
   it("stores the key only in encrypted form", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-plain-visible-key", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-plain-visible-key", model: "gpt-6-luna" }, db, passes);
     const { rows } = await database.pg.query<{ encrypted_config: string }>("select encrypted_config from public.local_ai_credentials");
     expect(rows).toHaveLength(1);
     expect(rows[0].encrypted_config).not.toContain("sk-plain-visible-key");
@@ -65,16 +65,16 @@ describe("saving your own AI provider", () => {
   });
 
   it("changes nothing when the test call fails", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-good", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-good", model: "gpt-6-luna" }, db, passes);
     const failing = vi.fn(async () => { throw new LocalAiError("authentication_failed"); });
-    await expect(saveLocalAiProvider({ provider: "openai", apiKey: "sk-bad", model: "other-model" }, db, failing)).rejects.toMatchObject({ code: "authentication_failed" });
+    await expect(saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-bad", model: "other-model" }, db, failing)).rejects.toMatchObject({ code: "authentication_failed" });
     expect(await readLocalAiStatus(db)).toMatchObject({ model: "gpt-6-luna" });
     expect((await localAiTarget(db))?.connection.apiKey).toBe("sk-good");
   });
 
   it("keeps the saved key when the field is left blank, and moves every route to a new model", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-keep-me", model: "gpt-6-luna" }, db, passes);
-    await saveLocalAiProvider({ provider: "openai", model: "gpt-other" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-keep-me", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", model: "gpt-other" }, db, passes);
     expect((await localAiTarget(db))?.connection).toMatchObject({ apiKey: "sk-keep-me", protocol: "openai-responses" });
     const candidates = planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat"));
     expect(candidates.map((c) => c.model.model_key)).toEqual(["gpt-other"]);
@@ -82,7 +82,7 @@ describe("saving your own AI provider", () => {
 
   it("routes a task to its own model and every other workflow to the main one, testing each model once", async () => {
     const test = vi.fn(async (_config: { model: string }) => {});
-    const status = await saveLocalAiProvider({ provider: "openai", apiKey: "sk-tasks", model: "gpt-6-luna",
+    const status = await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-tasks", model: "gpt-6-luna",
       taskModels: { manager: "gpt-6.2-sol", email_assistance: "gpt-6.2-sol", inbox: " ", work: "gpt-6-luna", unknown: "x" } }, db, test);
     expect(status).toMatchObject({ model: "gpt-6-luna", taskModels: { manager: "gpt-6.2-sol", email_assistance: "gpt-6.2-sol" } });
     expect(test.mock.calls.map(([config]) => config.model)).toEqual(["gpt-6-luna", "gpt-6.2-sol"]);
@@ -93,27 +93,27 @@ describe("saving your own AI provider", () => {
     expect(routed("triage_email_event")).toEqual(["gpt-6-luna"]);
     expect(routed("product_feedback_analysis")).toEqual(["gpt-6-luna"]);
     // Saving again without them sends every workflow back to the main model.
-    await saveLocalAiProvider({ provider: "openai", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", model: "gpt-6-luna" }, db, passes);
     expect(planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat")).map((c) => c.model.model_key)).toEqual(["gpt-6-luna"]);
     expect(await readLocalAiStatus(db)).toMatchObject({ taskModels: {} });
   });
 
   it("names the task whose own model failed its test, and saves nothing", async () => {
     const failing = vi.fn(async (config: { model: string }) => { if (config.model === "gpt-typo") throw new LocalAiError("unreachable"); });
-    await expect(saveLocalAiProvider({ provider: "openai", apiKey: "sk-t", model: "gpt-6-luna", taskModels: { inbox: "gpt-typo" } }, db, failing))
+    await expect(saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-t", model: "gpt-6-luna", taskModels: { inbox: "gpt-typo" } }, db, failing))
       .rejects.toMatchObject({ code: "unreachable", task: "inbox" });
     expect(await readLocalAiStatus(db)).toEqual({ configured: false });
   });
 
   it("reads the saved provider for each call, and keeps nothing in the environment", async () => {
-    await saveLocalAiProvider({ provider: "compatible", baseUrl: "http://localhost:11434/v1/", model: "llama-local" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "compatible", baseUrl: "http://localhost:11434/v1/", model: "llama-local" }, db, passes);
     expect(await resolveConnection("local-ai", 1, "llama-local")).toEqual({ baseUrl: "http://localhost:11434/v1", apiKey: "none", protocol: "openai" });
     expect(process.env.ALBARQUE_DIRECT_CONNECTIONS).toBe("");
     expect(await readLocalAiStatus(db)).toMatchObject({ keyHint: null });
   });
 
   it("forgets the key and turns AI off when removed", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-remove", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-remove", model: "gpt-6-luna" }, db, passes);
     await removeLocalAiProvider(db);
     expect(await readLocalAiStatus(db)).toEqual({ configured: false });
     // Nothing to call: the failure says the connection could not be resolved, before any model.
@@ -121,12 +121,12 @@ describe("saving your own AI provider", () => {
     expect((await database.pg.query("select * from public.local_ai_credentials")).rows).toHaveLength(0);
     expect(planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat"))).toEqual([]);
     // A new provider can be added afterwards.
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-again", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-again", model: "gpt-6-luna" }, db, passes);
     expect(await readLocalAiStatus(db)).toMatchObject({ configured: true });
   });
 
   it("keeps a quiet connection fresh, but not one whose key was rejected", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-x", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-x", model: "gpt-6-luna" }, db, passes);
     await database.pg.exec("update public.llm_connections set checked_at = now() - interval '1 hour' where runtime_ref='local-ai'");
     await refreshLocalAiHealth(db);
     expect(planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat"))).toHaveLength(1);
@@ -137,7 +137,7 @@ describe("saving your own AI provider", () => {
 
   it("works only in the desktop app", async () => {
     vi.stubEnv("ALBARQUE_DESKTOP", "");
-    await expect(saveLocalAiProvider({ provider: "openai", apiKey: "k", model: "m" }, db, passes)).rejects.toMatchObject({ code: "not_desktop" });
+    await expect(saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "k", model: "m" }, db, passes)).rejects.toMatchObject({ code: "not_desktop" });
   });
 });
 
@@ -184,8 +184,20 @@ describe("localAiConfig", () => {
 
 describe("what the saved model is routed for", () => {
   it("includes attached pictures, and model names with a tilde", async () => {
-    await saveLocalAiProvider({ provider: "compatible", baseUrl: "https://example.test/v1", apiKey: "k", model: "~claude-opus-latest" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "compatible", baseUrl: "https://example.test/v1", apiKey: "k", model: "~claude-opus-latest" }, db, passes);
     const candidates = planLlmCandidates(await snapshot(), "chat", undefined, ["json", "image"]);
     expect(candidates.map((c) => c.model.model_key)).toEqual(["~claude-opus-latest"]);
   });
+});
+
+it("keeps remote AI disabled until the destination's no-training terms are confirmed", async () => {
+  const input = {provider: "compatible", baseUrl: "https://example.test/v1", apiKey: "test-key", model: "sample"};
+  await expect(saveLocalAiProvider(input, db, passes)).rejects.toMatchObject({code: "privacy_confirmation"});
+  await saveLocalAiProvider({...input, noTrainingConfirmed: true}, db, passes);
+  await expect(saveLocalAiProvider({...input, baseUrl:"https://other.example/v1"}, db, passes)).rejects.toMatchObject({code: "privacy_confirmation"});
+  const { encryptSecret } = await import("./secret-crypto");
+  const legacy = encryptSecret(JSON.stringify({...input, protocol: "openai"}));
+  await database.pg.query("update public.local_ai_credentials set encrypted_config=$1", [legacy]);
+  expect(await localAiTarget(db)).toBeNull();
+  expect(await readLocalAiStatus(db)).toMatchObject({configured:true, noTrainingConfirmed:false});
 });

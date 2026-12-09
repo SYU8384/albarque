@@ -13,6 +13,7 @@ import { lookupChatCalendar } from "./chat-calendar-lookup";
 import { redactSensitiveTokens } from "@/lib/secret-redaction";
 
 const PRIVATE_READ_TOOLS = new Set([
+ "check_calendar_transport",
  "search_saved_emails",
  "search_knowledge_files",
  "search_memory",
@@ -30,6 +31,8 @@ const PRIVATE_READ_TOOLS = new Set([
 
 type Execution={
  id:string;
+ privatePrompt?: boolean;
+ publicRequest?: { tool: string; argument: string };
  signal?:AbortSignal;
  opencode?:boolean;
  calendarLookup?:boolean;
@@ -56,7 +59,7 @@ export function agentProductTools(userId:string,execution?:Execution){
   },
  });
  if(manager)definitions.push(...manager.definitions);
- let privateContextAccessed=false;
+ let privateContextAccessed=execution?.privatePrompt === true;
  return {definitions,emailActions:manager?.emailActions,workspaceMutations:manager?.workspaceMutations,async execute(name:string,raw:string){
   const args=JSON.parse(raw);
   if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("TOOL_INVALID_ARGUMENTS");
@@ -95,12 +98,13 @@ export function agentProductTools(userId:string,execution?:Execution){
    return JSON.stringify(await lookupChatCalendar(userId,args,execution.reportActivity,execution.signal));
   }
   if(name==="search_web"||name==="fetch_webpage"){
-   if(name==="fetch_webpage"&&privateContextAccessed){
-    return JSON.stringify({blocked:true,error:"TOOL_BLOCKED_AFTER_PRIVATE_READ",message:"External webpage fetching is disabled after accessing private workspace records in the same turn."});
-   }
    const field=name==="search_web"?"query":"url",limit=field==="query"?240:2000;
    const allowed=new Set([field]);
    if(Object.keys(args).some(k=>!allowed.has(k))||typeof args[field]!=="string"||!args[field].trim()||args[field].length>limit)throw new Error("TOOL_INVALID_ARGUMENTS");
+   const authorized = execution?.publicRequest;
+   if (privateContextAccessed && !(authorized?.tool === name && authorized.argument === args[field])) {
+     return JSON.stringify({blocked:true,error:"TOOL_BLOCKED_AFTER_PRIVATE_READ",message:"This chat contains private workspace data. For an external lookup, the user can enter /search followed by the exact public query, or /open followed by the exact public URL."});
+   }
    let reference=execution?.id;
    if(!reference)throw new Error("TOOL_EXECUTION_REQUIRED");
    if(execution?.opencode){

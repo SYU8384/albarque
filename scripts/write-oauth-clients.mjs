@@ -2,13 +2,13 @@
 // @ts-check
 /**
  * Writes Albarque's OAuth app registrations from the environment into
- * desktop/oauth-clients.json before a release is packaged, so the installers
+ * desktop/generated/oauth-clients.json before a release is packaged, so the installers
  * carry them and the source doesn't. Values that aren't set leave the file's
  * own in place. Prints which providers are set up, never the values.
  *
  *   node scripts/write-oauth-clients.mjs
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -29,8 +29,17 @@ export function fillClients(clients, env) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const file = new URL("../desktop/oauth-clients.json", import.meta.url);
-  const clients = fillClients(JSON.parse(await readFile(file, "utf8")), process.env);
+  const file = new URL("../desktop/generated/oauth-clients.json", import.meta.url);
+  await mkdir(new URL(".", file), { recursive: true });
+  const template = new URL("../desktop/oauth-clients.json", import.meta.url);
+  let source;
+  try {
+    source = await readFile(file, "utf8");
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") throw error;
+    source = await readFile(template, "utf8");
+  }
+  const clients = fillClients(JSON.parse(source), process.env);
   await writeFile(file, JSON.stringify(clients, null, 2) + "\n");
   for (const [provider, set] of [["Google", clients.google.clientId], ["Microsoft", clients.microsoft.clientId]]) {
     // "::warning::" shows on the GitHub Actions run page.

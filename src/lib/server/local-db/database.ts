@@ -225,8 +225,7 @@ export function getLocalDatabase(): Promise<LocalDatabase> {
   const store = globalThis as LocalDatabaseGlobal;
   if (!store.__albarqueLocalDatabase) store.__albarqueLocalDatabaseError = undefined;
   store.__albarqueLocalDatabase ??= openLocalDatabase({
-    dataDir: localDatabaseDir(),
-    backupDir: localDatabaseBackupDir(),
+    ...(process.env.ALBARQUE_TEMPORARY_SESSION === "1" ? {} : { dataDir: localDatabaseDir(), backupDir: localDatabaseBackupDir() }),
     // Set by the desktop app when the user chose "Open anyway" (desktop/main.mjs).
     allowNewerSchema: process.env.ALBARQUE_ALLOW_NEWER_DATA === "1"
   }).catch((error) => {

@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { isAllowedRequest, LAUNCH_COOKIE, LOOPBACK_HOST, signInReturnPage, signInReturnPath } from "./shell.mjs";
+import { isAllowedRequest, LAUNCH_COOKIE, LAUNCH_HEADER, LOOPBACK_HOST, signInReturnPage, signInReturnPath } from "./shell.mjs";
 
 /**
  * `browserLogin` is for development only: it lets a normal browser receive the
@@ -17,7 +17,7 @@ import { isAllowedRequest, LAUNCH_COOKIE, LOOPBACK_HOST, signInReturnPage, signI
  * the user chose "Open anyway".
  * `onSignInReturn` receives the path a browser came back to after mail or
  * calendar sign-in (desktop only); the host opens it in the app window.
- * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, turbopack?: boolean, allowNewerData?: boolean, onSignInReturn?: (path: string) => void }} StartOptions
+ * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, temporarySession?: boolean, turbopack?: boolean, allowNewerData?: boolean, onSignInReturn?: (path: string) => void }} StartOptions
  */
 
 export const BROWSER_LOGIN_PATH = "/__dev/login";
@@ -31,6 +31,7 @@ const upgraded = new Set();
 export async function startServer(start) {
   process.env.ALBARQUE_DATABASE = "local";
   process.env.ALBARQUE_DATA_DIR = start.dataDir;
+  process.env.ALBARQUE_TEMPORARY_SESSION = start.temporarySession ? "1" : "0";
   process.env.ALBARQUE_MIGRATIONS_DIR = path.join(start.appDir, "db", "migrations");
   if (start.allowNewerData) process.env.ALBARQUE_ALLOW_NEWER_DATA = "1";
   // Code that reads the app's own files uses this, not the working folder,
@@ -67,7 +68,7 @@ export async function startServer(start) {
 
   server = http.createServer((req, res) => {
     if (start.dev && start.browserLogin && answerBrowserLogin(req, res, launch)) return;
-    if (!isAllowedRequest(req.headers, launch)) {
+    if (!isAllowedRequest(req.headers, launch, Boolean(start.browserLogin))) {
       const signInReturn = start.onSignInReturn ? signInReturnPath({ method: req.method, url: req.url, host: req.headers.host }, start.port) : null;
       if (signInReturn && start.onSignInReturn) {
         // The user's browser, back from Google or Microsoft. It has no launch
@@ -89,14 +90,16 @@ export async function startServer(start) {
       );
       return;
     }
+    delete req.headers[LAUNCH_HEADER];
     void handle(req, res);
   });
   server.on("upgrade", (req, socket, head) => {
     // Development hot reload uses a WebSocket; it needs the same secret.
-    if (!isAllowedRequest(req.headers, launch)) {
+    if (!isAllowedRequest(req.headers, launch, Boolean(start.browserLogin))) {
       socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;
     }
+    delete req.headers[LAUNCH_HEADER];
     upgraded.add(socket);
     socket.once("close", () => upgraded.delete(socket));
     void upgrade(req, socket, head);
@@ -140,7 +143,7 @@ export function answerBrowserLogin(req, res, launch) {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname !== BROWSER_LOGIN_PATH) return false;
   const cookie = `${LAUNCH_COOKIE}=${url.searchParams.get("token") ?? ""}`;
-  if (!isAllowedRequest({ host: req.headers.host, cookie }, launch)) {
+  if (!isAllowedRequest({ host: req.headers.host, cookie }, launch, true)) {
     res.writeHead(403, { "Content-Type": "text/plain" }).end("Forbidden");
     return true;
   }
@@ -161,7 +164,11 @@ async function applyBundledOAuthClients(appDir) {
   /** @type {{ google?: { clientId?: string, clientSecret?: string }, microsoft?: { clientId?: string } }} */
   let clients = {};
   try {
-    clients = JSON.parse(await readFile(path.join(appDir, "desktop", "oauth-clients.json"), "utf8"));
+    const desktop = path.join(appDir, "desktop");
+    clients = JSON.parse(await readFile(path.join(desktop, "generated", "oauth-clients.json"), "utf8").catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return readFile(path.join(desktop, "oauth-clients.json"), "utf8");
+    }));
   } catch {
     // No bundled registrations: Gmail and Outlook show as needing setup.
   }

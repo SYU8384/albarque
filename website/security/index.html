@@ -29,7 +29,7 @@
 <h2>How your data is protected</h2>
 <ul>
   <li>Your data stays in a folder on your computer. Albarque has no server of its own.</li>
-  <li>Mail passwords, sign-in tokens and AI keys are encrypted with a key held in your system’s keychain (Windows Credential Manager, macOS Keychain or a Linux keyring). The app’s settings warn you when no keyring is available.</li>
+  <li>Albarque uses Windows DPAPI, macOS Keychain or a Linux keyring to protect the key for mail passwords, sign-in tokens and AI keys. If protected storage is unavailable, Albarque asks before opening the profile with weaker protection.</li>
   <li>The app’s built-in server listens only on your computer and answers only the Albarque window.</li>
   <li>Replies the Manager prepares are not sent without your approval.</li>
 </ul>

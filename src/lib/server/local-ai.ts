@@ -29,16 +29,16 @@ export type LocalAiProvider = string;
 export const TASK_MODEL_GROUPS = ["manager", "email_assistance", "inbox", "work"] as const;
 export type TaskModelGroup = (typeof TASK_MODEL_GROUPS)[number];
 export type TaskModels = Partial<Record<TaskModelGroup, string>>;
-export type LocalAiInput = { provider: LocalAiProvider; baseUrl?: string; apiKey?: string; model: string; taskModels?: Record<string, unknown> };
+export type LocalAiInput = { provider: LocalAiProvider; baseUrl?: string; apiKey?: string; model: string; taskModels?: Record<string, unknown>; noTrainingConfirmed?: boolean };
 type Protocol = ModelProtocol;
-type StoredConfig = { provider: LocalAiProvider; baseUrl: string; apiKey: string; model: string; protocol: Protocol; taskModels?: TaskModels };
+type StoredConfig = { provider: LocalAiProvider; baseUrl: string; apiKey: string; model: string; protocol: Protocol; taskModels?: TaskModels; noTrainingConfirmed?: boolean };
 export type LocalAiStatus =
   | { configured: false }
   | {
     configured: true; provider: LocalAiProvider; providerName: string | null; baseUrl: string; model: string; taskModels: TaskModels;
     /** From the catalog: false when the model can't call tools, null when the catalog doesn't list it. */
     toolCall: boolean | null;
-    keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
+    noTrainingConfirmed?: boolean; keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
   };
 
 // Local servers such as Ollama and LM Studio need no key; the adapters still send one.
@@ -47,7 +47,7 @@ const NO_KEY = "none";
 export type LocalAiErrorCode =
   | "not_desktop" | "invalid_provider" | "invalid_model" | "invalid_address" | "key_required"
   | "authentication_failed" | "insufficient_balance" | "rate_limited" | "unreachable" | "invalid_output" | "not_configured"
-  | "task_model_address"
+  | "task_model_address" | "privacy_confirmation"
   // What the connection check found, so the message says what went wrong:
   | "request_refused" | "no_answer" | "thinking_limit" | "unreadable_reply";
 export class LocalAiError extends Error {
@@ -94,7 +94,7 @@ export function localAiConfig(input: LocalAiInput, previous?: StoredConfig): Sto
   const typed = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
   if (typed.length > 4096 || /[\r\n]/.test(typed)) throw new LocalAiError("key_required");
   // A blank key keeps the saved one for the same provider; for an entered address, only while it is unchanged.
-  const kept = previous && previous.provider === input.provider && (catalogProvider || previous.baseUrl === baseUrl) ? previous.apiKey : "";
+  const kept = previous && previous.provider === input.provider && (new URL(previous.baseUrl).origin === new URL(baseUrl).origin && (catalogProvider || previous.baseUrl === baseUrl)) ? previous.apiKey : "";
   const apiKey = typed || kept || (isLoopbackAddress(baseUrl) ? NO_KEY : "");
   if (!apiKey) throw new LocalAiError("key_required");
   // A task's own model goes over the same connection, so it must live at the same address, in the same format.
@@ -196,6 +196,7 @@ async function readStored(db: DB): Promise<{ connection: ConnectionRow; config: 
 /** The saved provider's connection and model, for features that call it directly (web search). */
 export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string; connectionId: string; catalogProvider: string } | null> {
   const stored = await readStored(db);
+  if (stored && !isLoopbackAddress(stored.config.baseUrl) && !stored.config.noTrainingConfirmed) return null;
   return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model,
     connectionId: stored.connection.id, catalogProvider: stored.connection.provider } : null;
 }
@@ -208,6 +209,13 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
   requireDesktop();
   const stored = await readStored(db);
   const config = localAiConfig(input, stored?.config);
+  if (!isLoopbackAddress(config.baseUrl)) {
+    const sameDestination = stored?.config.provider === config.provider && stored.config.baseUrl === config.baseUrl;
+    if (input.noTrainingConfirmed !== true && !(sameDestination && stored?.config.noTrainingConfirmed === true)) {
+      throw new LocalAiError("privacy_confirmation");
+    }
+    config.noTrainingConfirmed = true;
+  }
   await test(config);
   // Each task's own model is checked too, so a typo shows here rather than in the inbox.
   const tested = new Set([config.model]);
@@ -298,6 +306,7 @@ export async function readLocalAiStatus(db: DB = createSupabaseAdmin()): Promise
   const catalogProvider = config.provider === "compatible" ? undefined : aiCatalogProvider(config.provider);
   return {
     configured: true,
+    ...(!isLoopbackAddress(config.baseUrl) ? {noTrainingConfirmed: config.noTrainingConfirmed === true} : {}),
     provider: config.provider,
     providerName: catalogProvider?.name ?? null,
     baseUrl: config.baseUrl,

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   chooseAppPort,
   isAllowedRequest,
+  LAUNCH_HEADER,
   LAUNCH_COOKIE,
   linkTarget,
   newLaunchSecret,
@@ -126,21 +127,27 @@ describe("isAllowedRequest", () => {
   const cookie = `theme=dark; ${LAUNCH_COOKIE}=${secret}`;
 
   it("admits the window's requests on either loopback name", () => {
-    expect(isAllowedRequest({ host: "localhost:41000", cookie }, launch)).toBe(true);
-    expect(isAllowedRequest({ host: "127.0.0.1:41000", cookie }, launch)).toBe(true);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie }, launch, true)).toBe(true);
+    expect(isAllowedRequest({ host: "127.0.0.1:41000", cookie }, launch, true)).toBe(true);
   });
 
   it("refuses requests without this launch's secret", () => {
-    expect(isAllowedRequest({ host: "localhost:41000" }, launch)).toBe(false);
-    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=` }, launch)).toBe(false);
-    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${newLaunchSecret()}` }, launch)).toBe(false);
-    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${secret.slice(1)}` }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000" }, launch, true)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=` }, launch, true)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${newLaunchSecret()}` }, launch, true)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41000", cookie: `${LAUNCH_COOKIE}=${secret.slice(1)}` }, launch, true)).toBe(false);
   });
 
   it("refuses other host names, which DNS rebinding would use", () => {
-    expect(isAllowedRequest({ host: "attacker.example:41000", cookie }, launch)).toBe(false);
-    expect(isAllowedRequest({ host: "localhost:41001", cookie }, launch)).toBe(false);
-    expect(isAllowedRequest({ cookie }, launch)).toBe(false);
+    expect(isAllowedRequest({ host: "attacker.example:41000", cookie }, launch, true)).toBe(false);
+    expect(isAllowedRequest({ host: "localhost:41001", cookie }, launch, true)).toBe(false);
+    expect(isAllowedRequest({ cookie }, launch, true)).toBe(false);
+  });
+
+  it("requires the exact-origin desktop header outside browser development", () => {
+    expect(isAllowedRequest({host:"localhost:41000",cookie}, launch)).toBe(false);
+    expect(isAllowedRequest({host:"localhost:41000",[LAUNCH_HEADER]:secret}, launch)).toBe(true);
+    expect(isAllowedRequest({host:"localhost:41001",[LAUNCH_HEADER]:secret}, launch)).toBe(false);
   });
 
   it("makes a different secret every launch", () => {

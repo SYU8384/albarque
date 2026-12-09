@@ -39,14 +39,40 @@ The website's download page links the stable installers as the main
 download, with a quieter section for Preview and Dev that points to the
 pre-releases on GitHub and to the Settings choice.
 
+## Owner setup before the first signed release
+
+1. Under **Settings > Rules > Rulesets**, add an active branch rule for `main` requiring a pull request and the `Type check, lint and tests` check from GitHub Actions. Block force pushes and deletion. Require approval if another trusted maintainer can review. The three desktop jobs run after merge. The release workflow requires a successful CI run on the exact main commit and supports manually running CI after a documentation-only push.
+2. Enable **Settings > General > Releases > Enable release immutability** before publishing. Protect `v*` tags against updates and deletions. If keeping the automatic three-release dev retention, exclude `v*-dev.*` from the deletion restriction. Keep stable and beta tags protected. The release job needs to be able to create a fresh version tag.
+3. Under **Settings > Environments**, create `release-signing` and `release`. In **Deployment branches and tags**, select only the `main` branch for each. Add a trusted reviewer if available. Store private signing credentials as **environment secrets**. Under **Actions > General**, select **Read repository contents and packages permissions** and leave permission to create or approve pull requests off.
+4. Configure the signing material below. Preserve access to the same signing identities for later versions. Store the original private keys securely offline. Enter multiline PEM values with the original line breaks.
+5. Under repository security settings, enable **Secret scanning**, **Push protection**, **Dependabot alerts**, **Dependabot security updates**, and **Private vulnerability reporting**. Check the Security tab for existing alerts. New releases and websites become public only through the usual deployment process.
+
+| Location | Names | Purpose |
+| --- | --- | --- |
+| `release-signing` environment secrets | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows Authenticode certificate and password if the issuer supports this method. Set the environment variable `ALBARQUE_WINDOWS_PUBLISHER` to the certificate subject’s common name. |
+| `release-signing` environment, for Azure signing | Variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `ALBARQUE_SIGNING_ENDPOINT`, `ALBARQUE_SIGNING_ACCOUNT`, `ALBARQUE_SIGNING_PROFILE`, `ALBARQUE_WINDOWS_PUBLISHER` and secret `AZURE_CLIENT_SECRET` | Windows signing with Microsoft’s managed signing service. Choose one Windows signing method. |
+| `release-signing` environment secrets | `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` | Apple Developer ID Application certificate export and notarization credentials. Set `APPLE_TEAM_ID` as an environment variable. |
+| Repository Actions variable | `LINUX_UPDATE_PUBLIC_KEY` | Public Ed25519 key in PEM format, embedded into the Linux app. Accessible to both protected environments. |
+| `release` environment secret | `LINUX_UPDATE_PRIVATE_KEY` | Corresponding private Ed25519 PEM for signing the AppImage version and digest. Keep the private key confined to the publish job. |
+| `release-signing` environment secrets | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` | Desktop OAuth registrations for the distributed app. Treat values shipped in native installers as public client registration data. Keep confidential server registrations separate. |
+
+For the first signed rollout, use a fresh version. On a clean system for each platform, verify the publisher or release attestation, install a preview, then test an upgrade to a second signed preview using a disposable profile. An older unsigned installation cannot authenticate its first upgrade with the protections in the new client. Direct existing users to the verified installer. The Linux signature check applies to AppImage updates. Users installing a `.deb` manually can verify its GitHub release attestation.
+
+For a development checkout with existing values in `desktop/oauth-clients.json`, run `node scripts/write-oauth-clients.mjs` once after integrating this change. Check the provider status it prints and that `git check-ignore desktop/generated/oauth-clients.json` succeeds. Then restore the tracked template to its blank committed contents. The generator preserves the ignored registration on subsequent runs.
+
+## Website and mail domain
+
+- In Cloudflare for `albarque.com`, enable **SSL/TLS > Edge Certificates > Always Use HTTPS**. Verify that both HTTP download URLs (apex and `www`) redirect to HTTPS and that the final HTTPS page sends `Strict-Transport-Security` after deploying `website/_headers`. The header covers each responding host for 180 days.
+- In **Web Analytics > Manage site**, select **Disable** for the site so the delivered HTML matches the published privacy policy. Verify the public homepage and privacy page after deployment.
+- In **DNS > Records**, create a TXT record named `_dmarc`. After creating a working reporting mailbox or routing alias, set its value to `v=DMARC1; p=none; rua=mailto:dmarc@albarque.com`. Inventory legitimate senders and confirm alignment with SPF or DKIM using delivered messages and aggregate reports before moving to quarantine or reject.
+
 ## Stable release
 
 1. Raise `version` in `package.json` and `package-lock.json` (for example
    `0.2.0`), land it on main, and let CI pass on that commit.
 2. `gh workflow run release.yml`
 
-The workflow builds the installers on Windows, macOS and Linux into a draft
-release and publishes it as the latest release once all three have uploaded.
+Read-only build jobs prepare the three platforms. The `release` job checks the files, signs the AppImage update metadata, attaches all assets to a draft and publishes it as the latest release.
 Installed copies find it within a few hours.
 
 ## Preview release
@@ -63,8 +89,7 @@ on the preview channel.
 
 ## Dev release
 
-`gh workflow run dev-build.yml` (from main; `--ref <branch>` builds a branch,
-but keep dev releases to main so Dev users get what has landed).
+`gh workflow run dev-build.yml` publishes from a CI-verified `main` commit. Use a portable test build for a feature branch.
 
 No version change is needed. The workflow builds the installers for all
 three systems with a version after the one in `package.json`: the next patch

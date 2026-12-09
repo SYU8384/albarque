@@ -16,6 +16,24 @@
  * notification function are passed in, so the logic can be tested.
  */
 
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
+
+/** @param {{version: string, downloadedFile: string, albarqueSignature?: string}} info
+ * @param {URL} keyFile */
+export async function verifyAppImageUpdate(info, keyFile = new URL("./generated/update-public.pem", import.meta.url)) {
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?$/.test(info.version) || typeof info.albarqueSignature !== "string") {
+    throw new Error("Missing signed AppImage metadata");
+  }
+  const key = createPublicKey(await readFile(keyFile));
+  if (key.asymmetricKeyType !== "ed25519") throw new Error("Invalid update signing key");
+  const hash = createHash("sha512");
+  for await (const chunk of createReadStream(info.downloadedFile)) hash.update(chunk);
+  const message = Buffer.from(["albarque-appimage-v1", info.version, hash.digest("base64"), ""].join("\n"));
+  if (!verify(null, message, key, Buffer.from(info.albarqueSignature, "base64"))) throw new Error("Invalid AppImage signature");
+}
+
 export const FIRST_CHECK_DELAY_MS = 30_000;
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
@@ -101,6 +119,7 @@ export function updateUnsupportedReason({ isPackaged, platform, env, profile, ha
  *   currentVersion: string,
  *   unsupportedReason: string | null,
  *   channel?: ReleaseChannel,
+ *   verifyDownloaded?: (info: any) => Promise<void>,
  *   notify: (message: { title: string, body: string }) => void,
  *   onChange?: (state: UpdateState) => void,
  *   log?: (message: string) => void,
@@ -114,6 +133,7 @@ export function createUpdater({
   currentVersion,
   unsupportedReason,
   channel = "stable",
+  verifyDownloaded,
   notify,
   onChange = () => {},
   log = (message) => console.log(`[updates] ${message}`),
@@ -132,6 +152,7 @@ export function createUpdater({
     channel: releaseChannel(currentVersion),
     updateChannel: channel
   };
+  let downloadGeneration = 0;
   let notifiedVersion = /** @type {string | null} */ (null);
   /** @param {Partial<UpdateState>} patch */
   const update = (patch) => {
@@ -147,11 +168,30 @@ export function createUpdater({
     autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.logger = null;
     autoUpdater.on("checking-for-update", () => update({ status: "checking", reason: null }));
-    autoUpdater.on("update-available", (info) => update({ status: "downloading", availableVersion: String(info?.version ?? ""), progress: 0 }));
+    autoUpdater.on("update-available", (info) => {
+      downloadGeneration++;
+      update({ status: "downloading", availableVersion: String(info?.version ?? ""), progress: 0 });
+    });
     autoUpdater.on("update-not-available", () => update({ status: "current", availableVersion: null, progress: null, checkedAt: now().toISOString() }));
     autoUpdater.on("download-progress", (progress) => update({ status: "downloading", progress: Math.round(Number(progress?.percent ?? 0)) }));
-    autoUpdater.on("update-downloaded", (info) => {
+    autoUpdater.on("update-downloaded", async (info) => {
       const version = String(info?.version ?? "");
+      const generation = ++downloadGeneration;
+      const selected = state.updateChannel;
+      const received = releaseChannel(version);
+      if (received !== selected && !(selected === "preview" && received === "stable")) {
+        update({ status: "idle", availableVersion: null, progress: null });
+        return;
+      }
+      if (verifyDownloaded) {
+        update({ status: "downloading", availableVersion: version, progress: 100 });
+        try { await verifyDownloaded(info); }
+        catch {
+          if (generation === downloadGeneration) update({ status: "error", progress: null, reason: "check-failed", checkedAt: now().toISOString() });
+          return;
+        }
+      }
+      if (generation !== downloadGeneration) return;
       update({ status: "ready", availableVersion: version, progress: 100, checkedAt: now().toISOString() });
       if (notifiedVersion !== version) {
         notifiedVersion = version;
@@ -162,6 +202,7 @@ export function createUpdater({
       }
     });
     autoUpdater.on("error", (error) => {
+      downloadGeneration++;
       // Offline, or no release can be read yet: try again at the next check.
       log(`check failed: ${error instanceof Error ? error.message : String(error)}`);
       if (state.status !== "ready") update({ status: "error", progress: null, checkedAt: now().toISOString(), reason: "check-failed" });
@@ -193,8 +234,13 @@ export function createUpdater({
      */
     setChannel(next) {
       if (state.updateChannel === next) return state;
-      if (state.status !== "unsupported") followChannel(autoUpdater, next);
-      update({ updateChannel: next });
+      downloadGeneration++;
+      if (state.status !== "unsupported") {
+        followChannel(autoUpdater, next);
+        update({ status: "idle", availableVersion: null, progress: null, reason: null, updateChannel: next });
+      } else {
+        update({ updateChannel: next });
+      }
       void check();
       return state;
     },

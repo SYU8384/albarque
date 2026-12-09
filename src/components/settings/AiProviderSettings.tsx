@@ -7,7 +7,7 @@ import { AiProviderPicker } from "./AiProviderPicker";
 type Status =
   | { configured: false }
   | {
-    configured: true; provider: string; providerName: string | null; baseUrl: string; model: string; taskModels?: TaskModels; toolCall: boolean | null;
+    configured: true; noTrainingConfirmed?: boolean; provider: string; providerName: string | null; baseUrl: string; model: string; taskModels?: TaskModels; toolCall: boolean | null;
     keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
   };
 type CatalogProvider = { id: string; name: string; baseUrl: string; local: boolean; modelCount: number; doc?: string };
@@ -23,7 +23,7 @@ const ENDPOINT = "/api/workspace/ai-provider";
 export const AI_PROVIDER_CHANGED = "albarque:ai-provider-changed";
 const CUSTOM = "compatible";
 const ERROR_CODES = new Set([
-  "invalid_provider", "invalid_model", "invalid_address", "key_required",
+  "privacy_confirmation", "invalid_provider", "invalid_model", "invalid_address", "key_required",
   "authentication_failed", "insufficient_balance", "rate_limited", "unreachable", "invalid_output", "task_model_address",
   "request_refused", "no_answer", "thinking_limit", "unreadable_reply",
 ]);
@@ -47,6 +47,7 @@ export function AiProviderSettings() {
   const [hidden, setHidden] = useState(false);
   const [provider, setProvider] = useState("openai");
   const [baseUrl, setBaseUrl] = useState("");
+  const [noTrainingConfirmed, setNoTrainingConfirmed] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
   const [taskModels, setTaskModels] = useState<TaskModels>({});
@@ -57,6 +58,7 @@ export function AiProviderSettings() {
 
   function show(value: Status) {
     setStatus(value);
+    setNoTrainingConfirmed(value.configured && value.noTrainingConfirmed === true);
     if (value.configured) {
       setProvider(value.provider);
       setBaseUrl(value.provider === CUSTOM ? value.baseUrl : "");
@@ -145,7 +147,7 @@ export function AiProviderSettings() {
       const response = await fetch(ENDPOINT, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, model, apiKey, baseUrl: provider === CUSTOM ? baseUrl : undefined, taskModels }),
+        body: JSON.stringify({ provider, model, apiKey, ...(noTrainingConfirmed ? {noTrainingConfirmed: true} : {}), baseUrl: provider === CUSTOM ? baseUrl : undefined, taskModels }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { setError(messageFor(body?.error, body?.task, body?.detail)); return; }
@@ -201,7 +203,7 @@ export function AiProviderSettings() {
       {savedNoTools ? <p className="om-hint" role="note">{t("noToolCalls")}</p> : null}
       <form onSubmit={(event) => void save(event)} aria-label={t("title")}>
         <AiProviderPicker providers={providers} value={provider} customId={CUSTOM} disabled={Boolean(busy)}
-          onChange={(id) => { setProvider(id); setModel(""); setTaskModels({}); }}>
+          onChange={(id) => { setProvider(id); setApiKey(""); setNoTrainingConfirmed(false); setModel(""); setTaskModels({}); }}>
           {chosen ? (
             <span className="om-hint">
               {t("providerAddress", { address: chosen.baseUrl })}
@@ -213,7 +215,7 @@ export function AiProviderSettings() {
           <label className="om-field">
             <span className="om-label">{t("address")}</span>
             <input className="om-input" type="url" required value={baseUrl} disabled={Boolean(busy)} placeholder="https://api.example.com/v1"
-              onChange={(event) => setBaseUrl(event.target.value)} />
+              onChange={(event) => { setBaseUrl(event.target.value); setApiKey(""); setNoTrainingConfirmed(false); }} />
             <span className="om-hint">{t("addressHint")}</span>
           </label>
         ) : null}
@@ -228,7 +230,7 @@ export function AiProviderSettings() {
           <span className="om-label">{t("model")}</span>
           <input className="om-input" required value={model} disabled={Boolean(busy)} list={modelList.length ? "ai-provider-models" : undefined}
             placeholder={modelList.length ? t("modelPlaceholder") : ""}
-            onChange={(event) => setModel(event.target.value)} />
+            onChange={(event) => { setModel(event.target.value); setNoTrainingConfirmed(false); }} />
           <span className="om-hint">{t("modelHint")}</span>
           {modelEntry && modelEntry !== recommendedEntry && priceOf(modelEntry) ? (
             <span className="om-ai-price">{priceOf(modelEntry)}</span>
@@ -239,6 +241,10 @@ export function AiProviderSettings() {
             {modelList.map((entry) => <option key={entry.id} value={entry.id}>{optionLabel(entry)}</option>)}
           </datalist>
         ) : null}
+        {!localServer ? <label className="om-field">
+          <span><input type="checkbox" required checked={noTrainingConfirmed} onChange={event => setNoTrainingConfirmed(event.target.checked)} /> {t("noTrainingConsent")}</span>
+        </label> : null}
+        {status?.configured && status.noTrainingConfirmed === false ? <p role="status">{t("hostedAiPaused")}</p> : null}
         {modelEntry && !modelEntry.toolCall ? <p className="om-hint" role="note">{t("noToolCalls")}</p> : null}
         {recommendedEntry ? (
           <div className="om-ai-recommended">

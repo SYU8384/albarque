@@ -69,7 +69,22 @@ export async function loadMasterKey(dataDir, safeStorage, { platform = process.p
 
   if (raw !== undefined) {
     const key = readSavedKey(raw, safeStorage);
-    if (key) return { key, protection: savedProtection(raw, protection), status: "loaded" };
+    if (key) {
+      const saved = JSON.parse(raw);
+      if (protection === "os" && saved.protection !== "os") {
+        await storeKey(dataDir, safeStorage, protection, key);
+        return { key, protection, status: "loaded" };
+      }
+      return { key, protection: saved.encrypted === false ? "none" : protection, status: "loaded" };
+    }
+    let saved;
+    try { saved = JSON.parse(raw); } catch { /* The damaged-file recovery below keeps the original. */ }
+    // Older Linux profiles did not record which keyring encrypted the key.
+    // Switching keyrings can make a valid key temporarily unreadable.
+    const priorLinuxKeyring = platform === "linux" && saved?.encrypted === true && saved.protection !== "os";
+    if (protection !== "os" || priorLinuxKeyring) {
+      throw new Error("Reopen this profile with its original system keychain or restore its key from a backup. The existing key has been preserved.");
+    }
     const setAside = `keys.unreadable-${now().toISOString().replace(/[:.]/g, "-")}.json`;
     await rename(file, path.join(dataDir, setAside));
     return { ...(await createKey(dataDir, safeStorage, protection)), status: "replaced", setAside };
@@ -93,30 +108,26 @@ function readSavedKey(raw, safeStorage) {
 }
 
 /**
- * A key saved without encryption stays "none" even if encryption has since
- * become available; it is re-protected only when it is next replaced.
- * @param {string} raw
- * @param {KeyProtection} current
- * @returns {KeyProtection}
- */
-function savedProtection(raw, current) {
-  try {
-    return JSON.parse(raw).encrypted === false ? "none" : current;
-  } catch {
-    return current;
-  }
-}
-
-/**
  * @param {string} dataDir
  * @param {SafeStorageLike} safeStorage
  * @param {KeyProtection} protection
  */
 async function createKey(dataDir, safeStorage, protection) {
   const key = randomBytes(32).toString("base64");
+  return storeKey(dataDir, safeStorage, protection, key);
+}
+
+/**
+ * @param {string} dataDir
+ * @param {SafeStorageLike} safeStorage
+ * @param {KeyProtection} protection
+ * @param {string} key
+ */
+async function storeKey(dataDir, safeStorage, protection, key) {
   const encrypted = protection !== "none";
   const saved = {
     version: 1,
+    protection,
     encrypted,
     key: encrypted ? safeStorage.encryptString(key).toString("base64") : key
   };

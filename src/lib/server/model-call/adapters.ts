@@ -157,6 +157,7 @@ export const chatCompletionsAdapter: ModelAdapter = async (request, fetcher) => 
   const response = await fetcher(request.connection.baseUrl + "/chat/completions", {
     method: "POST", headers: bearerHeaders(request),
     body: JSON.stringify({
+      ...(request.connection.baseUrl === "https://openrouter.ai/api/v1" ? {provider: {data_collection: "deny"}} : {}),
       model: request.model, store: false, stream: true, stream_options: { include_usage: true },
       messages: turn.messages.map(({ role, content, tool_calls, tool_call_id, reasoning_content }) =>
         ({ role, content, ...(tool_calls ? { tool_calls } : {}), ...(tool_call_id ? { tool_call_id } : {}), ...(reasoning_content ? { reasoning_content } : {}) })),

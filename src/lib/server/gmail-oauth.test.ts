@@ -79,7 +79,7 @@ describe("gmail oauth urls", () => {
         clientId: "client-id",
         redirectUri: "https://app.example.com/api/email/connectors/gmail/oauth/callback",
         state: "state-value"
-      })
+      }, env)
     );
 
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
@@ -139,7 +139,7 @@ describe("gmail oauth token exchange", () => {
     );
 
     const tokens = await exchangeGmailOAuthCode(
-      { code: "code-1", redirectUri: "http://localhost:3000/api/email/connectors/gmail/oauth/callback" },
+      { code: "code-1", state: "state-value", redirectUri: "http://localhost:3000/api/email/connectors/gmail/oauth/callback" },
       env
     );
 
@@ -154,6 +154,12 @@ describe("gmail oauth token exchange", () => {
     const body = init?.body as URLSearchParams;
     expect(body.get("grant_type")).toBe("authorization_code");
     expect(body.get("code")).toBe("code-1");
+    const { createHash } = await import("node:crypto");
+    const { googleCodeChallenge } = await import("./gmail-oauth");
+    const verifier = body.get("code_verifier")!;
+    expect(verifier).toHaveLength(43);
+    expect(createHash("sha256").update(verifier).digest("base64url")).toBe(googleCodeChallenge("state-value", env));
+    expect(googleCodeChallenge("different-state", env)).not.toBe(googleCodeChallenge("state-value", env));
     expect(body.get("client_id")).toBe("client-id");
   });
 
@@ -163,7 +169,7 @@ describe("gmail oauth token exchange", () => {
     );
 
     await expect(
-      exchangeGmailOAuthCode({ code: "code-1", redirectUri: "http://localhost:3000/callback" }, env)
+      exchangeGmailOAuthCode({ code: "code-1", state: "state-value", redirectUri: "http://localhost:3000/callback" }, env)
     ).rejects.toThrow(GmailOAuthExchangeError);
   });
 
@@ -173,7 +179,7 @@ describe("gmail oauth token exchange", () => {
     );
 
     await expect(
-      exchangeGmailOAuthCode({ code: "code-1", redirectUri: "http://localhost:3000/callback" }, env)
+      exchangeGmailOAuthCode({ code: "code-1", state: "state-value", redirectUri: "http://localhost:3000/callback" }, env)
     ).rejects.toThrow(/redirect_uri_mismatch/);
   });
 

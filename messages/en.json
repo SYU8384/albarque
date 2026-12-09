@@ -3905,6 +3905,7 @@
     "sleepHint": "Albarque never wakes a sleeping computer. Anything that falls due while it sleeps or Albarque is closed runs when it starts again; scheduled mail more than two hours late waits for you to send it.",
     "loadError": "Could not load desktop settings.",
     "saveError": "Could not save. Please try again.",
+    "keySession": "This temporary session keeps its database and credential key in memory until you quit.",
     "keyWeak": "Your saved mail passwords are not well protected on this computer: no keyring (such as GNOME Keyring or KWallet) was found, so they are locked with a fixed password built into the system. Anyone who can read your Albarque data folder could unlock them. Install and unlock a keyring, then sign in to your mail accounts again.",
     "keyNone": "Your saved mail passwords are stored without encryption, because this system offers none. Anyone who can read your Albarque data folder can read them.",
     "pageTitle": "Desktop app",
@@ -4479,6 +4480,7 @@
       "invalid_provider": "Choose a provider.",
       "invalid_model": "Enter the model name without spaces.",
       "invalid_address": "Enter a full https address, or an http address on this computer, with no user name or query.",
+      "privacy_confirmation": "Hosted AI is paused. Review the provider’s data terms and save these settings to resume.",
       "key_required": "Enter an API key.",
       "authentication_failed": "The provider rejected this key. Check it and save again.",
       "insufficient_balance": "Your provider account has no credit left. Add credit, then save again.",
@@ -4525,6 +4527,8 @@
       "work": "To-dos and updates from mail"
     },
     "taskModelsCurrent": "Some tasks use their own model: {list}.",
+    "noTrainingConsent": "I have checked that this provider and account exclude my mail and workspace content from model training.",
+    "hostedAiPaused": "Hosted AI is paused. Review the provider’s data terms and save these settings to resume.",
     "noToolCalls": "This model can't call tools, so the manager can't search your mail, save drafts or use other tools with it. Choose another model for the full set of features.",
     "catalogCredit": "Provider list from models.dev.",
     "catalogCreditDated": "Provider and model list from models.dev, updated {date, date, medium}. Albarque checks for a newer list once a day."

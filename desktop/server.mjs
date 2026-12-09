@@ -42,6 +42,7 @@ parentPort.on("message", (/** @type {{ data: any }} */ event) => {
       appDir,
       dataDir,
       allowNewerData: allowNewerData === true,
+      temporarySession: message.temporarySession === true,
       onSignInReturn: (path) => parentPort.postMessage({ type: "sign-in-return", path })
     }).then(
       () => parentPort.postMessage({ type: "ready" }),

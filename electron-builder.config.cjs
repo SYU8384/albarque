@@ -3,13 +3,13 @@
  * Desktop installers (Phase 5a). Build the app first with
  * `npm run desktop:build`, then run `npm run desktop:package`.
  *
- * The installers are unsigned until code signing is set up. electron-builder
- * reads signing settings from the environment (CSC_LINK, CSC_KEY_PASSWORD and
- * the Apple notarisation variables), so adding them changes nothing here.
+ * Public release builds require platform signing credentials. CI and local
+ * smoke builds can package the app without access to those credentials.
  *
  * ALBARQUE_SMOKE_BUILD=1 keeps the inspector fuse on, because Playwright
  * drives Electron through it. Never ship that build.
  */
+const releaseBuild = process.env.ALBARQUE_RELEASE_BUILD === "1";
 const smokeBuild = process.env.ALBARQUE_SMOKE_BUILD === "1";
 // "beta" for 0.2.0-beta.1, "dev" for 0.2.1-dev.42, null for a stable version.
 const prerelease = /^[^-+]+-([^.+]+)/.exec(require("./package.json").version)?.[1] ?? null;
@@ -28,6 +28,7 @@ module.exports = {
     "package.json",
     "next.config.mjs",
     "desktop/**/*",
+    "!desktop/oauth-clients.json",
     "!desktop/**/*.test.mjs",
     ".next/**/*",
     "!.next/cache/**",
@@ -55,6 +56,17 @@ module.exports = {
     grantFileProtocolExtraPrivileges: false
   },
   win: {
+    artifactName: "Albarque-Setup-${version}.${ext}",
+    forceCodeSigning: releaseBuild,
+    ...(releaseBuild && process.env.ALBARQUE_WINDOWS_PUBLISHER ? {
+      signtoolOptions: process.env.ALBARQUE_SIGNING_ENDPOINT ? undefined : { publisherName: process.env.ALBARQUE_WINDOWS_PUBLISHER },
+      ...(process.env.ALBARQUE_SIGNING_ENDPOINT ? { azureSignOptions: {
+        publisherName: process.env.ALBARQUE_WINDOWS_PUBLISHER,
+        endpoint: process.env.ALBARQUE_SIGNING_ENDPOINT,
+        codeSigningAccountName: process.env.ALBARQUE_SIGNING_ACCOUNT,
+        certificateProfileName: process.env.ALBARQUE_SIGNING_PROFILE,
+      }} : {}),
+    } : {}),
     target: ["nsis"],
     icon: "desktop/icons/albarque.ico"
   },
@@ -66,6 +78,8 @@ module.exports = {
     deleteAppDataOnUninstall: false
   },
   mac: {
+    forceCodeSigning: releaseBuild,
+    ...(releaseBuild ? { notarize: true } : {}),
     target: ["dmg", "zip"],
     category: "public.app-category.productivity",
     icon: "public/brand/albarque-logo.png"
@@ -78,11 +92,7 @@ module.exports = {
     maintainer: "Albarque contributors"
   },
   // Updates come from this repository's GitHub releases (desktop/updates.mjs).
-  // The packaged app reads this from resources/app-update.yml. Builds upload
-  // only with --publish (the release and development build workflows), into
-  // the draft release the workflow creates and later publishes; CI passes
-  // --publish never. A pre-release's update file is named after its channel
-  // (beta.yml, dev.yml rather than latest.yml), which is the file the app asks
-  // for on that channel.
+  // The packaged app reads resources/app-update.yml. Release jobs collect
+  // the generated channel manifests and upload them in a protected job.
   publish: [{ provider: "github", owner: "SYU8384", repo: "albarque", releaseType: "draft", ...(prerelease ? { channel: prerelease } : {}) }]
 };

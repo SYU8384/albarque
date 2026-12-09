@@ -246,3 +246,11 @@ describe("email class names", () => {
     expect(html).not.toContain("heading");
   });
 });
+
+it("renders allowed external mail images through the bounded HTTPS reader", () => {
+  const html = '<img src="https://images.example.com/photo.jpg"><img src="/relative">';
+  const view = sanitizeEmailHtmlBody(html, {allowRemoteImages:true, proxyRemoteImages:true});
+  expect(view.html).toContain("/api/email/remote-image?url=https%3A%2F%2Fimages.example.com%2Fphoto.jpg");
+  expect(view.html).not.toContain('src="/relative"');
+  expect(sanitizeEmailHtmlBody(html, {allowRemoteImages:false, proxyRemoteImages:true}).html).not.toContain("/api/email/remote-image");
+});

@@ -501,6 +501,7 @@ export async function loadEmailConversation(
           `/api/email/messages/${m.id}/attachments/${a.id}?disposition=inline`;
     }
     const html = sanitizeEmailHtmlBody(m.html_body ?? "", {
+      proxyRemoteImages: true,
       allowRemoteImages: showImages(m),
       inlineImageUrls,
     });

@@ -11,6 +11,7 @@ import net from "node:net";
 import path from "node:path";
 import { isReleaseChannel } from "./updates.mjs";
 
+export const LAUNCH_HEADER = "x-albarque-launch";
 export const LAUNCH_COOKIE = "albarque_launch";
 
 /** The server log is kept to this size; at launch a larger one becomes `server.log.1`. */
@@ -148,16 +149,16 @@ export function readCookie(header, name) {
 /**
  * Whether a request may reach the app. Local mode treats every request as the
  * user, so the server answers only the app's own window: the request must name
- * a loopback host (no DNS rebinding) and carry this launch's secret cookie,
+ * a loopback host and carry this launch's secret header (or the browser development cookie),
  * which only the window's session holds. The window uses `localhost`;
  * `127.0.0.1` is the address the server listens on.
- * @param {{ host?: string, cookie?: string }} headers
+ * @param {{ host?: string, cookie?: string, "x-albarque-launch"?: string | string[] }} headers
  * @param {{ port: number, secret: string }} launch
  */
-export function isAllowedRequest(headers, launch) {
+export function isAllowedRequest(headers, launch, browserLogin = false) {
   if (headers.host !== `${LOOPBACK_HOST}:${launch.port}` && headers.host !== `localhost:${launch.port}`) return false;
-  const presented = readCookie(headers.cookie, LAUNCH_COOKIE);
-  if (!presented) return false;
+  const presented = browserLogin ? readCookie(headers.cookie, LAUNCH_COOKIE) : headers[LAUNCH_HEADER];
+  if (typeof presented !== "string" || !presented) return false;
   const a = Buffer.from(presented);
   const b = Buffer.from(launch.secret);
   return a.length === b.length && timingSafeEqual(a, b);
