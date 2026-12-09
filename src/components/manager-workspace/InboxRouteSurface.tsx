@@ -17,7 +17,7 @@ import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-na
 import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
 import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
-import { onInboxSelectionRequest, setSidebarInboxClaimed, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
+import { onInboxMailboxRequest, onInboxSelectionRequest, setSidebarInboxClaimed, setSidebarMailbox, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -27,6 +27,7 @@ import { useTranslations, useLocale } from "next-intl";
 import Link from "next/link";
 import { mailingListNavigation } from "@/lib/mailing-lists";
 import { createPortal } from "react-dom";
+import { SidebarMailboxes } from "@/components/chrome/SidebarMailboxes";
 import { AlarmClock, AlarmClockOff, ArrowDownUp, ArrowLeft, Bell, BellOff, ChevronDown, FileText, Flag, FlagOff, FolderPlus, Forward, Inbox as InboxIcon, Mail, MailCheck, MoreHorizontal, OctagonAlert, Plus, Pin, PinOff, RefreshCw, ReplyAll, Send, Trash2, X } from "lucide-react";
 import { toComposeRecipients } from "./inbox/compose";
 import { hasConnectedEmailConnector, isMailSetupReady, usesMailForwarding } from "@/components/manager-desk-workflows";
@@ -57,7 +58,7 @@ import { StandaloneMailboxPanel } from "./inbox/mailbox-panel";
 import { inboxMessageDrafts, withInboxMessageDraft, withoutInboxMessageDraft, buildFallbackInboxItems, getMessageTriage } from "./inbox/inbox-fallback-projection";
 import { mailStatusAfterEmailCommand } from "@/lib/email-command-status";
 import { V2InboxFilters } from "./inbox/inbox-filters";
-import { InboxMailboxPicker, type InboxMailbox } from "./inbox/mailbox-picker";
+import { InboxMailboxPicker, inboxMailboxLabels, type InboxMailbox } from "./inbox/mailbox-picker";
 import { SnoozeDialog } from "@/components/primitives/SnoozePicker";
 import { adjacentConversationId, availableInboxShortcuts, inboxRowDomId, type InboxShortcutHandlers } from "./inbox/inbox-shortcuts";
 import { useInboxShortcuts } from "./inbox/use-inbox-shortcuts";
@@ -973,6 +974,16 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setSidebarInboxClaimed(claimsSidebar);
     return () => setSidebarInboxClaimed(false);
   }, [claimsSidebar]);
+  // The sidebar marks the mailbox shown here (Sent, Trash…) and hands picks back to it.
+  const shownMailbox = active && requestedMailbox !== "compose" ? mailboxView : null;
+  useEffect(() => {
+    setSidebarMailbox(shownMailbox === "inbox" ? null : shownMailbox);
+    return () => setSidebarMailbox(null);
+  }, [shownMailbox]);
+  const changeMailboxRef = useRef<(view: InboxMailbox) => Promise<void>>(async () => undefined);
+  useEffect(() => active ? onInboxMailboxRequest(view => {
+    if (view in inboxMailboxLabels) void changeMailboxRef.current(view as InboxMailbox);
+  }) : undefined, [active]);
   // A status or category picked in the sidebar from another page or mailbox opens the Inbox on it.
   const updateChipSelectionsRef = useRef(updateChipSelections);
   updateChipSelectionsRef.current = updateChipSelections;
@@ -1781,6 +1792,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setMailboxRange({ days: "", since: 0 });
   }
 
+  changeMailboxRef.current = changeMailbox;
   async function changeMailbox(view: InboxMailbox) {
     if (view === mailboxView && requestedMailbox !== "compose") return;
     if (outboundLeaveRef.current && !await outboundLeaveRef.current()) return;
@@ -1808,7 +1820,12 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     if (requestedMailbox === "compose") setParams({ mailbox: null, to: null, name: null });
   }
 
-  const mailboxPicker = <InboxMailboxPicker
+  // With the sidebar showing, it lists the mailboxes; only Empty trash stays in the toolbar.
+  const mailboxPicker = sidebarInboxSlot
+    ? mailboxView === "trash" && trashCount > 0
+      ? <button type="button" className="om-button om-button-secondary om-inbox-empty-trash-button" onClick={() => setEmptyingTrash(true)}>{tMailboxViews("emptyTrash")}</button>
+      : null
+    : <InboxMailboxPicker
     view={mailboxView}
     disabled={!emailConnected && !outboundView}
     onChange={view => void changeMailbox(view)}
@@ -2222,6 +2239,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
             clearInboxCache();
             void loadInbox({ background: true });
           }} /> : null}
+        {sidebarFolders ? createPortal(<SidebarMailboxes spamUnread={displayedInboxUnreadCounts?.spam} />, sidebarFolders) : null}
         {sidebarFolders ? createPortal(<ProviderFolderNav
           activeFolderId={searchFolderId(searchQuery)}
           onPick={openProviderFolder}

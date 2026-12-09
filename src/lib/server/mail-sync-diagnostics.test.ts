@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MailAccountError } from "./mail-accounts";
+import { MailAccountError, oauthRefreshError } from "./mail-accounts";
 import { mailProviderFailureCode, mailSyncFailureMetadata, mailSyncFailureReason, mailDatabaseFailureMetadata } from "./mail-sync-diagnostics";
 
 describe("content-free mail sync diagnostics", () => {
@@ -84,4 +84,34 @@ describe("mailSyncFailureReason", () => {
 
 it.each(["private-token", "toString", "__proto__"])("discards unknown transport codes (%s)", code => {
  expect(mailSyncFailureMetadata("folders",Object.assign(new Error("private"),{code}))).toEqual({phase:"folders",kind:"internal"});
+});
+
+describe("token refresh failures", () => {
+  const refused = (status: number, body: unknown) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  it.each([
+    [503, { error: "temporarily_unavailable", error_description: "private prose" }, 503, "OAUTH_REFRESH_HTTP_503_TEMPORARILY_UNAVAILABLE", "sign_in_refresh"],
+    [500, "<html>not json</html>", 503, "OAUTH_REFRESH_HTTP_500", "sign_in_refresh"],
+    [429, { error: "rate_limit_exceeded" }, 503, "OAUTH_REFRESH_HTTP_429", "rate_limited"],
+    [403, { error: "access_denied" }, 401, "OAUTH_REFRESH_HTTP_403_ACCESS_DENIED", "reauth"],
+    [400, { error: "invalid_grant" }, 401, "OAUTH_REFRESH_HTTP_400_INVALID_GRANT", "reauth"],
+    [401, { error: "some-unknown-word" }, 401, "OAUTH_REFRESH_HTTP_401", "reauth"],
+  ])("HTTP %i is logged by status and OAuth error only", async (status, body, appStatus, code, reason) => {
+    const error = await oauthRefreshError(refused(status, body));
+    expect(error).toMatchObject({ status: appStatus, code, providerStatus: status });
+    const metadata = mailSyncFailureMetadata("authorization", error);
+    if (appStatus === 503) expect(metadata).toEqual({ phase: "authorization", kind: "provider", code, status: 503 });
+    expect(JSON.stringify(metadata)).not.toContain("private");
+    expect(mailSyncFailureReason("authorization", error)).toBe(reason);
+  });
+
+  it("names a missing OAuth app as setup, not as an unexpected error", () => {
+    const error = new MailAccountError("OAuth application setup is required.", 503, undefined, "OAUTH_CLIENT_MISSING");
+    expect(mailSyncFailureMetadata("authorization", error)).toEqual({ phase: "authorization", kind: "setup", code: "OAUTH_CLIENT_MISSING", status: 503 });
+    expect(mailSyncFailureReason("authorization", error)).toBe("app_setup");
+  });
+
+  it("drops a code that is not one of its own", () => {
+    const error = new MailAccountError("x", 503, undefined, "OAUTH_REFRESH_HTTP_503_private@example.com");
+    expect(mailSyncFailureMetadata("authorization", error)).toEqual({ phase: "authorization", kind: "internal", status: 503 });
+  });
 });

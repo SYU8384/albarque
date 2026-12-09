@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type DragEvent, type ReactNode } from "react";
-import { ChevronDown, Eye, EyeOff, RotateCcw, Trash2 } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Folder, RotateCcw, Tag, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ALL_FOLDERS_HIDDEN, setFolderHidden, setSidebarSectionOpen, useHiddenFolders, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
 import { ConfirmDialog } from "@/components/primitives/ConfirmDialog";
@@ -108,6 +108,7 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
     const indent = row.depth ? { marginInlineStart: `${row.depth * 12}px` } : undefined;
     if (!folder) return <p key={row.key} className="om-inbox-folder om-provider-folder-parent">
       <span className="om-inbox-folder-marker" aria-hidden="true" style={indent} />
+      <span className="om-inbox-folder-icon" aria-hidden="true"><Folder size={13} /></span>
       <span className="om-inbox-folder-name">{row.label}</span>
     </p>;
     const active = folder.id === activeFolderId;
@@ -134,6 +135,7 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
         onDropMessages(folder, ids);
       } : undefined}>
       <span className="om-inbox-folder-marker" aria-hidden="true" style={indent}>{active ? "•" : ""}</span>
+      <span className="om-inbox-folder-icon" aria-hidden="true">{folderSource(folder) === "gmail" ? <Tag size={13} /> : <Folder size={13} />}</span>
       <span className="om-inbox-folder-name">{row.label}</span>
       {folder.unread ? <span className="om-inbox-folder-count" aria-hidden="true">{folder.unread}</span> : null}
     </button>

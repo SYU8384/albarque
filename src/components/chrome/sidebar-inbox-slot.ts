@@ -153,3 +153,36 @@ export function useHiddenFolders(): ReadonlySet<string> {
 export function resetHiddenFoldersForTests() {
   hiddenFolders = null;
 }
+
+/**
+ * The mailbox the Inbox page is showing (inbox, sent, drafts…), or null off the Inbox page, so the
+ * sidebar can mark it. The Inbox page publishes it.
+ */
+let shownMailbox: string | null = null;
+const mailboxListeners = new Set<() => void>();
+
+export function setSidebarMailbox(next: string | null) {
+  if (shownMailbox === next) return;
+  shownMailbox = next;
+  for (const listener of mailboxListeners) listener();
+}
+
+export function useSidebarMailbox() {
+  return useSyncExternalStore(listener => {
+    mailboxListeners.add(listener);
+    return () => { mailboxListeners.delete(listener); };
+  }, () => shownMailbox, () => null);
+}
+
+const mailboxRequestListeners = new Set<(mailbox: string) => void>();
+
+/** Hands a mailbox picked in the sidebar to the Inbox page when it is loaded. Returns whether one took it. */
+export function requestInboxMailbox(mailbox: string) {
+  for (const listener of mailboxRequestListeners) listener(mailbox);
+  return mailboxRequestListeners.size > 0;
+}
+
+export function onInboxMailboxRequest(listener: (mailbox: string) => void) {
+  mailboxRequestListeners.add(listener);
+  return () => { mailboxRequestListeners.delete(listener); };
+}

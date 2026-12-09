@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { localizedCopy } from "@/lib/preferences";
-import { setSidebarInboxSlot, useSidebarInboxClaimed } from "./sidebar-inbox-slot";
+import { requestInboxMailbox, setSidebarInboxSlot, useSidebarInboxClaimed, useSidebarMailbox } from "./sidebar-inbox-slot";
 
 type NavigationSectionsProps = {
   active: string;
@@ -36,6 +36,8 @@ export function NavigationSections({
   mailOnly = false
 }: NavigationSectionsProps) {
   const inboxClaimed = useSidebarInboxClaimed();
+  // On the Inbox page showing Sent, Trash and so on, that mailbox is marked instead of Inbox.
+  const otherMailbox = useSidebarMailbox();
   const t = useTranslations("nav");
   const locale = useLocale();
   const NAV: { id: string; label: string; icon: ReactNode; badge?: number }[] = [
@@ -75,10 +77,13 @@ export function NavigationSections({
         title={collapsed ? accessibleLabel : unreadInbox}
         data-guide-nav={item.id}
         aria-label={accessibleLabel}
-        aria-current={active === item.id ? "page" : undefined}
+        aria-current={active === item.id && !(item.id === "inbox" && otherMailbox) ? "page" : undefined}
         onFocus={() => onPrefetch?.(item.id)}
         onPointerEnter={() => onPrefetch?.(item.id)}
-        onClick={() => onSelect(item.id)}
+        onClick={() => {
+          if (item.id === "inbox" && otherMailbox && requestInboxMailbox("inbox")) return;
+          onSelect(item.id);
+        }}
       >
         <span className="om-nav-item-icon" aria-hidden="true">{item.icon}</span>
         <span className="om-nav-item-label">{item.label}</span>
