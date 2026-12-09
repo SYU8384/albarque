@@ -30,7 +30,9 @@ const nextConfig = {
   },
   outputFileTracingRoot: projectRoot,
   // PGlite loads its WASM and extension bundles from its own package folder.
-  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
+  // exceljs pulls in unzipper, whose optional S3 reader requires
+  // @aws-sdk/client-s3; bundling would fail on that unused import.
+  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector", "exceljs"],
   outputFileTracingIncludes: Object.fromEntries(
     ["inbox", "projects", "calendar", "manager"].map(route => [
       "/\\[locale\\]/" + route, [".next/react-loadable-manifest.json"]

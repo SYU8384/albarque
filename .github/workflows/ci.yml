@@ -1,11 +1,11 @@
 # Checks and desktop builds (Phase 5c).
 #
-# The checks job runs on every push to main and on every pull request: it is
-# one Linux runner, the cheapest kind while the repository is private. The
-# desktop builds need Windows and macOS runners, which cost several times as
-# much, so they run only when started by hand: from the Actions tab ("Run
-# workflow") or with `gh workflow run ci.yml`. Run them before a release.
-# Pushes that change only prose skip the checks.
+# The checks job runs on every push to main and on every pull request. The
+# desktop builds run on every push to main and when started by hand (the
+# Actions tab, or `gh workflow run ci.yml`), so a package that no longer
+# builds is caught before a release rather than by it. The repository is
+# public, so these runners cost nothing.
+# Pushes that change only prose skip both.
 name: CI
 
 on:
@@ -53,6 +53,9 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npx vitest run
+      # Bundling errors (an import webpack cannot resolve) appear only here.
+      - name: Build
+        run: npx next build
       # What the installed app ships. Build tooling advisories (electron-builder's
       # own dependencies) are reported by the monthly audit instead, because their
       # fixes need major-version upgrades of the packager.
@@ -66,7 +69,7 @@ jobs:
 
   desktop:
     name: Desktop app (${{ matrix.os }})
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
