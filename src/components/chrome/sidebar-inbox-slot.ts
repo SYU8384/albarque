@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 /**
  * The place in the desktop sidebar, under Inbox, where the Inbox shows its mail status and
@@ -109,4 +109,44 @@ export function useSidebarSectionOpen(section: string) {
     return () => { sectionListeners.delete(listener); };
   }, readClosedSections, () => "");
   return !closed.split(",").includes(section);
+}
+
+/** Mailbox folders hidden from the sidebar, by folder id, remembered on this device. */
+const HIDDEN_FOLDERS_KEY = "albarque.sidebar.hiddenFolders";
+const hiddenFolderListeners = new Set<() => void>();
+let hiddenFolders: string | null = null;
+
+function readHiddenFolders() {
+  if (hiddenFolders !== null) return hiddenFolders;
+  try {
+    hiddenFolders = window.localStorage.getItem(HIDDEN_FOLDERS_KEY) ?? "";
+  } catch {
+    hiddenFolders = "";
+  }
+  return hiddenFolders;
+}
+
+export function setFolderHidden(folderId: string, hidden: boolean) {
+  const current = new Set(readHiddenFolders().split("\n").filter(Boolean));
+  if (hidden) current.add(folderId); else current.delete(folderId);
+  hiddenFolders = Array.from(current).sort().join("\n");
+  try {
+    window.localStorage.setItem(HIDDEN_FOLDERS_KEY, hiddenFolders);
+  } catch {
+    // Still applies for this session.
+  }
+  for (const listener of hiddenFolderListeners) listener();
+}
+
+/** The ids of the folders hidden from the sidebar. */
+export function useHiddenFolders(): ReadonlySet<string> {
+  const value = useSyncExternalStore(listener => {
+    hiddenFolderListeners.add(listener);
+    return () => { hiddenFolderListeners.delete(listener); };
+  }, readHiddenFolders, () => "");
+  return useMemo(() => new Set(value.split("\n").filter(Boolean)), [value]);
+}
+
+export function resetHiddenFoldersForTests() {
+  hiddenFolders = null;
 }

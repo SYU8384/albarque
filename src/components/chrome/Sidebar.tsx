@@ -21,6 +21,8 @@ type NavigationSectionsProps = {
   inboxSlot?: boolean;
   /** The mail status and category list to show while the Inbox page is not showing its own. */
   inboxSections?: ReactNode;
+  /** Only the Mail section: the desktop sidebar, where the pages are in the top bar. */
+  mailOnly?: boolean;
 };
 
 export function NavigationSections({
@@ -30,7 +32,8 @@ export function NavigationSections({
   onPrefetch,
   onSelect,
   inboxSlot = false,
-  inboxSections
+  inboxSections,
+  mailOnly = false
 }: NavigationSectionsProps) {
   const inboxClaimed = useSidebarInboxClaimed();
   const t = useTranslations("nav");
@@ -95,6 +98,12 @@ export function NavigationSections({
     return slot ? [navButton, slot] : navButton;
   }
 
+  if (mailOnly) return (
+    <nav className="om-sidebar-section om-sidebar-mail" aria-label={t("mailSection")}>
+      {navItem(INBOX)}
+    </nav>
+  );
+
   return (
     <>
       <div className="om-sidebar-kicker">{t("workspace")}</div>
@@ -125,11 +134,71 @@ export function NavigationSections({
   );
 }
 
+/**
+ * Desktop: the pages run along the top bar, so the sidebar is all mail. Inbox heads it and its
+ * mail status, categories and folders fill the rest, scrolling as one list.
+ */
 export function Sidebar(props: NavigationSectionsProps) {
   const t = useTranslations("nav");
   return (
-    <aside className="om-sidebar" data-collapsed={props.collapsed ? "true" : "false"} aria-label={t("workspace")}>
-      <NavigationSections {...props} inboxSlot={!props.collapsed} />
+    <aside className="om-sidebar" data-collapsed={props.collapsed ? "true" : "false"} aria-label={t("mailSection")} hidden={props.collapsed}>
+      <NavigationSections {...props} inboxSlot={!props.collapsed} mailOnly />
     </aside>
+  );
+}
+
+/** The pages, plus Feedback and Settings at the end, as a row in the desktop top bar. */
+export function TopNavigation({ active, counts, onPrefetch, onSelect }: Pick<NavigationSectionsProps, "active" | "counts" | "onPrefetch" | "onSelect">) {
+  const t = useTranslations("nav");
+  const locale = useLocale();
+  const pages = [
+    { id: "today", label: t("today"), icon: <Sun size={16} /> },
+    { id: "manager", label: t("manager"), icon: <AlbatrossIcon size={16} /> },
+    { id: "projects", label: t("projects"), icon: <FolderKanban size={16} /> },
+    { id: "calendar", label: t("calendar"), icon: <CalendarDays size={16} /> },
+    { id: "relationships", label: t("relationships"), icon: <Users size={16} /> },
+    { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={16} /> }
+  ];
+  const utilities = [
+    { id: "feedback", label: t("feedback"), icon: <MessageSquareText size={16} />, current: active === "feedback" },
+    { id: "settings-account", label: t("settings"), icon: <SettingsIcon size={16} />, current: active.startsWith("settings-") }
+  ];
+  const item = (entry: { id: string; label: string; icon: ReactNode }, current: boolean, utility = false) => {
+    const badge = entry.id === "today" && active === "today" ? 0 : counts?.[entry.id];
+    const unread = entry.id === "today" && badge ? localizedCopy(
+      locale,
+      badge === 1 ? "1 unread item" : `${badge} unread items`,
+      `${badge} 项未读`,
+      `未読 ${badge} 件`,
+    ) : undefined;
+    return (
+      <button
+        key={entry.id}
+        type="button"
+        className={utility ? "om-top-nav-item om-top-nav-utility" : "om-top-nav-item"}
+        data-guide-nav={utility ? undefined : entry.id}
+        title={utility ? entry.label : undefined}
+        aria-label={unread ? `${entry.label} · ${unread}` : utility ? entry.label : undefined}
+        aria-current={current ? "page" : undefined}
+        onFocus={() => onPrefetch?.(entry.id)}
+        onPointerEnter={() => onPrefetch?.(entry.id)}
+        onClick={() => onSelect(entry.id)}
+      >
+        <span className="om-top-nav-icon" aria-hidden="true">{entry.icon}</span>
+        <span className="om-top-nav-label">{entry.label}</span>
+        {badge ? <span className={entry.id === "today" ? "om-top-nav-count om-nav-today-count" : "om-top-nav-count"} aria-hidden="true">{badge}</span> : null}
+      </button>
+    );
+  };
+  return (
+    <>
+      <nav className="om-top-nav" aria-label="Primary workspace functions">
+        {pages.map(page => item(page, active === page.id))}
+      </nav>
+      <div className="om-brand-spacer" />
+      <nav className="om-top-nav om-top-nav-utilities" aria-label={t("settingsSection")}>
+        {utilities.map(entry => item(entry, entry.current, true))}
+      </nav>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { PlanBadge } from "./PlanBadge";
 import { Moon, Sun, Monitor, Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { usePreferences } from "../../lib/hooks/usePreferences";
 
@@ -13,9 +14,12 @@ export function TopBar({
   plan,
   menuLabel,
   menuPressed,
-  onMenuClick
+  onMenuClick,
+  navigation
 }: {
   plan?: AccountPlan;
+  /** The desktop page row; it brings its own spacer. */
+  navigation?: ReactNode;
   menuLabel?: string;
   menuPressed?: boolean;
   onMenuClick: () => void;
@@ -60,7 +64,7 @@ export function TopBar({
           <Link href={"/settings/plan" as never} className="om-button om-button-secondary om-plan-subscribe">{tPlan("subscribe")}</Link>
         ) : null}
       </div>
-      <div className="om-brand-spacer" />
+      {navigation ?? <div className="om-brand-spacer" />}
       <div className="om-brand-actions">
         <button
           type="button"

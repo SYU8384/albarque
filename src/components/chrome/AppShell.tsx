@@ -7,7 +7,7 @@ import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode }
 import { useAccountPlan } from "./use-account-plan";
 import { MobileDrawer } from "./MobileDrawer";
 import { TopBar } from "./TopBar";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, TopNavigation } from "./Sidebar";
 import { SidebarInboxSections } from "./SidebarInboxSections";
 import type { InboxViewCounts } from "@/lib/types";
 import { usePathname, useRouter } from "next/navigation";
@@ -280,9 +280,10 @@ export function AppShell({ children }: AppShellProps) {
       <TopBar plan={plan}
         menuLabel={tCommon("openMenu")}
         onMenuClick={handleMenuClick}
+        navigation={<TopNavigation active={active} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect} />}
       />
       <Sidebar active={active} collapsed={sidebarCollapsed} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect}
-        inboxSections={managerUserId && inboxForwardingVerified ? <SidebarInboxSections userId={managerUserId}
+        inboxSections={managerUserId ? <SidebarInboxSections userId={managerUserId}
           counts={inboxActions?.owner === managerUserId ? inboxActions.counts : null}
           unreadCounts={inboxActions?.owner === managerUserId ? inboxActions.unreadCounts : null} /> : null} />
       <main className="om-main" id="om-main-content" tabIndex={-1}>

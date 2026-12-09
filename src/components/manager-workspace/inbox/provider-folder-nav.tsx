@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useState, type DragEvent } from "react";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { setSidebarSectionOpen, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
+import { setFolderHidden, setSidebarSectionOpen, useHiddenFolders, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
 import { folderPath, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
 import { draggedMessageIds, INBOX_MESSAGE_DRAG_TYPE } from "./inbox-folder-nav";
 
@@ -32,6 +32,16 @@ export function folderTreeRows(folders: MailFolderSummary[]): TreeRow[] {
 }
 
 /**
+ * Whether a folder is hidden from the sidebar: hidden itself, or inside a hidden folder of the
+ * same account.
+ */
+export function isFolderHidden(folder: MailFolderSummary, folders: MailFolderSummary[], hidden: ReadonlySet<string>) {
+  if (hidden.has(folder.id)) return true;
+  const path = folderPath(folder);
+  return folders.some(other => hidden.has(other.id) && other.accountId === folder.accountId && path.startsWith(`${folderPath(other)}/`));
+}
+
+/**
  * The mailbox's own folders (IMAP, Outlook) and Gmail labels in the sidebar. Picking one lists the
  * mail filed there, whatever its mail status. Dropping Inbox rows on one moves them there.
  * Hidden while no connected account has any.
@@ -42,11 +52,16 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
   onDropMessages?: (folder: MailFolderSummary, messageIds: string[]) => void;
 }) {
   const copy = useTranslations("inboxFilters");
-  const folders = useMailFolders();
+  const allFolders = useMailFolders();
   const open = useSidebarSectionOpen("folders");
+  const hidden = useHiddenFolders();
+  const [showHidden, setShowHidden] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const idPrefix = useId();
-  if (!folders.length) return null;
+  if (!allFolders.length) return null;
+  // The open folder stays listed even when hidden, so the selection is never invisible.
+  const folders = allFolders.filter(folder => folder.id === activeFolderId || !isFolderHidden(folder, allFolders, hidden));
+  const hiddenFolders = allFolders.filter(folder => hidden.has(folder.id));
   const accounts = [...new Set(folders.map(folder => folder.accountEmail))];
 
   function entry(row: TreeRow) {
@@ -58,7 +73,8 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
       <span className="om-inbox-folder-name">{row.label}</span>
     </p>;
     const active = folder.id === activeFolderId;
-    return <button type="button" key={folder.id}
+    return <div key={folder.id} className="om-inbox-folder-row">
+    <button type="button"
       className={"om-inbox-folder" + (active ? " is-included" : "") + (dropTarget === folder.id ? " is-drop-target" : "")}
       aria-pressed={active}
       aria-label={folder.unread ? copy("providerFolderUnread", { name: folderPath(folder), count: folder.unread }) : folderPath(folder)}
@@ -81,7 +97,13 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
       <span className="om-inbox-folder-marker" aria-hidden="true" style={indent}>{active ? "•" : ""}</span>
       <span className="om-inbox-folder-name">{row.label}</span>
       {folder.unread ? <span className="om-inbox-folder-count" aria-hidden="true">{folder.unread}</span> : null}
-    </button>;
+    </button>
+    <button type="button" className="om-icon-button om-inbox-folder-pin om-provider-folder-hide"
+      aria-label={copy("hideFolder", { name: folderPath(folder) })} title={copy("hideFolder", { name: folderPath(folder) })}
+      onClick={() => setFolderHidden(folder.id, true)}>
+      <EyeOff size={13} aria-hidden="true" />
+    </button>
+    </div>;
   }
 
   return <div className="om-inbox-folders om-provider-folders">
@@ -103,6 +125,25 @@ export function ProviderFolderNav({ activeFolderId, onPick, onDropMessages }: {
             {folderTreeRows(folders.filter(folder => folder.accountEmail === account)).map(entry)}
           </div>
           : folderTreeRows(folders.filter(folder => folder.accountEmail === account)).map(entry))}
+        {hiddenFolders.length ? <>
+          <button type="button" className="om-inbox-folder-more" aria-expanded={showHidden} aria-controls={`${idPrefix}-hidden`}
+            onClick={() => setShowHidden(current => !current)}>
+            {copy("hiddenFolders", { count: hiddenFolders.length })}
+          </button>
+          <div id={`${idPrefix}-hidden`} className="om-inbox-folder-list om-provider-folders-hidden" hidden={!showHidden}>
+            {hiddenFolders.map(folder => <div key={folder.id} className="om-inbox-folder-row">
+              <p className="om-inbox-folder om-provider-folder-parent">
+                <span className="om-inbox-folder-marker" aria-hidden="true" />
+                <span className="om-inbox-folder-name" title={accounts.length > 1 ? folder.accountEmail : undefined}>{folderPath(folder)}</span>
+              </p>
+              <button type="button" className="om-icon-button om-inbox-folder-pin is-pinned"
+                aria-label={copy("showFolder", { name: folderPath(folder) })} title={copy("showFolder", { name: folderPath(folder) })}
+                onClick={() => setFolderHidden(folder.id, false)}>
+                <Eye size={13} aria-hidden="true" />
+              </button>
+            </div>)}
+          </div>
+        </> : null}
       </div>
     </div>
   </div>;

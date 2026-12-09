@@ -179,3 +179,8 @@
   display: inline-block;
   width: .85em;
 }
+
+/* On wide screens search stops growing at a comfortable width; the actions stay at the right. */
+@media (min-width: 1600px) {
+  .searchGroup { max-width: 640px; }
+}

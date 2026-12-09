@@ -16,10 +16,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import electronUpdater from "electron-updater";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, Tray, utilityProcess } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
 import { badgeDescription, badgeDotPng } from "./badge.mjs";
 import { loadMasterKey } from "./keys.mjs";
+import { fitToWorkArea, minimumSize, openingBounds } from "./window-bounds.mjs";
 import { createUpdater, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
 import {
   chooseAppPort,
@@ -458,23 +459,49 @@ async function start() {
     sameSite: "strict"
   });
 
+  // Open on the screen the pointer is on, at a size that suits that screen.
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const minimum = minimumSize(workArea);
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 720,
-    minHeight: 520,
+    ...openingBounds(workArea),
+    minWidth: minimum.width,
+    minHeight: minimum.height,
     show: false,
     title: "Albarque",
     icon: windowIconPath(process.platform),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(DESKTOP_DIR, "preload.cjs") }
   });
   keepRunningOnClose(mainWindow);
+  keepOnScreen(mainWindow);
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
   await mainWindow.loadURL(origin);
   if (masterKey.status === "replaced") void explainReplacedKey(masterKey.setAside ?? "");
+}
+
+/**
+ * Shrink the window when it ends up bigger than its screen: dragged to a smaller screen, or the
+ * screen's resolution or scaling changed. Otherwise part of the app is cut off at the edge.
+ * @param {BrowserWindow} window
+ */
+function keepOnScreen(window) {
+  const fit = () => {
+    if (window.isDestroyed() || window.isMaximized() || window.isFullScreen() || window.isMinimized()) return;
+    const { workArea } = screen.getDisplayMatching(window.getBounds());
+    const minimum = minimumSize(workArea);
+    window.setMinimumSize(minimum.width, minimum.height);
+    const fitted = fitToWorkArea(window.getBounds(), workArea);
+    if (fitted) window.setBounds(fitted);
+  };
+  window.on("moved", fit);
+  screen.on("display-metrics-changed", fit);
+  screen.on("display-removed", fit);
+  window.once("closed", () => {
+    screen.off("display-metrics-changed", fit);
+    screen.off("display-removed", fit);
+  });
 }
 
 /**

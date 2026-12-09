@@ -253,7 +253,7 @@ describe("AppShell navigation toggle", () => {
     expect(searchParams.getAll("category")).toEqual(savedFilters ? ["!github", "hollin"] : []);
   });
 
-  it("does not warm Inbox API data before forwarding is verified", async () => {
+  it("does not warm the Inbox page before forwarding is verified, though the sidebar lists load", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify({ isAdmin: false }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     mockMatchMedia(true);
@@ -267,7 +267,9 @@ describe("AppShell navigation toggle", () => {
     }));
 
     await waitFor(() => expect(navigationMocks.prefetch).toHaveBeenCalledWith("/settings/email/categories"));
-    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/email/") && String(input) !== inboxBadgeUrl)).toBe(false);
+    // The sidebar is all mail now, so its own lists (labels, folders) load on every page.
+    const sidebarLists = new Set([inboxBadgeUrl, "/api/email/folders", "/api/email/labels/counts"]);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith("/api/email/") && !sidebarLists.has(String(input)))).toBe(false);
   });
 
   it("counts unread mail in Needs action and For review and refreshes after reads and moves", async () => {
@@ -361,10 +363,10 @@ describe("AppShell navigation toggle", () => {
     mockMatchMedia(true);
     const user = userEvent.setup();
     const { container } = renderShell();
-    const sidebar = container.querySelector(".om-app-shell > .om-sidebar");
+    const topBar = container.querySelector(".om-app-shell > .om-brand-header");
 
-    expect(sidebar).toBeTruthy();
-    await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Settings" }));
+    expect(topBar).toBeTruthy();
+    await user.click(within(topBar as HTMLElement).getByRole("button", { name: "Settings" }));
 
     expect(navigationMocks.push).toHaveBeenCalledWith("/settings/account");
   });
@@ -375,12 +377,12 @@ describe("AppShell navigation toggle", () => {
     window.history.replaceState(null, "", "/inbox");
     const user = userEvent.setup();
     const { container } = renderShell();
-    const sidebar = container.querySelector(".om-app-shell > .om-sidebar") as HTMLElement;
+    const topBar = container.querySelector(".om-app-shell > .om-brand-header") as HTMLElement;
 
     expect(window.location.pathname).toBe("/inbox");
     const pushStateSpy = vi.spyOn(window.history, "pushState");
 
-    await user.click(within(sidebar).getByRole("button", { name: "Settings" }));
+    await user.click(within(topBar).getByRole("button", { name: "Settings" }));
 
     expect(navigationMocks.push).toHaveBeenCalledWith("/settings/account");
     expect(pushStateSpy).not.toHaveBeenCalled();
@@ -424,9 +426,9 @@ describe("AppShell navigation toggle", () => {
     const { container } = renderShell(makeManagerValue({
       canonicalMemoryEntries: [personalSuggestion, hiddenSuggestion]
     }));
-    const sidebar = container.querySelector(".om-app-shell > .om-sidebar") as HTMLElement;
+    const topBar = container.querySelector(".om-app-shell > .om-brand-header") as HTMLElement;
 
-    const knowledgeButton = within(sidebar).getByRole("button", { name: /Knowledge/ });
+    const knowledgeButton = within(topBar).getByRole("button", { name: /Knowledge/ });
     expect(knowledgeButton).toHaveTextContent("1");
     await user.click(knowledgeButton);
 
@@ -437,12 +439,12 @@ describe("AppShell navigation toggle", () => {
   it("has no admin navigation", () => {
     mockMatchMedia(true);
     const { container } = renderShell();
-    const sidebar = container.querySelector(".om-app-shell > .om-sidebar");
+    const topBar = container.querySelector(".om-app-shell > .om-brand-header");
 
-    expect(sidebar).toBeTruthy();
+    expect(topBar).toBeTruthy();
     expect(fetch).not.toHaveBeenCalledWith("/api/admin/me", expect.anything());
-    expect(within(sidebar as HTMLElement).queryByText("Admins")).toBeNull();
-    expect(within(sidebar as HTMLElement).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    expect(container.querySelector(".om-app-shell")).not.toHaveTextContent("Admins");
+    expect(within(topBar as HTMLElement).getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 });
 
@@ -492,7 +494,7 @@ it.each([true, false])("shows the owner's unread Today count only off Today (des
   const { container } = renderShell(manager);
   const menu = screen.getByRole("button", { name: commonMessages.openMenu });
   const getNav = () => desktop
-    ? container.querySelector<HTMLElement>(".om-app-shell > .om-sidebar")!
+    ? container.querySelector<HTMLElement>(".om-app-shell > .om-brand-header")!
     : screen.getByRole("dialog", { name: "Navigation menu" });
   const signal = (owner: string, count: number) => act(() => setTodayBadge({ owner, count }));
   if (!desktop) await userEvent.click(menu);

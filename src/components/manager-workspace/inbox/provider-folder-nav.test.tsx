@@ -5,6 +5,7 @@ import { resetMailFoldersForTests, folderSearchQuery, searchFolderId } from "@/l
 import { INBOX_MESSAGE_DRAG_TYPE } from "./inbox-folder-nav";
 import { moveTargets } from "./move-to-folder-dialog";
 import { ProviderFolderNav, ProviderFolderSelect } from "./provider-folder-nav";
+import { resetHiddenFoldersForTests } from "@/components/chrome/sidebar-inbox-slot";
 
 const FOLDER_A = "00000000-0000-4000-8000-00000000000a";
 const FOLDER_B = "00000000-0000-4000-8000-00000000000b";
@@ -19,7 +20,7 @@ function serve(list: unknown[]) {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ folders: list })));
 }
 
-beforeEach(() => { resetMailFoldersForTests(); window.localStorage.clear(); });
+beforeEach(() => { resetMailFoldersForTests(); window.localStorage.clear(); resetHiddenFoldersForTests(); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ProviderFolderNav", () => {
@@ -35,6 +36,34 @@ describe("ProviderFolderNav", () => {
     expect(screen.getByRole("button", { name: "Projects" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     expect(onPick).toHaveBeenLastCalledWith(null);
+  });
+
+  it("hides a folder and its subfolders, and lists hidden folders to show again", async () => {
+    serve([
+      ...folders,
+      { id: "00000000-0000-4000-8000-00000000000d", accountId: "acct-1", accountEmail: "me@work.example", name: "Clients", path: "Projects/Clients", role: "custom" },
+    ]);
+    renderWithIntl(<ProviderFolderNav activeFolderId={null} onPick={vi.fn()} />, { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Hide Projects from the sidebar" }));
+    expect(screen.queryByRole("button", { name: "Projects" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Projects/Clients" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("albarque.sidebar.hiddenFolders")).toBe(FOLDER_A);
+
+    const hidden = screen.getByRole("button", { name: "Hidden (1)" });
+    expect(hidden).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(hidden);
+    fireEvent.click(screen.getByRole("button", { name: "Show Projects in the sidebar again" }));
+    expect(screen.getByRole("button", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Projects/Clients" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Hidden/ })).toBeNull();
+  });
+
+  it("keeps the open folder listed even when it is hidden", async () => {
+    window.localStorage.setItem("albarque.sidebar.hiddenFolders", FOLDER_A);
+    serve(folders);
+    renderWithIntl(<ProviderFolderNav activeFolderId={FOLDER_A} onPick={vi.fn()} />, { locale: "en" });
+    expect(await screen.findByRole("button", { name: "Projects" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows nothing when no account has folders", async () => {

@@ -886,6 +886,8 @@
   outline: 2px solid var(--green);
   outline-offset: 1px;
 }
+/* A card with header controls is its own container, so its header compacts by the card's width. */
+.om-today-section[data-header-controls] { container-type: inline-size; }
 @container (max-width: 440px) {
   .om-today-section[data-header-controls] .om-today-section-header { padding-inline: 10px; gap: 6px; }
   .om-today-section[data-header-controls] .om-today-section-heading { gap: 5px; }
