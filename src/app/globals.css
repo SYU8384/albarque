@@ -5273,7 +5273,20 @@ h3 {
 /* In the sidebar's own Mail section the list lines up with Inbox instead of hanging under it. */
 .om-sidebar-mail .om-inbox-folders { margin: var(--space-2) 0 0; padding-left: 0; border-left: 0; gap: var(--space-3); }
 .om-sidebar-mail .om-inbox-folder-heading { padding-left: var(--space-3); }
-.om-sidebar-mail .om-inbox-folder { padding-left: calc(var(--space-3) + 18px + var(--space-2) - 14px); }
+.om-sidebar-mail .om-inbox-folder { padding-left: calc(var(--space-3) + 18px + var(--space-2) - 34px); }
+/* Albarque's own sorting is marked in colour (a dot per mail status, a tag per category); the
+   mailbox's own places (Mailboxes, Gmail labels, Outlook folders) carry plain grey icons. */
+.om-inbox-folder-mark, .om-inbox-folder-icon { display: inline-flex; flex: none; width: 14px; height: 14px; align-items: center; justify-content: center; color: var(--muted); }
+.om-inbox-folder-mark::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.om-inbox-folder-mark[data-tone="suggestions"]::before { background: var(--green); }
+.om-inbox-folder-mark[data-tone="important"]::before { background: var(--blue); }
+.om-inbox-folder-mark[data-tone="fyi"]::before { background: var(--muted); }
+.om-inbox-folder-mark[data-tone="done"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.om-inbox-folder-mark[data-tone="category"]::before { width: 7px; height: 7px; border-radius: 2px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--green); }
+.om-inbox-folder.is-included .om-inbox-folder-icon { color: currentColor; }
+/* The mailbox's own places sit below a divider, apart from Albarque's sorting. */
+.om-sidebar-mailboxes { margin-top: var(--space-1); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.om-inbox-empty-trash-button { white-space: nowrap; }
 .om-sidebar-mail .om-inbox-folder-more { padding-left: calc(var(--space-3) + 18px + var(--space-2)); }
 .om-sidebar-mail .om-inbox-folder-empty { padding-left: calc(var(--space-3) + 18px + var(--space-2)); }
 .om-inbox-folder-group { display: flex; flex-direction: column; gap: 1px; }

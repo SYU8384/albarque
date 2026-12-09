@@ -1,5 +1,6 @@
 {
   "mailboxViews": {
+    "mailboxes": "Mailboxes",
     "emptyTrashSummary": "Deletes every email in Trash for good, here and in your mailbox. This can't be undone.",
     "emptyTrashCount": "{count, plural, one {# email} other {# emails}} will be deleted for good.",
     "deleteForever": "Delete forever",

@@ -1,5 +1,6 @@
 {
   "mailboxViews": {
+    "mailboxes": "邮箱",
     "emptyTrashSummary": "永久删除废纸篓中的所有邮件，包括邮箱中的副本。此操作无法撤销。",
     "emptyTrashCount": "将永久删除 {count} 封邮件。",
     "deleteForever": "永久删除",

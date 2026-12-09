@@ -1,5 +1,6 @@
 {
   "mailboxViews": {
+    "mailboxes": "メールボックス",
     "emptyTrashSummary": "ゴミ箱のメールをすべて、こことメールボックスの両方から完全に削除します。元に戻せません。",
     "emptyTrashCount": "{count} 件のメールを完全に削除します。",
     "deleteForever": "完全に削除",

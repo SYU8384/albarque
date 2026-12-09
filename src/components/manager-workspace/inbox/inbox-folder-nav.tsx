@@ -78,7 +78,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const formatCount = (count: number | undefined) => count === undefined ? "" : count > 999 ? "999+" : count.toLocaleString(locale);
   const isCombine = (event: ReactMouseEvent) => event.metaKey || event.ctrlKey;
 
-  function entry(value: string, label: string, count: number | undefined, selections: string[], select: (event: ReactMouseEvent) => void, prefetch: () => void, extra?: { unread?: number; drop?: EmailLabelWithCounts; atLimit?: boolean }) {
+  function entry(value: string, label: string, count: number | undefined, selections: string[], select: (event: ReactMouseEvent) => void, prefetch: () => void, extra?: { unread?: number; drop?: EmailLabelWithCounts; atLimit?: boolean; tone?: string }) {
     const included = selections.includes(value);
     const excluded = selections.includes("!" + value);
     const drop = onDropMessages ? extra?.drop : undefined;
@@ -107,6 +107,8 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
         onDropMessages?.(drop, ids);
       } : undefined}>
       <span className="om-inbox-folder-marker" aria-hidden="true">{included ? "+" : excluded ? "−" : ""}</span>
+      {/* Albarque's own sorting carries a coloured mark; the mailbox's places carry grey icons. */}
+      <span className="om-inbox-folder-mark" data-tone={extra?.tone ?? "category"} aria-hidden="true" />
       <span className="om-inbox-folder-name">{label}</span>
       {extra?.unread ? <span className="om-inbox-folder-dot" aria-hidden="true" /> : null}
       <span id={`${idPrefix}-${value}-count`} className="om-inbox-folder-count">{formatCount(count)}</span>
@@ -140,7 +142,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
         return entry(status, statusCopy(status), count, statuses,
           event => onStatuses(nextFolderSelection(statuses, status, isCombine(event))),
           () => onIntent(nextFolderSelection(statuses, status, false), categories),
-          { unread: openNeedsAction ? counts.suggestions : undefined });
+          { unread: openNeedsAction ? counts.suggestions : undefined, tone: status });
       })}
       </div>
     </div>

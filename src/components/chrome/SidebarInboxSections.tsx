@@ -10,7 +10,8 @@ import { InboxFolderNav } from "../manager-workspace/inbox/inbox-folder-nav";
 import { ProviderFolderNav } from "../manager-workspace/inbox/provider-folder-nav";
 import { folderSearchQuery } from "@/lib/mail-folders-client";
 import { saveInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
-import { requestInboxSelection } from "./sidebar-inbox-slot";
+import { requestInboxSelection, useSidebarMailbox } from "./sidebar-inbox-slot";
+import { SidebarMailboxes } from "./SidebarMailboxes";
 
 /** The href that opens the Inbox on a mail status and category selection. */
 export function inboxSelectionHref(statuses: string[], categories: string[]) {
@@ -34,6 +35,8 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
   unreadCounts: InboxViewCounts | null;
 }) {
   const transport = useProductTransport();
+  // While the Inbox page shows another mailbox (Sent, Trash…), a pick goes back to the Inbox by address.
+  const otherMailbox = Boolean(useSidebarMailbox());
   const [labels, setLabels] = useState<EmailLabelWithCounts[]>(() => getCachedInboxLabels(userId) ?? []);
 
   useEffect(() => {
@@ -51,14 +54,16 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
   function open(statuses: string[], categories: string[]) {
     saveInboxChipSelections(userId, "", statuses, categories);
     // A loaded Inbox takes the selection and writes it to the address itself.
-    navigateClient(requestInboxSelection({ statuses, categories }) ? "/inbox" : inboxSelectionHref(statuses, categories));
+    if (otherMailbox) navigateClient(inboxSelectionHref(statuses, categories));
+    else navigateClient(requestInboxSelection({ statuses, categories }) ? "/inbox" : inboxSelectionHref(statuses, categories));
   }
 
   function openFolder(folderId: string | null) {
     if (!folderId) return;
     const q = folderSearchQuery(folderId);
     saveInboxChipSelections(userId, "", [], []);
-    navigateClient(requestInboxSelection({ statuses: [], categories: [], q }) ? "/inbox" : `/inbox?q=${encodeURIComponent(q)}`);
+    if (otherMailbox) navigateClient(`/inbox?q=${encodeURIComponent(q)}`);
+    else navigateClient(requestInboxSelection({ statuses: [], categories: [], q }) ? "/inbox" : `/inbox?q=${encodeURIComponent(q)}`);
   }
 
   function manage(category?: string) {
@@ -78,6 +83,7 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     onManage={() => manage()}
     onCreate={() => manage("new")}
   />
+  <SidebarMailboxes spamUnread={unreadCounts?.spam} />
   <ProviderFolderNav activeFolderId={null} onPick={openFolder} />
   </>;
 }
