@@ -6,6 +6,7 @@ export const chatActivityLabels = {
   webRead: "chatActivityWebRead",
   calculate: "chatActivityCalculate",
   draft: "chatActivityDraft",
+  extension: "chatActivityExtension",
 } as const;
 
 export type ChatActivity = keyof typeof chatActivityLabels;

@@ -2,14 +2,18 @@
 
 import {
   Mail, Users, Sun,
-  CalendarDays, FolderKanban, BookOpen, MessageSquareText, Settings as SettingsIcon
+  CalendarDays, FolderKanban, BookOpen, MessageSquareText, Puzzle, Settings as SettingsIcon
 } from "lucide-react";
+import { ExtensionIcon } from "@/components/extensions/ExtensionIcon";
 import { AlbatrossIcon } from "@/components/primitives/AlbatrossIcon";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { localizedCopy } from "@/lib/preferences";
 import { requestInboxMailbox, setSidebarInboxSlot, useSidebarInboxClaimed, useSidebarMailbox } from "./sidebar-inbox-slot";
+
+/** An extension pinned to the top bar. `id` is its URL slug (the manifest's toolPrefix); its nav id is `ext:<slug>`. */
+export type PinnedExtension = { id: string; label: string; icon: string };
 
 type NavigationSectionsProps = {
   active: string;
@@ -23,6 +27,8 @@ type NavigationSectionsProps = {
   inboxSections?: ReactNode;
   /** Only the Mail section: the desktop sidebar, where the pages are in the top bar. */
   mailOnly?: boolean;
+  /** Extensions pinned to the top bar, in the user's order. */
+  pins?: PinnedExtension[];
 };
 
 export function NavigationSections({
@@ -33,7 +39,8 @@ export function NavigationSections({
   onSelect,
   inboxSlot = false,
   inboxSections,
-  mailOnly = false
+  mailOnly = false,
+  pins = []
 }: NavigationSectionsProps) {
   const inboxClaimed = useSidebarInboxClaimed();
   // On the Inbox page showing Sent, Trash and so on, that mailbox is marked instead of Inbox.
@@ -46,7 +53,9 @@ export function NavigationSections({
     { id: "projects", label: t("projects"), icon: <FolderKanban size={18} /> },
     { id: "calendar", label: t("calendar"), icon: <CalendarDays size={18} /> },
     { id: "relationships", label: t("relationships"), icon: <Users size={18} /> },
-    { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={18} /> }
+    { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={18} /> },
+    ...pins.map(pin => ({ id: `ext:${pin.id}`, label: pin.label, icon: <ExtensionIcon name={pin.icon} size={18} /> })),
+    { id: "extensions", label: t("extensions"), icon: <Puzzle size={18} /> }
   ];
   const INBOX = { id: "inbox", label: t("inbox"), icon: <Mail size={18} /> };
   const FEEDBACK = { id: "feedback", label: t("feedback"), icon: <MessageSquareText size={18} /> };
@@ -153,7 +162,7 @@ export function Sidebar(props: NavigationSectionsProps) {
 }
 
 /** The pages, plus Feedback and Settings at the end, as a row in the desktop top bar. */
-export function TopNavigation({ active, counts, onPrefetch, onSelect }: Pick<NavigationSectionsProps, "active" | "counts" | "onPrefetch" | "onSelect">) {
+export function TopNavigation({ active, counts, onPrefetch, onSelect, pins = [] }: Pick<NavigationSectionsProps, "active" | "counts" | "onPrefetch" | "onSelect" | "pins">) {
   const t = useTranslations("nav");
   const locale = useLocale();
   const pages = [
@@ -165,10 +174,11 @@ export function TopNavigation({ active, counts, onPrefetch, onSelect }: Pick<Nav
     { id: "knowledge", label: t("knowledge"), icon: <BookOpen size={16} /> }
   ];
   const utilities = [
+    { id: "extensions", label: t("extensions"), icon: <Puzzle size={16} />, current: active === "extensions" },
     { id: "feedback", label: t("feedback"), icon: <MessageSquareText size={16} />, current: active === "feedback" },
     { id: "settings-account", label: t("settings"), icon: <SettingsIcon size={16} />, current: active.startsWith("settings-") }
   ];
-  const item = (entry: { id: string; label: string; icon: ReactNode }, current: boolean, utility = false) => {
+  const item = (entry: { id: string; label: string; icon: ReactNode }, current: boolean, utility = false, pin = false) => {
     const badge = entry.id === "today" && active === "today" ? 0 : counts?.[entry.id];
     const unread = entry.id === "today" && badge ? localizedCopy(
       locale,
@@ -180,10 +190,10 @@ export function TopNavigation({ active, counts, onPrefetch, onSelect }: Pick<Nav
       <button
         key={entry.id}
         type="button"
-        className={utility ? "om-top-nav-item om-top-nav-utility" : "om-top-nav-item"}
-        data-guide-nav={utility ? undefined : entry.id}
-        title={utility ? entry.label : undefined}
-        aria-label={unread ? `${entry.label} · ${unread}` : utility ? entry.label : undefined}
+        className={utility ? "om-top-nav-item om-top-nav-utility" : pin ? "om-top-nav-item om-top-nav-pin" : "om-top-nav-item"}
+        data-guide-nav={utility || pin ? undefined : entry.id}
+        title={utility || pin ? entry.label : undefined}
+        aria-label={unread ? `${entry.label} · ${unread}` : utility || pin ? entry.label : undefined}
         aria-current={current ? "page" : undefined}
         onFocus={() => onPrefetch?.(entry.id)}
         onPointerEnter={() => onPrefetch?.(entry.id)}
@@ -199,6 +209,11 @@ export function TopNavigation({ active, counts, onPrefetch, onSelect }: Pick<Nav
     <>
       <nav className="om-top-nav" aria-label="Primary workspace functions">
         {pages.map(page => item(page, active === page.id))}
+        {pins.length ? (
+          <span className="om-top-nav-pins">
+            {pins.map(pin => item({ id: `ext:${pin.id}`, label: pin.label, icon: <ExtensionIcon name={pin.icon} size={16} /> }, active === `ext:${pin.id}`, false, true))}
+          </span>
+        ) : null}
       </nav>
       <div className="om-brand-spacer" />
       <nav className="om-top-nav om-top-nav-utilities" aria-label={t("settingsSection")}>

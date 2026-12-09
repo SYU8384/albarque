@@ -1,0 +1,393 @@
+/**
+ * Running an extension: the permission gate, its tools and its views. The gate
+ * is the only way in; it checks the install and the user's consent, then hands
+ * out a records scope fixed to that one extension.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type ViewBlock } from "@/lib/extensions/manifest";
+import { addDays, localDate, rangeStart, recordSchema, type RecordData } from "@/lib/extensions/records";
+import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
+import { catalogExtension } from "./catalog";
+import { ExtensionError, ExtensionRecords, getInstall, type ExtensionInstall, type StoredRecord } from "./store";
+
+export type ExtensionContext = {
+  manifest: ExtensionManifest;
+  install: ExtensionInstall;
+  records: ExtensionRecords;
+  today: string;
+  timeZone: string;
+};
+
+export type ExtensionState = "ready" | "disabled" | "needs_consent";
+
+export function extensionState(manifest: ExtensionManifest, install: ExtensionInstall): ExtensionState {
+  if (!permissionsGranted(manifest, install.grantedPermissions)) return "needs_consent";
+  return install.enabled ? "ready" : "disabled";
+}
+
+/**
+ * The permission gate. Returns a context only for an installed, enabled
+ * extension whose permissions the user has granted.
+ */
+export async function openExtension(userId: string, extensionId: string, options: { timeZone?: string; now?: Date; allowDisabled?: boolean } = {}, db: SupabaseClient = createSupabaseAdmin()): Promise<ExtensionContext> {
+  const manifest = catalogExtension(extensionId);
+  const install = manifest ? await getInstall(userId, extensionId, db) : undefined;
+  if (!manifest || !install) throw new ExtensionError("not_installed");
+  const state = extensionState(manifest, install);
+  if (state === "needs_consent") throw new ExtensionError("needs_consent");
+  if (state === "disabled" && !options.allowDisabled) throw new ExtensionError("disabled");
+  const timeZone = options.timeZone ?? install.settings.timeZone ?? "UTC";
+  return { manifest, install, records: new ExtensionRecords(userId, manifest, db), timeZone, today: localDate(timeZone, options.now) };
+}
+
+const DATE_ARG = { type: "string", description: "Date as YYYY-MM-DD." };
+const NO_ARGS = { type: "object", properties: {}, required: [], additionalProperties: false };
+
+/** The JSON Schema of a tool's arguments, as the model sees it. */
+export function toolParameters(manifest: ExtensionManifest, tool: ExtensionTool): Record<string, unknown> {
+  const collection = "collection" in tool ? manifest.collections.find((c) => c.id === tool.collection) : undefined;
+  switch (tool.kind) {
+    case "insert":
+      return recordSchema(collection!, tool.fields, { optional: collection!.dateField ? [collection!.dateField] : [] });
+    case "update":
+      return { type: "object", properties: { id: { type: "string" }, changes: recordSchema(collection!, tool.fields, { partial: true }) }, required: ["id", "changes"], additionalProperties: false };
+    case "delete":
+      return { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false };
+    case "query":
+    case "summary":
+      return collection?.dateField ? { type: "object", properties: { from: DATE_ARG, to: DATE_ARG }, required: [], additionalProperties: false } : NO_ARGS;
+    case "frequent":
+    case "compute":
+      return NO_ARGS;
+  }
+}
+
+const round = (value: number, places = 1) => Math.round(value * 10 ** places) / 10 ** places;
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+function dayOf(context: ExtensionContext, collectionId: string, record: StoredRecord) {
+  const field = context.records.collection(collectionId).dateField!;
+  return String(record.data[field]).slice(0, 10);
+}
+
+/** A field per day: summed, or the newest value that day. Oldest day first. */
+function perDay(context: ExtensionContext, collectionId: string, records: StoredRecord[], field: string, mode: "sum" | "latest") {
+  const days = new Map<string, number>();
+  // Records arrive newest first; walk oldest first so "latest" keeps the newest.
+  for (const record of [...records].reverse()) {
+    const value = record.data[field];
+    if (!isNumber(value)) continue;
+    const day = dayOf(context, collectionId, record);
+    days.set(day, mode === "sum" ? (days.get(day) ?? 0) + value : value);
+  }
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 864e5;
+
+/** Least-squares slope of daily values, per week. 0 with fewer than two days. */
+function trendPerWeek(points: [string, number][]) {
+  if (points.length < 2) return 0;
+  const xs = points.map(([d]) => dayNumber(d)), ys = points.map(([, v]) => v);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  if (!sxx) return 0;
+  return (xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx) * 7;
+}
+
+/** Records of a dated collection in a range; `excludeToday` leaves out the unfinished day. */
+type Lister = (collection: string, range: DateRange, excludeToday?: boolean) => Promise<StoredRecord[]>;
+
+function lister(context: ExtensionContext): Lister {
+  const cache = new Map<string, Promise<StoredRecord[]>>();
+  return (collection, range, excludeToday) => {
+    const key = `${collection}:${range}:${excludeToday ? 1 : 0}`;
+    if (!cache.has(key)) {
+      const to = excludeToday ? addDays(context.today, -1) : undefined;
+      const from = rangeStart(range, excludeToday ? to! : context.today);
+      cache.set(key, context.records.list(collection, { from, to }));
+    }
+    return cache.get(key)!;
+  };
+}
+
+async function aggregate(context: ExtensionContext, list: Lister, spec: Aggregate): Promise<number> {
+  const records = await list(spec.collection, spec.range, spec.excludeToday);
+  if (spec.op === "days" || spec.op === "span_days") {
+    const days = [...new Set(records.map((r) => dayOf(context, spec.collection, r)))].sort();
+    if (spec.op === "days") return days.length;
+    return days.length ? dayNumber(days[days.length - 1]) - dayNumber(days[0]) : 0;
+  }
+  if (spec.op === "count") return records.length;
+  if (spec.op === "sum") return round(records.reduce((a, r) => a + (isNumber(r.data[spec.field!]) ? (r.data[spec.field!] as number) : 0), 0), 2);
+  if (spec.op === "latest") {
+    const value = records.find((r) => isNumber(r.data[spec.field!]))?.data[spec.field!];
+    return isNumber(value) ? value : 0;
+  }
+  const points = perDay(context, spec.collection, records, spec.field!, spec.op === "daily_avg" ? "sum" : "latest");
+  if (spec.op === "daily_avg") return points.length ? round(points.reduce((a, [, v]) => a + v, 0) / points.length) : 0;
+  return round(trendPerWeek(points), 3);
+}
+
+type ComputeTool = Extract<ExtensionTool, { kind: "compute" }>;
+
+/** Inputs a compute tool needs, and its outputs when they are all there. */
+export async function compute(context: ExtensionContext, tool: ComputeTool, list: Lister = lister(context)) {
+  const inputCollection = context.records.collection(tool.input);
+  const input = await context.records.single(tool.input);
+  const vars: Record<string, number | undefined> = {};
+  for (const field of inputCollection.fields) {
+    const value = input?.data[field.name];
+    if (isNumber(value)) vars[field.name] = value;
+    // An optional number the user left empty counts as 0; formulas test it with when().
+    else if (!field.required && (field.type === "number" || field.type === "integer")) vars[field.name] = 0;
+  }
+  for (const [name, lookup] of Object.entries(tool.lookups ?? {})) {
+    const option = input?.data[lookup.field];
+    vars[name] = typeof option === "string" ? lookup.values[option] : undefined;
+  }
+  for (const [name, spec] of Object.entries(tool.aggregates ?? {})) vars[name] = await aggregate(context, list, spec);
+  const [year, month, day] = context.today.split("-").map(Number);
+  vars.day_of_month = day;
+  vars.days_in_month = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const outputs: Record<string, number> = {};
+  const missing = new Set<string>();
+  for (const [name, formula] of tool.formulas) {
+    try {
+      outputs[name] = evaluateFormula(formula, vars);
+      vars[name] = outputs[name];
+    } catch (error) {
+      if (!(error instanceof FormulaInputMissing)) throw error;
+      // Report every real input this formula names that is empty, so the user is asked once for all of them.
+      for (const name of new Set([error.input, ...(formula.match(/[a-z_][a-z0-9_]*/gi) ?? [])])) {
+        if (vars[name] !== undefined) continue;
+        const lookup = tool.lookups?.[name];
+        const field = lookup ? lookup.field : name;
+        if (inputCollection.fields.some((f) => f.name === field)) missing.add(field);
+      }
+    }
+  }
+  return missing.size ? { ok: false as const, missing: [...missing] } : { ok: true as const, outputs };
+}
+
+function dateArgs(raw: Record<string, unknown>, context: ExtensionContext, fallback: DateRange) {
+  const clean = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
+  const to = clean(raw.to) ?? context.today;
+  const from = clean(raw.from) ?? rangeStart(fallback, to) ?? addDays(to, -6);
+  if (from > to) throw new ExtensionError("invalid", ["from must not be after to"]);
+  if (dayNumber(to) - dayNumber(from) > 366) throw new ExtensionError("invalid", ["ask for at most a year at a time"]);
+  return { from, to };
+}
+
+/**
+ * Run one of the extension's tools for the model. `callKey` identifies the call
+ * within a chat run so a retried run writes the same rows instead of new ones.
+ */
+export async function runExtensionTool(context: ExtensionContext, tool: ExtensionTool, rawArgs: unknown, callKey: string, source?: Record<string, unknown>): Promise<unknown> {
+  const args = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
+  const view = (record: StoredRecord) => ({ id: record.id, ...record.data });
+  switch (tool.kind) {
+    case "insert": {
+      const collection = context.records.collection(tool.collection);
+      const defaults: RecordData = collection.dateField && !(collection.dateField in args) ? { [collection.dateField]: context.today } : {};
+      const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
+      return { saved: view(record) };
+    }
+    case "update": {
+      if (typeof args.id !== "string") throw new ExtensionError("invalid", ["id is required"]);
+      return { saved: view(await context.records.update(tool.collection, args.id, args.changes ?? {})) };
+    }
+    case "delete": {
+      if (typeof args.id !== "string") throw new ExtensionError("invalid", ["id is required"]);
+      await context.records.remove(tool.collection, args.id);
+      return { deleted: args.id };
+    }
+    case "query": {
+      const collection = context.records.collection(tool.collection);
+      if (collection.single) {
+        const record = await context.records.single(tool.collection);
+        return { records: record ? [view(record)] : [] };
+      }
+      if (!collection.dateField) return { records: (await context.records.list(tool.collection, { limit: tool.limit ?? 50 })).map(view) };
+      const { from, to } = dateArgs(args, context, "7d");
+      const records = await context.records.list(tool.collection, { from, to, limit: tool.limit ?? 50 });
+      return { from, to, records: records.map(view) };
+    }
+    case "summary": {
+      const { from, to } = dateArgs(args, context, "7d");
+      const records = await context.records.list(tool.collection, { from, to });
+      const days = new Map<string, StoredRecord[]>();
+      for (const record of records) {
+        const day = dayOf(context, tool.collection, record);
+        days.set(day, [...(days.get(day) ?? []), record]);
+      }
+      const totals = (list: StoredRecord[]) => Object.fromEntries(tool.sum.map((f) => [f, round(list.reduce((a, r) => a + (isNumber(r.data[f]) ? r.data[f] as number : 0), 0))]));
+      return {
+        today: context.today, from, to,
+        days: [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, list]) => ({ date, entries: list.length, ...totals(list) })),
+        total: totals(records),
+      };
+    }
+    case "frequent": {
+      const records = await context.records.list(tool.collection, { range: tool.range, today: context.today });
+      const counts = new Map<string, { value: string; count: number; last: string; example: RecordData }>();
+      for (const record of records) {
+        const raw = record.data[tool.field];
+        if (typeof raw !== "string" || !raw.trim()) continue;
+        const key = raw.trim().toLowerCase();
+        const entry = counts.get(key);
+        if (entry) entry.count++;
+        else counts.set(key, { value: raw.trim(), count: 1, last: dayOf(context, tool.collection, record), example: record.data });
+      }
+      return { range: tool.range, items: [...counts.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).slice(0, 15) };
+    }
+    case "compute": {
+      const result = await compute(context, tool);
+      return result.ok
+        ? { values: result.outputs, units: tool.units ?? {} }
+        : { missing: result.missing, message: "Ask the user for these values and save them first." };
+    }
+  }
+}
+
+/* ---------- Views ---------- */
+
+export type ResolvedBlock =
+  | { type: "row"; blocks: ResolvedBlock[] }
+  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string }
+  | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string }
+  | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
+  | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string }
+  | { type: "form"; label: string; collection: string; fields: string[]; submit?: string; initial?: RecordData; single: boolean }
+  | { type: "markdown"; text: string }
+  | { type: "callout"; tone: "good" | "info" | "warn"; text: string }
+  | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string }
+  | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
+  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null }[]; empty?: string }
+  | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null };
+
+export type ViewMissingInputs = { tool: string; fields: string[] };
+
+/** Fill a view's blocks with values from the extension's own records. */
+export async function resolveView(context: ExtensionContext, viewId: string, locale: string) {
+  const view = context.manifest.views.find((v) => v.id === viewId) ?? context.manifest.views[0];
+  const text = (value: { en: string } & Record<string, string | undefined>) => value[locale] ?? value.en;
+  const list = lister(context);
+  const computeCache = new Map<string, ReturnType<typeof compute>>();
+  const missing: ViewMissingInputs[] = [];
+  const computed = (name: string) => {
+    if (!computeCache.has(name)) {
+      const tool = context.manifest.tools.find((t) => t.name === name && t.kind === "compute") as ComputeTool;
+      computeCache.set(name, compute(context, tool, list).then((result) => {
+        if (!result.ok && !tool.quiet) missing.push({ tool: name, fields: result.missing });
+        return result;
+      }));
+    }
+    return computeCache.get(name)!;
+  };
+  const value = async (binding: Binding): Promise<number | null> => {
+    if ("compute" in binding) {
+      const result = await computed(binding.compute);
+      return result.ok ? result.outputs[binding.output] ?? null : null;
+    }
+    const collection = context.records.collection(binding.collection);
+    const records = collection.single
+      ? [await context.records.single(binding.collection)].filter((r): r is StoredRecord => Boolean(r))
+      : await list(binding.collection, binding.range ?? "all", binding.excludeToday);
+    if (binding.op === "count") return records.length;
+    if (binding.op === "daily_avg") {
+      const days = perDay(context, binding.collection, records, binding.field!, "sum");
+      return days.length ? round(days.reduce((a, [, v]) => a + v, 0) / days.length) : null;
+    }
+    const numbers = records.map((r) => r.data[binding.field!]).filter(isNumber);
+    if (!numbers.length) return binding.op === "sum" ? 0 : null;
+    switch (binding.op) {
+      case "sum": return round(numbers.reduce((a, b) => a + b, 0));
+      case "avg": return round(numbers.reduce((a, b) => a + b, 0) / numbers.length);
+      case "min": return Math.min(...numbers);
+      case "max": return Math.max(...numbers);
+      case "latest": return numbers[0];
+    }
+  };
+  const units = new Map<string, Promise<string | undefined>>();
+  const unitOf = (unit: string | undefined): Promise<string | undefined> => {
+    if (!unit?.startsWith("=")) return Promise.resolve(unit);
+    if (!units.has(unit)) {
+      const [collection, field] = unit.slice(1).split(".");
+      units.set(unit, context.records.single(collection).then((r) => {
+        const v = r?.data[field];
+        return typeof v === "string" && v.trim() ? v.trim().toUpperCase() : undefined;
+      }));
+    }
+    return units.get(unit)!;
+  };
+  const resolve = async (block: ViewBlock): Promise<ResolvedBlock | null> => {
+    const unit = "unit" in block ? await unitOf(block.unit) : undefined;
+    switch (block.type) {
+      case "row": return { type: "row", blocks: (await Promise.all(block.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b)) };
+      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
+      case "ring": return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit };
+      case "chart": {
+        const records = await list(block.collection, block.range);
+        const points = perDay(context, block.collection, records, block.field, block.perDay ?? "latest").map(([date, v]) => ({ date, value: round(v) }));
+        const from = rangeStart(block.range, context.today) ?? points[0]?.date ?? context.today;
+        const reference = block.reference ? await value(block.reference.value) : null;
+        return { type: "chart", label: text(block.label), chart: block.chart, unit, from, to: context.today, points,
+          ...(reference ? { reference: { value: reference, label: text(block.reference!.label) } } : {}) };
+      }
+      case "list": {
+        const records = (await list(block.collection, block.range)).slice(0, block.limit ?? 50);
+        return { type: "list", label: text(block.label), collection: block.collection, columns: block.columns,
+          rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined };
+      }
+      case "form": {
+        const collection = context.records.collection(block.collection);
+        const initial = collection.single ? (await context.records.single(block.collection))?.data : undefined;
+        return { type: "form", label: text(block.label), collection: block.collection, fields: block.fields, submit: block.submit ? text(block.submit) : undefined, initial, single: Boolean(collection.single) };
+      }
+      case "markdown": return { type: "markdown", text: text(block.text) };
+      case "callout": {
+        if (block.show && ((await value(block.show)) ?? 0) <= 0) return null;
+        const v = await value(block.value);
+        if (v === null) return null;
+        const chosen = block.cases.find((c) => c.below === undefined || v < c.below) ?? block.cases[block.cases.length - 1];
+        return { type: "callout", tone: chosen.tone, text: text(chosen.text) };
+      }
+      case "quick": {
+        const items = await context.records.list(block.from, { limit: 24 });
+        return { type: "quick", label: text(block.label), from: block.from, into: block.into, title: block.title, map: block.map, scale: block.scale ?? [], choose: block.choose ?? [],
+          items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined };
+      }
+      case "breakdown": {
+        const records = await list(block.collection, block.range);
+        const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
+        const sums = new Map<string, number>();
+        for (const r of records) {
+          const key = r.data[block.by], v = r.data[block.field];
+          if (typeof key === "string" && isNumber(v)) sums.set(key, (sums.get(key) ?? 0) + v);
+        }
+        const limits = new Map<string, number>();
+        if (block.limits) {
+          for (const r of await context.records.list(block.limits.collection, { limit: 200 })) {
+            const key = r.data[block.limits.key], v = r.data[block.limits.field];
+            if (typeof key === "string" && isNumber(v) && !limits.has(key)) limits.set(key, v);
+          }
+        }
+        const keys = new Set([...sums.keys(), ...limits.keys()]);
+        const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null }))
+          .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0));
+        return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined };
+      }
+      case "mail": {
+        const mail = context.manifest.mail!;
+        const senders = await context.records.list(mail.senders.collection, { limit: 200 });
+        const state = context.install.settings.mail ?? {};
+        return { type: "mail", label: text(block.label), senders: senders.length, lastCheckedAt: state.lastCheckedAt ?? null, imported: state.imported ?? 0, error: state.error ?? null };
+      }
+      case "prompts": return { type: "prompts", label: block.label ? text(block.label) : undefined, items: block.items.map((i) => ({ label: text(i.label), ask: text(i.ask) })) };
+    }
+  };
+  const blocks = (await Promise.all(view.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b));
+  return { view: view.id, today: context.today, blocks, missing: [...new Map(missing.map((m) => [m.tool, m])).values()] };
+}

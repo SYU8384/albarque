@@ -1,0 +1,440 @@
+/**
+ * Extension packages: the manifest format and its validator.
+ *
+ * An extension is data, not code. Albarque reads the manifest, checks it here,
+ * and runs every part itself: records go through the host's record actions,
+ * numbers through the formula evaluator, screens through the view kit. Nothing
+ * in a manifest can reach mail, keys, the network or another extension's data.
+ * See the design doc "Albarque Extensions" for the full model.
+ */
+import { checkFormula } from "./formula";
+
+export const EXTENSION_LOCALES = ["en", "zh-CN", "ja"] as const;
+export type ExtensionLocale = (typeof EXTENSION_LOCALES)[number];
+/** A string in each language; English is required and is the fallback. */
+export type Localized = { en: string } & Partial<Record<ExtensionLocale, string>>;
+
+export type ExtensionTier = "official" | "verified" | "community";
+
+/**
+ * What an extension may use. `mail.match` lets Albarque read mail from senders
+ * the user lists in the extension and turn it into records; the extension never
+ * sees the mail itself. The rest of the design's list (files.import,
+ * workspace.*, network) comes later.
+ */
+export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match"] as const;
+export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
+
+export type FieldType = "number" | "integer" | "string" | "text" | "boolean" | "date" | "datetime" | "enum";
+export type ExtensionField = {
+  name: string;
+  type: FieldType;
+  label: Localized;
+  required?: boolean;
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  unit?: string;
+  options?: string[];
+  optionLabels?: Record<string, Localized>;
+  /** Shown to the model in tool schemas. */
+  description?: string;
+};
+
+export type ExtensionCollection = {
+  id: string;
+  label: Localized;
+  fields: ExtensionField[];
+  /** Holds one record (a profile or settings); inserting replaces it. */
+  single?: boolean;
+  /** The date or datetime field that places a record in time, for "today" and charts. */
+  dateField?: string;
+};
+
+/** "month" is the calendar month so far. */
+export type DateRange = "today" | "7d" | "30d" | "90d" | "month" | "all";
+
+export type ExtensionTool =
+  | { kind: "insert"; name: string; description: string; collection: string; fields?: string[] }
+  | { kind: "update"; name: string; description: string; collection: string; fields?: string[] }
+  | { kind: "delete"; name: string; description: string; collection: string }
+  | { kind: "query"; name: string; description: string; collection: string; limit?: number }
+  | { kind: "summary"; name: string; description: string; collection: string; sum: string[] }
+  /** The most common values of a field over a range, with counts: "foods you eat most". */
+  | { kind: "frequent"; name: string; description: string; collection: string; field: string; range: DateRange }
+  | {
+      kind: "compute";
+      name: string;
+      description: string;
+      /** A single collection whose record supplies the inputs. */
+      input: string;
+      /** Number tables over enum fields, usable as names in formulas: activity_factor from activity. */
+      lookups?: Record<string, { field: string; values: Record<string, number> }>;
+      /** Numbers worked out from other collections, usable in formulas; 0 when there is no data. */
+      aggregates?: Record<string, Aggregate>;
+      /** Output name to formula, evaluated in order; later formulas can use earlier outputs. */
+      formulas: [string, string][];
+      /** Missing inputs are not shown as a setup banner (the outputs are extras). */
+      quiet?: boolean;
+      units?: Record<string, string>;
+      labels?: Record<string, Localized>;
+    };
+
+/**
+ * daily_avg: the field summed per day, averaged over days that have entries.
+ * trend_per_week: least-squares slope of the field's daily value, per week.
+ * days: days with entries. span_days: days from the first entry to the last.
+ * latest: the newest value. Ranges can leave today out, as an unfinished day.
+ */
+export type Aggregate = { collection: string; op: "sum" | "count" | "daily_avg" | "trend_per_week" | "days" | "span_days" | "latest"; field?: string; range: DateRange; excludeToday?: boolean };
+
+export type Binding =
+  | { collection: string; op: "sum" | "avg" | "count" | "latest" | "min" | "max" | "daily_avg"; field?: string; range?: DateRange; excludeToday?: boolean }
+  | { compute: string; output: string };
+
+/** A block `unit` is literal text, or "=collection.field" to read it from a single-record collection, such as "=settings.currency". */
+export type ViewBlock =
+  | { type: "row"; blocks: ViewBlock[] }
+  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding }
+  | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string }
+  | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized } }
+  | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized }
+  | { type: "form"; label: Localized; collection: string; fields: string[]; submit?: Localized }
+  | { type: "markdown"; text: Localized }
+  /** A note picked by a value: the first case whose `below` is above the value, else the last. Hidden when `show` is 0 or less. */
+  | { type: "callout"; value: Binding; show?: Binding; cases: { below?: number; tone: "good" | "info" | "warn"; text: Localized }[] }
+  /** One-tap logging from saved items: copies mapped fields into another collection, scaled by servings. */
+  | { type: "quick"; label: Localized; from: string; into: string; title: string; map: Record<string, string>; scale?: string[]; choose?: string[]; empty?: Localized }
+  | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
+  /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
+  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized }
+  /** The mail-matching panel: chosen senders, last check, and "check now". Needs the manifest's `mail` section. */
+  | { type: "mail"; label: Localized };
+
+/**
+ * Turns mail from senders the user chose into records (needs mail.match and ai).
+ * Albarque reads the mail; the model extracts `fields` into `into` following
+ * `instructions`; the extension only ever gets the records.
+ */
+export type ExtensionMail = {
+  senders: { collection: string; field: string };
+  into: string;
+  fields: string[];
+  instructions: string;
+};
+
+export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[] };
+
+export type ExtensionManifest = {
+  id: string;
+  /** Short prefix for tool names the model sees: `<toolPrefix>_<tool>`. */
+  toolPrefix: string;
+  name: Localized;
+  summary: Localized;
+  description?: Localized;
+  version: string;
+  /** Albarque versions it runs on, as ">=0.1.4". */
+  engine: string;
+  schemaVersion: number;
+  tier: ExtensionTier;
+  author: string;
+  licence: string;
+  /** Lucide icon name from the allowlist in ExtensionIcon. */
+  icon: string;
+  topics?: string[];
+  /** Optional donation link; extensions are never sold. */
+  funding?: { url: string; platform: FundingPlatform };
+  permissions: ExtensionPermission[];
+  /** One sentence for Alba on when to open this extension, and example phrases. */
+  routing: { when: string; examples: string[] };
+  /** Instructions Alba loads when the extension opens (Markdown). */
+  skill: string;
+  collections: ExtensionCollection[];
+  tools: ExtensionTool[];
+  views: ExtensionView[];
+  mail?: ExtensionMail;
+  /** Tags that change how data is treated, such as "health". */
+  dataTags?: ("health" | "money")[];
+};
+
+export const FUNDING_PLATFORMS = {
+  "github-sponsors": "github.com",
+  "ko-fi": "ko-fi.com",
+  "open-collective": "opencollective.com",
+  liberapay: "liberapay.com",
+  "buy-me-a-coffee": "buymeacoffee.com",
+  patreon: "patreon.com",
+  albarque: "albarque.com",
+} as const;
+export type FundingPlatform = keyof typeof FUNDING_PLATFORMS;
+
+const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/;
+const NAME = /^[a-z][a-z0-9_]{0,31}$/;
+const PREFIX = /^[a-z][a-z0-9]{1,15}$/;
+const SEMVER = /^\d+\.\d+\.\d+$/;
+const ICONS = new Set(["apple", "wallet", "footprints", "repeat", "book", "dumbbell", "heart", "puzzle"]);
+const RANGES = new Set<DateRange>(["today", "7d", "30d", "90d", "month", "all"]);
+/** Numbers every compute tool can use without declaring them. */
+export const COMPUTE_BUILTINS = ["day_of_month", "days_in_month"] as const;
+const FIELD_TYPES = new Set<FieldType>(["number", "integer", "string", "text", "boolean", "date", "datetime", "enum"]);
+/** Field names the host writes itself. */
+const RESERVED_FIELDS = new Set(["id", "created_at", "updated_at"]);
+const MAX = { collections: 12, fields: 40, tools: 24, views: 6, blocks: 30, skill: 12_000, formulas: 24 };
+
+export class ManifestError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Extension manifest is not valid: ${problems.slice(0, 5).join("; ")}`);
+    this.name = "ManifestError";
+  }
+}
+
+function localized(value: unknown): value is Localized {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  if (typeof record.en !== "string" || !record.en.trim()) return false;
+  return Object.entries(record).every(([key, text]) => (EXTENSION_LOCALES as readonly string[]).includes(key) && typeof text === "string" && text.length <= 2000);
+}
+
+/** The text for a locale, falling back to English. */
+export function localize(value: Localized | undefined, locale: string): string {
+  if (!value) return "";
+  return value[locale as ExtensionLocale] ?? value.en;
+}
+
+/**
+ * Check a manifest completely and return it typed. Throws ManifestError with
+ * every problem found, so an author sees them all at once.
+ */
+export function validateManifest(input: unknown): ExtensionManifest {
+  const problems: string[] = [];
+  const need = (ok: unknown, message: string) => { if (!ok) problems.push(message); return Boolean(ok); };
+  if (!input || typeof input !== "object") throw new ManifestError(["the manifest must be an object"]);
+  const m = input as ExtensionManifest;
+
+  need(typeof m.id === "string" && ID.test(m.id) && m.id.length <= 80, "id must be a reverse-domain name such as org.albarque.nutrition");
+  need(typeof m.toolPrefix === "string" && PREFIX.test(m.toolPrefix), "toolPrefix must be 2-16 lowercase letters or digits");
+  need(localized(m.name), "name needs English text");
+  need(localized(m.summary), "summary needs English text");
+  if (m.description !== undefined) need(localized(m.description), "description needs English text");
+  need(typeof m.version === "string" && SEMVER.test(m.version), "version must be semver (1.2.3)");
+  need(typeof m.engine === "string" && /^>=\d+\.\d+\.\d+$/.test(m.engine), "engine must look like >=0.1.4");
+  need(Number.isInteger(m.schemaVersion) && m.schemaVersion >= 1, "schemaVersion must be a whole number from 1");
+  need(["official", "verified", "community"].includes(m.tier), "tier must be official, verified or community");
+  need(typeof m.author === "string" && m.author.trim().length > 0, "author is required");
+  need(typeof m.licence === "string" && m.licence.trim().length > 0, "licence is required");
+  need(typeof m.icon === "string" && ICONS.has(m.icon), `icon must be one of ${[...ICONS].join(", ")}`);
+  need(Array.isArray(m.permissions) && m.permissions.every((p) => (EXTENSION_PERMISSIONS as readonly string[]).includes(p)), `permissions may only list ${EXTENSION_PERMISSIONS.join(", ")}`);
+  if (Array.isArray(m.permissions) && (m.permissions.includes("ai.vision") || m.permissions.includes("chat.attachments"))) {
+    need(m.permissions.includes("ai"), "ai.vision and chat.attachments need the ai permission");
+  }
+  need(m.routing && typeof m.routing.when === "string" && m.routing.when.length <= 300 && Array.isArray(m.routing.examples) && m.routing.examples.length <= 6, "routing needs a short when sentence and up to 6 examples");
+  need(typeof m.skill === "string" && m.skill.length <= MAX.skill, `skill must be Markdown under ${MAX.skill} characters`);
+  if (m.funding !== undefined) checkFunding(m.funding, problems);
+
+  const collections = new Map<string, ExtensionCollection>();
+  if (need(Array.isArray(m.collections) && m.collections.length <= MAX.collections, `collections must be a list of at most ${MAX.collections}`)) {
+    for (const c of m.collections) {
+      if (!need(c && typeof c.id === "string" && NAME.test(c.id), `collection id ${String(c?.id)} is not a valid name`)) continue;
+      need(!collections.has(c.id), `collection ${c.id} is declared twice`);
+      need(localized(c.label), `collection ${c.id} needs a label`);
+      collections.set(c.id, c);
+      if (!need(Array.isArray(c.fields) && c.fields.length > 0 && c.fields.length <= MAX.fields, `collection ${c.id} needs 1-${MAX.fields} fields`)) continue;
+      const names = new Set<string>();
+      for (const f of c.fields) {
+        const where = `${c.id}.${String(f?.name)}`;
+        if (!need(f && typeof f.name === "string" && NAME.test(f.name) && !RESERVED_FIELDS.has(f.name), `field ${where} has an invalid or reserved name`)) continue;
+        need(!names.has(f.name), `field ${where} is declared twice`);
+        names.add(f.name);
+        need(FIELD_TYPES.has(f.type), `field ${where} has an unknown type`);
+        need(localized(f.label), `field ${where} needs a label`);
+        if (f.type === "enum") need(Array.isArray(f.options) && f.options.length > 0 && f.options.every((o) => typeof o === "string" && NAME.test(o)), `enum field ${where} needs options`);
+      }
+      if (c.dateField !== undefined) {
+        const date = c.fields.find((f) => f.name === c.dateField);
+        need(date && (date.type === "date" || date.type === "datetime"), `collection ${c.id} dateField must name a date or datetime field`);
+      }
+    }
+  }
+  const fieldOf = (collection: string, field: string) => collections.get(collection)?.fields.find((f) => f.name === field);
+  const hasDate = (collection: string) => Boolean(collections.get(collection)?.dateField);
+
+  const tools = new Map<string, ExtensionTool>();
+  if (need(Array.isArray(m.tools) && m.tools.length <= MAX.tools, `tools must be a list of at most ${MAX.tools}`)) {
+    for (const t of m.tools) {
+      if (!need(t && typeof t.name === "string" && NAME.test(t.name), `tool ${String(t?.name)} has an invalid name`)) continue;
+      need(!tools.has(t.name), `tool ${t.name} is declared twice`);
+      need(typeof t.description === "string" && t.description.length > 0 && t.description.length <= 600, `tool ${t.name} needs a description under 600 characters`);
+      tools.set(t.name, t);
+      if (t.kind === "compute") {
+        const input = collections.get(t.input);
+        need(input?.single, `compute tool ${t.name} input must be a single-record collection`);
+        need(Array.isArray(t.formulas) && t.formulas.length > 0 && t.formulas.length <= MAX.formulas, `compute tool ${t.name} needs 1-${MAX.formulas} formulas`);
+        const known = new Set<string>([...COMPUTE_BUILTINS, ...(input?.fields ?? []).filter((f) => f.type === "number" || f.type === "integer").map((f) => f.name)]);
+        for (const [name, lookup] of Object.entries(t.lookups ?? {})) {
+          const field = input?.fields.find((f) => f.name === lookup?.field && f.type === "enum");
+          need(NAME.test(name) && field && field.options?.every((o) => typeof lookup.values?.[o] === "number"), `compute tool ${t.name} lookup ${name} must give a number for every option of an enum field`);
+          known.add(name);
+        }
+        for (const [name, aggregate] of Object.entries(t.aggregates ?? {})) {
+          const where = `compute tool ${t.name} aggregate ${name}`;
+          if (!need(NAME.test(name) && aggregate && collections.has(aggregate.collection), `${where} names an unknown collection`)) continue;
+          need(["sum", "count", "daily_avg", "trend_per_week", "days", "span_days", "latest"].includes(aggregate.op), `${where} has an unknown op`);
+          need(hasDate(aggregate.collection) && RANGES.has(aggregate.range), `${where} needs a dated collection and a range`);
+          if (!["days", "span_days", "count"].includes(aggregate.op)) need(["number", "integer"].includes(fieldOf(aggregate.collection, aggregate.field ?? "")?.type ?? ""), `${where} needs a number field`);
+          known.add(name);
+        }
+        for (const entry of Array.isArray(t.formulas) ? t.formulas : []) {
+          const [name, formula] = Array.isArray(entry) ? entry : [];
+          if (typeof name !== "string" || !NAME.test(name) || typeof formula !== "string") { need(false, `compute tool ${t.name} has a bad formula entry`); continue; }
+          const problem = checkFormula(formula, known);
+          need(!problem, `formula ${t.name}.${name}: ${problem}`);
+          known.add(name);
+        }
+        continue;
+      }
+      if (!need(["insert", "update", "delete", "query", "summary", "frequent"].includes(t.kind), `tool ${t.name} has an unknown kind`)) continue;
+      if (!need(collections.has(t.collection), `tool ${t.name} names unknown collection ${t.collection}`)) continue;
+      if ((t.kind === "insert" || t.kind === "update") && t.fields) {
+        for (const f of t.fields) need(fieldOf(t.collection, f), `tool ${t.name} names unknown field ${f}`);
+      }
+      if (t.kind === "frequent") {
+        need(hasDate(t.collection) && RANGES.has(t.range) && ["string", "enum"].includes(fieldOf(t.collection, t.field)?.type ?? ""), `frequent tool ${t.name} needs a text field of a dated collection`);
+      }
+      if (t.kind === "summary") {
+        need(hasDate(t.collection), `summary tool ${t.name} needs a collection with a dateField`);
+        for (const f of t.sum ?? []) need(["number", "integer"].includes(fieldOf(t.collection, f)?.type ?? ""), `summary tool ${t.name} can only sum number fields (${f})`);
+      }
+    }
+  }
+
+  const hasMailPermission = Array.isArray(m.permissions) && m.permissions.includes("mail.match");
+  need(hasMailPermission === Boolean(m.mail), "mail.match and the mail section go together");
+  if (m.mail) {
+    const mail = m.mail;
+    need(Array.isArray(m.permissions) && m.permissions.includes("ai"), "mail matching needs the ai permission");
+    const senders = collections.get(mail.senders?.collection);
+    need(senders && !senders.single && fieldOf(mail.senders.collection, mail.senders.field)?.type === "string", "mail.senders must name a text field of a list collection");
+    need(hasDate(mail.into) && !collections.get(mail.into)?.single, "mail.into must be a dated list collection");
+    need(Array.isArray(mail.fields) && mail.fields.length > 0 && mail.fields.every((f) => fieldOf(mail.into, f)), "mail.fields must name fields of mail.into");
+    need(typeof mail.instructions === "string" && mail.instructions.length > 0 && mail.instructions.length <= 3000, "mail.instructions must be under 3000 characters");
+  }
+
+  const checkBinding = (b: Binding | undefined, where: string) => {
+    if (!b || typeof b !== "object") return need(false, `${where} needs a value`);
+    if ("compute" in b) {
+      const tool = tools.get(b.compute);
+      return need(tool?.kind === "compute" && tool.formulas.some(([name]) => name === b.output), `${where} names unknown compute output ${b.compute}.${b.output}`);
+    }
+    if (!need(collections.has(b.collection), `${where} names unknown collection ${b.collection}`)) return false;
+    need(["sum", "avg", "count", "latest", "min", "max", "daily_avg"].includes(b.op), `${where} has an unknown op`);
+    if (b.op === "daily_avg") need(hasDate(b.collection), `${where} daily_avg needs a dated collection`);
+    if (b.op !== "count") need(b.field && fieldOf(b.collection, b.field), `${where} needs a field`);
+    if (b.range && b.range !== "all") need(hasDate(b.collection), `${where} uses a date range on a collection without a dateField`);
+    return true;
+  };
+  const checkUnit = (unit: unknown, where: string) => {
+    if (unit === undefined) return;
+    if (typeof unit !== "string" || unit.length > 24) { need(false, `${where} has a bad unit`); return; }
+    if (!unit.startsWith("=")) return;
+    const [collection, field] = unit.slice(1).split(".");
+    need(collections.get(collection)?.single && fieldOf(collection, field ?? "")?.type === "string", `${where} unit ${unit} must name a text field of a single-record collection`);
+  };
+  const checkBlock = (block: ViewBlock, where: string, depth: number): number => {
+    if (!block || typeof block !== "object") { need(false, `${where} is not a block`); return 1; }
+    if ("unit" in block) checkUnit(block.unit, where);
+    switch (block.type) {
+      case "row":
+        need(depth === 0 && Array.isArray(block.blocks) && block.blocks.length <= 6, `${where} rows hold up to 6 blocks and cannot nest`);
+        return 1 + (Array.isArray(block.blocks) ? block.blocks.reduce((n, b, i) => n + checkBlock(b, `${where}.${i}`, depth + 1), 0) : 0);
+      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); return 1;
+      case "ring": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); checkBinding(block.target, `${where} target`); return 1;
+      case "chart":
+        need(localized(block.label), `${where} needs a label`);
+        need(["line", "bar"].includes(block.chart) && RANGES.has(block.range) && block.range !== "today", `${where} needs line or bar over 7d, 30d, 90d or all`);
+        need(hasDate(block.collection) && ["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} charts a number field of a dated collection`);
+        if (block.reference) { need(localized(block.reference.label), `${where} reference needs a label`); checkBinding(block.reference.value, `${where} reference`); }
+        return 1;
+      case "list":
+        need(localized(block.label), `${where} needs a label`);
+        need(collections.has(block.collection) && Array.isArray(block.columns) && block.columns.every((c) => fieldOf(block.collection, c)), `${where} lists unknown columns`);
+        need(RANGES.has(block.range) && (block.range === "all" || hasDate(block.collection)), `${where} has a bad range`);
+        return 1;
+      case "form":
+        need(localized(block.label), `${where} needs a label`);
+        need(collections.has(block.collection) && Array.isArray(block.fields) && block.fields.every((f) => fieldOf(block.collection, f)), `${where} names unknown fields`);
+        return 1;
+      case "markdown": need(localized(block.text), `${where} needs text`); return 1;
+      case "callout":
+        checkBinding(block.value, where);
+        if (block.show) checkBinding(block.show, `${where} show`);
+        need(Array.isArray(block.cases) && block.cases.length > 0 && block.cases.length <= 6 && block.cases.every((c) => localized(c.text) && ["good", "info", "warn"].includes(c.tone) && (c.below === undefined || typeof c.below === "number")), `${where} needs 1-6 cases with text and a tone`);
+        return 1;
+      case "quick": {
+        need(localized(block.label), `${where} needs a label`);
+        const from = collections.get(block.from), into = collections.get(block.into);
+        if (!need(from && into && !from.single && !into.single, `${where} copies between two list collections`)) return 1;
+        need(fieldOf(block.from, block.title), `${where} title must be a field of ${block.from}`);
+        for (const [target, source] of Object.entries(block.map ?? {})) {
+          const a = fieldOf(block.into, target), b = fieldOf(block.from, source);
+          need(a && b && (a.type === b.type || (["number", "integer"].includes(a.type) && ["number", "integer"].includes(b.type)) || (["string", "text"].includes(a.type) && ["string", "text"].includes(b.type))), `${where} maps ${source} to ${target}, which don't match`);
+        }
+        for (const f of block.scale ?? []) need(block.map?.[f] && ["number", "integer"].includes(fieldOf(block.into, f)?.type ?? ""), `${where} can only scale mapped number fields (${f})`);
+        for (const f of block.choose ?? []) need(fieldOf(block.into, f)?.type === "enum", `${where} can only ask for enum fields (${f})`);
+        return 1;
+      }
+      case "breakdown": {
+        need(localized(block.label), `${where} needs a label`);
+        need(hasDate(block.collection) && RANGES.has(block.range), `${where} needs a dated collection and a range`);
+        need(["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} sums a number field`);
+        const by = fieldOf(block.collection, block.by);
+        need(by?.type === "enum", `${where} groups by an enum field`);
+        if (block.limits) {
+          const key = fieldOf(block.limits.collection, block.limits.key);
+          need(key?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
+        }
+        return 1;
+      }
+      case "mail":
+        need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
+        return 1;
+      case "prompts":
+        need(Array.isArray(block.items) && block.items.length <= 6 && block.items.every((i) => localized(i.label) && localized(i.ask)), `${where} needs up to 6 prompts`);
+        return 1;
+      default:
+        need(false, `${where} has an unknown block type`);
+        return 1;
+    }
+  };
+  if (need(Array.isArray(m.views) && m.views.length > 0 && m.views.length <= MAX.views, `views must list 1-${MAX.views} views`)) {
+    const ids = new Set<string>();
+    for (const v of m.views) {
+      if (!need(v && typeof v.id === "string" && NAME.test(v.id) && !ids.has(v.id), `view id ${String(v?.id)} is invalid or repeated`)) continue;
+      ids.add(v.id);
+      need(localized(v.label), `view ${v.id} needs a label`);
+      if (!need(Array.isArray(v.blocks), `view ${v.id} needs blocks`)) continue;
+      const count = v.blocks.reduce((n, b, i) => n + checkBlock(b, `view ${v.id} block ${i}`, 0), 0);
+      need(count <= MAX.blocks, `view ${v.id} has more than ${MAX.blocks} blocks`);
+    }
+  }
+  if (problems.length) throw new ManifestError(problems);
+  return m;
+}
+
+function checkFunding(funding: ExtensionManifest["funding"], problems: string[]) {
+  const platform = funding?.platform;
+  const host = platform && Object.hasOwn(FUNDING_PLATFORMS, platform) ? FUNDING_PLATFORMS[platform] : undefined;
+  let url: URL | undefined;
+  try { url = new URL(String(funding?.url)); } catch { /* reported below */ }
+  const ok = host && url && url.protocol === "https:" && (url.hostname === host || url.hostname === `www.${host}`) && !url.search && !url.username;
+  if (!ok) problems.push("funding needs an https link on the named platform, with no query string");
+}
+
+/** The model-facing name of a tool. */
+export function toolName(manifest: Pick<ExtensionManifest, "toolPrefix">, tool: Pick<ExtensionTool, "name">) {
+  return `${manifest.toolPrefix}_${tool.name}`;
+}
+
+/** Whether every permission the manifest asks for has been granted. */
+export function permissionsGranted(manifest: Pick<ExtensionManifest, "permissions">, granted: readonly string[]) {
+  return manifest.permissions.every((p) => granted.includes(p));
+}

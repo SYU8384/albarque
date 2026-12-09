@@ -104,6 +104,42 @@ export async function backupDatabase(dataDir: string, backupDir: string, label: 
   return target;
 }
 
+/** Weekly copies kept; the database also holds mail, so only two. */
+export const KEPT_WEEKLY_BACKUPS = 2;
+const WEEK_MS = 7 * 86_400_000;
+const WEEKLY = /^(\d{8}T\d{6}Z)-weekly$/;
+
+/** Whether the newest weekly copy in `backupDir` is a week old or there is none. */
+export async function weeklyBackupDue(backupDir: string, now = new Date()) {
+  const names = await readdir(backupDir).catch(() => [] as string[]);
+  const newest = names.map((n) => WEEKLY.exec(n)?.[1]).filter((s): s is string => Boolean(s)).sort().pop();
+  if (!newest) return true;
+  const at = Date.parse(`${newest.slice(0, 4)}-${newest.slice(4, 6)}-${newest.slice(6, 8)}T${newest.slice(9, 11)}:${newest.slice(11, 13)}:${newest.slice(13, 15)}Z`);
+  return !Number.isFinite(at) || now.getTime() - at >= WEEK_MS;
+}
+
+/**
+ * Copy a closed database folder as this week's backup and keep the newest
+ * KEPT_WEEKLY_BACKUPS. Extension records and other hand-entered data live only
+ * here, so they get a copy even when no migration is due.
+ */
+export async function weeklyBackup(dataDir: string, backupDir: string, now = new Date()) {
+  await mkdir(backupDir, { recursive: true });
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const target = path.join(backupDir, `${stamp}-weekly`);
+  try {
+    await cp(dataDir, target, { recursive: true, errorOnExist: true, force: false });
+  } catch (error) {
+    await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+  const weekly = (await readdir(backupDir, { withFileTypes: true })).filter((e) => e.isDirectory() && WEEKLY.test(e.name)).map((e) => e.name).sort();
+  for (const old of weekly.slice(0, Math.max(0, weekly.length - KEPT_WEEKLY_BACKUPS))) {
+    await rm(path.join(backupDir, old), { recursive: true, force: true }).catch(() => undefined);
+  }
+  return target;
+}
+
 export function defaultMigrationsDir() {
   return process.env.ALBARQUE_MIGRATIONS_DIR ?? path.join(process.env.ALBARQUE_APP_DIR || process.cwd(), "db", "migrations");
 }
@@ -156,6 +192,15 @@ export async function openLocalDatabase(options: OpenLocalDatabaseOptions = {}):
     await pg.close();
     const backup = await backupDatabase(options.dataDir, options.backupDir, status.pending[0].replace(/\.sql$/, ""));
     console.log(`[database] backed up to ${backup} before ${status.pending.length} migration(s)`);
+    pg = await create();
+  } else if (options.dataDir && options.backupDir && status.applied.length && await weeklyBackupDue(options.backupDir)) {
+    await pg.close();
+    try {
+      console.log(`[database] weekly backup at ${await weeklyBackup(options.dataDir, options.backupDir)}`);
+    } catch (error) {
+      // A missed weekly copy is retried next start; it never stops the app from opening.
+      console.warn("[database] weekly backup failed", error instanceof Error ? error.message : String(error));
+    }
     pg = await create();
   }
   await applyMigrations(pg, migrationsDir);

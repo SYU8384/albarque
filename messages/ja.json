@@ -341,6 +341,7 @@
     "opportunities": "機会",
     "relationships": "関係者",
     "knowledge": "知識",
+    "extensions": "拡張機能",
     "feedback": "フィードバック",
     "settings": "設定",
     "releaseNotes": {
@@ -3631,6 +3632,7 @@
     "chatActivityWebSearch": "ウェブを検索中…",
     "chatActivityWebRead": "ウェブページを確認中…",
     "chatActivityCalculate": "計算中…",
+    "chatActivityExtension": "拡張機能を使用中…",
     "chatActivityDraft": "返信の下書きを作成中…",
     "backgroundRefreshFailed": "進行状況を更新できませんでした。要求がまだ実行中かもしれません。",
     "backgroundRetry": "要求を再試行",

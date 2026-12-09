@@ -338,6 +338,7 @@
     "opportunities": "机会",
     "relationships": "关系",
     "knowledge": "知识",
+    "extensions": "扩展",
     "feedback": "反馈",
     "settings": "设置",
     "releaseNotes": {
@@ -3616,6 +3617,7 @@
     "chatActivityWebSearch": "正在搜索网络…",
     "chatActivityWebRead": "正在阅读网页…",
     "chatActivityCalculate": "正在计算…",
+    "chatActivityExtension": "正在使用扩展…",
     "chatActivityDraft": "正在起草回复…",
     "backgroundRefreshFailed": "无法刷新进度，请求可能仍在处理。",
     "backgroundRetry": "重试请求",

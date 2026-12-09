@@ -5128,9 +5128,20 @@ h3 {
   .om-top-nav-utility .om-top-nav-label { display: none; }
   .om-top-nav-utility { padding-inline: 8px; }
 }
+@media (min-width: 1024px) {
+  /* Pinned extensions follow the pages after a thin rule; icons only until there is room. */
+  .om-top-nav-pins { display: contents; }
+  .om-top-nav-pins::before { content: ""; inline-size: 1px; block-size: 18px; margin-inline: 4px; background: var(--line); }
+  .om-top-nav-pin .om-top-nav-label { display: none; }
+  .om-top-nav-pin { padding-inline: 8px; }
+}
 @media (min-width: 1280px) {
   .om-top-nav-utility .om-top-nav-label { display: inline; }
   .om-top-nav-utility { padding-inline: 10px; }
+}
+@media (min-width: 1440px) {
+  .om-top-nav-pin .om-top-nav-label { display: inline; }
+  .om-top-nav-pin { padding-inline: 10px; }
 }
 
 /* Sidebar — desktop only */

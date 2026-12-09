@@ -70,6 +70,7 @@ function ManagerChatSurface({ active = true }: { active?: boolean }) {
   const workHelpRequest = manager.workHelpRequest;
   const searchParams = useClientSearchParams(useNextSearchParams());
   const relationshipRequest = searchParams.get("relationship");
+  const askRequest = searchParams.get("ask");
   const t = useTranslations("managerConversation");
   const interfaceLocale = useLocale();
   const [updates, setUpdates] = useState<UpdatesState>();
@@ -417,6 +418,23 @@ function ManagerChatSurface({ active = true }: { active?: boolean }) {
     next.delete("relationship");
     navigateClient(`/manager${next.size ? `?${next}` : ""}`, { replace: true, preserveState: true });
   }, [relationshipRequest, manager.workspace.contacts, interfaceLocale, cancelSelection, searchParams]);
+
+  // ?ask=… from an extension's prompt buttons: a new chat with the text ready to send,
+  // so the user can attach a photo first. Never sent on its own.
+  const handledAsk = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (askRequest === null || handledAsk.current === askRequest) return;
+    handledAsk.current = askRequest;
+    cancelSelection();
+    setPane({ kind: "new-chat" });
+    setMessages([]);
+    setChatSurfaceKey(key => key + 1);
+    setInput(askRequest.slice(0, 2000));
+    setComposerFocusKey(key => key + 1);
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("ask");
+    navigateClient(`/manager${next.size ? `?${next}` : ""}`, { replace: true, preserveState: true });
+  }, [askRequest, cancelSelection, searchParams]);
 
   async function patchConversation(id: string, patch: Record<string, unknown>) {
     const payload = await conversationReads.patch(id, patch, t("errorUpdateConversation"));

@@ -338,6 +338,7 @@
     "opportunities": "Opportunities",
     "relationships": "Relationships",
     "knowledge": "Knowledge",
+    "extensions": "Extensions",
     "feedback": "Feedback",
     "settings": "Settings",
     "releaseNotes": {
@@ -3616,6 +3617,7 @@
     "chatActivityWebSearch": "Searching the web…",
     "chatActivityWebRead": "Reading a webpage…",
     "chatActivityCalculate": "Calculating…",
+    "chatActivityExtension": "Using an extension…",
     "chatActivityDraft": "Drafting a reply…",
     "backgroundRefreshFailed": "Could not refresh progress. The request may still be running.",
     "backgroundRetry": "Retry request",
