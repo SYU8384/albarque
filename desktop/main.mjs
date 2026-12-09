@@ -32,6 +32,9 @@ import {
   parseSettingsPatch,
   readDesktopPreferences,
   resolveDataDir,
+  SIGN_IN_RETURN_PATHS,
+  SIGN_IN_TTL_MS,
+  signInState,
   writeDesktopPreferences
 } from "./shell.mjs";
 
@@ -296,6 +299,7 @@ async function startServer(encryptionKey, { allowNewerData = false } = {}) {
 
   child.on("message", (message) => {
     if (message?.type === "notify") showNotification(message);
+    else if (message?.type === "sign-in-return" && typeof message.path === "string") finishSignIn(message.path);
   });
 
   child.on("exit", (code) => {
@@ -363,6 +367,48 @@ async function stopFailedServer() {
   });
 }
 
+/**
+ * Sign-ins open in the user's browser, keyed by their `state`, until the
+ * browser comes back (or they expire).
+ * @type {Map<string, number>}
+ */
+const pendingSignIns = new Map();
+
+/**
+ * Opens a page that the app sent the window to, such as Google's or
+ * Microsoft's sign-in page, in the user's browser. Providers refuse or warn
+ * about sign-in inside an app's own window, and the browser has the user's
+ * password manager and existing sign-ins.
+ * @param {string} url
+ */
+function openInBrowser(url) {
+  const state = signInState(url);
+  const now = Date.now();
+  for (const [key, expires] of pendingSignIns) if (expires < now) pendingSignIns.delete(key);
+  if (state) pendingSignIns.set(state, now + SIGN_IN_TTL_MS);
+  void shell.openExternal(url);
+}
+
+/**
+ * The browser came back from a sign-in this app started: the window, which
+ * holds the sign-in's state cookie, opens the return address to finish it.
+ * @param {string} returnPath
+ */
+function finishSignIn(returnPath) {
+  if (!appOrigin) return;
+  let url;
+  try {
+    url = new URL(returnPath, appOrigin);
+  } catch {
+    return;
+  }
+  const state = url.searchParams.get("state") ?? "";
+  const expires = pendingSignIns.get(state);
+  if (url.origin !== appOrigin || !SIGN_IN_RETURN_PATHS.includes(url.pathname) || !expires || expires < Date.now()) return;
+  pendingSignIns.delete(state);
+  showWindow(url.toString());
+}
+
 /** @param {string} origin */
 function lockDownContents(origin) {
   app.on("web-contents-created", (_event, contents) => {
@@ -371,6 +417,14 @@ function lockDownContents(origin) {
       if (target === "app") return;
       event.preventDefault();
       if (target === "external") void shell.openExternal(url);
+    });
+    // The app redirects to Google or Microsoft to connect mail or a calendar:
+    // that page opens in the browser, and the window stays where it was.
+    contents.on("will-redirect", (event, url) => {
+      const target = linkTarget(url, origin);
+      if (target === "app") return;
+      event.preventDefault();
+      if (target === "external") openInBrowser(url);
     });
     contents.setWindowOpenHandler(({ url }) => {
       const target = linkTarget(url, origin);

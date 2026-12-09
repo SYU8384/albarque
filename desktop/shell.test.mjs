@@ -17,7 +17,10 @@ import {
   writeDesktopPreferences,
   parseProfileArg,
   readCookie,
-  resolveDataDir
+  resolveDataDir,
+  signInReturnPage,
+  signInReturnPath,
+  signInState
 } from "./shell.mjs";
 
 const folders = [];
@@ -182,5 +185,40 @@ describe("notificationTarget", () => {
     for (const url of ["https://example.com/", "//example.com/x", "/\\example.com", "javascript:alert(1)", "", 42, null]) {
       expect(notificationTarget(url, origin)).toBeNull();
     }
+  });
+});
+
+describe("sign-in in the browser", () => {
+  const port = 41234;
+  const back = (url, extra = {}) => signInReturnPath({ method: "GET", url, host: `localhost:${port}`, ...extra }, port);
+
+  it("hands only a GET to a sign-in return path, with a state, to the window", () => {
+    expect(back("/api/email/accounts/oauth/callback?code=c&state=s")).toBe("/api/email/accounts/oauth/callback?code=c&state=s");
+    expect(back("/api/email/connectors/gmail/oauth/callback?state=s&error=access_denied")).toBe(
+      "/api/email/connectors/gmail/oauth/callback?state=s&error=access_denied"
+    );
+    expect(back("/api/email/accounts/oauth/callback?code=c")).toBeNull();
+    expect(back("/api/email/accounts/oauth/authorize?provider=gmail&state=s")).toBeNull();
+    expect(back("/today?state=s")).toBeNull();
+    expect(back("/api/email/accounts/oauth/callback?state=s", { method: "POST" })).toBeNull();
+  });
+
+  it("refuses other host names, so a rebound DNS name can't reach it", () => {
+    expect(back("/api/email/accounts/oauth/callback?state=s", { host: `127.0.0.1:${port}` })).not.toBeNull();
+    expect(back("/api/email/accounts/oauth/callback?state=s", { host: `evil.example:${port}` })).toBeNull();
+    expect(back("/api/email/accounts/oauth/callback?state=s", { host: "localhost:1" })).toBeNull();
+    expect(back("/api/email/accounts/oauth/callback?state=s", { host: undefined })).toBeNull();
+  });
+
+  it("reads the state of a provider's sign-in page", () => {
+    expect(signInState("https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc")).toBe("abc");
+    expect(signInState("https://example.com/")).toBeNull();
+    expect(signInState("not a url")).toBeNull();
+  });
+
+  it("tells the user to go back to the app, in their language", () => {
+    expect(signInReturnPage("ja,en;q=0.8")).toContain("Albarque に戻りました");
+    expect(signInReturnPage("zh-CN")).toContain("已返回 Albarque");
+    expect(signInReturnPage(undefined)).toContain("Back to Albarque");
   });
 });

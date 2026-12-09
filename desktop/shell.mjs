@@ -148,6 +148,69 @@ export function linkTarget(url, appOrigin) {
 }
 
 /**
+ * Where Google and Microsoft send the browser back after mail or calendar
+ * sign-in. Sign-in happens in the user's own browser (RFC 8252: providers
+ * refuse or discourage embedded sign-in pages), so these are the only paths
+ * the browser may reach without the launch cookie.
+ */
+export const SIGN_IN_RETURN_PATHS = Object.freeze([
+  "/api/email/accounts/oauth/callback",
+  "/api/email/connectors/gmail/oauth/callback"
+]);
+
+/** How long a sign-in started in the browser may take to come back. */
+export const SIGN_IN_TTL_MS = 10 * 60_000;
+
+/**
+ * The path and query of a browser's return from sign-in, or null when the
+ * request is anything else. The app window, which holds the sign-in's state
+ * cookie, then opens that path to finish signing in.
+ * @param {{ method?: string, url?: string, host?: string }} request
+ * @param {number} port
+ * @returns {string | null}
+ */
+export function signInReturnPath(request, port) {
+  if (request.method !== "GET" || !request.url) return null;
+  if (request.host !== `${LOOPBACK_HOST}:${port}` && request.host !== `localhost:${port}`) return null;
+  let parsed;
+  try {
+    parsed = new URL(request.url, `http://localhost:${port}`);
+  } catch {
+    return null;
+  }
+  if (!SIGN_IN_RETURN_PATHS.includes(parsed.pathname) || !parsed.searchParams.get("state")) return null;
+  return parsed.pathname + parsed.search;
+}
+
+/**
+ * The `state` of a provider's sign-in page, so that only the return from a
+ * sign-in this app started reaches the window. Null when the URL has none.
+ * @param {string} url
+ */
+export function signInState(url) {
+  try {
+    return new URL(url).searchParams.get("state") || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The page the browser shows once it has handed sign-in back to the app.
+ * @param {string | undefined} acceptLanguage
+ */
+export function signInReturnPage(acceptLanguage) {
+  const lang = (acceptLanguage ?? "").trim().slice(0, 2).toLowerCase();
+  const text =
+    lang === "zh"
+      ? { lang: "zh-CN", title: "已返回 Albarque", body: "登录已完成。你可以关闭此标签页，回到 Albarque。" }
+      : lang === "ja"
+        ? { lang: "ja", title: "Albarque に戻りました", body: "サインインが完了しました。このタブを閉じて Albarque に戻ってください。" }
+        : { lang: "en", title: "Back to Albarque", body: "Sign-in is done. You can close this tab and return to Albarque." };
+  return `<!DOCTYPE html><html lang="${text.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text.title}</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#1f2933;background:#faf7f2}main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.4rem}</style></head><body><main><h1>${text.title}</h1><p>${text.body}</p></main></body></html>`;
+}
+
+/**
  * Desktop preferences kept in `desktop.json` next to the port.
  * - closeToTray: closing the window leaves Albarque running in the tray, so
  *   mail keeps syncing and scheduled mail goes out (Windows and Linux; on

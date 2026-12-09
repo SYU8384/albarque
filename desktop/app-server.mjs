@@ -8,14 +8,16 @@
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { isAllowedRequest, LAUNCH_COOKIE, LOOPBACK_HOST } from "./shell.mjs";
+import { isAllowedRequest, LAUNCH_COOKIE, LOOPBACK_HOST, signInReturnPage, signInReturnPath } from "./shell.mjs";
 
 /**
  * `browserLogin` is for development only: it lets a normal browser receive the
  * launch cookie, which the desktop window otherwise sets itself.
  * `allowNewerData` opens a database that a newer Albarque has changed, after
  * the user chose "Open anyway".
- * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, turbopack?: boolean, allowNewerData?: boolean }} StartOptions
+ * `onSignInReturn` receives the path a browser came back to after mail or
+ * calendar sign-in (desktop only); the host opens it in the app window.
+ * @typedef {{ port: number, secret: string, encryptionKey: string, dev: boolean, appDir: string, dataDir: string, browserLogin?: boolean, turbopack?: boolean, allowNewerData?: boolean, onSignInReturn?: (path: string) => void }} StartOptions
  */
 
 export const BROWSER_LOGIN_PATH = "/__dev/login";
@@ -66,6 +68,19 @@ export async function startServer(start) {
   server = http.createServer((req, res) => {
     if (start.dev && start.browserLogin && answerBrowserLogin(req, res, launch)) return;
     if (!isAllowedRequest(req.headers, launch)) {
+      const signInReturn = start.onSignInReturn ? signInReturnPath({ method: req.method, url: req.url, host: req.headers.host }, start.port) : null;
+      if (signInReturn && start.onSignInReturn) {
+        // The user's browser, back from Google or Microsoft. It has no launch
+        // cookie and runs nothing here: the window finishes the sign-in.
+        start.onSignInReturn(signInReturn);
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"
+        }).end(signInReturnPage(req.headers["accept-language"]));
+        return;
+      }
       if (process.env.ALBARQUE_DEBUG_GUARD) {
         console.warn(`refused ${req.method} ${req.url} host=${req.headers.host} cookie=${req.headers.cookie ? "present" : "absent"}`);
       }

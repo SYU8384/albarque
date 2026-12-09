@@ -14,6 +14,8 @@
  *   parent → { type: "stop" }   child stops background work, closes the server
  *                               and database, then exits.
  *   child  → { type: "notify", title, body, url }   show an OS notification.
+ *   child  → { type: "sign-in-return", path }   the browser came back from
+ *                               mail or calendar sign-in; finish it in the window.
  */
 import { startServer, stopServer } from "./app-server.mjs";
 
@@ -32,7 +34,16 @@ parentPort.on("message", (/** @type {{ data: any }} */ event) => {
   const message = event.data;
   if (message?.type === "start") {
     const { port, secret, encryptionKey, dev, appDir, dataDir, allowNewerData } = message;
-    startServer({ port, secret, encryptionKey, dev, appDir, dataDir, allowNewerData: allowNewerData === true }).then(
+    startServer({
+      port,
+      secret,
+      encryptionKey,
+      dev,
+      appDir,
+      dataDir,
+      allowNewerData: allowNewerData === true,
+      onSignInReturn: (path) => parentPort.postMessage({ type: "sign-in-return", path })
+    }).then(
       () => parentPort.postMessage({ type: "ready" }),
       (error) =>
         parentPort.postMessage({
