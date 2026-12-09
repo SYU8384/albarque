@@ -121,7 +121,7 @@ try {
     }, fakeAddress);
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const { checkedAt, keyHint, ...rest } = saved.body;
-    assert.deepEqual(rest, { configured: true, provider: "compatible", providerName: null, baseUrl: fakeAddress, model: "smoke-model", toolCall: null, health: "working", errorCode: null });
+    assert.deepEqual(rest, { configured: true, provider: "compatible", providerName: null, baseUrl: fakeAddress, model: "smoke-model", taskModels: {}, toolCall: null, health: "working", errorCode: null });
     assert.ok(checkedAt && keyHint && !keyHint.includes("smoke-key"), "the key is never sent back whole");
     assert.deepEqual(fakeProviderCalls[0], { path: "/v1/chat/completions", model: "smoke-model", authorization: "Bearer smoke-key" });
   } finally {
