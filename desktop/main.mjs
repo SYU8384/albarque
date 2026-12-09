@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import electronUpdater from "electron-updater";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
-import { badgeDescription, badgeDotPng } from "./badge.mjs";
+import { badgeDescription, badgePng } from "./badge.mjs";
 import { loadMasterKey } from "./keys.mjs";
 import { fitToWorkArea, minimumSize, openingBounds } from "./window-bounds.mjs";
 import { createUpdater, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
@@ -207,10 +207,10 @@ function registerSettingsBridge() {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const count = Number.isInteger(value) && value > 0 ? Math.min(value, 9999) : 0;
     // macOS Dock and Linux launchers show the number. Windows has no taskbar count, so it gets a
-    // dot over the taskbar icon, and the number in the tray tooltip.
+    // small count badge (up to "9+") over the taskbar icon, and the full number in the tray tooltip.
     app.setBadgeCount(count);
     if (process.platform === "win32" && mainWindow && !mainWindow.isDestroyed())
-      mainWindow.setOverlayIcon(count ? nativeImage.createFromBuffer(badgeDotPng(16)) : null, badgeDescription(count));
+      mainWindow.setOverlayIcon(count ? nativeImage.createFromBuffer(badgePng(count)) : null, badgeDescription(count));
     tray?.setToolTip(count ? `Albarque (${count} unread)` : "Albarque");
     return count;
   });
