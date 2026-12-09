@@ -29,6 +29,7 @@ import type {
   EmailTriageQueue,
   EmailTriageSource,
   MailStatus,
+  ExcludableMailStatus,
 } from "@/lib/types";
 import {
   emailJobFailureRpcArgs,
@@ -840,6 +841,15 @@ type ClassifiedTriage = {
   deferredFailure?: string;
 };
 
+/** How the classifier is told which Mail statuses a "never put in" rule rules out. */
+const EXCLUDED_STATUS_FOR_MODEL: Record<ExcludableMailStatus, string> = {
+  suggestions: "Needs action (queues needs_reply and to_do)",
+  important: "For review (queue review)",
+  waiting: "Waiting (queue waiting)",
+  fyi: "FYI (queue fyi)",
+  done: "Archived (disposition archived)",
+};
+
 async function classifyEmailForSettlement(
   userId: string,
   messageId: string,
@@ -1087,9 +1097,14 @@ async function classifyEmailForSettlement(
     suggestedAction: fallbackClassification.suggestedAction,
   });
   const triageMessage = `${baseUserMessage}\n\nInitial deterministic classification (fallible; compare with the actual message and latest thread state): ${deterministicContext}. Consider its queue and priority explicitly. Preserve a high priority for a substantial personally directed request for the recipient's expertise or decision unless the evidence shows it is routine, resolved, or not directed to the recipient. Do not invent urgency or deadlines. You may disagree when the evidence supports it.`;
-  const userMessage = languageOverride?.instruction
-    ? `${triageMessage}\n\n${languageOverride.instruction}`
+  const exclusions = context.personalRule?.exclusions;
+  const excludedNames = (exclusions?.views ?? []).map((view) => EXCLUDED_STATUS_FOR_MODEL[view]);
+  const ruledMessage = excludedNames.length
+    ? `${triageMessage}\n\nThe user's own rules keep this email out of: ${excludedNames.join("; ")}. Do not choose those. Choose the best of the remaining statuses.`
     : triageMessage;
+  const userMessage = languageOverride?.instruction
+    ? `${ruledMessage}\n\n${languageOverride.instruction}`
+    : ruledMessage;
   const workContext = isOptionalEventBroadcast(event) ? invitationWorkContext(invocation.workspace) : [];
   const workContextKey = workContext.length ? createHash("sha256").update(JSON.stringify(workContext)).digest("hex") : undefined;
   const includeConversationContext = Boolean(
@@ -1113,6 +1128,7 @@ async function classifyEmailForSettlement(
         emailTriageLabels: labels.filter(
           (label) =>
             label.status === "active" &&
+            !exclusions?.labelIds.includes(label.id) &&
             !label.isHidden &&
             label.applicationMode !== "manual" &&
             !label.activePolicy &&
@@ -1120,7 +1136,7 @@ async function classifyEmailForSettlement(
         ),
       },
       {
-        automaticInference: { source: "email_triage", key: JSON.stringify({policy:prepared?"evidence-v4":"independent-categories-v1",...(languageOverride?.outputLanguage?{language:languageOverride.outputLanguage}:{}),event:runtimeEvent,evidence:prepared?.packet,deterministicContext,workContextKey,labels,corrections,conversation:conversationSnapshot?.versions}) },
+        automaticInference: { source: "email_triage", key: JSON.stringify({policy:prepared?"evidence-v4":"independent-categories-v1",...(exclusions?.views.length||exclusions?.labelIds.length?{exclusions}:{}),...(languageOverride?.outputLanguage?{language:languageOverride.outputLanguage}:{}),event:runtimeEvent,evidence:prepared?.packet,deterministicContext,workContextKey,labels,corrections,conversation:conversationSnapshot?.versions}) },
         usageContext: {messageId:message.id},
         model: options.runtimeModel,
         preserveModelAssignment: options.preserveModelAssignment,

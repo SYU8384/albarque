@@ -14,9 +14,11 @@ import type {
   EmailTriagePriority,
   EmailTriageQueue,
   EmailTriageUserLockedField,
+  ExcludableMailStatus,
   MailStatus,
 } from "@/lib/types";
 import { patchForMailStatus } from "@/lib/triage-decision";
+import { isExcludableMailStatus } from "@/lib/mail-status-exclusions";
 import { createSupabaseAdmin } from "./supabase-admin";
 
 import type {
@@ -95,7 +97,7 @@ export async function createEmailTriageRuleSet(
 ): Promise<EmailTriageRuleSet> {
   const groups = normalizeEmailTriageRuleGroups(input.groups);
   assertSemanticRuleTarget(groups, input.target);
-  if (input.target.kind === "category")
+  if (input.target.kind === "category" || input.target.kind === "exclude_category")
     await assertActiveCustomCategory(userId, input.target.labelId, db);
   if (input.scopeLabelId)
     await assertActiveCustomCategory(userId, input.scopeLabelId, db);
@@ -151,7 +153,7 @@ export async function updateEmailTriageRuleSet(
     const existing = await getEmailTriageRuleSetRow(userId, ruleSetId, db);
     assertSemanticRuleTarget(input.groups ?? mapEmailTriageRuleSetRow(existing).groups, input.target ?? emailTriageRuleTargetForRow(existing));
   }
-  if (input.target?.kind === "category")
+  if (input.target?.kind === "category" || input.target?.kind === "exclude_category")
     await assertActiveCustomCategory(userId, input.target.labelId, db);
   if (input.scopeLabelId)
     await assertActiveCustomCategory(userId, input.scopeLabelId, db);
@@ -240,6 +242,7 @@ export async function createEmailTriageRuleFromMessage(
   if (input.scopeLabelId)
     await assertActiveCustomCategory(userId, input.scopeLabelId, db);
   if (target.kind === "category" && target.workflowView) throw new Error("Category workflow overrides require a rule set.");
+  if (target.kind === "exclude_workflow" || target.kind === "exclude_category") throw new Error("\"Never put in\" rules require a rule set.");
   const action = legacyActionForEmailTriageRuleTarget(target);
 
   const now = new Date().toISOString();
@@ -308,6 +311,7 @@ export async function updateEmailTriageRule(
     if (target.kind === "category")
       await assertActiveCustomCategory(userId, target.labelId, db);
     if (target.kind === "category" && target.workflowView) throw new Error("Category workflow overrides require a rule set.");
+    if (target.kind === "exclude_workflow" || target.kind === "exclude_category") throw new Error("\"Never put in\" rules require a rule set.");
     update.action = legacyActionForEmailTriageRuleTarget(target);
     Object.assign(update, emailTriageRuleTargetColumns(target));
   }
@@ -363,6 +367,14 @@ export type PersonalTriageRuleMatch = {
   neverSpam: boolean;
   /** The rule claims queue or disposition, so it settles where the message stands. */
   routesMail: boolean;
+  /**
+   * What "never put in" rules keep this message out of. Settlement moves the
+   * message out of an excluded status after classification, and keeps excluded
+   * categories off it. Status exclusions are empty once a rule settles the route.
+   */
+  exclusions: { views: ExcludableMailStatus[]; labelIds: string[] };
+  /** Every rule that applied is a "never put in" rule, so classification still runs. */
+  onlyExclusions: boolean;
   placement: {
     queue?: EmailTriageQueue;
     priority?: EmailTriagePriority;
@@ -450,16 +462,33 @@ export async function evaluatePersonalTriageRules(
     rule,
     target: emailTriageRuleTargetForRow(rule),
   }));
-  const categoryRules = targets.filter(
-    (candidate) => candidate.target.kind === "category",
-  );
   const neverSpamRule = targets.find(
     (candidate) =>
       candidate.target.kind === "protection" &&
       candidate.target.protection === "never_spam",
   );
-  // A category rule has an additive effect even when its workflow effect loses.
-  // Project its optional override into the same ordered workflow competition.
+  // Rules compete in their sorted order (scoped, more specific, then newer
+  // first). A "never put in" rule that sorts ahead of a rule moving mail into the
+  // same status or category wins over it; one that sorts behind it loses.
+  const excludedViews = new Set<ExcludableMailStatus>();
+  const exclusionRules: typeof targets = [];
+  let workflowRule: (typeof targets)[number] | undefined;
+  for (const candidate of targets) {
+    if (workflowRule) break;
+    const target = candidate.target;
+    if (target.kind === "exclude_workflow") {
+      excludedViews.add(target.view);
+      exclusionRules.push(candidate);
+      continue;
+    }
+    // A category rule has an additive effect even when its workflow effect loses.
+    // Project its optional override into the same ordered workflow competition.
+    const view = target.kind === "workflow" ? target.view : target.kind === "category" ? target.workflowView : undefined;
+    if (!view) continue;
+    if (view === "spam" && neverSpamRule) continue;
+    if (isExcludableMailStatus(view) && excludedViews.has(view)) continue;
+    workflowRule = { ...candidate, target: { kind: "workflow" as const, view } };
+  }
   const workflowCandidates = targets.flatMap((candidate) => {
     if (candidate.target.kind === "workflow") return [candidate];
     if (candidate.target.kind === "category" && candidate.target.workflowView) {
@@ -467,10 +496,6 @@ export async function evaluatePersonalTriageRules(
     }
     return [];
   });
-  const workflowRule = workflowCandidates.find(
-    (candidate) => candidate.target.kind === "workflow" &&
-      !(candidate.target.view === "spam" && neverSpamRule),
-  );
   const priorityRule = targets.find(
     (candidate) => candidate.target.kind === "priority",
   );
@@ -479,11 +504,28 @@ export async function evaluatePersonalTriageRules(
       .filter((label) => label.assignmentState === "dismissed")
       .map((label) => label.id),
   );
+  const decidedLabels = new Set<string>();
+  const excludedLabelIds: string[] = [];
+  const categoryRules: typeof targets = [];
+  for (const candidate of targets) {
+    const target = candidate.target;
+    if (target.kind !== "category" && target.kind !== "exclude_category") continue;
+    if (decidedLabels.has(target.labelId)) continue;
+    decidedLabels.add(target.labelId);
+    if (target.kind === "exclude_category") {
+      excludedLabelIds.push(target.labelId);
+      exclusionRules.push(candidate);
+    } else {
+      categoryRules.push(candidate);
+    }
+  }
   const categoryIds = categoryRules.flatMap(({ target }) =>
     target.kind === "category" && !dismissedIds.has(target.labelId)
       ? [target.labelId]
       : [],
   );
+  // Once a rule settles the route, "never put in" rules for statuses have nothing left to do.
+  const statusExclusions = workflowRule ? [] : Array.from(excludedViews);
 
   const applied = [
     ...categoryRules.filter(
@@ -493,6 +535,7 @@ export async function evaluatePersonalTriageRules(
     workflowRule,
     priorityRule,
     neverSpamRule,
+    ...exclusionRules.filter(({ target }) => target.kind === "exclude_category" || statusExclusions.length > 0),
   ].filter(
     (
       candidate,
@@ -520,6 +563,9 @@ export async function evaluatePersonalTriageRules(
     ? (primary.rule.legacy_rule_id ?? null)
     : primary.rule.id;
   const neverSpam = Boolean(neverSpamRule);
+  const exclusions = { views: statusExclusions, labelIds: excludedLabelIds };
+  const onlyExclusions = applied.every((candidate) =>
+    candidate.target.kind === "exclude_workflow" || candidate.target.kind === "exclude_category");
 
   return {
     matched: true,
@@ -528,6 +574,8 @@ export async function evaluatePersonalTriageRules(
     claimedFields,
     neverSpam,
     routesMail: claimedFields.some((field) => field === "queue" || field === "disposition"),
+    exclusions,
+    onlyExclusions,
     placement: {
       ...(patch.queue ? { queue: patch.queue } : {}),
       ...(patch.priority ? { priority: patch.priority } : {}),
@@ -543,6 +591,7 @@ export async function evaluatePersonalTriageRules(
         appliedRuleIds: applied.map((candidate) => candidate.rule.id),
         claimedFields,
         neverSpam,
+        ...(exclusions.views.length || exclusions.labelIds.length ? { exclusions } : {}),
         conflicts: emailTriageRuleRuntimeConflicts([...targets.filter((candidate) => candidate.target.kind !== "workflow"), ...workflowCandidates], [...applied, ...(workflowRule ? [workflowRule] : [])]),
       },
       ruleIds: candidates.filter((candidate) => !candidate.rule_set_id).map((candidate) => candidate.id),
@@ -1392,6 +1441,12 @@ function emailTriageRuleTargetForRow(
   if (row.target_kind === "protection") {
     return { kind: "protection", protection: "never_spam" };
   }
+  if (row.target_kind === "exclude_workflow" && isExcludableMailStatus(row.target_workflow_view)) {
+    return { kind: "exclude_workflow", view: row.target_workflow_view };
+  }
+  if (row.target_kind === "exclude_category" && row.target_label_id) {
+    return { kind: "exclude_category", labelId: row.target_label_id };
+  }
 
   if (row.action === "assign_category" && row.target_label_id)
     return { kind: "category", labelId: row.target_label_id };
@@ -1420,7 +1475,8 @@ function mailStatusForLegacyRuleAction(
 function legacyActionForEmailTriageRuleTarget(
   target: EmailTriageRuleTarget,
 ): EmailTriageRuleAction {
-  if (target.kind === "category") return "assign_category";
+  // Exclusions have no legacy action; the row's target_kind carries them.
+  if (target.kind === "category" || target.kind === "exclude_category") return "assign_category";
   if (target.kind === "priority") return "priority_sender";
   if (target.kind === "protection") return "never_spam";
   if (target.view === "suggestions") return "mark_suggestions";
@@ -1453,8 +1509,8 @@ function normalizeEmailTriageRuleTarget(input: {
 function emailTriageRuleTargetColumns(target: EmailTriageRuleTarget) {
   return {
     target_kind: target.kind,
-    target_workflow_view: target.kind === "workflow" ? target.view : null,
-    target_label_id: target.kind === "category" ? target.labelId : null,
+    target_workflow_view: target.kind === "workflow" || target.kind === "exclude_workflow" ? target.view : null,
+    target_label_id: target.kind === "category" || target.kind === "exclude_category" ? target.labelId : null,
     target_priority: target.kind === "priority" ? target.priority : null,
     target_protection: target.kind === "protection" ? target.protection : null,
   };

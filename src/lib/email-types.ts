@@ -118,7 +118,14 @@ export type EmailTriageRuleTarget =
   | { kind: "workflow"; view: MailStatus }
   | { kind: "category"; labelId: string; workflowView?: MailStatus }
   | { kind: "priority"; priority: EmailTriagePriority }
-  | { kind: "protection"; protection: "never_spam" };
+  | { kind: "protection"; protection: "never_spam" }
+  /** "Never put in": matching mail stays out of this Mail status; triage picks among the rest. */
+  | { kind: "exclude_workflow"; view: ExcludableMailStatus }
+  /** "Never add to": matching mail is kept out of this category. */
+  | { kind: "exclude_category"; labelId: string };
+
+/** The Mail statuses a rule can keep mail out of. Spam and Trash have their own protections. */
+export type ExcludableMailStatus = Extract<MailStatus, "suggestions" | "important" | "waiting" | "fyi" | "done">;
 
 export type EmailTriageRuleCondition = {
   matchType: EmailTriageRuleMatchType;
@@ -480,6 +487,8 @@ export type EmailTriageV2 = {
   policyGuardReason?: string;
   /** Another actor chose Trash and the message was archived instead; the app says so in the reader's language. */
   trashGuarded?: true;
+  /** A "never put in" rule moved the message out of `from`; the app says so in the reader's language. */
+  ruleExcluded?: { from: MailStatus; to: MailStatus };
   userLockedFields: EmailTriageUserLockedField[];
   version: number;
   updatedAt?: string;

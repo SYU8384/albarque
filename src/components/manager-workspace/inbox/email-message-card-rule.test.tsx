@@ -37,3 +37,11 @@ it("offers Make a rule from this email in the More menu for received mail only",
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.queryByRole("menuitem", { name: "Make a rule from this email" })).toBeNull();
 });
+
+it("offers Don't mark mail like this as Needs action, which opens a Keep out rule", () => {
+  const props: ComponentProps<typeof EmailMessageCard> = { userId: "rule-test", message: { ...message, workflowState: "suggestions" }, availableLabels: [], forwardSignature: { closingPhrase: "Best,", signatureName: "Name" }, draftingPreferences: normalizeEmailDraftingPreferences({ closingPhrase: "Best,", signatureName: "Name" }), onSaveForwardSignature: vi.fn(), onCommand: vi.fn(), onDraft: vi.fn(), onReviseDraft: vi.fn(), onDraftChange: vi.fn(), onDraftReplyModeChange: vi.fn(), onRejectDraft: vi.fn(), onSaveDraft: vi.fn(), onSendDraft: vi.fn(), onManualDraftSaved: vi.fn(), onTriageChange: vi.fn(), layout: "pane" };
+  render(<NextIntlClientProvider locale="en" messages={en}><EmailMessageCard {...props} /></NextIntlClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Don't mark mail like this as Needs action" }));
+  expect(nav.navigateClient).toHaveBeenLastCalledWith(expect.stringContaining("manageCategory=workflow%3Asuggestions&manageRule=new&ruleMatch=exact_sender&ruleValue=mina%40hollin.jp&ruleMode=keep_out"));
+});

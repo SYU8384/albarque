@@ -4,6 +4,7 @@ import { useProductTransport } from "@/lib/product-transport/context";
 import { AiFeatureNotice, useAiCapabilities } from "../manager-workspace/AiFeatureNotice";
 import { plainRuleDescription, mathematicalRuleDescription } from "./rule-presentation";
 import { similarEmailRuleDraft } from "@/lib/email-similar-routing";
+import { isExcludableMailStatus } from "@/lib/mail-status-exclusions";
 import { useRulePreview } from "./useRulePreview";
 import { emptyCategoryConditionGroups, filledConditionGroups } from "./category-conditions";
 
@@ -221,6 +222,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   const ruleKey = searchParams.get("manageRule");
   const seedMatch = searchParams.get("ruleMatch");
   const seedValue = searchParams.get("ruleValue");
+  const seedKeepOut = searchParams.get("ruleMode") === "keep_out";
   const previewController = useRulePreview(JSON.stringify({ open, ruleKey, groups: ruleDraft?.groups, scope: ruleDraft?.scopeLabelId }), c("errorPreviewMatches"));
   const recentPreview = previewController.preview;
   const resetPreview = previewController.reset;
@@ -260,6 +262,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
     if ("manageRule" in updates || "manageCategory" in updates) {
       params.delete("ruleMatch");
       params.delete("ruleValue");
+      params.delete("ruleMode");
     }
     for (const [key, value] of Object.entries(updates)) {
       if (value === null) params.delete(key);
@@ -426,7 +429,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   }, [interpretationError]);
 
   useEffect(() => {
-    const seed = ruleKey === "new" ? similarEmailRuleDraft(seedMatch, seedValue, categoryKey?.replace(/^workflow:/, "") ?? null) : null;
+    const seed = ruleKey === "new" ? similarEmailRuleDraft(seedMatch, seedValue, categoryKey?.replace(/^workflow:/, "") ?? null, { keepOut: seedKeepOut }) : null;
     const nextRuleDraft = seed ?? ruleDraftFor(ruleKey, categoryKey, managedRules, customLabels);
     setRuleDraft(nextRuleDraft);
     if (seed) {
@@ -452,7 +455,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
     if (ruleKey === "new") {
       setRuleMessage("");
     }
-  }, [categoryKey, customLabels, managedRules, ruleKey, selectedRule, resetPreview, seedMatch, seedValue]);
+  }, [categoryKey, customLabels, managedRules, ruleKey, selectedRule, resetPreview, seedMatch, seedValue, seedKeepOut]);
 
   useEffect(() => {
     if (!open || variant !== "sheet") return;
@@ -514,7 +517,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   if (!open) return null;
 
   function rulesForTarget(target: EmailTriageRuleTarget) {
-    return managedRules.filter((rule) => target.kind === "category" ? belongsToCategory(rule, target.labelId) : sameTarget(rule.target, target));
+    return managedRules.filter((rule) => target.kind === "category" ? belongsToCategory(rule, target.labelId) : sameTarget(rule.target, target) || (target.kind === "workflow" && sameTarget(rule.target, switchRuleMode(target))));
   }
 
   function ruleCounts(target: EmailTriageRuleTarget) {
@@ -844,7 +847,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       conditions: group.conditions.map((condition) => ({ ...condition, matchValue: condition.matchValue.trim() }))
     }));
     if (groups.some((group) => group.conditions.some((condition) => !condition.matchValue))) return false;
-    const destructiveTarget = destructiveMailStatuses.has(ruleDraft.target.kind === "workflow" ? ruleDraft.target.view : ruleDraft.target.kind === "category" && ruleDraft.target.workflowView ? ruleDraft.target.workflowView : "important");
+    const destructiveTarget = destructiveMailStatuses.has(movedToStatus(ruleDraft.target));
     if (destructiveTarget && !window.confirm(`${c("destructive")}\n\nSave this rule?`)) return false;
     setBusy(true);
     setStatus("");
@@ -1738,7 +1741,7 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
   onToggle?: () => void;
   onDelete?: () => void;
 }) {
-  const destructive = destructiveMailStatuses.has(draft.target.kind === "workflow" ? draft.target.view : draft.target.kind === "category" && draft.target.workflowView ? draft.target.workflowView : "important");
+  const destructive = destructiveMailStatuses.has(movedToStatus(draft.target));
   const ai = useAiCapabilities();
   const [advanced, setAdvanced] = useState(false);
   const ruleLocale = useLocale();
@@ -1750,7 +1753,7 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
   const pending = preview?.status === "pending" || preview?.status === "running";
   async function save() { if (await onSave()) setAdvanced(false); }
   return <div className="om-rule-detail">
-    {ai?.available && !editingRule && !semantic && !destructive && draft.target.kind === "workflow" ? <button type="button" className="om-button om-button-secondary" onClick={() => { onDraft({ ...draft, groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: "" }] }] }); setAdvanced(true); }}>{c("meaningInstead")}</button> : null}
+    {ai?.available && !editingRule && !semantic && !destructive && (draft.target.kind === "workflow" || isExclusionTarget(draft.target)) ? <button type="button" className="om-button om-button-secondary" onClick={() => { onDraft({ ...draft, groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: "" }] }] }); setAdvanced(true); }}>{c("meaningInstead")}</button> : null}
     {semantic ? <p className="om-hint">{c("meaningHint")}</p> : null}
     {semantic && !saveReady ? <p className="om-hint">{c("meaningPreviewRequired")}</p> : null}
     {message ? <div className="om-banner om-banner-warning" role="alert"><AlertTriangle size={16} /><span>{message}</span></div> : null}
@@ -1803,25 +1806,64 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
 }
 
 function RuleDestinationField({ copy: c, draft, labels, scopeLabel, onDraft, mailStatusDestinations }: { copy: ReturnType<typeof useTranslations>; draft: RuleDraft; labels: EmailLabelSummary[]; scopeLabel?: EmailLabelSummary; onDraft: (draft: RuleDraft) => void; mailStatusDestinations: Array<{ view: MailStatus; name: string }> }) {
+  const exclusion = isExclusionTarget(draft.target);
+  const mode = <div className="om-segmented om-rule-mode" role="group" aria-label={c("ruleMode")}>
+    <button type="button" aria-pressed={!exclusion} onClick={() => exclusion && onDraft({ ...draft, target: switchRuleMode(draft.target) })}>{c("ruleModePut")}</button>
+    <button type="button" aria-pressed={exclusion} onClick={() => !exclusion && onDraft({ ...draft, target: switchRuleMode(draft.target) })}>{c("ruleModeKeepOut")}</button>
+  </div>;
   if (draft.target.kind === "category") {
     const target = draft.target;
     const category = labels.find((label) => label.id === target.labelId);
     return <div className="om-field">
+      {mode}
       <strong>{c("addToCategory", { category: category?.name ?? c("customCategoryFallback") })}</strong>
       <label className="om-checkbox-row"><input type="checkbox" checked={Boolean(target.workflowView)} onChange={(event) => onDraft({ ...draft, rememberedWorkflowView: target.workflowView ?? draft.rememberedWorkflowView, target: { kind: "category", labelId: target.labelId, ...(event.target.checked ? { workflowView: draft.rememberedWorkflowView ?? "important" } : {}) } })} /> {c("alsoSetWorkflow")}</label>
       {target.workflowView ? <label className="om-field"><span className="om-label">{c("destination")}</span><select className="om-input" value={target.workflowView} onChange={(event) => onDraft({ ...draft, rememberedWorkflowView: event.target.value as MailStatus, target: { ...target, workflowView: event.target.value as MailStatus } })}>{mailStatusDestinations.map((destination) => <option key={destination.view} value={destination.view}>{destination.name}</option>)}</select></label> : <p className="om-hint">{c("keepWorkflow")}</p>}
     </div>;
   }
-  return <label className="om-field"><span className="om-label">{c("destination")}</span><select className="om-input" value={targetKey(draft.target)} onChange={(event) => onDraft({ ...draft, target: parseTargetKey(event.target.value) })}>
-    <optgroup label={c("default")}>{mailStatusDestinations.map((destination) => <option key={destination.view} value={`workflow:${destination.view}`}>{destination.name}</option>)}</optgroup>
-    {!scopeLabel && labels.length > 0 ? <optgroup label={c("customized")}>{labels.map((label) => <option key={label.id} value={`category:${label.id}`}>{label.name}</option>)}</optgroup> : null}
-  </select></label>;
+  if (draft.target.kind === "exclude_category") {
+    const target = draft.target;
+    return <div className="om-field">
+      {mode}
+      <strong>{c("keepOutOf", { destination: labels.find((label) => label.id === target.labelId)?.name ?? c("customCategoryFallback") })}</strong>
+      <p className="om-hint">{c("keepOutHint")}</p>
+    </div>;
+  }
+  const destinations = exclusion ? mailStatusDestinations.filter((destination) => isExcludableMailStatus(destination.view)) : mailStatusDestinations;
+  return <div className="om-field om-rule-destination">
+    {mode}
+    <label className="om-field"><span className="om-label">{exclusion ? c("keepOutDestination") : c("destination")}</span><select className="om-input" value={targetKey(draft.target)} onChange={(event) => onDraft({ ...draft, target: parseTargetKey(event.target.value) })}>
+      <optgroup label={c("default")}>{destinations.map((destination) => <option key={destination.view} value={`${exclusion ? "exclude_workflow" : "workflow"}:${destination.view}`}>{destination.name}</option>)}</optgroup>
+      {!scopeLabel && labels.length > 0 ? <optgroup label={c("customized")}>{labels.map((label) => <option key={label.id} value={`${exclusion ? "exclude_category" : "category"}:${label.id}`}>{label.name}</option>)}</optgroup> : null}
+    </select></label>
+    {exclusion ? <p className="om-hint">{c("keepOutHint")}</p> : null}
+  </div>;
+}
+
+/** The Mail status a rule moves mail to, for the destructive warning. Exclusions move nothing. */
+function movedToStatus(target: EmailTriageRuleTarget): MailStatus {
+  if (target.kind === "workflow") return target.view;
+  if (target.kind === "category" && target.workflowView) return target.workflowView;
+  return "important";
+}
+
+function isExclusionTarget(target: EmailTriageRuleTarget) {
+  return target.kind === "exclude_workflow" || target.kind === "exclude_category";
+}
+
+/** "Put mail in" and "Keep mail out of" the same status or category. */
+function switchRuleMode(target: EmailTriageRuleTarget): EmailTriageRuleTarget {
+  if (target.kind === "workflow") return { kind: "exclude_workflow", view: isExcludableMailStatus(target.view) ? target.view : "suggestions" };
+  if (target.kind === "category") return { kind: "exclude_category", labelId: target.labelId };
+  if (target.kind === "exclude_workflow") return { kind: "workflow", view: target.view };
+  if (target.kind === "exclude_category") return { kind: "category", labelId: target.labelId };
+  return target;
 }
 
 function RuleScopeSummary({ copy: c, scopeLabel, target, labels, mailStatusDestinations }: { copy: ReturnType<typeof useTranslations>; scopeLabel?: EmailLabelSummary; target: EmailTriageRuleTarget; labels: EmailLabelSummary[]; mailStatusDestinations: Array<{ view: MailStatus; name: string }> }) {
   return <div className="om-rule-scope-summary">
     {scopeLabel ? <><span>{c("inCategory", { category: scopeLabel.name })}</span><ChevronRight size={16} aria-hidden="true" /></> : null}
-    <strong>{target.kind === "category" ? c("addToCategory", { category: targetLabel(target, labels, mailStatusDestinations, c("customCategoryFallback")) }) : c("moveTo", { destination: targetLabel(target, labels, mailStatusDestinations, c("customCategoryFallback")) })}</strong>
+    <strong>{target.kind === "category" ? c("addToCategory", { category: targetLabel(target, labels, mailStatusDestinations, c("customCategoryFallback")) }) : isExclusionTarget(target) ? c("keepOutOf", { destination: targetLabel(target, labels, mailStatusDestinations, c("customCategoryFallback")) }) : c("moveTo", { destination: targetLabel(target, labels, mailStatusDestinations, c("customCategoryFallback")) })}</strong>
     {target.kind === "category" ? <span>{target.workflowView ? c("moveTo", { destination: targetLabel({ kind: "workflow", view: target.workflowView }, labels, mailStatusDestinations, c("customCategoryFallback")) }) : c("keepWorkflow")}</span> : null}
   </div>;
 }
@@ -1844,7 +1886,7 @@ function RulePresentation({ draft, labels, mailStatusDestinations, copy: c }: { 
 
 function rulePresentationNames(draft: RuleDraft, labels: EmailLabelSummary[], mailStatusDestinations: Array<{ view: MailStatus; name: string }>, fallback: string) {
   return {
-    category: draft.target.kind === "category" ? targetLabel(draft.target, labels, mailStatusDestinations, fallback) : "",
+    category: draft.target.kind === "category" || draft.target.kind === "exclude_category" ? targetLabel(draft.target, labels, mailStatusDestinations, fallback) : "",
     workflow: draft.target.kind === "category" && draft.target.workflowView ? targetLabel({ kind: "workflow", view: draft.target.workflowView }, labels, mailStatusDestinations, fallback) : targetLabel(draft.target, labels, mailStatusDestinations, fallback),
     scope: draft.scopeLabelId ? labels.find(label => label.id === draft.scopeLabelId)?.name ?? fallback : undefined
   };
@@ -1905,7 +1947,7 @@ function RuleRow({ rule, categoryLabels, labels, mailStatusDestinations, customC
     return condition.negated ? `${t("exceptWhen")}: ${text}` : text;
   }).join(t("ruleSummaryAnd"));
   const destination = targetLabel(rule.target, categoryLabels, mailStatusDestinations, customCategoryFallback);
-  const action = rule.target.kind === "category" ? t("addToCategory", { category: destination }) : destination;
+  const action = rule.target.kind === "category" ? t("addToCategory", { category: destination }) : isExclusionTarget(rule.target) ? t("keepOutOf", { destination }) : destination;
   const workflow = rule.target.kind === "category" && rule.target.workflowView
     ? ` → ${targetLabel({ kind: "workflow", view: rule.target.workflowView }, categoryLabels, mailStatusDestinations, customCategoryFallback)}` : "";
   const scope = rule.scopeLabelId ? t("ruleRowWithin", { category: categoryLabels.find((label) => label.id === rule.scopeLabelId)?.name ?? customCategoryFallback }) + " → " : "";
@@ -1961,6 +2003,8 @@ function targetKey(target: EmailTriageRuleTarget) {
   if (target.kind === "workflow") return `workflow:${visibleRuleWorkflow(target.view)}`;
   if (target.kind === "category") return `category:${target.labelId}`;
   if (target.kind === "priority") return `priority:${target.priority}`;
+  if (target.kind === "exclude_workflow") return `exclude_workflow:${visibleRuleWorkflow(target.view)}`;
+  if (target.kind === "exclude_category") return `exclude_category:${target.labelId}`;
   return `protection:${target.protection}`;
 }
 
@@ -1968,6 +2012,8 @@ function parseTargetKey(value: string): EmailTriageRuleTarget {
   const [kind, id] = value.split(":", 2);
   if (kind === "workflow") return { kind: "workflow", view: id as MailStatus };
   if (kind === "category") return { kind: "category", labelId: id };
+  if (kind === "exclude_workflow" && isExcludableMailStatus(id)) return { kind: "exclude_workflow", view: id };
+  if (kind === "exclude_category") return { kind: "exclude_category", labelId: id };
   return { kind: "workflow", view: "suggestions" };
 }
 
@@ -1977,8 +2023,8 @@ function targetLabel(
   mailStatusDestinations: Array<{ view: MailStatus; name: string }>,
   customCategoryFallback: string
 ) {
-  if (target.kind === "workflow") return mailStatusDestinations.find((destination) => destination.view === visibleRuleWorkflow(target.view))?.name ?? visibleRuleWorkflow(target.view);
-  if (target.kind === "category") return labels.find((label) => label.id === target.labelId)?.name ?? customCategoryFallback;
+  if (target.kind === "workflow" || target.kind === "exclude_workflow") return mailStatusDestinations.find((destination) => destination.view === visibleRuleWorkflow(target.view))?.name ?? visibleRuleWorkflow(target.view);
+  if (target.kind === "category" || target.kind === "exclude_category") return labels.find((label) => label.id === target.labelId)?.name ?? customCategoryFallback;
   return "";
 }
 
@@ -2004,5 +2050,5 @@ function validateRuleProposal(proposal: EmailTriageRuleProposal) {
 }
 
 function belongsToCategory(rule: ManagedRule, labelId: string | undefined) {
-  return Boolean(labelId && (rule.scopeLabelId === labelId || (rule.target.kind === "category" && rule.target.labelId === labelId)));
+  return Boolean(labelId && (rule.scopeLabelId === labelId || ((rule.target.kind === "category" || rule.target.kind === "exclude_category") && rule.target.labelId === labelId)));
 }
