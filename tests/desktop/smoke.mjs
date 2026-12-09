@@ -89,15 +89,15 @@ try {
     });
     const after = await (await fetch("/api/workspace/ai-provider")).json();
     const catalog = await (await fetch("/api/workspace/ai-provider/catalog")).json();
-    const go = await (await fetch("/api/workspace/ai-provider/catalog?provider=opencode-go")).json();
+    const zen = await (await fetch("/api/workspace/ai-provider/catalog?provider=opencode")).json();
     return {
       before, save: save.status, error: (await save.json()).error, after,
-      providers: catalog.providers.slice(0, 3).map((provider) => provider.id), goModels: go.models.length > 0,
+      providers: catalog.providers.slice(0, 3).map((provider) => provider.id), zenModels: zen.models.length > 0,
     };
   });
   assert.deepEqual(ai, {
     before: { configured: false }, save: 503, error: "unreachable", after: { configured: false },
-    providers: ["openai", "anthropic", "opencode-go"], goModels: true,
+    providers: ["openai", "anthropic", "openrouter"], zenModels: true,
   });
   const fakeProvider = createServer((request, response) => {
     let body = "";
