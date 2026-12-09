@@ -96,7 +96,7 @@ export function UpdateCalendarAction({ id, kind, disabled }: {
     {confirming && event && <div>
       {event.allDay ? <>
         <p>{event.title} · {new Intl.DateTimeFormat(locale, {dateStyle:"medium",timeZone:"UTC"}).format(new Date(event.startsAt))} · {l("All day", "全天", "終日")}</p>
-        <p>{l("The email gives a date but no confirmed time. Reply to your manager here with the time, or add it as an all-day placeholder now and update the time once it is settled.", "邮件只给出了日期，尚未确认时间。可以直接在这里回复经理告诉他时间，或先添加为全天占位日程，确定时间后再更新。", "メールには日付のみで、時刻は未確定です。ここでマネージャーに時刻を返信するか、まず終日の仮予定として追加し、時刻が決まったら更新してください。")}</p>
+        <p>{l("The email gives a date but no confirmed time. Reply to Alba here with the time, or add it as an all-day placeholder now and update the time once it is settled.", "邮件只给出了日期，尚未确认时间。可以直接在这里回复 Alba 告诉它时间，或先添加为全天占位日程，确定时间后再更新。", "メールには日付のみで、時刻は未確定です。ここでAlbaに時刻を返信するか、まず終日の仮予定として追加し、時刻が決まったら更新してください。")}</p>
         <button type="button" className="om-button om-button-primary" disabled={busy || disabled} onClick={() => void add("end")}>{l("Add as all-day placeholder", "添加为全天占位日程", "終日の仮予定として追加")}</button>
       </> : <>
       <p>{event.title} · {new Intl.DateTimeFormat(locale, {dateStyle:"medium",timeStyle:"short",timeZone:event.timeZone}).format(new Date(event.startsAt))} · {event.timeZone}</p>

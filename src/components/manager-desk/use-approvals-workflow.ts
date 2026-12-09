@@ -52,7 +52,7 @@ export function useApprovalsWorkflow(core: WorkspaceCore, agent: AgentWorkflow) 
     }
 
     core.setAgentBusy(true);
-    core.setAgentStatus("Asking the manager to revise that approval request...");
+    core.setAgentStatus("Asking Alba to revise that approval request...");
 
     try {
       const answer = await agent.callAgent(
@@ -69,7 +69,7 @@ export function useApprovalsWorkflow(core: WorkspaceCore, agent: AgentWorkflow) 
       );
 
       if (answer.proposedMutations.length === 0) {
-        core.setAgentStatus("The manager did not return a replacement approval request. The original request is still pending.");
+        core.setAgentStatus("Alba did not return a replacement approval request. The original request is still pending.");
         return;
       }
 

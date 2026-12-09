@@ -46,7 +46,7 @@ for (const width of [390,1280]) for (const locale of ["en","zh-CN"]) test(`loadi
   await expect(page.getByRole("status")).toHaveText(loading);
   await expect(page.getByRole("heading",{name:"Updates"})).not.toBeVisible();
   await expect(page.getByRole("heading",{name:"Inbox content"})).toBeVisible();
-  await page.getByRole("button",{name:"Manager",exact:true}).click();
+  await page.getByRole("button",{name:"Alba",exact:true}).click();
   await expect(page.getByRole("textbox",{name:"Manager draft"})).toHaveValue("Preserve this draft");
   const timings = await page.evaluate(async () => {
     const samples: number[] = [];

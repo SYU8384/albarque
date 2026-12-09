@@ -17,7 +17,7 @@ export function RecurringTaskMatches({ matches, onFollowUp }: {
       return <li key={match.url}>
       <header>{match.recommendation && <span className="finding-rank">{index + 1}</span>}<a href={match.url} target="_blank" rel="noreferrer">{match.title}</a></header>
       {(match.summary || match.snippet) && <p>{match.summary || match.snippet}</p>}
-      {match.recommendation && <p><strong>{l("Manager’s recommendation", "助理建议", "マネージャーの推奨")} </strong>{match.recommendation}</p>}
+      {match.recommendation && <p><strong>{l("Alba’s recommendation", "Alba 的建议", "Albaの推奨")} </strong>{match.recommendation}</p>}
       {!!match.contextSources?.length && <p className="recurring-tasks-meta">{l("Context used", "参考资料", "参照した資料")} · {match.contextSources.map((source, i) =>
         <span key={source.kind + source.id}>{i > 0 && " · "}<a href={recurringKnowledgeHref(source.kind, source.id)}>{source.title}</a>{source.quote && <q>{source.quote}</q>}</span>)}</p>}
       {onFollowUp && <div>
@@ -25,7 +25,7 @@ export function RecurringTaskMatches({ matches, onFollowUp }: {
           "Check this source and help me decide what to do next: " + evidence,
           "请查看这个来源，帮我决定下一步：" + evidence,
           "この情報源を確認し、次に何をするか一緒に考えてください。" + evidence,
-        ))}>{l("Ask Manager", "问助理", "マネージャーに相談")}</button>
+        ))}>{l("Ask Alba", "问问 Alba", "Albaに相談")}</button>
         <button type="button" className="om-button om-button-secondary" onClick={() => onFollowUp(l(
           "Review this source and help me prepare an unsent email draft. Ask me for the purpose, recipient or supporting details if needed. " + evidence,
           "请查看这个来源，帮我起草一封不发送的邮件。如有需要，请询问邮件目的、收件人或相关信息。" + evidence,

@@ -830,7 +830,7 @@ function GlobalTodaySurfaceContent({ active = true, aiReady }: { active?: boolea
             || detail.message.calendarGap?.event.title
             || groupedInbox.find(source => source.id === detail.message.proactive?.sourceMessageId)?.subject
             || detail.message.citations?.find(source => source.id === detail.message.proactive?.sourceMessageId)?.label
-            || l("Update from your manager", "经理动态", "マネージャーからのアップデート")
+            || l("Update from Alba", "来自 Alba 的动态", "Albaからのアップデート")
           : detail.kind === "email" && detail.conversation && readerMessage?.subject ? readerMessage.subject : l("Email", "邮件", "メール")}
         closeLabel={l("Close", "关闭", "閉じる")}
         onClose={() => setDetail(undefined)}

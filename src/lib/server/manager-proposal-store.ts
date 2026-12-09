@@ -60,8 +60,8 @@ export async function createManagerProposalPacket(
   const now = new Date().toISOString();
   const summary =
     input.reply.trim().slice(0, 1000) ||
-    "Manager proposal awaiting your review.";
-  const reason = "The Manager proposed this durable change after your request.";
+    "Proposal from Alba awaiting your review.";
+  const reason = "Alba proposed this durable change after your request.";
   const proposalIds: string[] = [];
 
   if (input.mutations.length > 0) {
@@ -73,7 +73,7 @@ export async function createManagerProposalPacket(
         sourceId,
         observationScope: sourceKey,
         sourceKey,
-        label: input.userMessage.trim().slice(0, 160) || "Manager conversation",
+        label: input.userMessage.trim().slice(0, 160) || "Conversation with Alba",
         conversationKey: sourceId,
         senderIdentity: "manager",
         emailMessageId: input.emailMessageId ?? null,
@@ -90,7 +90,7 @@ export async function createManagerProposalPacket(
             fieldPath: "title",
             excerpt:
               input.userMessage.trim() ||
-              "Manager response proposed this durable change.",
+              "Alba proposed this durable change.",
             value: proposalMutationTitle(mutation),
             confidence: mutation.confidence ?? null,
           },
@@ -167,7 +167,7 @@ export async function createManagerProposalPacket(
         summary: draft.body_md,
         reason:
           draft.reason?.trim() ||
-          "The Manager suggests saving this knowledge after your review.",
+          "Alba suggests saving this knowledge after your review.",
         confidence:
           draft.confidence === "high"
             ? 0.9
@@ -224,7 +224,7 @@ export async function createManagerProposalPacket(
               field_path: "bodyMd",
               evidence_excerpt:
                 input.userMessage.trim() ||
-                "Manager response proposed this knowledge.",
+                "Alba proposed this knowledge.",
               evidence_value: draft.body_md,
               confidence: batchInput.confidence,
             },
@@ -281,7 +281,7 @@ async function upsertManagerSource(
         source_type: "chat",
         source_key: sourceKey,
         source_id: sourceId,
-        source_label: userMessage.trim().slice(0, 160) || "Manager conversation",
+        source_label: userMessage.trim().slice(0, 160) || "Conversation with Alba",
         conversation_key: sourceId,
         sender_identity: "manager",
         relation: isUpdate ? "update" : "source",

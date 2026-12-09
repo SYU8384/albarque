@@ -68,7 +68,6 @@ export function AgentPersonalizationFields({ answers, onChange, userDisplayName,
         <p>{t("description")}</p>
       </div>
       {userDisplayName !== undefined && onUserDisplayNameChange ? (<BootstrapField helper={t("userName.helper")} label={t("userName.label")} maxLength={100} value={userDisplayName} onChange={onUserDisplayNameChange} placeholder={t("userName.placeholder")}/>) : null}
-      <BootstrapField label={t("customName.label")} value={answers.agentName === "custom" ? answers.agentNameCustom : answers.agentName} onChange={(value) => onChange(answers.agentName === "custom" ? "agentNameCustom" : "agentName", value)} placeholder={t("customName.placeholder")} maxLength={60}/>
       <div className="voice-grid">
         {managerVoicePresets.map((preset) => (<button className={selectedVoice === preset
                 ? "voice-card active"

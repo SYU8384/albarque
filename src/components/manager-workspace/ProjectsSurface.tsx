@@ -390,7 +390,7 @@ function ProjectSetup({ seed, existing, onSaved, onCancel }: { seed: string | nu
     </form>
     {search && <section className={styles.review} aria-label={t("reviewTitle")}>
       <h2>{t("reviewTitle")}</h2>
-      {guide && <div className={styles.managerReply}><AlbatrossIcon size={17} aria-label="Manager" role="img" /> <p>{guide}</p></div>}
+      {guide && <div className={styles.managerReply}><AlbatrossIcon size={17} aria-label="Alba" role="img" /> <p>{guide}</p></div>}
       <p>{t("reviewHelp")}</p>
       <p>{t("searchScope", { scope: search.since || t("allDates") })}</p>
       {!searchIsCurrent && <p role="status">{t("changedSearch")}</p>}

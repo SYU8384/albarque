@@ -59,7 +59,7 @@ for (const width of [390,1280]) for (const locale of ["en","zh-CN"]) for (const 
   await page.setViewportSize({width,height:1000});
   await page.route("https://briefings.test/**",route=>route.fulfill({contentType:"text/html",body:`<html lang="${locale}" data-theme="${dark?"dark":"light"}"><style>${css}</style><div id="root"></div></html>`}));
   await page.goto(`https://briefings.test/?locale=${locale}`);await page.addScriptTag({content:script});
-  const ordinary=page.getByRole("textbox",{name:locale==="en"?"Message your manager":"给 Manager 发消息",exact:true});
+  const ordinary=page.getByRole("textbox",{name:locale==="en"?"Message Alba":"给 Alba 发消息",exact:true});
   await ordinary.fill("Unfinished Manager question");
   await page.getByRole("button",{name:"Updates",exact:true}).click();
   await expect(page.getByRole("heading",{name:locale==="en"?"Activity history":"活动历史",exact:true})).toBeVisible();
@@ -86,7 +86,7 @@ for (const width of [390,1280]) for (const locale of ["en","zh-CN"]) for (const 
   await expect(input).toHaveValue("");await input.fill("Unfinished older report question");await close();
   await open("Saved research report");await expect(input).toHaveValue("Unfinished latest report question");await close();
   await open("Earlier research report");await expect(input).toHaveValue("Unfinished older report question");await close();
-  await page.getByRole("button",{name:"Manager",exact:true}).click();await expect(ordinary).toHaveValue("Unfinished Manager question");
+  await page.getByRole("button",{name:"Alba",exact:true}).click();await expect(ordinary).toHaveValue("Unfinished Manager question");
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:info.outputPath("retired-briefings.png"),fullPage:true});expect(errors).toEqual([]);
   const calls=await page.evaluate(()=>(window as typeof window & {calls:Array<{url:string;method?:string}>}).calls);

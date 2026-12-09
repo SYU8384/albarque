@@ -46,7 +46,7 @@ export function splitBackgroundPrompt(prompt: string, suffix: string): ModelMess
 }
 export function createNativeAgentRuntime():AgentRuntime {
   return {id:"native",async run(payload:AgentRequestPayload,context?:AgentRuntimeContext) {
-    if(!context?.userId)return {reply:"Sign in to use your Manager.",citations:[],proposedMutations:[],error:"NATIVE_IDENTITY_REQUIRED"};
+    if(!context?.userId)return {reply:"Sign in to use Alba.",citations:[],proposedMutations:[],error:"NATIVE_IDENTITY_REQUIRED"};
     await requireAiAccess(context.userId);
     const executionId=context.idempotencyKey??randomUUID();
     const signal=context.abortSignal?AbortSignal.any([context.abortSignal,AbortSignal.timeout(context.timeoutMs??240000)]):AbortSignal.timeout(context.timeoutMs??240000);

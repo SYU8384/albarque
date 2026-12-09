@@ -1,9 +1,7 @@
+import { ASSISTANT_NAME } from "@/lib/assistant-name";
 import type { BootstrapAnswers } from "@/lib/types";
 
-export function resolveBootstrapAgentName(answers?: BootstrapAnswers) {
-  if (answers?.agentName === "custom" && answers.agentNameCustom?.trim()) {
-    return answers.agentNameCustom.trim();
-  }
-
-  return answers?.agentName?.trim() || "Manager";
+// Names saved by older versions are ignored: the assistant is always Alba.
+export function resolveBootstrapAgentName(_answers?: BootstrapAnswers) {
+  return ASSISTANT_NAME;
 }

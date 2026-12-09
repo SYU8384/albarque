@@ -166,11 +166,11 @@ function fallbackManagerSentence(
     action === "review";
   const summary = getMessageTriage(message).summary?.trim();
   if (shouldShowSummary && summary) return summary;
-  if (action === "reply") return "Manager thinks this needs a reply.";
+  if (action === "reply") return "Alba thinks this needs a reply.";
   if (action === "create_work")
-    return "Manager found work that can be drafted for Review.";
+    return "Alba found work that can be drafted for Review.";
   if (action === "review")
-    return "Manager needs your judgment on this message.";
+    return "Alba needs your judgment on this message.";
   return "";
 }
 

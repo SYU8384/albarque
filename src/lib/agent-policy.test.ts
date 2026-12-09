@@ -1096,7 +1096,7 @@ describe("agent policy", () => {
     });
     const agentsMd = mutations.find((mutation) => mutation.title === "AGENTS.md");
 
-    expect(agentsMd?.bodyMd).toContain("- Name: Kei");
+    expect(agentsMd?.bodyMd).toContain("- Name: Alba");
     expect(agentsMd?.bodyMd).toContain("Use short, plain sentences.");
     expect(agentsMd?.bodyMd).toContain("Push back when partnership terms are vague.");
     expect(agentsMd?.bodyMd).not.toContain("Additional user instructions");

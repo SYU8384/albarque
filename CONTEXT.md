@@ -15,8 +15,8 @@ The person or business context the Manager helps. In the current product this is
 _Avoid_: User when referring to audience, offers, goals, relationships, or business context.
 
 **Manager**:
-The user-facing product role that helps the Creator manage work, memory, email, and decisions.
-_Avoid_: Agent in product copy.
+The user-facing product role that helps the Creator manage work, memory, email, and decisions. In product copy the Manager is always called **Alba** (after the albatross in the Albarque logo). Alba is one fixed character: users can adjust its tone and standing instructions but not its name. Code identifiers and AGENTS.md section names keep "manager".
+_Avoid_: Agent in product copy; "Manager" or "your manager" in user-facing copy (say Alba).
 
 **Agent**:
 The technical/runtime actor that generates replies, proposals, and memory writes for the Manager experience.
@@ -189,7 +189,7 @@ _Avoid_: Using these as the default product framing.
 
 - **Memory Note vs Workspace Object**: Memory Note is a Note. Workspace Object excludes memory.
 - **Inbox vs Proposals**: Inbox is email-only. Proposals are the cross-domain decision surface.
-- **Manager vs Agent**: Manager is product language. Agent is technical/runtime language.
+- **Manager vs Agent**: Manager is product language (shown to users as Alba). Agent is technical/runtime language.
 - **User vs Creator**: User owns the account and Workspace. Creator is the managed business/person context.
 
 ## Mail Triage

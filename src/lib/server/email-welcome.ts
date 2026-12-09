@@ -24,7 +24,7 @@ function buildWelcomeSuggestedReply(to: string, fromName: string) {
     "",
     `Your Albarque is ready. ${fromName} will help you triage inbound mail, draft replies, and remember the work that matters — all from one place.`,
     "",
-    "When you forward an email to your manager address, it shows up in the Inbox with priority, a suggested reply, and the next step. Approve, revise, or reject before anything leaves your outbox.",
+    "When you forward an email to your Albarque address, it shows up in the Inbox with priority, a suggested reply, and the next step. Approve, revise, or reject before anything leaves your outbox.",
     "",
     "If you ever need a hand, just ask in chat.",
     "",

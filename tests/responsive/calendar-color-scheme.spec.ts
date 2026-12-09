@@ -160,7 +160,7 @@ for (const width of [390, 1280]) test("native automatic colors " + width, async 
   const t = calendarSchemeCopy[locale], auto = locale === "en" ? "Automatic (use color scheme)" : "自动（使用配色方案）";
   await expect(page.locator(".om-calendar-scheme").getByRole("button", { name: t.edit })).toBeEnabled();
   await page.getByRole("button", { name: locale === "en" ? "Add event" : "添加日程", exact: true }).first().click();
-  await expect(page.getByRole("dialog", { name: locale === "en" ? "Manager" : "管理助手" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: locale === "en" ? "Alba" : "Alba" })).toHaveCount(0);
   const form = page.locator(".om-calendar-event-form");
   const options = form.locator(".om-calendar-event-options > summary");
   await options.click();

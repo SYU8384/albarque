@@ -712,11 +712,11 @@ describe("NotesRouteSurface", () => {
       .mockResolvedValueOnce(Response.json({ restoredNote })));
 
     renderWithManagerValue(makeManagerValue({ workspace, updateWorkspaceState }), <NotesRouteSurface />);
-    await userEvent.click(screen.getByRole("button", { name: "Restore manager note" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore Alba’s note" }));
     await userEvent.click(await screen.findByRole("button", { name: /Backup from/ }));
     await userEvent.click(screen.getByRole("button", { name: "Restore" }));
 
-    expect(await screen.findByText(/Manager note restored/)).toBeInTheDocument();
+    expect(await screen.findByText(/Alba’s note restored/)).toBeInTheDocument();
     expect(updateWorkspaceState.mock.calls[0][0](workspace).notes).toEqual([{ ...current, ...restoredNote }]);
   });
 
