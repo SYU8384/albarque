@@ -13,19 +13,22 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+// CI's isolated disposable profile may run without a desktop keychain.
+process.env.ALBARQUE_ALLOW_WEAK_STORAGE = "1";
 const profile = `smoke-${process.pid}`;
 const extraArgs = process.env.ALBARQUE_SMOKE_ELECTRON_ARGS?.split(" ").filter(Boolean) ?? [];
 let output = "";
 const fakeProviderCalls = [];
 let savedAiAddress;
 
-async function launch() {
+async function launch(temporary = false) {
+  const profileArgs = temporary ? ["--temporary-session"] : ["--profile", profile];
   // ALBARQUE_SMOKE_EXECUTABLE runs a packaged build (one made with
   // ALBARQUE_SMOKE_BUILD=1) instead of the app in this folder.
   const executablePath = process.env.ALBARQUE_SMOKE_EXECUTABLE;
   const electronApp = await electron.launch(executablePath
-    ? { executablePath, args: [...extraArgs, "--profile", profile], timeout: 240_000 }
-    : { cwd: appDir, args: [...extraArgs, ".", "--profile", profile], timeout: 240_000 });
+    ? { executablePath, args: [...extraArgs, ...profileArgs], timeout: 240_000 }
+    : { cwd: appDir, args: [...extraArgs, ".", ...profileArgs], timeout: 240_000 });
   electronApp.process().stdout?.on("data", (chunk) => {
     output += chunk;
     if (process.env.ALBARQUE_SMOKE_VERBOSE) process.stdout.write(`[app] ${chunk}`);
@@ -210,6 +213,23 @@ try {
   assert.equal(stale.status, 403);
   assert.deepEqual(JSON.parse(await readFile(path.join(dataDir, "keys.json"), "utf8")), keys, "the same master key is used after a restart");
   console.log("data, origin, master key and AI provider survive a restart");
+  await electronApp.close();
+  electronApp = undefined;
+
+  const temporary = await launch(true);
+  electronApp = temporary.electronApp;
+  await temporary.window.waitForURL(/^http:\/\/localhost:\d+\/(inbox|today|onboarding)/, { timeout: 240_000 });
+  const tempSettings = await temporary.window.evaluate(() => window.albarqueDesktop.getSettings());
+  assert.equal(tempSettings.keyProtection, "session");
+  assert.equal(tempSettings.dataFolder, path.join(temporary.dataDir, "workspace"));
+  assert.notEqual(tempSettings.dataFolder, dataDir);
+  assert.deepEqual(await temporary.window.evaluate(async () => (await fetch("/api/workspace/ai-provider")).json()), { configured: false });
+  assert.equal(existsSync(path.join(tempSettings.dataFolder, "database")), false);
+  assert.equal(existsSync(path.join(tempSettings.dataFolder, "keys.json")), false);
+  await electronApp.close();
+  electronApp = undefined;
+  assert.equal(existsSync(tempSettings.dataFolder), false);
+  console.log("temporary session uses an isolated in-memory database and key, and removes its workspace on quit");
   console.log("desktop smoke test passed");
 } finally {
   await electronApp?.close().catch(() => undefined);

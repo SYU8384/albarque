@@ -1,142 +1,209 @@
-# Publishes a desktop release (Phase 5). Builds the installers on Windows,
-# macOS and Linux and uploads them, with the update files the app reads
-# (latest.yml, latest-mac.yml, latest-linux.yml), to the GitHub release for
-# the version in package.json (tag v<version>). Installed copies of Albarque
-# find it there and update themselves (desktop/updates.mjs).
-#
-# One job creates a draft release, the three build jobs upload into it, and
-# the last job publishes it only when all three succeeded, so installed
-# copies never see a release with an installer missing.
-#
-# Two of the three channels (docs/maintenance/releases.md; development
-# releases come from dev-build.yml):
-# - stable: a plain version such as 0.2.0. Published as the latest release;
-#   every installed copy takes it.
-#     gh workflow run release.yml
-# - preview: a beta version such as 0.2.0-beta.1. Published as a GitHub
-#   pre-release, which /releases/latest skips; only copies on the Preview
-#   update channel take it. The installers write beta.yml (beta-mac.yml,
-#   beta-linux.yml) instead of latest*.yml.
-#     gh workflow run release.yml -f channel=preview
-# The channel must match the version, so a beta can't go out as stable.
-#
-# Before running: raise "version" in package.json, land it on main, and run
-# the CI workflow on that commit. Run this once per version.
-#
-# Mail sign-in needs the repository secrets GOOGLE_CLIENT_ID,
-# GOOGLE_CLIENT_SECRET and MICROSOFT_CLIENT_ID. They are written into the
-# installers, not the source (scripts/write-oauth-clients.mjs).
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "stable (0.2.0) or preview (0.2.0-beta.1); must match the version in package.json"
+        description: Release channel (must match the package version)
         type: choice
         options: [stable, preview]
         default: stable
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        required: true
+      dev_version:
+        type: string
+        required: true
 
 permissions:
-  contents: write
-
+  contents: read
 concurrency:
-  group: release
+  group: albarque-publish
   cancel-in-progress: false
-
 env:
-  NODE_VERSION: "24"
   NEXT_TELEMETRY_DISABLED: "1"
   NODE_OPTIONS: --max-old-space-size=6144
 
 jobs:
   prepare:
-    name: Create the draft release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: version
+        name: Verify source and channel
         env:
+          GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ inputs.channel }}
+          DEV_VERSION: ${{ inputs.dev_version }}
         run: |
-          version="$(node -p 'require("./package.json").version')"
-          case "$CHANNEL:$version" in
-            stable:*-*)
-              echo "::error::$version is a pre-release version. Run with -f channel=preview, or drop the suffix for a stable release."
-              exit 1 ;;
-            preview:*-beta.*) ;;
-            preview:*)
-              echo "::error::A preview needs a version such as 0.2.0-beta.1 in package.json (got $version)."
-              exit 1 ;;
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '[.workflow_runs[] | select(.head_branch=="main" and (.event=="push" or .event=="workflow_dispatch"))] | length')
+          [[ "$passed" -gt 0 ]] || { echo "::error::Run CI successfully on this main commit first."; exit 1; }
+          version=$(node -p 'require("./package.json").version')
+          case "$CHANNEL" in
+            stable) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ;;
+            preview) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] ;;
+            dev) version=$DEV_VERSION; [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$ ]] ;;
+            *) exit 1 ;;
           esac
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-      - name: Create the draft, unless this version is already released
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          if gh release view "$TAG" --json isDraft --jq .isDraft > draft.txt 2>/dev/null; then
-            if [ "$(cat draft.txt)" = "false" ]; then
-              echo "::error::$TAG is already published. Raise the version in package.json."
-              exit 1
-            fi
-            echo "Reusing the draft for $TAG."
-          else
-            if [ "$CHANNEL" = preview ]; then
-              gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Albarque ${TAG#v} (preview)" --notes "Preview of Albarque ${TAG#v}. Installed copies on the Preview update channel take this; everyone else stays on the latest stable release."
-            else
-              gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Albarque ${TAG#v}" --notes "Albarque ${TAG#v}."
-            fi
-          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  publish:
-    name: Publish (${{ matrix.os }})
+  build:
     needs: prepare
     runs-on: ${{ matrix.os }}
+    environment: release-signing
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      # Unsigned until code signing is set up (Phase 5d).
-      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: 24
           cache: npm
       - run: npm ci
-      - name: Add the mail sign-in registrations
-        run: node scripts/write-oauth-clients.mjs
+      - name: Prepare desktop registrations and version
+        shell: bash
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
-      - name: Build the app
-        run: npm run desktop:build
-      - name: Build and upload the installers to the draft
-        run: npm run desktop:package -- --publish always
+        run: |
+          npm pkg set version="$VERSION"
+          node scripts/write-oauth-clients.mjs
+      - name: Embed the Linux update verification key
+        if: runner.os == 'Linux'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_PUBLIC_KEY: ${{ vars.LINUX_UPDATE_PUBLIC_KEY }}
+        run: |
+          test -n "$UPDATE_PUBLIC_KEY"
+          printf '%s\n' "$UPDATE_PUBLIC_KEY" > desktop/generated/update-public.pem
+          openssl pkey -pubin -in desktop/generated/update-public.pem -text -noout | grep -q ED25519
+      - run: npm run desktop:build
+      - name: Package installers and update manifests
+        shell: bash
+        env:
+          ALBARQUE_RELEASE_BUILD: "1"
+          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && vars.AZURE_CLIENT_ID || '' }}
+          AZURE_TENANT_ID: ${{ runner.os == 'Windows' && vars.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ runner.os == 'Windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          ALBARQUE_SIGNING_ENDPOINT: ${{ runner.os == 'Windows' && vars.ALBARQUE_SIGNING_ENDPOINT || '' }}
+          ALBARQUE_SIGNING_ACCOUNT: ${{ vars.ALBARQUE_SIGNING_ACCOUNT }}
+          ALBARQUE_SIGNING_PROFILE: ${{ vars.ALBARQUE_SIGNING_PROFILE }}
+          ALBARQUE_WINDOWS_PUBLISHER: ${{ vars.ALBARQUE_WINDOWS_PUBLISHER }}
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && vars.APPLE_TEAM_ID || '' }}
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then test -n "$ALBARQUE_WINDOWS_PUBLISHER"; fi
+          if [[ "$RUNNER_OS" == macOS ]]; then test -n "$CSC_LINK" && test -n "$APPLE_ID" && test -n "$APPLE_APP_SPECIFIC_PASSWORD" && test -n "$APPLE_TEAM_ID" || exit 1; fi
+          npm run desktop:package -- --publish never
+      - name: Verify the Windows installer signature
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          EXPECTED_PUBLISHER: ${{ vars.ALBARQUE_WINDOWS_PUBLISHER }}
+        run: |
+          $installer = @(Get-ChildItem -Path dist-desktop/*.exe)
+          if ($installer.Count -ne 1) { throw 'Expected one Windows installer.' }
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer[0].FullName
+          if ($signature.Status -ne 'Valid') { throw 'A trusted installer signature is required.' }
+          $name = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+          if ($name -cne $env:EXPECTED_PUBLISHER) { throw 'Unexpected Windows signer.' }
+          node -e "const fs=require('node:fs'),yaml=require('js-yaml');const config=yaml.load(fs.readFileSync('dist-desktop/win-unpacked/resources/app-update.yml','utf8'));if(![config.publisherName].flat().includes(process.env.EXPECTED_PUBLISHER))process.exit(1)"
+      - name: Verify Developer ID and notarization
+        if: runner.os == 'macOS'
+        run: |
+          app=$(find dist-desktop -maxdepth 2 -name '*.app' -print -quit)
+          codesign --verify --strict --deep "$app"
+          spctl --assess --type execute "$app"
+          xcrun stapler validate "$app"
+      - name: Keep release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ runner.os }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.dmg
+            dist-desktop/*.zip
+            dist-desktop/*.deb
+            dist-desktop/*.AppImage
+            dist-desktop/*.blockmap
+            dist-desktop/latest*.yml
+            dist-desktop/beta*.yml
+            dist-desktop/dev*.yml
 
-  release:
-    name: Publish the release
-    needs: [prepare, publish]
+  publish:
+    needs: [prepare, build]
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
     steps:
-      - name: Publish the draft
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Verify asset set and sign Linux update metadata
+        working-directory: assets
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          PRIVATE_KEY: ${{ secrets.LINUX_UPDATE_PRIVATE_KEY }}
+          PUBLIC_KEY: ${{ vars.LINUX_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          case "$CHANNEL" in stable) prefix=latest ;; preview) prefix=beta ;; dev) prefix=dev ;; esac
+          for file in "$prefix.yml" "$prefix-mac.yml" "$prefix-linux.yml"; do
+            test -s "$file"
+            grep -Fxq "version: $VERSION" "$file"
+          done
+          for ext in exe dmg zip deb AppImage; do matches=(*."$ext"); [[ ${#matches[@]} == 1 && -s "${matches[0]}" ]]; done
+          digest=$(openssl dgst -sha512 -binary ./*.AppImage | openssl base64 -A)
+          message="$RUNNER_TEMP/appimage-message"
+          printf 'albarque-appimage-v1\n%s\n%s\n' "$VERSION" "$digest" > "$message"
+          openssl pkeyutl -sign -rawin -inkey <(printf '%s\n' "$PRIVATE_KEY") -in "$message" -out "$message.sig"
+          openssl pkeyutl -verify -rawin -pubin -inkey <(printf '%s\n' "$PUBLIC_KEY") -in "$message" -sigfile "$message.sig"
+          printf '\nalbarqueSignature: "%s"\n' "$(openssl base64 -A -in "$message.sig")" >> "$prefix-linux.yml"
+      - name: Publish the verified assets together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           CHANNEL: ${{ inputs.channel }}
         run: |
-          if [ "$CHANNEL" = preview ]; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          set -euo pipefail
+          tag="v$VERSION"
+          # A retry may reuse only an unpublished draft for the same commit.
+          if existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets); then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish==$sha' <<< "$existing" >/dev/null
+            jq -er '.assets[].name' <<< "$existing" | while IFS= read -r name; do [[ "$name" != */* && -f "assets/$name" ]] || exit 1; done || [[ $(jq '.assets|length' <<< "$existing") == 0 ]]
           else
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then echo "::error::Tag already exists"; exit 1; fi
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Albarque $VERSION" --notes "Albarque $VERSION ($CHANNEL)."
           fi
+          gh release upload "$tag" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          flags=(--latest); if [[ "$CHANNEL" != stable ]]; then flags=(--prerelease --latest=false); fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"

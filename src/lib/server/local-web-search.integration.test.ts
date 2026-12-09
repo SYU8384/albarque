@@ -109,19 +109,19 @@ describe("which search the app uses", () => {
   });
 
   it("uses the provider's own search for OpenAI and Claude, and nothing for other providers", async () => {
-    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-openai-1234", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "openai", apiKey: "sk-openai-1234", model: "gpt-6-luna" }, db, passes);
     expect((await readWebSearchStatus(db)).mode).toBe("openai");
-    await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-example" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-example" }, db, passes);
     expect((await readWebSearchStatus(db)).mode).toBe("anthropic");
     const { fetcher, calls } = streamFetch(() => anthropicStream([{ type: "web_search_tool_result", tool_use_id: "s", content: [{ type: "web_search_result", url: "https://a.example.com/", title: "A" }] }]));
     expect(await localWebSearch({ query: "q", count: 3, signal: signal(), db, fetcher })).toEqual({ query: "q", results: [{ title: "A", url: "https://a.example.com/", snippet: "" }] });
     expect(calls[0].url).toBe("https://api.anthropic.com/v1/messages");
-    await saveLocalAiProvider({ provider: "compatible", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "", model: "llama" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "compatible", baseUrl: "http://127.0.0.1:11434/v1", apiKey: "", model: "llama" }, db, passes);
     expect((await readWebSearchStatus(db)).mode).toBe("none");
   });
 
   it("prefers a saved key, and cleans the results", async () => {
-    await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-example" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-example" }, db, passes);
     await saveWebSearchKey({ provider: "brave", apiKey: "brave-secret-key-9876" }, db, fakeFetch(200, { web: { results: [] } }).fetcher);
     const { fetcher, calls } = fakeFetch(200, braveBody);
     expect(await localWebSearch({ query: "grant call", count: 5, signal: signal(), db, fetcher })).toEqual({
@@ -133,7 +133,7 @@ describe("which search the app uses", () => {
 
   it("records a search through the AI provider as one priced model request", async () => {
     await database.pg.exec("delete from public.llm_request_activity;");
-    await saveLocalAiProvider({ provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-opus-5-5" }, db, passes);
+    await saveLocalAiProvider({ noTrainingConfirmed: true, provider: "anthropic", apiKey: "sk-ant-1234", model: "claude-opus-5-5" }, db, passes);
     const { fetcher } = streamFetch(() => anthropicStream(
       [{ type: "web_search_tool_result", tool_use_id: "s", content: [{ type: "web_search_result", url: "https://a.example.com/", title: "A" }] }],
       { usage: { input_tokens: 2_000, output_tokens: 300 } },

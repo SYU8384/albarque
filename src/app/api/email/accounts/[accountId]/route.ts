@@ -17,8 +17,8 @@ export const DELETE = withRouteAuth(
   async (user, request, context: Context) => {
     requireMailAccounts();
     const purgeData = request.nextUrl.searchParams.get("purge") === "true";
-    await disconnectMailAccount(user.id, (await context.params).accountId, { purgeData });
-    return NextResponse.json({ ok: true, purged: purgeData });
+    const revocation = await disconnectMailAccount(user.id, (await context.params).accountId, { purgeData });
+    return NextResponse.json({ ok: true, purged: purgeData, ...revocation });
   },
   {
     mappers: [mailAccountError],

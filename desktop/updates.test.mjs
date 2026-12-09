@@ -1,7 +1,12 @@
 // @vitest-environment node
+import { generateKeyPairSync, createHash, sign } from "node:crypto";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { CHECK_INTERVAL_MS, createUpdater, FIRST_CHECK_DELAY_MS, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
+import { CHECK_INTERVAL_MS, createUpdater, FIRST_CHECK_DELAY_MS, releaseChannel, updateUnsupportedReason, verifyAppImageUpdate } from "./updates.mjs";
 
 function fakeAutoUpdater() {
   const emitter = new EventEmitter();
@@ -160,4 +165,46 @@ describe("createUpdater", () => {
     expect(autoUpdater.channel).toBeNull();
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
   });
+});
+
+it("binds Linux update approval to the downloaded bytes and version", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "albarque-signature-"));
+  try {
+    const {privateKey,publicKey} = generateKeyPairSync("ed25519");
+    const keyFile = pathToFileURL(join(dir,"public.pem"));
+    const downloadedFile = join(dir,"release.AppImage");
+    await writeFile(keyFile, publicKey.export({type:"spki",format:"pem"}));
+    await writeFile(downloadedFile,"release bytes");
+    const digest = createHash("sha512").update("release bytes").digest("base64");
+    const version = "0.2.0";
+    const signature = sign(null,Buffer.from(["albarque-appimage-v1",version,digest,""].join("\n")),privateKey).toString("base64");
+    const info = {version,downloadedFile,albarqueSignature:signature};
+    await expect(verifyAppImageUpdate(info,keyFile)).resolves.toBeUndefined();
+    await expect(verifyAppImageUpdate({...info,version:"0.2.1"},keyFile)).rejects.toThrow();
+    await writeFile(downloadedFile,"different bytes");
+    await expect(verifyAppImageUpdate(info,keyFile)).rejects.toThrow();
+    const autoUpdater = fakeAutoUpdater();
+    const updater = createUpdater({autoUpdater,currentVersion:"0.1.0",unsupportedReason:null,notify:vi.fn(),verifyDownloaded: item => verifyAppImageUpdate(item,keyFile)});
+    autoUpdater.emit("update-downloaded",info);
+    expect(updater.install({restart:true})).toBe(false);
+    await vi.waitFor(() => expect(updater.state().status).toBe("error"));
+    expect(updater.hasDownloadedUpdate()).toBe(false);
+    expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+it("discards a pending AppImage verification when the channel changes", async () => {
+  const autoUpdater = fakeAutoUpdater();
+  let finish = () => {};
+  const verification = new Promise(resolve => { finish = () => resolve(undefined); });
+  const updater = createUpdater({
+    autoUpdater, currentVersion: "0.1.0", unsupportedReason: null,
+    notify: vi.fn(), verifyDownloaded: () => verification,
+  });
+  autoUpdater.emit("update-downloaded", { version: "0.2.0" });
+  updater.setChannel("dev");
+  finish();
+  await verification;
+  expect(updater.install({ restart: true })).toBe(false);
+  expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
 });

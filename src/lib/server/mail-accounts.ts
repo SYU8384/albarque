@@ -250,16 +250,17 @@ export async function saveMailAccount(
  * where to remove the app's consent themselves.
  */
 async function revokeStoredMailOAuth(account: StoredMailAccount) {
-  if (account.transport === "graph") return;
-  if (account.transport !== "gmail_api" || !account.encrypted_credentials) return;
+  if (account.transport !== "gmail_api") return false;
+  if (!account.encrypted_credentials) return true;
   try {
     const creds = JSON.parse(decryptSecret(account.encrypted_credentials)) as MailCredentials;
     const token = creds.refreshToken || creds.accessToken;
-    if (!token) return;
+    if (!token) return true;
     const { revokeGmailOAuthToken } = await import("./gmail-oauth");
     await revokeGmailOAuthToken(token);
-  } catch (error) {
-    console.error("[mail-accounts] gmail token revocation failed:", error instanceof Error ? error.message : String(error));
+    return false;
+  } catch {
+    return true;
   }
 }
 
@@ -293,6 +294,7 @@ export async function disconnectMailAccount(
 ) {
   const account = await loadMailAccount(userId, id);
   const db = createSupabaseAdmin();
+  let googleRevocationUnconfirmed = account.transport === "gmail_api";
   if (account.status !== "disconnected") {
     const leaseId = randomUUID();
     const { data: reserved, error: reserveError } = await db
@@ -312,7 +314,7 @@ export async function disconnectMailAccount(
         409,
       );
     try {
-      await revokeStoredMailOAuth(account);
+      googleRevocationUnconfirmed = await revokeStoredMailOAuth(account);
       if (account.legacy_connector_id) {
         const { data: legacy, error } = await db
           .from("email_connectors")
@@ -359,6 +361,7 @@ export async function disconnectMailAccount(
   if (options?.purgeData) {
     await purgeMailAccountData(db, userId, id);
   }
+  return { googleRevocationUnconfirmed };
 }
 export async function claimMailAccount(userId: string, id: string) {
   const current = await loadMailAccount(userId, id);

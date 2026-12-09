@@ -10,6 +10,7 @@ Albarque is in early development. Expect rough edges, and keep your own backups.
 
 - **Mail.** Gmail, Outlook and other IMAP accounts in one inbox, with categories, rules, saved replies and scheduled sending.
 - **The Manager.** Ask about your mail and work, get a daily briefing on Today, and review the replies and changes it proposes.
+- To search the public web from a Manager chat, enter `/search` followed by the exact query to share. Use `/open` followed by a public URL to read that page.
 - **Projects, calendar and people.** Conversations linked to projects, events found in mail, and a record of the people you write to.
 - **Your choice of AI.** Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model running on your computer through Ollama or LM Studio. Settings > AI usage shows the tokens each task used and an estimate of what it cost.
 - **Updates.** Installed copies check for new releases and update themselves.
@@ -22,7 +23,7 @@ Download the installer for your system from the [Releases](https://github.com/SY
 - **macOS:** the `.dmg` file
 - **Linux:** `Albarque-<version>.AppImage`, or the `.deb` package
 
-The installers are not yet signed, so Windows SmartScreen and macOS Gatekeeper warn you the first time you open Albarque.
+The v0.1.3 installers were unsigned. The release workflow now requires signed Windows and macOS installers and signed Linux AppImage update metadata. Verify the version and publisher before installation.
 
 ## Build from source
 
@@ -47,7 +48,7 @@ Run the tests with `npx vitest run` and the type check with `npx tsc --noEmit`.
 | macOS | `~/Library/Application Support/Albarque` |
 | Linux | `~/.config/Albarque` |
 
-Settings > Desktop app shows the folder and opens it. Mail passwords and AI keys are encrypted with a key kept in your system's keychain. Uninstalling Albarque leaves the data folder in place.
+Settings > Desktop app shows the folder and opens it. Albarque uses the system keychain to protect mail passwords and AI keys. If the keychain is unavailable, Albarque asks before using weaker on-disk storage. Uninstalling Albarque leaves the data folder in place.
 
 ## Contributing
 

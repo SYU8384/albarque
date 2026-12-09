@@ -75,6 +75,11 @@ describe("disconnectMailAccount", () => {
     expect(state.deletedTables).toEqual([]);
   });
 
+  it("reports unconfirmed Google revocation while completing local disconnect", async () => {
+    state.revoke.mockRejectedValueOnce(new Error("offline"));
+    await expect(disconnectMailAccount("owner", ACCOUNT_ID)).resolves.toMatchObject({ googleRevocationUnconfirmed: true });
+  });
+
   it("purges account-scoped mail tables in FK-safe order when purgeData is true", async () => {
     await disconnectMailAccount("owner", ACCOUNT_ID, { purgeData: true });
     expect(state.revoke).toHaveBeenCalledWith("oauth-refresh-secret");

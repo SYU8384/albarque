@@ -25,12 +25,13 @@
   <main class="wrap">
     <article class="text">
       <h1>隐私政策</h1>
-      <p class="updated">生效日期：2026 年 12 月 9 日</p>
+      <p class="updated">生效日期：2026 年 12 月 10 日</p>
 <p class="translation-note">本页为英文原文的翻译。如有出入，以<a href="/privacy/" hreflang="en" data-lang="en">英文版</a>为准。</p>
 <p>Albarque 是一款运行在你电脑上的免费开源桌面邮件客户端。没有 Albarque 账户，也没有保存你数据的 Albarque 服务器。Albarque 的开发者不会收到你的邮件、日历、笔记、设置、密码或 AI 密钥。本政策适用于 Albarque 应用和本网站。</p>
 
 <h2>应用在你电脑上保存的内容</h2>
-<p>应用会把你的邮件、附件、草稿、笔记、日历日程、联系人和项目记录、规则、设置以及 AI 用量保存在你电脑上的数据文件夹中。邮箱密码、登录令牌和 AI 密钥使用保存在系统钥匙串中的密钥加密。数据文件夹的位置见<a href="/zh/security/">安全页面</a>。</p>
+<p>应用会把你的邮件、附件、草稿、笔记、日历日程、联系人和项目记录、规则、设置以及 AI 用量保存在你电脑上的数据文件夹中。邮箱密码、登录令牌和 AI 密钥在系统钥匙串可用时使用由其保护的密钥加密。数据文件夹的位置见<a href="/zh/security/">安全页面</a>。</p>
+<p>如果无法使用系统钥匙串，Albarque 会在以较弱保护打开配置前提醒你。你可以选择单独的临时会话，其数据库和凭据密钥仅保存在内存中，退出后即清除。异常退出后，下载的文件可能保留在临时目录中。若选择继续使用较弱保护，能读取配置或备份的人可能恢复已保存的凭据。解锁钥匙串并重启 Albarque 后，应用会重新保护可读取的密钥。</p>
 
 <h2>哪些信息会离开你的电脑</h2>
 <ul>
@@ -58,26 +59,26 @@
   <li>在邮件旁显示你的日历和任务，并添加或修改你创建或确认的日程和任务。</li>
   <li>如果你连接了 AI 服务商，用于提供你所使用的 AI 功能，如分拣、摘要和回复草稿。</li>
 </ul>
-<p>Albarque 不会把 Google 用户数据用于广告，不会出售，也不会用它为任何人建立用户画像。无论是我们还是我们与之共享数据的任何一方，都不会用它开发、改进或训练通用 AI 或机器学习模型。</p>
+<p>Albarque 不会将 Google 用户数据用于广告、出售、用户画像或训练通用模型。启用云端 AI 前，你必须确认服务商和账户设置都排除使用邮件及工作区内容训练模型。数据的保留和处理由服务商控制。无法确认时，请使用本地模型。</p>
 
 <h3>数据存储在哪里</h3>
-<p>Google 用户数据只保存在你的电脑上，位于应用的数据文件夹中。登录令牌使用保存在系统钥匙串中的密钥加密。Albarque 没有服务器，因此开发者从不保存这些数据，Albarque 的任何人都无法读取。</p>
+<p>Albarque 将自己的 Google 用户数据副本保存在你电脑上的应用数据文件夹中。登录令牌在系统钥匙串可用时使用由其保护的密钥加密。Albarque 没有服务器，因此开发者从不保存这些数据，Albarque 的任何人都无法读取。</p>
 
 <h3>与谁共享</h3>
-<p>除按你的指示提供给你连接的 AI 服务商外，Google 用户数据不与任何人共享。这只会在你自己设置了 AI 服务商时发生，并且只包含你所用 AI 功能需要的内容。如果你不用 AI，或使用电脑上的本地模型，你的 Google 数据除了回传给 Google 之外不会离开你的电脑。我们绝不会出于任何其他目的传输这些数据，也绝不会提供给数据经纪商或广告商。</p>
+<p>在你授权后，Albarque 会将 AI 功能所需的内容发送给你配置的 AI 服务商。在管理器聊天中使用外部搜索或网页读取时，会发送你明确授权的查询或网址。本地模型在你的电脑上完成推理。</p>
 
 <h3>有限使用（Limited Use）</h3>
 <p>Albarque 对从 Google API 获取的信息的使用以及向任何其他应用的传输，将遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服务用户数据政策</a>，包括其中的“有限使用”要求。</p>
 <p lang="en">Albarque’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h3>保留与删除</h3>
-<p>Google 用户数据会一直保存在你的电脑上，直到你删除它。在应用设置中断开账户会撤销 Albarque 在 Google 的访问权限并停止同步，同时你可以选择从电脑中删除该账户已保存的邮件。你也可以随时在 <a href="https://myaccount.google.com/connections">Google 账户的关联应用页面</a>撤销 Albarque 的访问权限。Google 上保存的邮件不受影响。</p>
+<p>断开账户会停止同步并删除本机的登录凭据。Albarque 会向 Google 请求撤销授权，无法确认时会通知你。你可在断开时删除已导入的邮件，也可到<a href="https://myaccount.google.com/connections">Google 账号关联页面</a>检查或撤销授权。这不会更改 Google 上的邮件。</p>
 
 <h2 id="microsoft-and-imap">Microsoft 及其他邮箱账户</h2>
 <h3>Outlook 和 Microsoft 365</h3>
 <p>使用 Microsoft 登录时，Albarque 会请求读取、修改和发送邮件的权限（如果你选择只读访问，则仅请求读取权限），以及用于区分账户的基本资料。Albarque 只把这些权限用于显示、整理和发送你的邮件，邮件和登录令牌保存在你的电脑上，并且如上所述，除你连接的 AI 服务商外不与任何人共享。在应用中断开账户会从你的电脑上删除其登录令牌。如需在 Microsoft 一侧同时撤销授权，请在 Microsoft 账户的应用权限中移除 Albarque。</p>
 <h3>Yahoo、iCloud、QQ 及其他 IMAP 账户</h3>
-<p>对于其他服务商，Albarque 会使用你输入的地址、用户名以及密码或应用专用密码，直接连接你的服务商的 IMAP 和 SMTP 服务器。密码使用保存在系统钥匙串中的密钥加密，并且只会发送到你自己的服务商的服务器。邮件保存在你的电脑上，处理方式与 Gmail 和 Outlook 邮件完全相同：只用于运行邮件客户端，并且只与你连接的 AI 服务商共享。在应用中断开账户会从你的电脑上删除已保存的密码。如果你创建过应用专用密码，也可以在服务商处将其撤销。</p>
+<p>对于其他服务商，Albarque 会使用你输入的地址、用户名以及密码或应用专用密码，直接连接你的服务商的 IMAP 和 SMTP 服务器。密码在系统钥匙串可用时使用由其保护的密钥加密，并且只会发送到你自己的服务商的服务器。邮件保存在你的电脑上，处理方式与 Gmail 和 Outlook 邮件完全相同：只用于运行邮件客户端，并且只与你连接的 AI 服务商共享。在应用中断开账户会从你的电脑上删除已保存的密码。如果你创建过应用专用密码，也可以在服务商处将其撤销。</p>
 
 <h2>删除全部数据</h2>
 <p>卸载应用时会保留数据文件夹，以免你意外丢失邮件。删除该文件夹即可清除 Albarque 在这台电脑上保存的所有内容。Albarque 不在其他任何地方保存数据，因此我们这边没有需要删除的内容。</p>

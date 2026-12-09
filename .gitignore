@@ -13,3 +13,4 @@ test-results/
 # Local tool configuration
 .claude/
 .gstack/
+/desktop/generated/

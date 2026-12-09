@@ -68,10 +68,11 @@ it("tests and saves a provider from the catalog", async () => {
   expect(screen.getByText(/Address: https:\/\/api.anthropic.com\/v1/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-1234" } });
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "claude-x" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   await screen.findByText(/Every AI feature now uses this model/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
-  expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "anthropic", model: "claude-x", apiKey: "sk-ant-1234", taskModels: {} });
+  expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "anthropic", model: "claude-x", apiKey: "sk-ant-1234", noTrainingConfirmed: true, taskModels: {} });
   expect(screen.getByText(/Using Anthropic, model claude-x/)).toBeInTheDocument();
   expect(screen.getByLabelText("API key")).toHaveValue("");
 });
@@ -159,6 +160,7 @@ it("saves a model for some tasks under Advanced and names a task whose model fai
   expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above · gpt-6-luna");
   fireEvent.change(screen.getByLabelText("Chat with the manager"), { target: { value: "gpt-6.2-sol" } });
   expect(screen.getByText("1 task uses its own model")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with the manager: Could not reach the provider/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
@@ -181,6 +183,7 @@ it("explains a rejected key and keeps the form", async () => {
   await screen.findByText(/No AI provider yet/);
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "bad" } });
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "gpt-6-luna" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/rejected this key/);
   expect(screen.getByLabelText(/^Model/)).toHaveValue("gpt-6-luna");

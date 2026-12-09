@@ -5,7 +5,7 @@
 # Actions tab, or `gh workflow run ci.yml`), so a package that no longer
 # builds is caught before a release rather than by it. The repository is
 # public, so these runners cost nothing.
-# Pushes that change only prose skip both.
+# Prose-only pushes skip CI. Pull requests always report the required check.
 name: CI
 
 on:
@@ -13,7 +13,6 @@ on:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**", ".agents/loops/**"]
   pull_request:
-    paths-ignore: ["**/*.md", "docs/**", ".agents/loops/**"]
   workflow_dispatch:
 
 permissions:
@@ -45,6 +44,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Check the public OAuth template
+        run: node -e "const c=require('./desktop/oauth-clients.json'); if(Object.values(c).some(p=>Object.values(p).some(Boolean))) process.exit(1)"
       - run: npm ci
       # Route types come from the build; a fresh checkout has to generate them.
       - name: Type check
@@ -56,11 +57,8 @@ jobs:
       # Bundling errors (an import webpack cannot resolve) appear only here.
       - name: Build
         run: npx next build
-      # What the installed app ships. Build tooling advisories (electron-builder's
-      # own dependencies) are reported by the monthly audit instead, because their
-      # fixes need major-version upgrades of the packager.
-      - name: Audit shipped dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit app and packaging dependencies
+        run: npm audit --audit-level=high
       - name: Check whitespace in the change
         if: github.event_name == 'pull_request'
         run: |
@@ -77,8 +75,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     env:
-      # Unsigned until code signing is set up (Phase 5d). Without this,
-      # electron-builder on macOS would look for a signing identity.
+      # Smoke builds run without release credentials on every platform.
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

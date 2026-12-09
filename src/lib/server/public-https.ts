@@ -5,7 +5,7 @@ import { isPublicMailAddress } from "./mail-network";
 
 /** Read bounded public HTTPS data from the exact address that passed validation.
  * Preserve the hostname for SNI/certificate verification and never follow redirects. */
-export async function readPublicHttps(value: string, { maxBytes = 256 * 1024, timeoutMs = 8000 } = {}): Promise<Response> {
+export async function readPublicHttps(value: string, { maxBytes = 256 * 1024, timeoutMs = 8000, accept = "text/html,text/plain,application/json;q=0.8" } = {}): Promise<Response> {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("Only public HTTPS destinations on port 443 are allowed.");
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -22,7 +22,7 @@ export async function readPublicHttps(value: string, { maxBytes = 256 * 1024, ti
   return new Promise((resolve, reject) => {
     const req = request(url, { method: "GET", agent: false, servername: host, signal: deadline,
       lookup: (_host, options, callback) => { if (options.all) callback(null, [address]); else callback(null, address.address, address.family); },
-      headers: { "User-Agent": "Albarque-Public-Verification/1.0", Accept: "text/html,text/plain,application/json;q=0.8" },
+      headers: { "User-Agent": "Albarque-Public-Verification/1.0", Accept: accept },
     }, res => {
       const status = res.statusCode ?? 502;
       const headers = new Headers();
@@ -41,7 +41,7 @@ export async function readPublicHttps(value: string, { maxBytes = 256 * 1024, ti
           else if (encoding === "br") body = brotliDecompressSync(body, { maxOutputLength: maxBytes });
           else if (encoding && encoding !== "identity") throw new Error("Unsupported verification content encoding.");
           headers.delete("content-encoding"); headers.delete("content-length");
-          resolve(new Response([204,205,304].includes(status) ? null : body.toString("utf8"), { status, headers }));
+          resolve(new Response([204,205,304].includes(status) ? null : new Uint8Array(body), { status, headers }));
         } catch (error) { reject(error); }
       });
     });

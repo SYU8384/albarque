@@ -1,8 +1,7 @@
 # Development builds (docs/maintenance/releases.md).
 #
 # By default this publishes a development release: the installers for
-# Windows, macOS and Linux, built from the chosen branch (main unless --ref
-# says otherwise), as a GitHub pre-release with a version such as
+# Windows, macOS and Linux, built from a CI-verified main commit, as a GitHub pre-release with a version such as
 # 0.1.4-dev.42. Copies on the Dev update channel (Settings > Desktop app >
 # Updates) update to it; stable copies never see it, and preview copies skip
 # it. Only the newest three development releases are kept, so the release
@@ -39,7 +38,7 @@ on:
         default: windows
 
 permissions:
-  contents: write
+  contents: read
 
 # Development releases go out one at a time; a newer test build of the same
 # branch replaces one still running.
@@ -54,12 +53,15 @@ env:
 
 jobs:
   prepare:
+    if: ${{ !inputs.publish || github.ref == 'refs/heads/main' }}
     name: Choose the version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The build goes after the version in package.json: a plain version is
       # already (or about to be) released, so the build is of the next patch;
       # a beta's build is of the version that beta leads to. Either way it
@@ -79,21 +81,19 @@ jobs:
           version="$base-$KIND.$RUN_NUMBER"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Building Albarque $version from $GITHUB_REF_NAME ($GITHUB_SHA)"
-      - name: Create the draft, unless a re-run already did
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: v${{ steps.version.outputs.version }}
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "Reusing the draft for $TAG."
-          else
-            gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
-              --title "Albarque ${TAG#v} (development)" \
-              --notes "Development build of Albarque from $GITHUB_REF_NAME ($GITHUB_SHA). Recommended only if you want to help develop Albarque: it has the newest changes and may be unstable. Installed copies on the Dev update channel take it; everyone else stays on stable or preview releases."
-          fi
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: prepare
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: dev
+      dev_version: ${{ needs.prepare.outputs.version }}
 
   build:
+    if: ${{ !inputs.publish }}
     name: Build (${{ matrix.os }})
     needs: prepare
     runs-on: ${{ matrix.os }}
@@ -103,10 +103,12 @@ jobs:
       matrix:
         os: ${{ fromJSON((inputs.publish || inputs.os == 'all') && '["windows-latest","macos-latest","ubuntu-latest"]' || inputs.os == 'macos' && '["macos-latest"]' || inputs.os == 'linux' && '["ubuntu-latest"]' || '["windows-latest"]') }}
     env:
-      # Unsigned, like the releases until code signing is set up (Phase 5d).
+      # Portable test builds do not use the public release signing identities.
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -129,11 +131,6 @@ jobs:
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
       - name: Build the app
         run: npm run desktop:build
-      - name: Build and upload the installers to the draft
-        if: inputs.publish
-        run: npm run desktop:package -- --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Portable formats only: a zip (Windows, macOS) or an AppImage (Linux)
       # runs where it is unpacked and leaves the installed app alone.
       - name: Package the test build
@@ -157,17 +154,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    name: Publish the development release
+  prune:
     if: inputs.publish
-    needs: [prepare, build]
+    needs: publish
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
     steps:
-      - name: Publish the draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: v${{ needs.prepare.outputs.version }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
       # The app finds releases through GitHub's release feed, which lists only
       # the newest few. Keeping three development releases leaves room in it
       # for the latest preview.

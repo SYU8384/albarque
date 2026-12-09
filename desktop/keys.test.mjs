@@ -61,6 +61,19 @@ describe("loadMasterKey", () => {
     expect(keychain("old-machine").decryptString(Buffer.from(old.key, "base64"))).toBe(first.key);
   });
 
+  it("preserves an unreadable legacy Linux key after a keyring change", async () => {
+    const dir = await tempDir();
+    const key = await loadMasterKey(dir, keychain("original", { backend: "basic_text" }), { platform: "linux" });
+    const file = path.join(dir, KEYS_FILE);
+    const legacy = JSON.parse(await readFile(file, "utf8"));
+    delete legacy.protection;
+    const original = JSON.stringify(legacy);
+    await writeFile(file, original);
+    await expect(loadMasterKey(dir, keychain("different"), { platform: "linux" })).rejects.toThrow("original system keychain");
+    expect(await readFile(file, "utf8")).toBe(original);
+    expect((await loadMasterKey(dir, keychain("original"), { platform: "linux" })).key).toBe(key.key);
+  });
+
   it("treats a damaged file like an unreadable one", async () => {
     const dir = await tempDir();
     await writeFile(path.join(dir, KEYS_FILE), "{not json");
@@ -73,9 +86,10 @@ describe("loadMasterKey", () => {
     const dir = await tempDir();
     const result = await loadMasterKey(dir, keychain("a", { available: false }), { platform: "linux" });
     expect(result.protection).toBe("none");
-    expect(JSON.parse(await readFile(path.join(dir, KEYS_FILE), "utf8"))).toEqual({ version: 1, encrypted: false, key: result.key });
+    expect(JSON.parse(await readFile(path.join(dir, KEYS_FILE), "utf8"))).toEqual({ version: 1, protection: "none", encrypted: false, key: result.key });
     const again = await loadMasterKey(dir, keychain("a", { available: true }), { platform: "linux" });
-    expect(again).toEqual({ key: result.key, protection: "none", status: "loaded" });
+    expect(again).toEqual({ key: result.key, protection: "os", status: "loaded" });
+    expect(await readFile(path.join(dir, KEYS_FILE),"utf8")).not.toContain(result.key);
   });
 });
 

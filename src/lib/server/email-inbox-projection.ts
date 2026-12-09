@@ -449,6 +449,7 @@ function buildInboxMessageBody(
   options: { allowRemoteImages?: boolean; inlineImageUrls: Record<string, string> },
 ): InboxMessageBody {
   const sanitized = sanitizeEmailHtmlBody(row.html_body ?? "", {
+    proxyRemoteImages: true,
     allowRemoteImages: options.allowRemoteImages !== false,
     inlineImageUrls: options.inlineImageUrls,
   });

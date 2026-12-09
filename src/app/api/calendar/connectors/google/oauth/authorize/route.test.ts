@@ -41,6 +41,8 @@ describe("GET /api/calendar/connectors/google/oauth/authorize", () => {
     expect(url.searchParams.get("scope")).toBe(
       "openid email " + GOOGLE_CALENDAR_AND_TASKS_SCOPE,
     );
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/);
     expect(url.searchParams.get("scope")).not.toContain("gmail.");
     expect(response.headers.get("set-cookie")).toContain(
       "om_calendar_oauth_state=",

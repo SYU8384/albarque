@@ -9,6 +9,7 @@ export type SanitizedEmailHtml = {
 
 type SanitizeEmailHtmlOptions = {
   allowRemoteImages?: boolean;
+  proxyRemoteImages?: boolean;
   inlineImageUrls?: Readonly<Record<string, string>>;
   forwardInlineImageContentIds?: Readonly<Record<string, string>>;
 };
@@ -246,7 +247,10 @@ export function sanitizeEmailHtmlBody(html: string, options: SanitizeEmailHtmlOp
         const inline = src.startsWith("data:image/")
           || Object.values(options.inlineImageUrls ?? {}).includes(src)
           || (options.forwardInlineImageContentIds && Object.values(options.forwardInlineImageContentIds).some(id => src === `cid:${id}`));
-        if (options.allowRemoteImages === false && src && !inline) {
+        if (options.proxyRemoteImages && options.allowRemoteImages !== false && src && !inline && /^https:\/\//i.test(src)) {
+          return {tagName, attribs: {...attribs, src: "/api/email/remote-image?url=" + encodeURIComponent(src)}};
+        }
+        if ((options.allowRemoteImages === false || options.proxyRemoteImages) && src && !inline) {
           blockedRemoteImageCount++;
           return { tagName: "span", attribs: { class: "om-email-blocked-image" }, text: "[image blocked]" };
         }

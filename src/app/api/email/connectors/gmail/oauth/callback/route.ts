@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
   let accessToken: string | null = null;
 
   try {
-    const tokens = await exchangeGmailOAuthCode({ code, redirectUri: gmailOAuthRedirectUri(origin) });
+    const tokens = await exchangeGmailOAuthCode({ code, state, redirectUri: gmailOAuthRedirectUri(origin) });
     accessToken = tokens.accessToken;
     const email = await fetchGmailProfileEmail(tokens.accessToken);
 

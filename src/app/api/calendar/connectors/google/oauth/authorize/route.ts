@@ -6,6 +6,7 @@ import { requireGoogleOAuthEnv } from "@/lib/server/email-config";
 import {
   CALENDAR_OAUTH_STATE_COOKIE,
   createGoogleOAuthState,
+  googleCodeChallenge,
   gmailOAuthRedirectUri
 } from "@/lib/server/gmail-oauth";
 import { requireAuthenticatedUser } from "@/lib/server/supabase-server";
@@ -29,6 +30,8 @@ export async function GET(request: NextRequest) {
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("prompt", "consent");
     url.searchParams.set("state", state);
+    url.searchParams.set("code_challenge_method", "S256");
+    url.searchParams.set("code_challenge", googleCodeChallenge(state));
 
     const response = NextResponse.redirect(url);
     response.cookies.set(CALENDAR_OAUTH_STATE_COOKIE, state, {

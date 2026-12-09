@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { EmailServiceConfigError, requireGoogleOAuthEnv, type EmailServerEnv } from "./email-config";
 import { getAlbarqueAppOrigin, isProductionHost, normalizeHostname } from "@/lib/host-routing";
 
@@ -133,6 +133,16 @@ function canonicalOAuthOrigin(origin: string) {
   return trimmed;
 }
 
+// State contains a fresh nonce. Derive an independent per-request verifier with
+// the installation's secret, so neither the redirect nor a browser cookie carries it.
+function googleCodeVerifier(state: string, env: EmailServerEnv) {
+  return createHmac("sha256", readStateSigningKey(env)).update("google-pkce-v1\0").update(state).digest("base64url");
+}
+
+export function googleCodeChallenge(state: string, env: EmailServerEnv = process.env) {
+  return createHash("sha256").update(googleCodeVerifier(state, env)).digest("base64url");
+}
+
 export function buildGmailOAuthAuthorizeUrl({
   clientId,
   redirectUri,
@@ -141,7 +151,7 @@ export function buildGmailOAuthAuthorizeUrl({
   clientId: string;
   redirectUri: string;
   state: string;
-}) {
+}, env: EmailServerEnv = process.env) {
   const url = new URL(GOOGLE_AUTHORIZE_URL);
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", redirectUri);
@@ -150,16 +160,19 @@ export function buildGmailOAuthAuthorizeUrl({
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", state);
+  url.searchParams.set("code_challenge_method", "S256");
+  url.searchParams.set("code_challenge", googleCodeChallenge(state, env));
   return url.toString();
 }
 
 export async function exchangeGmailOAuthCode(
-  { code, redirectUri }: { code: string; redirectUri: string },
+  { code, redirectUri, state }: { code: string; redirectUri: string; state: string },
   env: EmailServerEnv = process.env
 ): Promise<GmailOAuthTokens> {
   const { clientId, clientSecret } = requireGoogleOAuthEnv(env);
   const body = new URLSearchParams({
     code,
+    code_verifier: googleCodeVerifier(state, env),
     client_id: clientId,
     client_secret: clientSecret,
     redirect_uri: redirectUri,

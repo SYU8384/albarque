@@ -14,17 +14,19 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import electronUpdater from "electron-updater";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
 import { badgeDescription, badgePng } from "./badge.mjs";
-import { loadMasterKey } from "./keys.mjs";
+import { keyProtection, loadMasterKey } from "./keys.mjs";
 import { fitToWorkArea, minimumSize, openingBounds } from "./window-bounds.mjs";
-import { createUpdater, releaseChannel, updateUnsupportedReason } from "./updates.mjs";
+import { createUpdater, releaseChannel, updateUnsupportedReason, verifyAppImageUpdate } from "./updates.mjs";
 import {
   chooseAppPort,
-  LAUNCH_COOKIE,
+  LAUNCH_HEADER,
   linkTarget,
   newLaunchSecret,
   notificationTarget,
@@ -59,9 +61,13 @@ if (process.platform === "win32") app.setAppUserModelId("com.albarque.app");
 
 // Decide the data folder before anything reads `userData`: a profile moves
 // Chromium's own data and the single-instance lock along with the database.
-const profile = parseProfileArg(process.argv);
-const dataDir = resolveDataDir(app.getPath("userData"), profile);
-app.setPath("userData", dataDir);
+const temporaryRoot = process.argv.includes("--temporary-session")
+  ? mkdtempSync(path.join(app.getPath("temp"), "albarque-session-"))
+  : null;
+const profile = temporaryRoot ? "temporary-session" : parseProfileArg(process.argv);
+const dataDir = temporaryRoot ? path.join(temporaryRoot, "workspace") : resolveDataDir(app.getPath("userData"), profile);
+app.setPath("userData", temporaryRoot ?? dataDir);
+if (temporaryRoot) app.setPath("sessionData", temporaryRoot);
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
@@ -70,7 +76,7 @@ let serverProcess = null;
 /** @type {Tray | null} */
 let tray = null;
 let appOrigin = "";
-/** @type {import("./keys.mjs").KeyProtection} */
+/** @type {import("./keys.mjs").KeyProtection | "session"} */
 let keyProtectionLevel = "os";
 /** @type {ReturnType<typeof createUpdater> | null} */
 let updater = null;
@@ -145,6 +151,7 @@ async function startUpdater() {
   const preferences = await readDesktopPreferences(dataDir);
   updater = createUpdater({
     autoUpdater: /** @type {any} */ (electronUpdater.autoUpdater),
+    verifyDownloaded: process.platform === "linux" ? verifyAppImageUpdate : undefined,
     currentVersion: app.getVersion(),
     unsupportedReason: updateUnsupportedReason({
       isPackaged: app.isPackaged,
@@ -178,7 +185,7 @@ function registerSettingsBridge() {
       platform: process.platform,
       closeToTray: MAC ? null : preferences.closeToTray,
       keyProtection: keyProtectionLevel,
-      openAtLogin: LOGIN_ITEM_SUPPORTED ? app.getLoginItemSettings().openAtLogin : null,
+      openAtLogin: LOGIN_ITEM_SUPPORTED && !temporaryRoot ? app.getLoginItemSettings().openAtLogin : null,
       update: updater?.state() ?? null,
       version: app.getVersion(),
       dataFolder: dataDir
@@ -302,7 +309,7 @@ async function startServer(encryptionKey, { allowNewerData = false } = {}) {
       reject(new Error(`The app server stopped while starting (exit code ${code}).`));
     });
     child.once("spawn", () => {
-      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData });
+      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData, temporarySession: Boolean(temporaryRoot) });
     });
   });
 
@@ -418,8 +425,8 @@ function finishSignIn(returnPath) {
   showWindow(url.toString());
 }
 
-/** @param {string} origin */
-function lockDownContents(origin) {
+/** @param {string} origin @param {Electron.Session} appSession */
+function lockDownContents(origin, appSession) {
   app.on("web-contents-created", (_event, contents) => {
     contents.on("will-navigate", (event, url) => {
       const target = linkTarget(url, origin);
@@ -442,7 +449,7 @@ function lockDownContents(origin) {
       return { action: "deny" };
     });
   });
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+  appSession.setPermissionRequestHandler((contents, permission, callback) => {
     const fromApp = linkTarget(contents.getURL(), origin) === "app";
     callback(fromApp && (permission === "notifications" || permission === "clipboard-sanitized-write"));
   });
@@ -451,20 +458,39 @@ function lockDownContents(origin) {
 async function start() {
   await app.whenReady();
   // safeStorage works only once the app is ready.
-  const masterKey = await loadMasterKey(dataDir, safeStorage);
-  keyProtectionLevel = masterKey.protection;
-  const { origin, secret } = await startServerOrAsk(masterKey.key);
+  const smokeFixture = profile?.startsWith("smoke-") && process.env.ALBARQUE_ALLOW_WEAK_STORAGE === "1";
+  if (!temporaryRoot && keyProtection(safeStorage, process.platform) !== "os" && !smokeFixture) {
+    const choice = await dialog.showMessageBox({
+      type: "warning", title: "Albarque", message: "Your system keychain is unavailable",
+      detail: "Anyone who can read a copy of this profile may recover its mail passwords, sign-in tokens and AI keys. Unlock your keychain and reopen Albarque, or start a separate temporary session. Its database and credential key stay in memory. Downloaded files may remain in system temporary storage after an unexpected exit.",
+      buttons: ["Quit", "Use a temporary session", "Continue with weak storage"], noLink: true, defaultId: 0, cancelId: 0,
+    });
+    if (choice.response === 1) app.relaunch({ args: [...process.argv.slice(1), "--temporary-session"] });
+    if (choice.response !== 2) { app.quit(); return; }
+  }
+  const masterKey = temporaryRoot ? null : await loadMasterKey(dataDir, safeStorage);
+  keyProtectionLevel = masterKey?.protection ?? "session";
+  const { origin, secret } = await startServerOrAsk(masterKey?.key ?? randomBytes(32).toString("base64"));
   appOrigin = origin;
-  lockDownContents(origin);
+  const appSession = temporaryRoot ? session.fromPartition("albarque-temporary", { cache: false }) : session.defaultSession;
+  lockDownContents(origin, appSession);
   await startUpdater();
   registerSettingsBridge();
   createTray();
-  await session.defaultSession.cookies.set({
-    url: origin,
-    name: LAUNCH_COOKIE,
-    value: secret,
-    httpOnly: true,
-    sameSite: "strict"
+  // Browser cookies are shared across ports. Add the launch secret only to
+  // requests for this app's origin, including its development WebSocket.
+  appSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = details.requestHeaders;
+    for (const key of Object.keys(headers)) if (key.toLowerCase() === LAUNCH_HEADER) delete headers[key];
+    const target = new URL(details.url);
+    if (target.protocol === "ws:") target.protocol = "http:";
+    const header = (/** @type {string} */ name) => Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+    const site = header("sec-fetch-site");
+    const source = header("origin");
+    if (target.origin === origin && (!source || source === origin) && (!site || site === "same-origin" || site === "none")) {
+      headers[LAUNCH_HEADER] = secret;
+    }
+    callback({ requestHeaders: headers });
   });
 
   // Open on the screen the pointer is on, at a size that suits that screen.
@@ -477,7 +503,7 @@ async function start() {
     show: false,
     title: "Albarque",
     icon: windowIconPath(process.platform),
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(DESKTOP_DIR, "preload.cjs") }
+    webPreferences: { session: appSession, contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(DESKTOP_DIR, "preload.cjs") }
   });
   keepRunningOnClose(mainWindow);
   keepOnScreen(mainWindow);
@@ -486,7 +512,7 @@ async function start() {
     mainWindow = null;
   });
   await mainWindow.loadURL(origin);
-  if (masterKey.status === "replaced") void explainReplacedKey(masterKey.setAside ?? "");
+  if (masterKey?.status === "replaced") void explainReplacedKey(masterKey.setAside ?? "");
 }
 
 /**
@@ -564,6 +590,12 @@ async function quitAfterStopping(code) {
       });
       child.postMessage({ type: "stop" });
     });
+  }
+  if (temporaryRoot) {
+    // Only remove the unique scratch folder created by this process. Chromium
+    // can still hold a cache file open on Windows while Electron is exiting.
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+    await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 1 }).catch(() => undefined);
   }
   // A downloaded update installs now; the installer replaces the app files.
   if (code === 0 && updater?.install({ restart: restartAfterUpdate })) return;

@@ -25,11 +25,12 @@
   <main class="wrap">
     <article class="text">
       <h1>Privacy policy</h1>
-      <p class="updated">Effective 9 December 2026</p>
+      <p class="updated">Effective 10 December 2026</p>
 <p>Albarque is a free, open-source desktop email client that runs on your computer. There is no Albarque account and no Albarque server that holds your data. The people who make Albarque do not receive your mail, calendar, notes, settings, passwords or AI keys. This policy covers the Albarque app and this website.</p>
 
 <h2>What the app stores on your computer</h2>
-<p>The app keeps your mail, attachments, drafts, notes, calendar entries, records of people and projects, rules, settings and AI usage in its data folder on your computer. Mail passwords, sign-in tokens and AI keys are encrypted with a key kept in your system’s keychain. The <a href="/security/">security page</a> lists where the data folder is.</p>
+<p>The app keeps your mail, attachments, drafts, notes, calendar entries, records of people and projects, rules, settings and AI usage in its data folder on your computer. Mail passwords, sign-in tokens and AI keys are encrypted with a key protected by your system’s keychain when available. The <a href="/security/">security page</a> lists where the data folder is.</p>
+<p>If the system keychain is unavailable, Albarque warns you before opening the profile with weaker protection. You can choose a separate temporary session that keeps its database and credential key in memory until you quit. Downloaded files may remain in temporary storage after a crash. If you continue with weak storage, anyone with a readable profile or backup may then recover saved credentials. Unlock your keychain and restart Albarque to protect readable keys again.</p>
 
 <h2>What leaves your computer</h2>
 <ul>
@@ -57,25 +58,25 @@
   <li>To show your calendar and tasks next to your mail, and to add or change events and tasks you create or approve.</li>
   <li>If you have connected an AI provider, to provide the AI features you use, such as sorting, summaries and drafted replies.</li>
 </ul>
-<p>Albarque does not use Google user data for advertising, does not sell it, and does not use it to build user profiles for anyone. It is not used to develop, improve or train generalised AI or machine-learning models, by us or by anyone we share it with.</p>
+<p>Albarque does not use Google user data for advertising, sale, profiling or training general-purpose models. Before enabling hosted AI, you must confirm that your provider and account settings exclude mail and workspace content from model training. The provider controls its own retention and processing. Choose a local model if you cannot confirm these terms.</p>
 
 <h3>Where it is stored</h3>
-<p>Google user data is stored only on your computer, in the app’s data folder. Sign-in tokens are encrypted with a key held in your system’s keychain. Albarque has no server, so the data is never stored by the people who make Albarque, and no person at Albarque can read it.</p>
+<p>Albarque keeps its copy of Google user data in the app’s data folder on your computer. Sign-in tokens are encrypted using the key protection described above. Albarque has no server, so the data is never stored by the people who make Albarque, and no person at Albarque can read it.</p>
 
 <h3>Who it is shared with</h3>
-<p>Google user data is shared with no one except, at your direction, the AI provider you connect. That happens only when you have set up an AI provider yourself, and only with the content needed for the AI feature you are using. If you use no AI, or a model on your own computer, your Google data does not leave your computer except to go back to Google. We never transfer it for any other purpose, and never to data brokers or advertisers.</p>
+<p>With your permission, Albarque sends the content needed for an AI feature to your configured AI provider. In Manager chat, an external search or page request shares the exact query or URL you authorize. Choosing a local model keeps inference on your computer. External services you use receive their own requests.</p>
 
 <h3>Limited Use</h3>
 <p>Albarque’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h3>Keeping and deleting it</h3>
-<p>Google user data stays on your computer until you delete it. Disconnecting an account in the app’s settings revokes Albarque’s access with Google and stops syncing, and you can choose to delete that account’s stored mail from your computer at the same time. You can also revoke Albarque’s access at any time from your <a href="https://myaccount.google.com/connections">Google account’s connections page</a>. Mail held by Google is not affected.</p>
+<p>Disconnecting stops sync and removes local sign-in credentials. Albarque requests Google revocation and warns you if it cannot confirm it. You can delete imported mail during disconnect and review or revoke access in your <a href="https://myaccount.google.com/connections">Google account connections</a>. Mail held by Google is unaffected.</p>
 
 <h2 id="microsoft-and-imap">Microsoft and other mail accounts</h2>
 <h3>Outlook and Microsoft 365</h3>
 <p>When you sign in with Microsoft, Albarque asks to read, change and send your mail, or only to read it if you choose read-only access, plus your basic profile to tell your accounts apart. Albarque uses that access only to show, organise and send your mail, stores the mail and sign-in tokens on your computer, and shares it with no one except the AI provider you connect, as described above. Disconnecting the account in the app deletes its sign-in tokens from your computer. To also withdraw the permission on Microsoft’s side, remove Albarque from your Microsoft account’s app permissions.</p>
 <h3>Yahoo, iCloud, QQ and other IMAP accounts</h3>
-<p>For other providers, Albarque connects directly to your provider’s IMAP and SMTP servers with the address, user name and password or app password you enter. The password is encrypted with a key held in your system’s keychain and is only ever sent to your own provider’s servers. The mail is stored on your computer and treated exactly like Gmail and Outlook mail: used only to run the mail client, and shared only with the AI provider you connect. Disconnecting the account in the app deletes the stored password from your computer. If you made an app password, you can also revoke it with your provider.</p>
+<p>For other providers, Albarque connects directly to your provider’s IMAP and SMTP servers with the address, user name and password or app password you enter. The password is encrypted using the key protection described above and is only ever sent to your own provider’s servers. The mail is stored on your computer and treated exactly like Gmail and Outlook mail: used only to run the mail client, and shared only with the AI provider you connect. Disconnecting the account in the app deletes the stored password from your computer. If you made an app password, you can also revoke it with your provider.</p>
 
 <h2>Deleting all your data</h2>
 <p>Uninstalling the app leaves the data folder in place, so you don’t lose mail by accident. Delete that folder to remove everything Albarque stored on that computer. Nothing is held anywhere else by Albarque, so there is nothing for us to delete.</p>
