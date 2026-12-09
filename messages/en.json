@@ -4463,6 +4463,10 @@
       "rate_limited": "The provider is busy or limiting requests. Wait a moment and try again.",
       "unreachable": "Could not reach the provider, or it did not recognise the model. Check the address and model name.",
       "invalid_output": "The model answered with nothing usable. Try a different model.",
+      "request_refused": "The provider refused the request. Check that the model name is right and that your plan includes it.",
+      "no_answer": "The model replied, but with an empty answer. Try again, or choose a different model.",
+      "thinking_limit": "The model spent its whole reply thinking and never gave an answer. Try again, or choose a model that thinks less.",
+      "unreadable_reply": "The provider's reply was not in a format Albarque can read. If this address is a gateway, check it serves OpenAI-compatible chat completions.",
       "task_model_address": "This model is served at a different address from your main model, so it can't be used for one task. Choose another model."
     },
     "customProvider": "Other address (OpenAI-compatible)",
@@ -4490,6 +4494,8 @@
     "advancedHint": "Optional. A task left empty uses the model above. All models come from the same provider. Albarque sets how hard each task thinks: lightly for sorting mail, more for chat.",
     "taskPlaceholder": "Same as above · {model}",
     "taskError": "{task}: {message}",
+    "providerSaid": "{message} The provider said{status, select, none {} other { (HTTP {status})}}: “{said}”",
+    "providerStatus": "{message} (HTTP {status})",
     "tasks": {
       "manager": "Chat with the manager",
       "email_assistance": "Reply drafts and summaries",

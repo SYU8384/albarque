@@ -30,6 +30,35 @@ export function retryingFetch(fetcher: typeof fetch): typeof fetch {
   };
 }
 
+const ERROR_BODY_BYTES = 8_000;
+const ERROR_BODY_WAIT_MS = 3_000;
+/** The start of an error reply, read briefly, so a slow or huge body cannot hold up the failure. */
+async function errorBody(response: Response): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const decoder = new TextDecoder();
+  let text = "";
+  const deadline = Date.now() + ERROR_BODY_WAIT_MS;
+  try {
+    while (text.length < ERROR_BODY_BYTES) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+      const part = await Promise.race([
+        reader.read(),
+        new Promise<null>(resolve => { timer = globalThis.setTimeout(() => resolve(null), left); }),
+      ]).finally(() => globalThis.clearTimeout(timer));
+      if (!part || part.done) break;
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return text.slice(0, ERROR_BODY_BYTES);
+  } catch {
+    return undefined;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 export function readUsageId(response: Response): string | undefined {
   const value = response.headers?.get?.("x-albarque-usage-id")?.trim();
   return value && /^[0-9a-f-]{36}$/i.test(value) ? value : undefined;
@@ -51,8 +80,8 @@ export function modelTransport(fetcher: typeof fetch, desktop: boolean) {
     const id = readUsageId(response);
     if (id) ledger.push(id);
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw httpFailure(response);
+      const body = await errorBody(response);
+      throw httpFailure(response).withProviderMessage(body);
     }
     if (!response.body) throw new LlmCallFailure("unreachable", true);
     return response;

@@ -12,11 +12,12 @@ const STATUS: Record<LocalAiError["code"], number> = {
   invalid_provider: 400, invalid_model: 400, invalid_address: 400, key_required: 400, task_model_address: 400,
   authentication_failed: 422, insufficient_balance: 422, invalid_output: 422, not_configured: 422,
   rate_limited: 503, unreachable: 503,
+  request_refused: 422, no_answer: 422, thinking_limit: 422, unreadable_reply: 422,
 };
 const noStore = { "Cache-Control": "private, no-store" };
 const options = {
   mappers: [(error: unknown) => error instanceof LocalAiError
-    ? NextResponse.json({ error: error.code, ...(error.task ? { task: error.task } : {}) }, { status: STATUS[error.code], headers: noStore })
+    ? NextResponse.json({ error: error.code, ...(error.task ? { task: error.task } : {}), ...(error.detail ? { detail: error.detail } : {}) }, { status: STATUS[error.code], headers: noStore })
     : undefined],
   fallback: { status: 500, message: "ai_provider_unavailable" },
 };

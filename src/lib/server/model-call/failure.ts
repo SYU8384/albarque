@@ -13,7 +13,54 @@ export class LlmCallFailure extends Error {
   diagnostic?: LlmFailureDiagnostic;
   activityUsage?: CallUsage;
   usageLedgerIds?: string[];
+  /**
+   * What the provider said, shortened and with anything key-like removed
+   * (providerMessage). Only the settings check shows it, to the person who
+   * typed the key. It is not enumerable, so it never reaches a log, a
+   * diagnostic or an activity row.
+   */
+  declare readonly providerMessage?: string;
   constructor(public code: LlmFailureCode, public uncertain = false, public beforeInference = false) { super(code); }
+  withProviderMessage(raw: unknown) {
+    const message = providerMessage(raw);
+    if (message) Object.defineProperty(this, "providerMessage", { value: message, enumerable: false, configurable: true });
+    return this;
+  }
+}
+
+const MESSAGE_LIMIT = 240;
+/**
+ * The readable part of a provider's error: `error.message`, `message`,
+ * `detail` or a short plain-text body. Long tokens, key-like strings and email
+ * addresses are removed, since a provider may echo part of the request.
+ */
+export function providerMessage(raw: unknown): string | undefined {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text || /^<|<html/i.test(text)) return undefined;
+    try { value = JSON.parse(text); } catch { value = text; }
+  }
+  const pick = (node: unknown, depth = 0): string | undefined => {
+    if (typeof node === "string") return node;
+    if (!node || typeof node !== "object" || depth > 3) return undefined;
+    const record = node as Record<string, unknown>;
+    for (const key of ["error", "message", "detail", "msg"]) {
+      const found = pick(record[key], depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const picked = pick(value);
+  if (!picked) return undefined;
+  const clean = picked
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[address]")
+    .replace(/\b(?:sk|pk|rk|ak|key|bearer)[-_][\w-]{6,}/gi, "[key]")
+    .replace(/[A-Za-z0-9_\-+/=]{32,}/g, "[…]")
+    .replace(/\s+/g, " ").trim();
+  if (!clean) return undefined;
+  return clean.length > MESSAGE_LIMIT ? clean.slice(0, MESSAGE_LIMIT - 1).trimEnd() + "…" : clean;
 }
 
 type Stage = LlmFailureDiagnostic["stage"];

@@ -47,10 +47,16 @@ const NO_KEY = "none";
 export type LocalAiErrorCode =
   | "not_desktop" | "invalid_provider" | "invalid_model" | "invalid_address" | "key_required"
   | "authentication_failed" | "insufficient_balance" | "rate_limited" | "unreachable" | "invalid_output" | "not_configured"
-  | "task_model_address";
+  | "task_model_address"
+  // What the connection check found, so the message says what went wrong:
+  | "request_refused" | "no_answer" | "thinking_limit" | "unreadable_reply";
 export class LocalAiError extends Error {
-  /** The task whose own model failed, when it was not the main model. */
-  constructor(readonly code: LocalAiErrorCode, readonly task?: TaskModelGroup) {
+  /**
+   * `task`: the task whose own model failed, when it was not the main model.
+   * `detail`: the provider's own words (LlmCallFailure.providerMessage), and
+   * `httpStatus` its HTTP status, shown with the message in Settings.
+   */
+  constructor(readonly code: LocalAiErrorCode, readonly task?: TaskModelGroup, readonly detail?: { message?: string; httpStatus?: number }) {
     super(code);
     this.name = "LocalAiError";
   }
@@ -127,20 +133,45 @@ function connectionOf(config: StoredConfig): { baseUrl: string; apiKey: string; 
   return { baseUrl: config.baseUrl, apiKey: config.apiKey, protocol: config.protocol };
 }
 
+/**
+ * Room for the check's answer. A reasoning model served through a gateway may
+ * think before it answers, and with no limit the gateway's own default applies,
+ * which can be too small to leave room for the answer.
+ */
+const CHECK_OUTPUT_TOKENS = 4096;
+
 /** One short request, so a wrong key or model is caught before any feature uses it. */
 export async function testLocalAiConfig(config: StoredConfig, call: typeof callConnection = callConnection) {
+  let reply: Awaited<ReturnType<typeof callConnection>>;
   try {
-    const result = await call(connectionOf(config), config.model, { messages: [
+    reply = await call(connectionOf(config), config.model, { messages: [
       { role: "system", content: "You are checking a connection. Reply with the JSON object {\"ok\": true} and nothing else." },
       { role: "user", content: "Check." },
-    ] });
-    if (!result.text.trim() && !result.toolCalls.length) throw new LocalAiError("invalid_output");
+    ] }, { maxOutputTokens: CHECK_OUTPUT_TOKENS });
   } catch (error) {
-    if (error instanceof LocalAiError) throw error;
-    const code = error instanceof LlmCallFailure ? error.code : "unreachable";
-    throw new LocalAiError(
-      code === "authentication_failed" || code === "insufficient_balance" || code === "rate_limited" || code === "invalid_output" ? code : "unreachable",
-    );
+    throw checkFailure(error);
+  }
+  if (reply.text.trim() || reply.toolCalls.length) return;
+  // The model ran but gave no answer. Say whether it was cut off, or only thought.
+  const thought = Boolean(reply.assistantMessage.reasoning_content) || (reply.usage?.reasoningTokens ?? 0) > 0;
+  if (reply.stopReason === "truncated") throw new LocalAiError(thought ? "thinking_limit" : "no_answer");
+  throw new LocalAiError("no_answer");
+}
+
+function checkFailure(error: unknown): LocalAiError {
+  if (error instanceof LocalAiError) return error;
+  if (!(error instanceof LlmCallFailure)) return new LocalAiError("unreachable");
+  const httpStatus = error.diagnostic?.httpStatus;
+  const detail = error.providerMessage || httpStatus ? { ...(error.providerMessage ? { message: error.providerMessage } : {}), ...(httpStatus ? { httpStatus } : {}) } : undefined;
+  switch (error.code) {
+  case "authentication_failed": case "insufficient_balance": case "rate_limited":
+    return new LocalAiError(error.code, undefined, detail);
+  case "invalid_output":
+    // A 4xx other than a key, balance or rate problem: the provider refused this request.
+    if (httpStatus) return new LocalAiError("request_refused", undefined, detail);
+    return new LocalAiError("unreadable_reply", undefined, detail);
+  default:
+    return new LocalAiError("unreachable", undefined, detail);
   }
 }
 
@@ -187,7 +218,7 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
     try {
       await test({ ...config, model: own });
     } catch (error) {
-      throw error instanceof LocalAiError ? new LocalAiError(error.code, task) : error;
+      throw error instanceof LocalAiError ? new LocalAiError(error.code, task, error.detail) : error;
     }
   }
 

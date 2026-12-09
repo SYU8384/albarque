@@ -25,6 +25,7 @@ const CUSTOM = "compatible";
 const ERROR_CODES = new Set([
   "invalid_provider", "invalid_model", "invalid_address", "key_required",
   "authentication_failed", "insufficient_balance", "rate_limited", "unreachable", "invalid_output", "task_model_address",
+  "request_refused", "no_answer", "thinking_limit", "unreadable_reply",
 ]);
 
 /**
@@ -124,8 +125,16 @@ export function AiProviderSettings() {
     return t(entry.id === recommendedId ? "modelOptionRecommended" : "modelOption", { name, price });
   }
 
-  function messageFor(code: unknown, task?: unknown) {
-    const message = typeof code === "string" && ERROR_CODES.has(code) ? t(`errors.${code}`) : t("saveError");
+  function messageFor(code: unknown, task?: unknown, detail?: unknown) {
+    let message = typeof code === "string" && ERROR_CODES.has(code) ? t(`errors.${code}`) : t("saveError");
+    // The provider's own words, already shortened and cleaned on the server.
+    const said = detail && typeof detail === "object" ? detail as { message?: unknown; httpStatus?: unknown } : {};
+    const status = typeof said.httpStatus === "number" ? said.httpStatus : undefined;
+    if (typeof said.message === "string" && said.message) {
+      message = t("providerSaid", { message, said: said.message, status: status ? String(status) : "none" });
+    } else if (status) {
+      message = t("providerStatus", { message, status: String(status) });
+    }
     return typeof task === "string" && (TASKS as readonly string[]).includes(task) ? t("taskError", { task: t(`tasks.${task}`), message }) : message;
   }
 
@@ -139,7 +148,7 @@ export function AiProviderSettings() {
         body: JSON.stringify({ provider, model, apiKey, baseUrl: provider === CUSTOM ? baseUrl : undefined, taskModels }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(messageFor(body?.error, body?.task)); return; }
+      if (!response.ok) { setError(messageFor(body?.error, body?.task, body?.detail)); return; }
       show(body as Status);
       setSaved(true);
       window.dispatchEvent(new Event(AI_PROVIDER_CHANGED));

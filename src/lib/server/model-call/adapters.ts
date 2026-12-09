@@ -172,28 +172,42 @@ export const chatCompletionsAdapter: ModelAdapter = async (request, fetcher) => 
   });
   let text = "", reasoning = "", id: string | undefined, rawUsage: unknown, finish: string | undefined, done = false;
   const calls = new Map<number, ModelToolCall>();
-  await readSse(response, data => {
-    if (data === "[DONE]") { done = true; return true; }
-    const chunk = JSON.parse(data);
-    if (chunk.error) throw new LlmCallFailure("unreachable", true);
+  const readChunk = (chunk: Record<string, any>) => {
+    if (chunk.error) throw new LlmCallFailure("unreachable", true).withProviderMessage(chunk.error);
     if (typeof chunk.id === "string") id = chunk.id;
     if (chunk.usage) rawUsage = chunk.usage;
     for (const choice of chunk.choices ?? []) {
       if (choice.index !== undefined && choice.index !== 0) continue;
       if (choice.finish_reason) finish = choice.finish_reason;
-      const delta = choice.delta ?? {};
-      if (typeof delta.content === "string") text += delta.content;
-      if (typeof delta.reasoning_content === "string") reasoning += delta.reasoning_content;
-      for (const call of delta.tool_calls ?? []) {
-        if (!Number.isInteger(call.index) || call.index < 0 || call.index > 15) throw invalid();
-        const current = calls.get(call.index) ?? { id: "", type: "function" as const, function: { name: "", arguments: "" } };
+      // A stream sends `delta`. A gateway that ignored `stream` sends the whole turn as `message`,
+      // which counts only when nothing streamed before it, so a closing summary is not read twice.
+      const whole = !choice.delta && choice.message;
+      if (whole && (text || reasoning || calls.size)) continue;
+      const part = choice.delta ?? choice.message ?? {};
+      if (typeof part.content === "string") text += part.content;
+      // DeepSeek and vLLM name the thinking `reasoning_content`; OpenRouter and newer gateways name it `reasoning`.
+      const thought = typeof part.reasoning_content === "string" ? part.reasoning_content : typeof part.reasoning === "string" ? part.reasoning : undefined;
+      if (thought) reasoning += thought;
+      for (const [position, call] of (part.tool_calls ?? []).entries()) {
+        const index = call.index ?? position;
+        if (!Number.isInteger(index) || index < 0 || index > 15) throw invalid();
+        const current = calls.get(index) ?? { id: "", type: "function" as const, function: { name: "", arguments: "" } };
         if (call.id) current.id = call.id;
         if (call.function?.name) current.function.name += call.function.name;
         if (call.function?.arguments) current.function.arguments += call.function.arguments;
-        calls.set(call.index, current);
+        calls.set(index, current);
       }
     }
-  });
+  };
+  if (/application\/json/i.test(response.headers.get("content-type") ?? "")) {
+    readChunk(await readJson(response));
+    done = true;
+  } else {
+    await readSse(response, data => {
+      if (data === "[DONE]") { done = true; return true; }
+      readChunk(JSON.parse(data));
+    });
+  }
   if (!done || !finish) throw new LlmCallFailure("unreachable", true);
   const toolCalls = checkedCalls(calls);
   const stopReason = chatStops[finish] === "end" && toolCalls.length ? "tool_use" : chatStops[finish] ?? "other";

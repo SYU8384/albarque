@@ -250,3 +250,75 @@ describe("chat completions reasoning level", () => {
     expect(at("not a url", "low")).toEqual({});
   });
 });
+
+describe("chat completions from gateways serving reasoning models", () => {
+  const chat = FORMATS[0];
+  const sse = (events: unknown[]) => new Response(events.map(e => `data: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+
+  it("keeps thinking sent as `reasoning` apart from the answer, ready to send back", async () => {
+    const { fetcher } = provider(sse([
+      { choices: [{ index: 0, delta: { reasoning: "Thinking." } }] },
+      { choices: [{ index: 0, delta: { content: "{\"ok\":true}" }, finish_reason: "stop" }] },
+      "[DONE]",
+    ]));
+    const reply = await call(chat, fetcher);
+    expect(reply.text).toBe("{\"ok\":true}");
+    expect(reply.assistantMessage.reasoning_content).toBe("Thinking.");
+  });
+
+  it("reads a whole reply from a gateway that ignored streaming", async () => {
+    const { fetcher } = provider(Response.json({ id: "x", choices: [{ index: 0, message: { role: "assistant", content: "{\"ok\":true}", reasoning_content: "Hm." }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 5, completion_tokens: 3 } }));
+    const reply = await call(chat, fetcher);
+    expect(reply).toMatchObject({ text: "{\"ok\":true}", stopReason: "end" });
+    expect(reply.assistantMessage.reasoning_content).toBe("Hm.");
+  });
+
+  it("does not read a closing whole-turn message twice", async () => {
+    const { fetcher } = provider(sse([
+      { choices: [{ index: 0, delta: { content: "{\"ok\":true}" } }] },
+      { choices: [{ index: 0, message: { content: "{\"ok\":true}" }, finish_reason: "stop" }] },
+      "[DONE]",
+    ]));
+    expect((await call(chat, fetcher)).text).toBe("{\"ok\":true}");
+  });
+
+  it("reports a reply cut off while thinking as truncated with no answer", async () => {
+    const { fetcher } = provider(chatStream({ reasoning: "Long thought" }, { finish: "length" }));
+    const reply = await call(chat, fetcher);
+    expect(reply).toMatchObject({ text: "", stopReason: "truncated" });
+  });
+
+  it("asks for the caller's output limit", async () => {
+    const { fetcher, requests } = provider(chatStream({ text: "{}" }));
+    await callConnection({ baseUrl: chat.baseUrl, apiKey: "secret", protocol: "openai" }, "deepseek-v4.1-flash", turn, { fetcher, maxOutputTokens: 4096 });
+    expect(requests[0].body.max_tokens).toBe(4096);
+  });
+
+  it("keeps the provider's own words from a refusal, cleaned and out of any serialised record", async () => {
+    const body = { error: { message: "Upstream request failed: Model is unavailable. key sk-abcdefghijklmnop for someone@example.com" } };
+    const { fetcher } = provider(new Response(JSON.stringify(body), { status: 400 }));
+    const failure = await call(chat, fetcher).catch(error => error);
+    expect(failure).toMatchObject({ code: "invalid_output", diagnostic: { httpStatus: 400 } });
+    expect(failure.providerMessage).toBe("Upstream request failed: Model is unavailable. key [key] for [address]");
+    expect(JSON.stringify(failure)).not.toContain("Upstream");
+  });
+
+  it("keeps the words of an error sent inside the stream", async () => {
+    const { fetcher } = provider(sse([{ error: { message: "Provider overloaded" } }]));
+    const failure = await call(chat, fetcher).catch(error => error);
+    expect(failure).toMatchObject({ code: "unreachable", providerMessage: "Provider overloaded" });
+  });
+});
+
+describe("provider messages", () => {
+  it("reads the common error shapes and leaves out web pages", async () => {
+    const { providerMessage } = await import("./failure");
+    expect(providerMessage("{\"error\":\"bad model\"}")).toBe("bad model");
+    expect(providerMessage({ message: "nope" })).toBe("nope");
+    expect(providerMessage("{\"detail\":{\"msg\":\"missing field\"}}")).toBe("missing field");
+    expect(providerMessage("<html><body>502</body></html>")).toBeUndefined();
+    expect(providerMessage("word ".repeat(100))).toMatch(/^(word ){10}.*…$/);
+    expect(providerMessage("token " + "A1b2".repeat(10))).toBe("token […]");
+  });
+});

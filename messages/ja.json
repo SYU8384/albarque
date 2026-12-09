@@ -4634,6 +4634,10 @@
       "rate_limited": "プロバイダーが混雑しているか、リクエストを制限しています。少し待ってからお試しください。",
       "unreachable": "プロバイダーに接続できないか、モデルが認識されませんでした。アドレスとモデル名を確認してください。",
       "invalid_output": "モデルから使える応答がありませんでした。別のモデルをお試しください。",
+      "request_refused": "プロバイダーがリクエストを拒否しました。モデル名が正しいか、ご利用のプランにそのモデルが含まれているかを確認してください。",
+      "no_answer": "モデルは応答しましたが、内容が空でした。もう一度試すか、別のモデルを選んでください。",
+      "thinking_limit": "モデルが応答のすべてを思考に使い、答えを返しませんでした。もう一度試すか、思考の少ないモデルを選んでください。",
+      "unreadable_reply": "プロバイダーの応答が Albarque で読み取れない形式でした。このアドレスがゲートウェイの場合は、OpenAI 互換の chat completions に対応しているか確認してください。",
       "task_model_address": "このモデルはメインのモデルと提供先のアドレスが異なるため、個別のタスクには使えません。別のモデルを選んでください。"
     },
     "customProvider": "その他のアドレス（OpenAI互換）",
@@ -4661,6 +4665,8 @@
     "advancedHint": "任意です。空欄のタスクは上のモデルを使います。モデルはすべて同じプロバイダーのものです。推論の深さはタスクごとに自動で設定されます（メールの整理は軽め、チャットは深め）。",
     "taskPlaceholder": "上と同じ・{model}",
     "taskError": "{task}：{message}",
+    "providerSaid": "{message} プロバイダーからのメッセージ{status, select, none {} other {（HTTP {status}）}}：「{said}」",
+    "providerStatus": "{message}（HTTP {status}）",
     "tasks": {
       "manager": "マネージャーとのチャット",
       "email_assistance": "返信の下書きと要約",

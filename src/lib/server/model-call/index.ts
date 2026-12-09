@@ -179,13 +179,13 @@ export type ConnectionAccount = {
  * that already holds the connection's lease and passes an account.
  */
 export async function callConnection(connection: { baseUrl: string; apiKey: string; protocol: Protocol }, model: string, turn: ModelTurn,
-  options: { signal?: AbortSignal; effort?: ModelEffort; fetcher?: typeof fetch; account?: ConnectionAccount } = {}) {
+  options: { signal?: AbortSignal; effort?: ModelEffort; maxOutputTokens?: number; fetcher?: typeof fetch; account?: ConnectionAccount } = {}) {
   const { transport } = modelTransport(options.fetcher ?? globalThis.fetch, process.env.ALBARQUE_DESKTOP === "1");
   const meter = new UsageMeter({ provider: options.account?.provider, modelKey: model, baseUrl: connection.baseUrl });
   const started = Date.now();
   let reply: ModelReply;
   try {
-    reply = await ADAPTERS[connection.protocol]({ connection, model, turn, effort: options.effort ?? "low", headers: {},
+    reply = await ADAPTERS[connection.protocol]({ connection, model, turn, effort: options.effort ?? "low", maxOutputTokens: options.maxOutputTokens, headers: {},
       signal: options.signal ?? AbortSignal.timeout(45_000) }, transport);
   } catch (error) {
     const failure = diagnosedFailure(error, "provider_stream");

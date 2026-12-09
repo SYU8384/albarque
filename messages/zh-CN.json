@@ -4463,6 +4463,10 @@
       "rate_limited": "服务商繁忙或正在限制请求。请稍后再试。",
       "unreachable": "无法连接服务商，或服务商无法识别该模型。请检查地址和模型名称。",
       "invalid_output": "模型没有返回可用的内容。请换一个模型试试。",
+      "request_refused": "服务商拒绝了这个请求。请检查模型名称是否正确，以及你的套餐是否包含这个模型。",
+      "no_answer": "模型有回复，但内容是空的。请再试一次，或换一个模型。",
+      "thinking_limit": "模型把整段回复都用在思考上，没有给出答案。请再试一次，或换一个思考较少的模型。",
+      "unreadable_reply": "服务商的回复格式 Albarque 无法读取。如果这个地址是网关，请确认它提供 OpenAI 兼容的 chat completions 接口。",
       "task_model_address": "这个模型与主模型的服务地址不同，不能单独用于某项任务。请选择其他模型。"
     },
     "customProvider": "其他地址（兼容 OpenAI）",
@@ -4490,6 +4494,8 @@
     "advancedHint": "可选。留空的任务使用上面的模型。所有模型来自同一服务商。Albarque 会自动设置每项任务的推理强度：整理邮件较轻，对话较深。",
     "taskPlaceholder": "与上面相同 · {model}",
     "taskError": "{task}：{message}",
+    "providerSaid": "{message} 服务商返回{status, select, none {} other {（HTTP {status}）}}：“{said}”",
+    "providerStatus": "{message}（HTTP {status}）",
     "tasks": {
       "manager": "与管家对话",
       "email_assistance": "回复草稿和摘要",
