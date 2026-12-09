@@ -4430,10 +4430,11 @@
     "keyKeptPlaceholder": "Leave blank to keep the saved key",
     "keyOptionalPlaceholder": "Optional for a server on this computer",
     "model": "Model",
-    "modelHint": "Pick from the list or type the model's name as your provider writes it. The list shows the provider's prices, cheapest first. One model serves every AI feature.",
+    "modelHint": "Pick from the list or type the model's name as your provider writes it. The list shows the provider's prices, cheapest first. This model serves every AI feature, unless you choose another for a task under Advanced.",
     "save": "Test and save",
     "testing": "Testing…",
     "saved": "Connected. Every AI feature now uses this model.",
+    "savedTasks": "Connected. The tasks under Advanced use their own model, and everything else uses this one.",
     "remove": "Remove",
     "removeConfirm": "Remove this AI provider? Albarque forgets the key and AI features stop until you add one again.",
     "removeError": "Could not remove the provider. Try again.",
@@ -4450,7 +4451,8 @@
       "insufficient_balance": "Your provider account has no credit left. Add credit, then save again.",
       "rate_limited": "The provider is busy or limiting requests. Wait a moment and try again.",
       "unreachable": "Could not reach the provider, or it did not recognise the model. Check the address and model name.",
-      "invalid_output": "The model answered with nothing usable. Try a different model."
+      "invalid_output": "The model answered with nothing usable. Try a different model.",
+      "task_model_address": "This model is served at a different address from your main model, so it can't be used for one task. Choose another model."
     },
     "customProvider": "Other address (OpenAI-compatible)",
     "localProvider": "{name} (this computer)",
@@ -4467,6 +4469,17 @@
     "recommended": "Recommended for {provider}: {name} ({price}). Sorting mail and writing replies don't need a top model, so a cheap, fast one works well.",
     "useRecommended": "Use it",
     "chosenPrice": "Price: {price}. This is the provider's list price; your bill can differ.",
+    "advancedTitle": "Advanced: a different model for some tasks",
+    "advancedHint": "Leave a task empty to use the model above. Each model must come from the same provider. Albarque sets the reasoning level for each task by itself, low for sorting mail and higher for chat.",
+    "taskPlaceholder": "Same as above ({model})",
+    "taskError": "{task}: {message}",
+    "tasks": {
+      "manager": "Chat with the manager",
+      "email_assistance": "Reply drafts and summaries",
+      "inbox": "Sorting mail and categories",
+      "work": "To-dos and updates from mail"
+    },
+    "taskModelsCurrent": "Some tasks use their own model: {list}.",
     "noToolCalls": "This model can't call tools, so the manager can't search your mail, save drafts or use other tools with it. Choose another model for the full set of features.",
     "catalogCredit": "Provider list from models.dev.",
     "catalogCreditDated": "Provider and model list from models.dev, updated {date, date, medium}. Albarque checks for a newer list once a day."

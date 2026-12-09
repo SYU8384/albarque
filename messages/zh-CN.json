@@ -4430,10 +4430,11 @@
     "keyKeptPlaceholder": "留空则继续使用已保存的密钥",
     "keyOptionalPlaceholder": "本机服务器可不填",
     "model": "模型",
-    "modelHint": "从列表中选择，或按服务商的写法输入模型名称。列表显示服务商的价格，最便宜的在前。所有 AI 功能共用一个模型。",
+    "modelHint": "从列表中选择，或按服务商的写法输入模型名称。列表显示服务商的价格，最便宜的在前。除非在高级设置中为某项任务另选模型，所有 AI 功能都使用这个模型。",
     "save": "测试并保存",
     "testing": "正在测试…",
     "saved": "已连接。所有 AI 功能现在都使用这个模型。",
+    "savedTasks": "已连接。高级设置中的任务使用各自的模型，其他功能使用这个模型。",
     "remove": "移除",
     "removeConfirm": "要移除这个 AI 服务商吗？Albarque 会删除密钥，在你重新添加之前 AI 功能将停止。",
     "removeError": "无法移除服务商，请重试。",
@@ -4450,7 +4451,8 @@
       "insufficient_balance": "你的服务商账户余额不足。充值后请重新保存。",
       "rate_limited": "服务商繁忙或正在限制请求。请稍后再试。",
       "unreachable": "无法连接服务商，或服务商无法识别该模型。请检查地址和模型名称。",
-      "invalid_output": "模型没有返回可用的内容。请换一个模型试试。"
+      "invalid_output": "模型没有返回可用的内容。请换一个模型试试。",
+      "task_model_address": "这个模型与主模型的服务地址不同，不能单独用于某项任务。请选择其他模型。"
     },
     "customProvider": "其他地址（兼容 OpenAI）",
     "localProvider": "{name}（本机）",
@@ -4467,6 +4469,17 @@
     "recommended": "{provider} 推荐：{name}（{price}）。整理邮件和撰写回复不需要顶级模型，便宜又快的模型就够用。",
     "useRecommended": "使用",
     "chosenPrice": "价格：{price}。这是服务商的标价，实际账单可能不同。",
+    "advancedTitle": "高级：为部分任务使用其他模型",
+    "advancedHint": "留空的任务使用上面的模型。所有模型须来自同一服务商。Albarque 会为每项任务自动设置推理强度：整理邮件用低强度，对话用较高强度。",
+    "taskPlaceholder": "与上面相同（{model}）",
+    "taskError": "{task}：{message}",
+    "tasks": {
+      "manager": "与管家对话",
+      "email_assistance": "回复草稿和摘要",
+      "inbox": "整理邮件和分类",
+      "work": "从邮件提取待办和动态"
+    },
+    "taskModelsCurrent": "部分任务使用单独的模型：{list}。",
     "noToolCalls": "这个模型无法调用工具，因此管理助手不能用它搜索邮件、保存草稿或使用其他工具。如需全部功能，请选择其他模型。",
     "catalogCredit": "服务商列表来自 models.dev。",
     "catalogCreditDated": "服务商和模型列表来自 models.dev，更新于 {date, date, medium}。Albarque 每天检查一次是否有新列表。"

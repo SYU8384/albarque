@@ -5,11 +5,15 @@ import { useLocale, useTranslations } from "next-intl";
 type Status =
   | { configured: false }
   | {
-    configured: true; provider: string; providerName: string | null; baseUrl: string; model: string; toolCall: boolean | null;
+    configured: true; provider: string; providerName: string | null; baseUrl: string; model: string; taskModels?: TaskModels; toolCall: boolean | null;
     keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
   };
 type CatalogProvider = { id: string; name: string; baseUrl: string; local: boolean; modelCount: number; doc?: string };
 type CatalogModel = { id: string; name: string; toolCall: boolean; context?: number; cost?: { input: number; output: number } };
+/** The tasks that may use their own model (TASK_MODEL_GROUPS in local-ai.ts), in the order shown. */
+const TASKS = ["manager", "email_assistance", "inbox", "work"] as const;
+type Task = (typeof TASKS)[number];
+type TaskModels = Partial<Record<Task, string>>;
 type ProviderModels = { provider: string; list: CatalogModel[]; recommended?: string };
 
 const ENDPOINT = "/api/workspace/ai-provider";
@@ -18,13 +22,14 @@ export const AI_PROVIDER_CHANGED = "albarque:ai-provider-changed";
 const CUSTOM = "compatible";
 const ERROR_CODES = new Set([
   "invalid_provider", "invalid_model", "invalid_address", "key_required",
-  "authentication_failed", "insufficient_balance", "rate_limited", "unreachable", "invalid_output",
+  "authentication_failed", "insufficient_balance", "rate_limited", "unreachable", "invalid_output", "task_model_address",
 ]);
 
 /**
  * Your own AI provider (desktop app, Phase 4f-ii). Providers and models come
  * from the models.dev catalog, refreshed daily; "Other address" takes any
- * OpenAI-compatible server. One model serves every AI feature. Choosing a
+ * OpenAI-compatible server. One model serves every AI feature unless a task
+ * has its own under Advanced (TASK_MODEL_GROUPS in local-ai.ts). Choosing a
  * provider fills in its recommended model (ai-recommendations.ts), and the
  * model list shows prices, cheapest first. Renders nothing outside the
  * desktop app, where the routes answer 404.
@@ -42,6 +47,8 @@ export function AiProviderSettings() {
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
+  const [taskModels, setTaskModels] = useState<TaskModels>({});
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "remove">("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -52,6 +59,8 @@ export function AiProviderSettings() {
       setProvider(value.provider);
       setBaseUrl(value.provider === CUSTOM ? value.baseUrl : "");
       setModel(value.model);
+      setTaskModels(value.taskModels ?? {});
+      if (Object.keys(value.taskModels ?? {}).length) setAdvancedOpen(true);
     }
     setApiKey("");
   }
@@ -119,8 +128,9 @@ export function AiProviderSettings() {
     return t(entry.id === recommendedId ? "modelOptionRecommended" : "modelOption", { name, price });
   }
 
-  function messageFor(code: unknown) {
-    return typeof code === "string" && ERROR_CODES.has(code) ? t(`errors.${code}`) : t("saveError");
+  function messageFor(code: unknown, task?: unknown) {
+    const message = typeof code === "string" && ERROR_CODES.has(code) ? t(`errors.${code}`) : t("saveError");
+    return typeof task === "string" && (TASKS as readonly string[]).includes(task) ? t("taskError", { task: t(`tasks.${task}`), message }) : message;
   }
 
   async function save(event: FormEvent) {
@@ -130,10 +140,10 @@ export function AiProviderSettings() {
       const response = await fetch(ENDPOINT, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, model, apiKey, baseUrl: provider === CUSTOM ? baseUrl : undefined }),
+        body: JSON.stringify({ provider, model, apiKey, baseUrl: provider === CUSTOM ? baseUrl : undefined, taskModels }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(messageFor(body?.error)); return; }
+      if (!response.ok) { setError(messageFor(body?.error, body?.task)); return; }
       show(body as Status);
       setSaved(true);
       window.dispatchEvent(new Event(AI_PROVIDER_CHANGED));
@@ -151,7 +161,7 @@ export function AiProviderSettings() {
       const response = await fetch(ENDPOINT, { method: "DELETE" });
       if (!response.ok) throw new Error("remove");
       setStatus({ configured: false });
-      setModel(""); setApiKey(""); setBaseUrl("");
+      setModel(""); setApiKey(""); setBaseUrl(""); setTaskModels({});
       window.dispatchEvent(new Event(AI_PROVIDER_CHANGED));
     } catch {
       setError(t("removeError"));
@@ -177,6 +187,9 @@ export function AiProviderSettings() {
         <p className="om-hint" role="status">
           {t("current", { provider: status.providerName ?? t("customProvider"), model: status.model })}
           {status.keyHint ? ` ${t("keyHint", { hint: status.keyHint })}` : ""}
+          {Object.keys(status.taskModels ?? {}).length ? ` ${t("taskModelsCurrent", {
+            list: TASKS.filter((task) => status.taskModels?.[task]).map((task) => `${t(`tasks.${task}`)} ${status.taskModels![task]}`).join(", "),
+          })}` : ""}
         </p>
       ) : status ? <p className="om-hint" role="status">{t("notConfigured")}</p> : null}
       {unhealthy ? <p className="om-hint" role="alert">{t(`errors.${status.health}`)}</p> : null}
@@ -192,7 +205,7 @@ export function AiProviderSettings() {
         <label className="om-field">
           <span className="om-label">{t("provider")}</span>
           <select className="om-select" value={provider} disabled={Boolean(busy)}
-            onChange={(event) => { setProvider(event.target.value); setModel(""); }}>
+            onChange={(event) => { setProvider(event.target.value); setModel(""); setTaskModels({}); }}>
             {visible.map((entry) => (
               <option key={entry.id} value={entry.id}>{entry.local ? t("localProvider", { name: entry.name }) : entry.name}</option>
             ))}
@@ -245,6 +258,23 @@ export function AiProviderSettings() {
             ) : null}
           </p>
         ) : null}
+        <details className="om-field" open={advancedOpen} onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}>
+          <summary className="om-label" style={{ cursor: "pointer" }}>{t("advancedTitle")}</summary>
+          <p className="om-hint">{t("advancedHint")}</p>
+          {TASKS.map((task) => {
+            const entry = modelList.find((candidate) => candidate.id === taskModels[task]?.trim());
+            const price = entry ? priceOf(entry) : null;
+            return (
+              <label key={task} className="om-field">
+                <span className="om-label">{t(`tasks.${task}`)}</span>
+                <input className="om-input" value={taskModels[task] ?? ""} disabled={Boolean(busy)} list={modelList.length ? "ai-provider-models" : undefined}
+                  placeholder={t("taskPlaceholder", { model: model.trim() || "…" })}
+                  onChange={(event) => setTaskModels((current) => ({ ...current, [task]: event.target.value }))} />
+                {price ? <span className="om-hint">{t("chosenPrice", { price })}</span> : null}
+              </label>
+            );
+          })}
+        </details>
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
           <button type="submit" className="om-button om-button-primary" disabled={Boolean(busy)}>
             {busy === "save" ? t("testing") : t("save")}
@@ -256,7 +286,7 @@ export function AiProviderSettings() {
           ) : null}
         </div>
       </form>
-      {saved ? <p className="om-hint" role="status">{t("saved")}</p> : null}
+      {saved ? <p className="om-hint" role="status">{t(status?.configured && Object.keys(status.taskModels ?? {}).length ? "savedTasks" : "saved")}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       <p className="om-hint">{t("lunaNote")}</p>
       <p className="om-hint">{t("memoryNote")}</p>

@@ -63,7 +63,7 @@ it("tests and saves a provider from the catalog", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   await screen.findByText(/Every AI feature now uses this model/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
-  expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "anthropic", model: "claude-x", apiKey: "sk-ant-1234" });
+  expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "anthropic", model: "claude-x", apiKey: "sk-ant-1234", taskModels: {} });
   expect(screen.getByText(/Using Anthropic, model claude-x/)).toBeInTheDocument();
   expect(screen.getByLabelText("API key")).toHaveValue("");
 });
@@ -110,6 +110,30 @@ it("keeps a saved model rather than the recommended one", async () => {
   await screen.findByText(/Using DeepSeek, model deepseek-v4-pro/);
   await screen.findByRole("button", { name: "Use it" });
   expect(screen.getByLabelText(/^Model/)).toHaveValue("deepseek-v4-pro");
+});
+
+it("saves a model for some tasks under Advanced and names a task whose model failed", async () => {
+  let reply = json(400, { error: "unreachable", task: "manager" });
+  const fetchMock = server(saved(), { put: () => reply });
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/Using OpenAI, model gpt-6-luna/);
+  fireEvent.click(screen.getByText("Advanced: a different model for some tasks"));
+  expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above (gpt-6-luna)");
+  fireEvent.change(screen.getByLabelText("Chat with the manager"), { target: { value: "gpt-6.2-sol" } });
+  fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with the manager: Could not reach the provider/);
+  const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
+  expect(JSON.parse(String(put[1]!.body)).taskModels).toEqual({ manager: "gpt-6.2-sol" });
+  reply = json(200, saved({ taskModels: { manager: "gpt-6.2-sol" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
+  await screen.findByText(/Some tasks use their own model: Chat with the manager gpt-6.2-sol/);
+});
+
+it("opens Advanced when tasks already have their own model", async () => {
+  server(saved({ taskModels: { inbox: "gpt-cheap" } }));
+  renderWithIntl(<AiProviderSettings />);
+  await waitFor(() => expect(screen.getByLabelText("Sorting mail and categories")).toHaveValue("gpt-cheap"));
+  expect(screen.getByText("Advanced: a different model for some tasks").closest("details")).toHaveAttribute("open");
 });
 
 it("explains a rejected key and keeps the form", async () => {

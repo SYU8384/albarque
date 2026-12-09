@@ -9,14 +9,14 @@ import { LocalAiError, readLocalAiStatus, removeLocalAiProvider, saveLocalAiProv
  */
 const STATUS: Record<LocalAiError["code"], number> = {
   not_desktop: 404,
-  invalid_provider: 400, invalid_model: 400, invalid_address: 400, key_required: 400,
+  invalid_provider: 400, invalid_model: 400, invalid_address: 400, key_required: 400, task_model_address: 400,
   authentication_failed: 422, insufficient_balance: 422, invalid_output: 422, not_configured: 422,
   rate_limited: 503, unreachable: 503,
 };
 const noStore = { "Cache-Control": "private, no-store" };
 const options = {
   mappers: [(error: unknown) => error instanceof LocalAiError
-    ? NextResponse.json({ error: error.code }, { status: STATUS[error.code], headers: noStore })
+    ? NextResponse.json({ error: error.code, ...(error.task ? { task: error.task } : {}) }, { status: STATUS[error.code], headers: noStore })
     : undefined],
   fallback: { status: 500, message: "ai_provider_unavailable" },
 };
@@ -31,6 +31,7 @@ export const PUT = withRouteAuth(async (_user, request) => {
     model: typeof body.model === "string" ? body.model : "",
     baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
     apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+    taskModels: body.taskModels && typeof body.taskModels === "object" && !Array.isArray(body.taskModels) ? body.taskModels : undefined,
   };
   return NextResponse.json(await saveLocalAiProvider(input), { headers: noStore });
 }, options);

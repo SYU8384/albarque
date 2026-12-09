@@ -80,6 +80,31 @@ describe("saving your own AI provider", () => {
     expect(candidates.map((c) => c.model.model_key)).toEqual(["gpt-other"]);
   });
 
+  it("routes a task to its own model and every other workflow to the main one, testing each model once", async () => {
+    const test = vi.fn(async (_config: { model: string }) => {});
+    const status = await saveLocalAiProvider({ provider: "openai", apiKey: "sk-tasks", model: "gpt-6-luna",
+      taskModels: { manager: "gpt-6.2-sol", email_assistance: "gpt-6.2-sol", inbox: " ", work: "gpt-6-luna", unknown: "x" } }, db, test);
+    expect(status).toMatchObject({ model: "gpt-6-luna", taskModels: { manager: "gpt-6.2-sol", email_assistance: "gpt-6.2-sol" } });
+    expect(test.mock.calls.map(([config]) => config.model)).toEqual(["gpt-6-luna", "gpt-6.2-sol"]);
+    const plan = await snapshot();
+    const routed = (workflow: (typeof LLM_WORKFLOWS)[number]) => planLlmCandidates(plan, workflow, undefined, requiredLlmCapabilities(workflow)).map((c) => c.model.model_key);
+    expect(routed("chat")).toEqual(["gpt-6.2-sol"]);
+    expect(routed("process_email_event")).toEqual(["gpt-6.2-sol"]);
+    expect(routed("triage_email_event")).toEqual(["gpt-6-luna"]);
+    expect(routed("product_feedback_analysis")).toEqual(["gpt-6-luna"]);
+    // Saving again without them sends every workflow back to the main model.
+    await saveLocalAiProvider({ provider: "openai", model: "gpt-6-luna" }, db, passes);
+    expect(planLlmCandidates(await snapshot(), "chat", undefined, requiredLlmCapabilities("chat")).map((c) => c.model.model_key)).toEqual(["gpt-6-luna"]);
+    expect(await readLocalAiStatus(db)).toMatchObject({ taskModels: {} });
+  });
+
+  it("names the task whose own model failed its test, and saves nothing", async () => {
+    const failing = vi.fn(async (config: { model: string }) => { if (config.model === "gpt-typo") throw new LocalAiError("unreachable"); });
+    await expect(saveLocalAiProvider({ provider: "openai", apiKey: "sk-t", model: "gpt-6-luna", taskModels: { inbox: "gpt-typo" } }, db, failing))
+      .rejects.toMatchObject({ code: "unreachable", task: "inbox" });
+    expect(await readLocalAiStatus(db)).toEqual({ configured: false });
+  });
+
   it("reads the saved provider for each call, and keeps nothing in the environment", async () => {
     await saveLocalAiProvider({ provider: "compatible", baseUrl: "http://localhost:11434/v1/", model: "llama-local" }, db, passes);
     expect(await resolveConnection("local-ai", 1, "llama-local")).toEqual({ baseUrl: "http://localhost:11434/v1", apiKey: "none", protocol: "openai" });
@@ -139,6 +164,14 @@ describe("localAiConfig", () => {
     // Moving to a model at another address on the same gateway keeps the key.
     const saved = localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model" });
     expect(localAiConfig({ provider: "opencode-go", model: anthropicStyle.id }, saved).apiKey).toBe("go-key");
+  });
+  it("refuses a task model at another address or in another format of the same gateway", () => {
+    const go = aiCatalogProvider("opencode-go")!;
+    const anthropicStyle = go.models.find((m) => m.protocol === "anthropic")!;
+    expect(() => localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model", taskModels: { manager: anthropicStyle.id } }))
+      .toThrow(expect.objectContaining({ code: "task_model_address", task: "manager" }));
+    expect(localAiConfig({ provider: "opencode-go", apiKey: "go-key", model: "some-new-model", taskModels: { manager: "another-model" } }).taskModels).toEqual({ manager: "another-model" });
+    expect(() => localAiConfig({ provider: "openai", apiKey: "k", model: "m", taskModels: { inbox: "bad name" } })).toThrow(expect.objectContaining({ code: "invalid_model", task: "inbox" }));
   });
   it("needs no key for a catalog server on this computer, and refuses an unknown provider", () => {
     expect(localAiConfig({ provider: "ollama", model: "llama3.3" })).toEqual({ provider: "ollama", baseUrl: "http://localhost:11434/v1", apiKey: "none", model: "llama3.3", protocol: "openai" });

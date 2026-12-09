@@ -1,4 +1,5 @@
-import { LLM_WORKFLOWS } from "@/lib/llm-admin";
+import { LLM_WORKFLOWS, type LlmWorkflow } from "@/lib/llm-admin";
+import { groupOperations, LLM_WORKFLOW_GROUPS } from "@/lib/llm-workflow-groups";
 import { aiCatalogProvider, isLoopbackAddress, resolveCatalogModel } from "./ai-catalog";
 import { callConnection, LlmCallFailure, type ModelProtocol } from "./model-call";
 import { LOCAL_AI_RUNTIME_REF } from "./model-call/connection";
@@ -8,8 +9,9 @@ import { createSupabaseAdmin } from "./supabase-admin";
 /**
  * Your own AI provider, for the desktop app (Phase 4f-ii). The hosted service
  * kept provider keys in a broker; on the desktop the user enters a provider,
- * model and key in Settings. One connection and one model serve every AI
- * feature. Providers come from a bundled copy of the models.dev catalog
+ * model and key in Settings. One connection serves every AI feature, with one
+ * main model; under Advanced, some tasks may use another model of the same
+ * provider (TASK_MODEL_GROUPS). Providers come from a bundled copy of the models.dev catalog
  * (ai-catalog.ts), or "compatible" for any other OpenAI-compatible address.
  * The connection, model and routes are ordinary rows in the llm_*
  * tables, so routing works unchanged. The key is stored encrypted with the
@@ -20,13 +22,20 @@ export { LOCAL_AI_RUNTIME_REF };
 
 /** A catalog provider id, such as "openai" or "opencode-go", or "compatible" for an address the user enters. */
 export type LocalAiProvider = string;
-export type LocalAiInput = { provider: LocalAiProvider; baseUrl?: string; apiKey?: string; model: string };
+/**
+ * The tasks, as workflow groups (llm-workflow-groups.ts), that may use their
+ * own model. Every other workflow uses the main model.
+ */
+export const TASK_MODEL_GROUPS = ["manager", "email_assistance", "inbox", "work"] as const;
+export type TaskModelGroup = (typeof TASK_MODEL_GROUPS)[number];
+export type TaskModels = Partial<Record<TaskModelGroup, string>>;
+export type LocalAiInput = { provider: LocalAiProvider; baseUrl?: string; apiKey?: string; model: string; taskModels?: Record<string, unknown> };
 type Protocol = ModelProtocol;
-type StoredConfig = { provider: LocalAiProvider; baseUrl: string; apiKey: string; model: string; protocol: Protocol };
+type StoredConfig = { provider: LocalAiProvider; baseUrl: string; apiKey: string; model: string; protocol: Protocol; taskModels?: TaskModels };
 export type LocalAiStatus =
   | { configured: false }
   | {
-    configured: true; provider: LocalAiProvider; providerName: string | null; baseUrl: string; model: string;
+    configured: true; provider: LocalAiProvider; providerName: string | null; baseUrl: string; model: string; taskModels: TaskModels;
     /** From the catalog: false when the model can't call tools, null when the catalog doesn't list it. */
     toolCall: boolean | null;
     keyHint: string | null; health: string; checkedAt: string | null; errorCode: string | null;
@@ -37,9 +46,11 @@ const NO_KEY = "none";
 
 export type LocalAiErrorCode =
   | "not_desktop" | "invalid_provider" | "invalid_model" | "invalid_address" | "key_required"
-  | "authentication_failed" | "insufficient_balance" | "rate_limited" | "unreachable" | "invalid_output" | "not_configured";
+  | "authentication_failed" | "insufficient_balance" | "rate_limited" | "unreachable" | "invalid_output" | "not_configured"
+  | "task_model_address";
 export class LocalAiError extends Error {
-  constructor(readonly code: LocalAiErrorCode) {
+  /** The task whose own model failed, when it was not the main model. */
+  constructor(readonly code: LocalAiErrorCode, readonly task?: TaskModelGroup) {
     super(code);
     this.name = "LocalAiError";
   }
@@ -64,7 +75,7 @@ export function localAiConfig(input: LocalAiInput, previous?: StoredConfig): Sto
   const catalogProvider = input.provider === "compatible" ? undefined : aiCatalogProvider(input.provider);
   if (input.provider !== "compatible" && !catalogProvider) throw new LocalAiError("invalid_provider");
   const model = typeof input.model === "string" ? input.model.trim() : "";
-  if (!/^[\w.:/@~-]{1,120}$/.test(model)) throw new LocalAiError("invalid_model");
+  if (!MODEL_NAME.test(model)) throw new LocalAiError("invalid_model");
   let address: string, protocol: Protocol;
   if (catalogProvider) {
     // A gateway may serve a model at another address and in another format (OpenCode Go does).
@@ -80,7 +91,28 @@ export function localAiConfig(input: LocalAiInput, previous?: StoredConfig): Sto
   const kept = previous && previous.provider === input.provider && (catalogProvider || previous.baseUrl === baseUrl) ? previous.apiKey : "";
   const apiKey = typed || kept || (isLoopbackAddress(baseUrl) ? NO_KEY : "");
   if (!apiKey) throw new LocalAiError("key_required");
-  return { provider: input.provider, baseUrl, apiKey, model, protocol };
+  // A task's own model goes over the same connection, so it must live at the same address, in the same format.
+  const taskModels: TaskModels = {};
+  for (const task of TASK_MODEL_GROUPS) {
+    const raw = input.taskModels?.[task];
+    const own = typeof raw === "string" ? raw.trim() : "";
+    if (!own || own === model) continue;
+    if (!MODEL_NAME.test(own)) throw new LocalAiError("invalid_model", task);
+    if (catalogProvider) {
+      const resolved = resolveCatalogModel(catalogProvider, own);
+      if (checkedAddress(resolved.baseUrl) !== baseUrl || resolved.protocol !== protocol) throw new LocalAiError("task_model_address", task);
+    }
+    taskModels[task] = own;
+  }
+  return { provider: input.provider, baseUrl, apiKey, model, protocol, ...(Object.keys(taskModels).length ? { taskModels } : {}) };
+}
+
+const MODEL_NAME = /^[\w.:/@~-]{1,120}$/;
+
+/** The model each workflow uses: its task's own model, or the main one. */
+export function workflowModel(config: Pick<StoredConfig, "model" | "taskModels">, workflow: LlmWorkflow): string {
+  const group = LLM_WORKFLOW_GROUPS.find((entry) => (TASK_MODEL_GROUPS as readonly string[]).includes(entry.id) && groupOperations(entry).includes(workflow));
+  return (group && config.taskModels?.[group.id as TaskModelGroup]) || config.model;
 }
 
 /** Plain HTTP only to this computer: a key sent over HTTP elsewhere could be read on the way. */
@@ -146,6 +178,18 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
   const stored = await readStored(db);
   const config = localAiConfig(input, stored?.config);
   await test(config);
+  // Each task's own model is checked too, so a typo shows here rather than in the inbox.
+  const tested = new Set([config.model]);
+  for (const task of TASK_MODEL_GROUPS) {
+    const own = config.taskModels?.[task];
+    if (!own || tested.has(own)) continue;
+    tested.add(own);
+    try {
+      await test({ ...config, model: own });
+    } catch (error) {
+      throw error instanceof LocalAiError ? new LocalAiError(error.code, task) : error;
+    }
+  }
 
   const now = new Date().toISOString();
   const version = (stored?.connection.applied_version ?? 0) + 1;
@@ -174,20 +218,24 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
     : await checked<{ id: string }>(db.from("llm_connections").insert({ ...values, runtime_ref: LOCAL_AI_RUNTIME_REF }).select("id").single());
 
   // Earlier models stay as rows, disabled: usage history refers to them.
-  await checked(db.from("llm_models").update({ enabled: false }).eq("connection_id", connection.id).neq("model_key", config.model));
-  const model = await checked<{ id: string }>(
-    db.from("llm_models").upsert({
-      connection_id: connection.id, model_key: config.model, name: config.model,
-      // Every feature asks for JSON, most for tools, and attached pictures for
-      // images. This is the only model, so a request goes to it even if it can't
-      // do one of these, and the failure shows in the connection status.
-      capabilities: ["json", "tools", "image"], verified_at: now, verified_version: version, enabled: true,
-    }, { onConflict: "connection_id,model_key" }).select("id").single(),
-  );
+  await checked(db.from("llm_models").update({ enabled: false }).eq("connection_id", connection.id));
+  const modelIds = new Map<string, string>();
+  for (const key of tested) {
+    const row = await checked<{ id: string }>(
+      db.from("llm_models").upsert({
+        connection_id: connection.id, model_key: key, name: key,
+        // Every feature asks for JSON, most for tools, and attached pictures for
+        // images. A workflow has only this model, so a request goes to it even if it
+        // can't do one of these, and the failure shows in the connection status.
+        capabilities: ["json", "tools", "image"], verified_at: now, verified_version: version, enabled: true,
+      }, { onConflict: "connection_id,model_key" }).select("id").single(),
+    );
+    modelIds.set(key, row.id);
+  }
   const routes = await checked<Array<{ workflow: string; version: number }>>(db.from("llm_workflow_routes").select("workflow,version"));
   const versions = new Map((routes ?? []).map((route) => [route.workflow, route.version]));
   await checked(db.from("llm_workflow_routes").upsert(
-    LLM_WORKFLOWS.map((workflow) => ({ workflow, model_ids: [model.id], version: (versions.get(workflow) ?? 0) + 1, updated_at: now })),
+    LLM_WORKFLOWS.map((workflow) => ({ workflow, model_ids: [modelIds.get(workflowModel(config, workflow))!], version: (versions.get(workflow) ?? 0) + 1, updated_at: now })),
     { onConflict: "workflow" },
   ));
   await checked(db.from("local_ai_credentials").upsert(
@@ -223,6 +271,7 @@ export async function readLocalAiStatus(db: DB = createSupabaseAdmin()): Promise
     providerName: catalogProvider?.name ?? null,
     baseUrl: config.baseUrl,
     model: config.model,
+    taskModels: config.taskModels ?? {},
     toolCall: catalogProvider ? resolveCatalogModel(catalogProvider, config.model).toolCall : null,
     keyHint: config.apiKey === NO_KEY ? null : maskSecret(config.apiKey),
     health: connection.health,
