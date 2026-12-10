@@ -25,8 +25,12 @@ on:
 
 permissions: {}
 
+# A push run scans only that push's commits, so every push gets its own
+# group: in a shared group GitHub drops a waiting run when a newer one
+# arrives, and that push's commits would go unscanned until Monday. A newer
+# pull request run covers everything the older one did, so it may replace it.
 concurrency:
-  group: gitleaks-${{ github.ref }}
+  group: gitleaks-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

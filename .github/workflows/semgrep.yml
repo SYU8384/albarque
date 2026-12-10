@@ -134,7 +134,8 @@ jobs:
         with:
           name: semgrep-sarif
           path: semgrep.sarif
-          retention-days: 1
+          # Long enough to rerun a failed upload job later; the file is small.
+          retention-days: 7
 
   upload:
     name: Semgrep upload
