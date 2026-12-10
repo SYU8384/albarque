@@ -71,7 +71,11 @@ function Proposal({ ctx, block, entry, first, onDone }: { ctx: JournalCtx; block
   };
   return (
     <div className={styles.proposal}>
-      <p className={styles.subhead}><BookHeart size={14} aria-hidden="true" />{ctx.copy(`${ASSISTANT_NAME} wrote this for ${formatDay(entry.date, ctx.locale)}. Keep it?`, `${ASSISTANT_NAME} 为${formatDay(entry.date, ctx.locale)}写了这篇，要保留吗？`, `${ASSISTANT_NAME} が${formatDay(entry.date, ctx.locale)}の日記を書きました。残しますか？`)}</p>
+      <p className={styles.subhead}><BookHeart size={14} aria-hidden="true" />{entry.recap === "week"
+        ? ctx.copy(`${ASSISTANT_NAME} looked back on your week. Keep it?`, `${ASSISTANT_NAME} 回顾了你的这一周，要保留吗？`, `${ASSISTANT_NAME} が今週をふりかえりました。残しますか？`)
+        : entry.recap === "year"
+          ? ctx.copy(`${ASSISTANT_NAME} looked back on your year. Keep it?`, `${ASSISTANT_NAME} 回顾了你的这一年，要保留吗？`, `${ASSISTANT_NAME} が今年をふりかえりました。残しますか？`)
+          : ctx.copy(`${ASSISTANT_NAME} wrote this for ${formatDay(entry.date, ctx.locale)}. Keep it?`, `${ASSISTANT_NAME} 为${formatDay(entry.date, ctx.locale)}写了这篇，要保留吗？`, `${ASSISTANT_NAME} が${formatDay(entry.date, ctx.locale)}の日記を書きました。残しますか？`)}</p>
       <EntryPage ctx={ctx} config={{ manifest: ctx.manifest, collection: block.collection, fields: block.fields }} date={entry.date} data={entry.data ?? {}} />
       <div className={styles.companionActions}>
         <button type="button" className="om-button om-button-primary" disabled={busy} onClick={() => decide("keep")}>{ctx.copy("Keep", "保留", "残す")}</button>
@@ -130,13 +134,16 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
         <Toggle label={c(`${ASSISTANT_NAME} writes an entry each evening`, `${ASSISTANT_NAME} 每晚写一篇`, `${ASSISTANT_NAME} が毎晩日記を書く`)}
           detail={c("From your calendar and your answers, never from email. Days with nothing on are skipped.", "根据你的日历和回答，不使用邮件。没有安排的日子会跳过。", "カレンダーとあなたの答えから書きます。メールは使いません。予定のない日は書きません。")}
           checked={settings.albaEntries} disabled={!on} onChange={(albaEntries) => save({ albaEntries })} />
-        <fieldset className={styles.settingGroup} disabled={!on || !settings.albaEntries}>
+        <fieldset className={styles.settingGroup} disabled={!on || (!settings.albaEntries && !settings.recaps)}>
           <legend>{c(`${ASSISTANT_NAME}'s entries`, `${ASSISTANT_NAME} 的日记`, `${ASSISTANT_NAME} の日記`)}</legend>
           <label className={styles.setting}><input type="radio" name="companion-mode" checked={settings.mode === "propose"} onChange={() => save({ mode: "propose" })} />
             <span><strong>{c("Propose", "先提议", "提案")}</strong><span className={styles.muted}>{c("A card on Today to keep or discard. Gone after 3 days if you don't keep it.", "在「今天」显示卡片，由你保留或丢弃，3 天不保留就删除。", "「今日」にカードを表示。3日以内に残さなければ削除。")}</span></span></label>
           <label className={styles.setting}><input type="radio" name="companion-mode" checked={settings.mode === "auto"} onChange={() => save({ mode: "auto" })} />
             <span><strong>{c("Auto-write", "自动写入", "自動で書く")}</strong><span className={styles.muted}>{c("Goes straight into your diary, marked as Alba's. Delete any you don't want.", "直接写进日记并标注为 Alba 写的，不想要的可以删除。", "Alba の日記として直接保存。不要なものは削除できます。")}</span></span></label>
         </fieldset>
+        <Toggle label={c("Weekly and yearly recaps", "每周和年度回顾", "毎週と毎年のふりかえり")}
+          detail={c(`On Sunday evening and on 31 December, ${ASSISTANT_NAME} looks back over your entries (never private ones) with a few of your photos. Uses the same mode as above.`, `每周日晚上和 12 月 31 日，${ASSISTANT_NAME} 会用你的日记（不含私密日记）和几张照片写一段回顾，方式与上面相同。`, `日曜の夜と12月31日に、${ASSISTANT_NAME} が日記（非公開は除く）と写真数枚でふりかえりを書きます。方式は上と同じです。`)}
+          checked={settings.recaps} disabled={!on} onChange={(recaps) => save({ recaps })} />
         <Toggle label={c("Ask me one question in the evening", "晚上问我一个问题", "夜に質問を1つする")}
           detail={c("Only after 3 days without writing, at most once a day, and not again the next day if you skip it.", "只在连续 3 天没写时问，每天最多一次；跳过后第二天不会再问。", "3日書いていないときだけ、1日1回まで。スキップした翌日は聞きません。")}
           checked={settings.prompts} disabled={!on} onChange={(prompts) => save({ prompts })} />

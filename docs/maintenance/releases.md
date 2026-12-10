@@ -41,7 +41,7 @@ pre-releases on GitHub and to the Settings choice.
 
 ## Owner setup before the first signed release
 
-1. Under **Settings > Rules > Rulesets**, add an active branch rule for `main` requiring a pull request and the `Type check, lint and tests` check from GitHub Actions. Block force pushes and deletion. Require approval if another trusted maintainer can review. The three desktop jobs run after merge. The release workflow requires a successful CI run on the exact main commit and supports manually running CI after a documentation-only push.
+1. Under **Settings > Rules > Rulesets**, add an active branch rule for `main` requiring a pull request and the `Type check, lint and tests` check from GitHub Actions. Block force pushes and deletion. Require approval if another trusted maintainer can review. The three desktop jobs run after merge. The release workflow waits for a successful CI run on the exact main commit it starts from and supports manually running CI after a documentation-only push. It pushes its version commit to a `release/v*` branch, so keep those branches unprotected.
 2. Enable **Settings > General > Releases > Enable release immutability** before publishing. Protect `v*` tags against updates and deletions. If keeping the automatic three-release dev retention, exclude `v*-dev.*` from the deletion restriction. Keep stable and beta tags protected. The release job needs to be able to create a fresh version tag.
 3. Under **Settings > Environments**, create `release-signing` and `release`. In **Deployment branches and tags**, select only the `main` branch for each. Add a trusted reviewer if available. Store private signing credentials as **environment secrets**. Under **Actions > General**, select **Read repository contents and packages permissions** and leave permission to create or approve pull requests off.
 4. Configure the signing material below. Preserve access to the same signing identities for later versions. Store the original private keys securely offline. Enter multiline PEM values with the original line breaks.
@@ -93,12 +93,36 @@ lives in the shared data folder, so all channels share it).
 
 ## Stable release
 
-1. Raise `version` in `package.json` and `package-lock.json` (for example
-   `0.2.0`), date its entry in the release notes, land it on main, and let
-   CI pass on that commit.
-2. `gh workflow run release.yml`
+1. Make sure the notes for the version are in the release notes (see above),
+   undated, as the top entry. They are added as changes land.
+2. `gh workflow run release.yml -f version=0.2.0`
 
-Read-only build jobs prepare the three platforms. The `release` job checks the files, signs the AppImage update metadata, attaches all assets to a draft and publishes it as the latest release.
+One run does the rest, in about ten minutes when main's CI has already
+passed:
+
+- It waits for CI to pass on the main commit it starts from (so it can be
+  started right after a merge).
+- It sets the version in `package.json` and `package-lock.json` and dates the
+  notes (`scripts/release-version.mjs`), runs the release notes tests, and
+  commits that as "Release 0.2.0" on top of the main commit. The commit goes
+  to a `release/v0.2.0` branch, not to main, so main's protection stays as it
+  is: nothing but the version and the date changed, and everything else
+  passed CI on main.
+- Read-only build jobs build and sign the three platforms from that commit.
+  The `release` job checks the files, signs the AppImage update metadata,
+  attaches all assets to a draft tagged on that commit, and publishes it as
+  the latest release, with the English notes on the release page.
+- Afterwards, open a pull request from `release/v0.2.0` into main and merge
+  it with a merge commit (not squash), so the release commit and its tag are
+  on main. The run's summary links it. The release doesn't wait for it, but
+  merge it before the next release.
+
+Leave out `-f version=` to release the version that is already on main (the
+old way: a version bump pull request first).
+
+To try the whole run without publishing, add `-f publish=false`. A dry run
+works from any branch (`--ref my-branch`), pushes nothing, builds unsigned
+installers and keeps them on the run for three days.
 
 Until a platform's signing material is configured, its build ships unsigned
 and the run shows a warning: Windows needs `ALBARQUE_WINDOWS_PUBLISHER` plus a
@@ -110,15 +134,24 @@ Installed copies find it within a few hours.
 
 ## Preview release
 
-1. Set `version` to a beta of the next version, such as `0.2.0-beta.1`, land
-   it on main, and let CI pass.
-2. `gh workflow run release.yml -f channel=preview`
+`gh workflow run release.yml -f version=0.2.0-beta.1`
 
-The release is published as a GitHub pre-release, which `/releases/latest`,
-and so stable copies, skip. Raise the number (`-beta.2`) for each new
-preview, and drop the suffix (`0.2.0`) for the stable release that follows.
-The workflow refuses a beta version on the stable channel and a plain version
-on the preview channel.
+The same run, for a beta of the next version. It doesn't date the notes: the
+preview shows the undated entry for the version it leads to. The release is
+published as a GitHub pre-release, which `/releases/latest`, and so stable
+copies, skip. Raise the number (`-beta.2`) for each new preview, and use the
+plain version (`0.2.0`) for the stable release that follows. The run refuses
+a version older than the one on main, and notes that are missing or not the
+newest entry.
+
+## Speed
+
+CI runs its checks as parallel jobs (type check and lint, three test shards,
+the web build); the required `Type check, lint and tests` check waits for all
+of them. Every job installs through `.github/actions/setup`, which keeps the
+npm downloads, the Next.js build cache and the Electron and electron-builder
+downloads between runs. Caches are per branch and every branch can read
+main's, so pull requests and releases start warm from main's last push.
 
 ## Dev release
 
