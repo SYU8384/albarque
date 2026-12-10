@@ -1,0 +1,99 @@
+// @vitest-environment node
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { LOCAL_USER_ID } from "@/lib/local-user";
+import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
+
+/**
+ * Recurring-context learning offers the same name twice: as a memory
+ * suggestion and as a Relationship suggestion. One decision settles both.
+ */
+vi.mock("next/headers", () => ({ cookies: () => { throw new Error("Local mode read the hosted session cookies."); } }));
+
+let database: LocalDatabase;
+const store = globalThis as typeof globalThis & { __albarqueLocalDatabase?: Promise<LocalDatabase> };
+
+beforeAll(async () => {
+  database = await openLocalDatabase({ migrationsDir: path.join(process.cwd(), "db/migrations") });
+  store.__albarqueLocalDatabase = Promise.resolve(database);
+  vi.stubEnv("ALBARQUE_DATABASE", "local");
+  vi.stubEnv("SUPABASE_URL", "");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  await import("./canonical-memory");
+}, 120_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  store.__albarqueLocalDatabase = undefined;
+  await database?.close();
+});
+
+/** The pair om_finish_recurring_context writes for one learned name. */
+async function pair(label: string) {
+  const identity = `recurring:person:${label.toLowerCase()}-${randomUUID()}`;
+  const memory = await database.pg.query<{ id: string }>(
+    `insert into canonical_memory_entries(user_id,section,topic_title,topic_key,body_md,normalized_key,status,confidence,sensitivity,
+       source_type,source_label,reason,created_by,reconciliation)
+     values($1,'durable_memory',$2,$3,$2||' — mentioned on 2 distinct dates.',$3,'suggested','medium','normal','system',
+       'Recurring calendar and chat context','Repeated dated observations','system',
+       jsonb_build_object('recurringContext',jsonb_build_object('identity',$3::text,'sourceIds','[]'::jsonb,'generatedRevision',1,'withdrawn',false)))
+     returning id`, [LOCAL_USER_ID, label, identity]);
+  const reservation = await database.pg.query<{ r: { proposalId: string } }>(
+    `select om_reserve_suggestion($1,$2,'system',$3,'Add relationship: '||$4,
+       jsonb_build_object('kind','create_contact','contact',jsonb_build_object('label',$4::text,'entityType','person'))) as r`,
+    [LOCAL_USER_ID, identity, memory.rows[0].id, label]);
+  return { memoryId: memory.rows[0].id, proposalId: reservation.rows[0].r.proposalId };
+}
+async function proposalStatus(id: string) {
+  return (await database.pg.query<{ status: string }>("select status from workspace_proposal_batches where id=$1", [id])).rows[0].status;
+}
+async function memory(id: string) {
+  return (await database.pg.query<{ status: string; reconciliation: { recurringContext: { withdrawn: boolean; settledBy?: string } } }>(
+    "select status,reconciliation from canonical_memory_entries where id=$1", [id])).rows[0];
+}
+async function decideProposal(id: string, status: "approved" | "rejected") {
+  await database.pg.query("update workspace_proposal_batches set status=$2 where id=$1", [id, status]);
+}
+
+describe("paired recurring-context suggestions", () => {
+  it("closes the Relationship suggestion when the memory is remembered", async () => {
+    const { approveMemorySuggestion } = await import("./canonical-memory");
+    const { memoryId, proposalId } = await pair("Tang");
+    await approveMemorySuggestion(LOCAL_USER_ID, memoryId);
+    expect((await memory(memoryId)).status).toBe("active");
+    expect(await proposalStatus(proposalId)).toBe("superseded");
+  });
+
+  it("closes the Relationship suggestion when the memory is not saved", async () => {
+    const { rejectMemorySuggestion } = await import("./canonical-memory");
+    const { memoryId, proposalId } = await pair("Wen");
+    await rejectMemorySuggestion(LOCAL_USER_ID, memoryId);
+    expect(await proposalStatus(proposalId)).toBe("superseded");
+  });
+
+  it("retires the memory suggestion when the Relationship card is approved, and keeps it from returning", async () => {
+    const { memoryId, proposalId } = await pair("Aya");
+    await decideProposal(proposalId, "approved");
+    const row = await memory(memoryId);
+    expect(row.status).toBe("archived");
+    expect(row.reconciliation.recurringContext.withdrawn).toBe(false);
+    expect(row.reconciliation.recurringContext.settledBy).toBe("relationship");
+  });
+
+  it("drops the memory suggestion when the Relationship card is dismissed", async () => {
+    const { memoryId, proposalId } = await pair("Lin");
+    await decideProposal(proposalId, "rejected");
+    expect((await memory(memoryId)).status).toBe("deleted");
+  });
+
+  it("leaves other suggestions and Relationship cards the owner edited alone", async () => {
+    const { approveMemorySuggestion } = await import("./canonical-memory");
+    const first = await pair("Mori");
+    const other = await pair("Sato");
+    await database.pg.query("update workspace_proposal_batches set user_edited_fields=array['contact.notes'] where id=$1", [first.proposalId]);
+    await approveMemorySuggestion(LOCAL_USER_ID, first.memoryId);
+    expect(await proposalStatus(first.proposalId)).toBe("pending");
+    expect(await proposalStatus(other.proposalId)).toBe("pending");
+    expect((await memory(other.memoryId)).status).toBe("suggested");
+  });
+});
