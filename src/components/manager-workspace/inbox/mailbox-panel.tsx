@@ -436,9 +436,9 @@ export function StandaloneMailboxPanel({
         },
       });
       if (composeLanguage === "en") setBaseSignature(composeSignature);
-      setSignatureStatus("Signature saved as default.");
+      setSignatureStatus(localizedCopy(interfaceLocale, "Signature saved as default.", "已将签名设为默认。", "署名を既定として保存しました。"));
     } catch {
-      setSignatureStatus("Could not save the default signature.");
+      setSignatureStatus(localizedCopy(interfaceLocale, "Could not save the default signature.", "无法保存默认签名。", "既定の署名を保存できませんでした。"));
     } finally {
       setSignatureSaving(false);
     }
