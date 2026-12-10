@@ -201,3 +201,16 @@ it("keeps remote AI disabled until the destination's no-training terms are confi
   expect(await localAiTarget(db)).toBeNull();
   expect(await readLocalAiStatus(db)).toMatchObject({configured:true, noTrainingConfirmed:false});
 });
+
+it("needs no confirmation for a provider whose API terms rule training out, and asks for one whose terms don't", async () => {
+  // OpenAI's terms rule training out (website/ai-recommendations.json); DeepSeek's don't.
+  const status = await saveLocalAiProvider({ provider: "openai", apiKey: "sk-terms", model: "gpt-6-luna" }, db, passes);
+  expect(status).toMatchObject({ configured: true, noTrainingConfirmed: true });
+  expect(await localAiTarget(db)).not.toBeNull();
+  await expect(saveLocalAiProvider({ provider: "deepseek", apiKey: "sk-ds", model: "deepseek-flash" }, db, passes)).rejects.toMatchObject({ code: "privacy_confirmation" });
+  await expect(saveLocalAiProvider({ provider: "google", apiKey: "g", model: "gemini-3.5-flash-lite" }, db, passes)).rejects.toMatchObject({ code: "privacy_confirmation" });
+  // The terms alone stand for the confirmation: none is stored for later.
+  const { decryptSecret } = await import("./secret-crypto");
+  const row = (await database.pg.query<{ encrypted_config: string }>("select encrypted_config from public.local_ai_credentials")).rows[0]!;
+  expect(JSON.parse(decryptSecret(row.encrypted_config)).noTrainingConfirmed).toBeUndefined();
+});

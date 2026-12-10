@@ -15,6 +15,11 @@ const providers = [
   ...["a", "b", "c", "d", "e", "f"].map((id) => ({ id, name: `Provider ${id.toUpperCase()}`, baseUrl: `https://${id}.example/v1`, local: false, modelCount: 0 })),
 ];
 const RECOMMENDED: Record<string, string> = { deepseek: "deepseek-flash" };
+const TRAINING: Record<string, unknown> = {
+  a: { policy: "paid", url: "https://a.example/terms" },
+  b: { policy: "none", url: "https://b.example/your-data" },
+  deepseek: { policy: "ask", url: "https://deepseek.example/terms" },
+};
 const MODELS: Record<string, unknown[]> = {
   deepseek: [
     { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", toolCall: true, cost: { input: 0.66, output: 1.98 } },
@@ -33,7 +38,7 @@ function server(status: unknown, handlers: { put?: () => Response; del?: () => R
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("/api/workspace/ai-provider/catalog?provider=")) {
       const id = decodeURIComponent(url.split("=")[1]);
-      return json(200, { id, models: MODELS[id] ?? [], ...(RECOMMENDED[id] ? { recommended: RECOMMENDED[id] } : {}) });
+      return json(200, { id, models: MODELS[id] ?? [], ...(RECOMMENDED[id] ? { recommended: RECOMMENDED[id] } : {}), ...(TRAINING[id] ? { training: TRAINING[id] } : {}) });
     }
     if (url === "/api/workspace/ai-provider/catalog") return json(200, { providers });
     if (init?.method === "PUT") return handlers.put?.() ?? json(500, {});
@@ -68,13 +73,50 @@ it("tests and saves a provider from the catalog", async () => {
   expect(screen.getByText(/Address: https:\/\/api.anthropic.com\/v1/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-1234" } });
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "claude-x" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   await screen.findByText(/Every AI feature now uses this model/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
   expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "anthropic", model: "claude-x", apiKey: "sk-ant-1234", noTrainingConfirmed: true, taskModels: {} });
   expect(screen.getByText(/Using Anthropic, model claude-x/)).toBeInTheDocument();
   expect(screen.getByLabelText("API key")).toHaveValue("");
+});
+
+it("shows a note instead of the training confirmation for a provider whose terms rule training out", async () => {
+  const fetchMock = server({ configured: false }, { put: () => json(200, saved({ provider: "b", providerName: "Provider B", baseUrl: "https://b.example/v1", model: "b-model", noTrainingConfirmed: true })) });
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/No AI provider yet/);
+  chooseProvider("Provider B");
+  expect(await screen.findByRole("note")).toHaveTextContent("Provider B’s API terms say it doesn’t train its models on what you send unless you opt in.");
+  expect(screen.getByRole("link", { name: "Data terms" })).toHaveAttribute("href", "https://b.example/your-data");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.change(screen.getByLabelText("API key"), { target: { value: "b-key" } });
+  fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "b-model" } });
+  fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
+  await screen.findByText(/Every AI feature now uses this model/);
+  const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
+  expect(JSON.parse(String(put[1]!.body))).toEqual({ provider: "b", model: "b-model", apiKey: "b-key", taskModels: {} });
+});
+
+it("asks for a paid key where only the paid tier rules training out, and for a check everywhere else", async () => {
+  server({ configured: false });
+  renderWithIntl(<AiProviderSettings />);
+  await screen.findByText(/No AI provider yet/);
+  chooseProvider("Provider A");
+  const paid = await screen.findByRole("checkbox", { name: /My Provider A API key is on a paid plan/ });
+  expect(paid).toBeRequired();
+  expect(screen.getByRole("link", { name: "Data terms" })).toHaveAttribute("href", "https://a.example/terms");
+  fireEvent.click(paid);
+  // Another model of the same provider keeps the tick; another provider starts unticked.
+  fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "a-other" } });
+  expect(paid).toBeChecked();
+  chooseProvider("DeepSeek");
+  const ask = await screen.findByRole("checkbox", { name: /exclude my mail/ });
+  expect(ask).not.toBeChecked();
+  expect(screen.getByRole("link", { name: "Data terms" })).toHaveAttribute("href", "https://deepseek.example/terms");
+  chooseProvider("Other", /Other address/);
+  expect(screen.getByRole("checkbox", { name: /exclude my mail/ })).toBeRequired();
+  expect(screen.queryByRole("link", { name: "Data terms" })).toBeNull();
 });
 
 it("finds OpenCode Go by search, suggests its models and warns about a model without tool calls", async () => {
