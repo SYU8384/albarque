@@ -165,20 +165,30 @@ describe("InboxFolderNav", () => {
     expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();
   });
 
-  it("keeps an unpinned category's row through a double-click that starts by unpicking it", () => {
+  it("keeps an unpinned category's row through a slow double-click that starts by unpicking it", () => {
     vi.useFakeTimers();
     try {
       const labels = [label(1, { isPinned: true }), label(2), label(3)];
+      const onOnly = vi.fn();
       function Stateful() {
         const [categories, setCategories] = useState<string[]>(["cat-3"]);
         return <InboxFolderNav statuses={[]} categories={categories} labels={labels} counts={null} openCounts={null}
           onStatuses={vi.fn()} onCategories={setCategories} onIntent={vi.fn()} onManage={vi.fn()} onCreate={vi.fn()} onPin={vi.fn()}
-          pendingPinIds={new Set<string>()} onOnly={vi.fn()} onBack={vi.fn()} />;
+          pendingPinIds={new Set<string>()} onOnly={onOnly} onBack={vi.fn()} />;
       }
       renderWithIntl(<Stateful />, { locale: "en" });
       fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 1 });
       expect(screen.getByRole("button", { name: "Category 3" })).toHaveAttribute("aria-pressed", "false");
-      act(() => { vi.advanceTimersByTime(700); });
+      // A slow second click, well past the old 600 ms window, still reaches the row.
+      act(() => { vi.advanceTimersByTime(1500); });
+      fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 2 });
+      fireEvent.doubleClick(screen.getByRole("button", { name: "Category 3" }));
+      expect(onOnly).toHaveBeenCalledWith("cat-3", expect.anything(), true);
+      // A plain click that unpicks keeps the row only until the pointer leaves it.
+      fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 1 });
+      expect(screen.getByRole("button", { name: "Category 3" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 1 });
+      fireEvent.pointerLeave(screen.getByRole("button", { name: "Category 3" }).closest(".om-inbox-folder-row")!);
       expect(screen.queryByRole("button", { name: "Category 3" })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();

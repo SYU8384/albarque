@@ -97,11 +97,12 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const statusCopy = useTranslations("inbox.classification.workflows");
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
-  // A category the first click of a double-click just unpicked keeps its row until the second click lands.
+  // A category a click just unpicked keeps its row while the pointer stays on it, so the second click of
+  // a double-click (however slow the system's double-click time) still lands. 5 s is Windows' longest.
   const [lingering, setLingering] = useState<string | null>(null);
   useEffect(() => {
     if (!lingering) return;
-    const timer = window.setTimeout(() => setLingering(null), 600);
+    const timer = window.setTimeout(() => setLingering(null), 5000);
     return () => window.clearTimeout(timer);
   }, [lingering]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -212,7 +213,8 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
     const isOnly = kind === "category" && onlyCategory === value && included;
     const drop = onDropMessages ? extra?.drop : undefined;
     const only = kind === "category" && onOnly;
-    return <div key={value} className={"om-inbox-folder-row om-inbox-sorting-row" + (included ? " is-checked" : "") + (isOnly ? " is-only" : "")} onContextMenu={event => openMenu(event, kind, value, label)}>
+    return <div key={value} className={"om-inbox-folder-row om-inbox-sorting-row" + (included ? " is-checked" : "") + (isOnly ? " is-only" : "")} onContextMenu={event => openMenu(event, kind, value, label)}
+      onPointerLeave={lingering === value ? () => setLingering(null) : undefined}>
       <button type="button"
       className={"om-inbox-folder" + (included ? " is-included" : "") + (excluded ? " is-excluded" : "") + (drop && dropTarget === drop.id ? " is-drop-target" : "")}
       aria-label={label}
