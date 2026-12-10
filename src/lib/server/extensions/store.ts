@@ -8,6 +8,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
 import { checkRecord, cleanSender, rangeStart, type RecordData } from "@/lib/extensions/records";
+import { catalogExtension } from "./catalog";
+import { recordMedia, removeMedia } from "./media";
 
 export type ExtensionInstall = {
   extensionId: string;
@@ -112,6 +114,11 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
 
 /** Remove the install. With deleteData, its records go too, at once. */
 export async function uninstallExtension(userId: string, extensionId: string, deleteData: boolean, db: SupabaseClient = createSupabaseAdmin()) {
+  const manifest = catalogExtension(extensionId);
+  if (deleteData && manifest?.collections.some((c) => c.fields.some((f) => f.type === "media"))) {
+    const records = await new ExtensionRecords(userId, manifest, db).all();
+    await removeMedia(userId, extensionId, records.flatMap((r) => recordMedia(manifest, r.collection, r.data)), db);
+  }
   if (deleteData) {
     const { error } = await db.from("extension_records").delete().eq("user_id", userId).eq("extension_id", extensionId);
     if (error) throw new ExtensionError("unavailable");
@@ -195,13 +202,24 @@ export class ExtensionRecords {
     if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
     const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
     if (!merged.ok) throw new ExtensionError("invalid", merged.problems);
-    return this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
+    const saved = await this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
+    const kept = new Set(recordMedia(this.manifest, collectionId, saved.data));
+    await this.dropMedia(recordMedia(this.manifest, collectionId, current.data).filter((m) => !kept.has(m)));
+    return saved;
+  }
+
+  /** Files a record no longer holds. A failure leaves a stray file, never a broken record. */
+  private async dropMedia(ids: string[]) {
+    if (!ids.length) return;
+    await removeMedia(this.userId, this.manifest.id, ids, this.db).catch(() => console.error("[extensions] could not delete media files"));
   }
 
   async remove(collectionId: string, id: string) {
+    const current = this.collection(collectionId).fields.some((f) => f.type === "media") ? await this.get(collectionId, id) : undefined;
     const { data, error } = await this.scoped().delete().eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).eq("id", id).select("id");
     if (error) throw new ExtensionError("unavailable");
     if (!data?.length) throw new ExtensionError("not_found");
+    await this.dropMedia(recordMedia(this.manifest, collectionId, current?.data));
   }
 
   async single(collectionId: string) {

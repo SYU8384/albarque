@@ -7,6 +7,7 @@ import { localizedCopy } from "@/lib/preferences";
 import { ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide-react";
 import { CalendarChat } from "./CalendarChat";
 import { CalendarColorSchemePanel } from "./calendar-color-scheme-panel";
+import { CalendarLayerMarks, CalendarLayerPreview, CalendarLayerToggles, useCalendarLayers, type CalendarLayerMark } from "./calendar-extension-layers";
 import { calendarSchemePreset, resolveCalendarSchemeEvent, resolveAlbarqueCalendarColor, type CalendarCategory, type CalendarScheme, type CalendarSchemeEvent, type SavedCalendarScheme } from "@/lib/calendar-scheme";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
@@ -139,6 +140,9 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
   ], [google.events, items, onlyAlbarque, todayDate, undatedTasks, relationshipFollowUps]);
   const days = useMemo(() => monthDays(cursor), [cursor]);
   const weeks = useMemo(() => buildCalendarWeeks(days, displayEvents), [days, displayEvents]);
+  const extensionLayers = useCalendarLayers(days[0], days[days.length - 1], locale);
+  const [layerPreview, setLayerPreview] = useState<CalendarLayerMark | null>(null);
+  const openLayerMark = useCallback((mark: CalendarLayerMark) => { setSelectedGoogleEvent(null); setShowEditor(false); setLayerPreview(mark); }, []);
   const title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(cursor);
 
   // The phone agenda lists the selected day, so keep that day inside the month on screen:
@@ -251,6 +255,7 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
                     onClick={() => setSelectedDay(day)}>
                     <span className="om-month-day-number">{day.getDate()}</span>
                     <span className="om-month-day-dots" aria-hidden="true">
+                      {extensionLayers.marksFor(day).map((mark) => <span key={mark.extensionId} className="om-month-day-layer">{mark.icon || "📝"}</span>)}
                       {daySegments.slice(0, 3).map((segment) => {
                         const match = segment.event.external === false
                           ? resolveAlbarqueCalendarColor(schemeEvent(segment.event), colorScheme.scheme, google.eventColors)
@@ -268,6 +273,7 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
                 key={day.toISOString()}
               >
                 <span className="om-month-day-number">{day.getDate()}</span>
+                <CalendarLayerMarks marks={extensionLayers.marksFor(day)} onOpen={openLayerMark} locale={locale} />
                 {more ? <span className="om-month-more">{t("more", { count: more })}</span> : null}
               </div>;
             })}
@@ -290,7 +296,15 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
                 <Plus size={14} aria-hidden="true" /> {t("addEvent")}
               </button>
             </div>
-            {selectedDayEvents.length === 0 ? (
+            {extensionLayers.marksFor(selectedDay).map((mark) => (
+              <button key={mark.extensionId} type="button" className="om-calendar-mobile-agenda-item om-calendar-mobile-agenda-layer" onClick={() => openLayerMark(mark)}>
+                <span className="om-calendar-mobile-agenda-copy">
+                  <span className="om-calendar-mobile-agenda-title">{mark.icon ? `${mark.icon} ` : ""}{mark.label}</span>
+                  {mark.day.excerpt ? <span className="quiet om-calendar-mobile-agenda-meta">{mark.day.excerpt}</span> : null}
+                </span>
+              </button>
+            ))}
+            {selectedDayEvents.length === 0 && !extensionLayers.marksFor(selectedDay).length ? (
               <p className="quiet om-calendar-mobile-agenda-empty">
                 {localizedCopy(locale, "No events scheduled for this day.", "这一天暂无日程。", "この日の予定はありません。")}
               </p>
@@ -326,7 +340,8 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
               ? <><p className="quiet">{t("externalEventsThisMonth", { count: externalCount })}</p><label className="om-calendar-filter"><input type="checkbox" checked={onlyAlbarque} onChange={(event) => setOnlyAlbarque(event.target.checked)} /> {t("showOnlyAlbarque")}</label></>
               : <><p className="quiet">{google.reauthRequired ? t("reconnectCalendar") : t("calendarReady")}</p><Link className="om-button om-button-secondary" href={"/settings/connectors/calendar" as never}>{t("connectCalendar")}</Link></>}
           </div>
-          {selectedGoogleEvent ? <GoogleCalendarEventDetail key={selectedGoogleEvent.id} event={{ ...selectedGoogleEvent, displayColor: selectedMatch?.displayColor ?? selectedGoogleEvent.displayColor }} explanation={selectedMatch?.explanation} onClose={() => setSelectedGoogleEvent(null)} onSaved={() => onGoogleSaved(selectedGoogleEvent.id)} locale={locale} /> : showEditor ? <div className="om-calendar-editor om-calendar-local-editor" key={editorVersion}><button type="button" className="om-button om-button-secondary om-calendar-editor-close" aria-label={t("close")} onClick={() => setShowEditor(false)}><X size={16} aria-hidden="true" /></button>{typeof editor === "function" ? editor(google.eventColors, colorScheme.scheme) : editor}</div> : <p className="om-calendar-editor-hint">{t("editorHint")}</p>}
+          <CalendarLayerToggles layers={extensionLayers.layers} shown={extensionLayers.shown} toggle={extensionLayers.toggle} locale={locale} />
+          {layerPreview && !selectedGoogleEvent && !showEditor ? <CalendarLayerPreview mark={layerPreview} onClose={() => setLayerPreview(null)} locale={locale} /> : selectedGoogleEvent ? <GoogleCalendarEventDetail key={selectedGoogleEvent.id} event={{ ...selectedGoogleEvent, displayColor: selectedMatch?.displayColor ?? selectedGoogleEvent.displayColor }} explanation={selectedMatch?.explanation} onClose={() => setSelectedGoogleEvent(null)} onSaved={() => onGoogleSaved(selectedGoogleEvent.id)} locale={locale} /> : showEditor ? <div className="om-calendar-editor om-calendar-local-editor" key={editorVersion}><button type="button" className="om-button om-button-secondary om-calendar-editor-close" aria-label={t("close")} onClick={() => setShowEditor(false)}><X size={16} aria-hidden="true" /></button>{typeof editor === "function" ? editor(google.eventColors, colorScheme.scheme) : editor}</div> : <p className="om-calendar-editor-hint">{t("editorHint")}</p>}
           <CalendarColorSchemePanel eventColors={google.eventColors} events={displayEvents.map(schemeEvent)} monthLabel={title} onSaved={setColorScheme} />
         </aside>
       </div>

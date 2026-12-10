@@ -4,6 +4,7 @@
  * Shared by the server (tools, API) and the client (forms).
  */
 import type { DateRange, ExtensionCollection, ExtensionField } from "./manifest";
+import { joinMediaIds, MEDIA_ID, MEDIA_LIMIT, parseRichText, RICH_LIMITS, serializeRichText } from "./journal";
 
 export type RecordData = Record<string, string | number | boolean | null>;
 export type RecordCheck = { ok: true; value: RecordData } | { ok: false; problems: string[] };
@@ -39,6 +40,18 @@ function checkField(field: ExtensionField, raw: unknown): { value?: string | num
       return typeof raw === "string" && !Number.isNaN(Date.parse(raw)) && raw.length <= 40 ? { value: new Date(raw).toISOString() } : { problem: `${field.name} must be an ISO date and time` };
     case "enum":
       return typeof raw === "string" && field.options?.includes(raw) ? { value: raw } : { problem: `${field.name} must be one of ${field.options?.join(", ")}` };
+    case "richtext": {
+      const doc = parseRichText(raw);
+      if (!doc) return { problem: `${field.name} must be text or a rich text document` };
+      const stored = serializeRichText(doc);
+      return stored && stored.length > RICH_LIMITS.total ? { problem: `${field.name} is too long` } : { value: stored };
+    }
+    case "media": {
+      const ids = typeof raw === "string" ? raw.split(",").map((id) => id.trim()).filter(Boolean) : null;
+      if (!ids || ids.some((id) => !MEDIA_ID.test(id))) return { problem: `${field.name} must list media ids` };
+      if (ids.length > MEDIA_LIMIT) return { problem: `${field.name} holds at most ${MEDIA_LIMIT} photos` };
+      return { value: joinMediaIds(ids) };
+    }
     case "string":
     case "text": {
       if (typeof raw !== "string" && typeof raw !== "number") return { problem: `${field.name} must be text` };
@@ -83,12 +96,15 @@ function fieldSchema(field: ExtensionField): Record<string, unknown> {
     case "enum": return { ...base, type: "string", enum: field.options };
     case "string":
     case "text": return { ...base, type: "string", maxLength: field.maxLength ?? DEFAULT_MAX[field.type] };
+    case "richtext": return { ...base, type: "string", description: `${description ?? ""} Plain text, one paragraph per line.`.trim() };
+    case "media": return { ...base, type: "string" };
   }
 }
 
 /** JSON Schema of a record, or of the fields listed, for a model tool. */
 export function recordSchema(collection: ExtensionCollection, fields?: string[], options: { partial?: boolean; optional?: string[] } = {}) {
-  const chosen = collection.fields.filter((f) => !fields || fields.includes(f.name));
+  // Media are added only in the composer, so a model never names files.
+  const chosen = collection.fields.filter((f) => (!fields || fields.includes(f.name)) && f.type !== "media");
   return {
     type: "object",
     properties: Object.fromEntries(chosen.map((f) => [f.name, fieldSchema(f)])),

@@ -26,7 +26,9 @@ export async function extensionChatToolset(userId: string, run: { id: string; ti
   const installs = await listInstalls(userId).catch(() => []);
   const ready = installs
     .map((install) => ({ install, manifest: catalogExtension(install.extensionId) }))
-    .filter((entry): entry is { install: typeof entry.install; manifest: ExtensionManifest } => Boolean(entry.manifest) && extensionState(entry.manifest!, entry.install) === "ready");
+    .filter((entry): entry is { install: typeof entry.install; manifest: ExtensionManifest } => Boolean(entry.manifest) && extensionState(entry.manifest!, entry.install) === "ready")
+    // An extension without tools (such as Diary before Alba may read it) is never offered to Alba.
+    .filter(({ manifest }) => manifest.tools.length > 0);
   if (!ready.length) return undefined;
 
   const timeZone = cleanTimeZone(run.timeZone);

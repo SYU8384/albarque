@@ -33,6 +33,10 @@ export function permissionCopy(permission: ExtensionPermission | string, copy: C
       title: copy("Reads only the mail you choose", "只读取你选择的邮件", "選んだメールだけを読み取り"),
       detail: copy("Mail from the senders you pick, read-only. It never sees any other mail, and can't send, move or delete anything.", "只读取你挑选的发件人的邮件，且只读。它看不到其他邮件，也不能发送、移动或删除任何邮件。", "選んだ差出人からのメールだけを読み取り専用で扱います。他のメールは見えず、送信・移動・削除はできません。"),
     };
+    case "media": return {
+      title: copy("Keeps photos and drawings you add", "保存你添加的照片和手绘", "追加した写真や絵を保存"),
+      detail: copy("They are copied into Albarque's data folder on this computer. Nothing is uploaded anywhere.", "它们会复制到这台电脑上的 Albarque 数据文件夹，不会上传到任何地方。", "このパソコンの Albarque データフォルダーにコピーされます。どこにもアップロードされません。"),
+    };
     default: return { title: permission, detail: "" };
   }
 }

@@ -10683,6 +10683,20 @@ h3 {
 }
 
 .om-calendar-filter { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: var(--text-sm); font-weight: 650; }
+/* Extension layers on the month (Diary): a mark in the day's corner, a preview in the side panel. */
+.om-month-layer-marks { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: flex; gap: 4px; z-index: 1; }
+.om-month-layer-mark { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px 1px 1px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel); color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; }
+.om-month-layer-mark:not(:has(img)) { padding: 2px 5px; }
+.om-month-layer-mark img { inline-size: 22px; block-size: 22px; border-radius: 50%; object-fit: cover; }
+.om-month-layer-mark:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+.om-month-day-layer { font-size: 10px; line-height: 1; }
+.om-calendar-layers { display: grid; gap: var(--space-2); }
+.om-calendar-layer-preview { display: grid; gap: var(--space-2); position: relative; }
+.om-calendar-layer-preview p { margin: 0; }
+.om-calendar-layer-preview > .om-calendar-editor-close { position: absolute; inset-block-start: var(--space-3); inset-inline-end: var(--space-3); }
+.om-calendar-layer-preview img { inline-size: 100%; max-block-size: 220px; object-fit: cover; border-radius: var(--radius-sm); }
+.om-calendar-layer-preview .om-button { justify-self: start; }
+.om-calendar-layer-excerpt { white-space: pre-line; color: var(--ink); font-size: var(--text-sm); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
 
 .om-connector-choice-grid {
   display: grid;

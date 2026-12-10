@@ -28,6 +28,13 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const [view, setView] = useState<ResolvedView | null>(null);
   const [failed, setFailed] = useState(false);
   const [period, setPeriod] = useState<7 | 30>(7);
+  const [loads, setLoads] = useState(0);
+  // The day a journal view looks at (its month or year). A link from Calendar names it with ?date=.
+  const [at, setAt] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    const date = new URLSearchParams(window.location.search).get("date");
+    return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+  });
 
   useEffect(() => {
     let active = true;
@@ -49,8 +56,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const load = useCallback(() => {
     if (!viewId || !id || listing?.state !== "ready") return;
     setFailed(false);
-    extensionsApi.view<ResolvedView>(id, viewId, locale, period).then(setView).catch(() => setFailed(true));
-  }, [id, viewId, locale, listing?.state, period]);
+    extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => { setView(next); setLoads((n) => n + 1); }).catch(() => setFailed(true));
+  }, [id, viewId, locale, listing?.state, period, at]);
   useEffect(load, [load]);
 
   if (listing === undefined) return <div className={styles.page}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
@@ -79,9 +86,9 @@ export function ExtensionPage({ slug }: { slug: string }) {
           <p className={styles.muted}>{tierCopy(manifest.tier, copy)} · {text(manifest.summary, locale)}</p>
         </div>
         <div className={styles.headerActions}>
-          <a className="om-button om-button-secondary" href={askAlbaHref("")} onClick={(e) => { e.preventDefault(); go(askAlbaHref(copy(`Open ${manifest.name.en}. `, `打开${text(manifest.name, locale)}。`, `${text(manifest.name, locale)}を開いて。`))); }}>
+          {manifest.permissions.includes("ai") ? <a className="om-button om-button-secondary" href={askAlbaHref("")} onClick={(e) => { e.preventDefault(); go(askAlbaHref(copy(`Open ${manifest.name.en}. `, `打开${text(manifest.name, locale)}。`, `${text(manifest.name, locale)}を開いて。`))); }}>
             <MessageCircle size={14} aria-hidden="true" />{copy("Ask Alba", "问 Alba", "Alba に聞く")}
-          </a>
+          </a> : null}
           <button type="button" className="om-button om-button-quiet" onClick={() => go("/extensions?tab=installed")} title={copy("Manage extensions", "管理扩展", "拡張機能を管理")}>
             <Settings2 size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Manage", "管理", "管理")}</span>
           </button>
@@ -122,7 +129,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
             </div>
           ) : null}
           {failed ? <p className={styles.error}>{copy("This view could not load. Try again in a moment.", "视图加载失败，请稍后再试。", "表示を読み込めませんでした。しばらくしてからもう一度お試しください。")}</p> : null}
-          {view && view.view === viewId ? <div className={styles.blocks}><Blocks blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load }} /></div>
+          {view && view.view === viewId ? <div className={styles.blocks}><Blocks key={loads} blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load, setAt }} /></div>
             : !failed ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p> : null}
         </>
       )}

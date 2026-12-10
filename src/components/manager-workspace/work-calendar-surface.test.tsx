@@ -189,7 +189,8 @@ describe("WorkCalendarSurface", () => {
 
   it("keeps the newest month when an earlier Google Calendar response resolves late", async () => {
     const requests: Array<{ resolve: (response: Response) => void }> = [];
-    vi.stubGlobal("fetch", vi.fn((url) => String(url) === "/api/calendar/color-scheme/v2" ? Promise.resolve(new Response(JSON.stringify({ scheme: calendarSchemePreset("simple"), version: null, legacyVersion: null, source: "default" }))) : new Promise<Response>((resolve) => {
+    vi.stubGlobal("fetch", vi.fn((url) => String(url) === "/api/calendar/color-scheme/v2" ? Promise.resolve(new Response(JSON.stringify({ scheme: calendarSchemePreset("simple"), version: null, legacyVersion: null, source: "default" })))
+      : String(url).startsWith("/api/extensions/calendar-layers") ? Promise.resolve(new Response(JSON.stringify({ layers: [] }))) : new Promise<Response>((resolve) => {
       requests.push({ resolve });
     })));
 
@@ -273,6 +274,28 @@ describe("WorkCalendarSurface", () => {
     expect(segments[1]).toHaveStyle({ gridColumn: "1 / 4" });
     fireEvent.click(segments[1]!);
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: "hokkaido" }));
+    vi.useRealTimers();
+  });
+
+  it("shows the Diary layer only once it is turned on, and previews a day", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 7, 11, 12));
+    window.localStorage.removeItem("albarque.calendar.layers");
+    const layer = {
+      extensionId: "org.albarque.diary", slug: "diary", label: { en: "Diary" }, icons: { great: "😄" },
+      days: [{ date: "2026-08-11", mark: "great", media: null, excerpt: "Dinner with Ken", count: 1 }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(String(url).startsWith("/api/extensions/calendar-layers") ? { layers: [layer] } : { connected: false, events: [] }))));
+
+    renderCalendar(<WorkCalendarSurface items={[]} editor={<div>Event editor</div>} onEdit={() => undefined} />);
+
+    const toggle = await screen.findByRole("checkbox", { name: "Diary" });
+    expect(screen.queryByRole("button", { name: "Diary entry" })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole("button", { name: "Diary entry" }));
+    expect(screen.getByText("Dinner with Ken")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open in Diary" })).toHaveAttribute("href", expect.stringContaining("/extensions/diary?view=month&date=2026-08-11"));
+    expect(JSON.parse(window.localStorage.getItem("albarque.calendar.layers") ?? "[]")).toEqual(["org.albarque.diary"]);
     vi.useRealTimers();
   });
 

@@ -99,6 +99,8 @@ function PermissionIcons({ manifest, copy }: { manifest: ExtensionManifest; copy
     ...((manifest.permissions as string[]).includes("mail.match") ? [copy("Chosen mail", "所选邮件", "選んだメール")] : []),
     ...(manifest.dataTags?.includes("health") ? [copy("Health data", "健康数据", "健康データ")] : []),
     ...(manifest.dataTags?.includes("money") ? [copy("Money data", "财务数据", "お金のデータ")] : []),
+    ...(manifest.dataTags?.includes("personal") ? [copy("Private writing", "私人记录", "個人的な記録")] : []),
+    ...(!manifest.permissions.includes("ai") ? [copy("Alba can't read it", "Alba 无法读取", "Alba は読めません")] : []),
   ];
   return tags.length ? <ul className={styles.tags}>{tags.map((t) => <li key={t}>{t}</li>)}</ul> : null;
 }
@@ -145,7 +147,8 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
       setError(copy("It could not be installed. Try again in a moment.", "安装失败，请稍后再试。", "インストールできませんでした。しばらくしてからもう一度お試しください。"));
     } finally { setBusy(false); }
   };
-  const sensitive = Boolean(manifest.dataTags?.length);
+  // Only an extension Alba can use sends anything to the AI provider.
+  const sensitive = Boolean(manifest.dataTags?.length) && manifest.permissions.includes("ai");
   return (
     <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="extension-detail-title">

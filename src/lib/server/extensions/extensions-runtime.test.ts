@@ -6,6 +6,7 @@ import type { RecordData } from "@/lib/extensions/records";
 import { addDays } from "@/lib/extensions/records";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
+import { diaryExtension } from "@/lib/extensions/bundled/diary";
 import { compute, resolveView, type ExtensionContext } from "./runtime";
 import { findDuplicate, pdfText, mailJsonSchema, mailPrompt, matchText, parseMailRecords, redactNumbers, splitStatementFile } from "./mail-matcher";
 import type { StoredRecord } from "./store";
@@ -199,5 +200,49 @@ describe("PDF statements", () => {
     expect(await pdfText(bytes())).toBe("locked");
     expect(await pdfText(bytes(), "wrong")).toBe("locked");
     expect(await pdfText(bytes(), "19900101")).toContain("CAFE NERO 12.50");
+  });
+});
+
+describe("journal views", () => {
+  const body = (words: string) => JSON.stringify({ v: 1, blocks: [{ t: "p", text: words }] });
+  const PHOTO = "m_0123456789abcdef01234567.jpg";
+  const entries: RecordData[] = [
+    { date: "2026-12-09", author: "you", mood: "great", body: body("Dinner with Ken"), photos: PHOTO },
+    { date: "2026-12-09", author: "you", mood: "okay", body: body("Later the same day") },
+    { date: "2026-12-02", author: "you", mood: "low" },
+    { date: "2025-12-09", author: "you", mood: "good", body: body("A year ago") },
+    { date: "2024-12-09", author: "you", body: body("Two years ago") },
+    { date: "2026-11-30", author: "you", body: body("Last month") },
+  ];
+
+  it("fills a month with each day's mark, first photo and count", async () => {
+    const view = await resolveView({ ...context(diaryExtension, { entries }), at: "2026-12-15" }, "month", "en");
+    const month = view.blocks[0] as Extract<typeof view.blocks[number], { type: "month" }>;
+    expect(month.month).toBe("2026-12");
+    expect(month.days.map((d) => d.date)).toEqual(["2026-12-02", "2026-12-09"]);
+    expect(month.days[1]).toMatchObject({ count: 2, media: PHOTO, excerpt: "Dinner with Ken" });
+  });
+
+  it("shows this day in earlier years only", async () => {
+    const view = await resolveView(context(diaryExtension, { entries }), "today", "en");
+    const memories = view.blocks.find((b) => b.type === "onthisday") as Extract<typeof view.blocks[number], { type: "onthisday" }>;
+    expect(memories.entries.map((e) => e.date)).toEqual(["2025-12-09", "2024-12-09"]);
+    const composer = view.blocks.find((b) => b.type === "composer") as Extract<typeof view.blocks[number], { type: "composer" }>;
+    expect(composer.entries).toHaveLength(2);
+    expect(composer.entries[0].data).toBeDefined();
+  });
+
+  it("colours a year by the newest mark of each day", async () => {
+    const view = await resolveView(context(diaryExtension, { entries }), "year", "en");
+    const pixels = view.blocks[0] as Extract<typeof view.blocks[number], { type: "pixels" }>;
+    expect(pixels.year).toBe("2026");
+    expect(pixels.days.find((d) => d.date === "2026-12-09")?.mark).toBe("great");
+  });
+
+  it("lists every entry for the timeline, with excerpts instead of whole pages", async () => {
+    const view = await resolveView(context(diaryExtension, { entries }), "timeline", "en");
+    const timeline = view.blocks[0] as Extract<typeof view.blocks[number], { type: "timeline" }>;
+    expect(timeline.entries).toHaveLength(6);
+    expect(timeline.entries[0].data).toBeUndefined();
   });
 });

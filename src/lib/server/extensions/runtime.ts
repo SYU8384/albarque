@@ -5,11 +5,12 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type ViewBlock } from "@/lib/extensions/manifest";
+import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type JournalFields, type ViewBlock } from "@/lib/extensions/manifest";
+import { mediaIds, monthDay, richTextPlain } from "@/lib/extensions/journal";
 import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
-import { ExtensionError, ExtensionRecords, getInstall, type ExtensionInstall, type StoredRecord } from "./store";
+import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -19,6 +20,8 @@ export type ExtensionContext = {
   timeZone: string;
   /** The report period a view asked for; tools default to 7 days. */
   period?: Period;
+  /** The day a journal view is looking at (its month or year); today when not given. */
+  at?: string;
 };
 
 export type ExtensionState = "ready" | "disabled" | "needs_consent";
@@ -202,6 +205,12 @@ function dateArgs(raw: Record<string, unknown>, context: ExtensionContext, fallb
 export async function runExtensionTool(context: ExtensionContext, tool: ExtensionTool, rawArgs: unknown, callKey: string, source?: Record<string, unknown>): Promise<unknown> {
   const args = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
   const view = (record: StoredRecord) => ({ id: record.id, ...record.data });
+  if (tool.kind === "insert" || tool.kind === "update") {
+    // Only the composer adds photos; a model never names files.
+    const media = context.records.collection(tool.collection).fields.filter((f) => f.type === "media").map((f) => f.name);
+    const target = tool.kind === "update" && args.changes && typeof args.changes === "object" ? args.changes as Record<string, unknown> : args;
+    for (const name of media) delete target[name];
+  }
   switch (tool.kind) {
     case "insert": {
       const collection = context.records.collection(tool.collection);
@@ -282,9 +291,57 @@ export type ResolvedBlock =
   | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null }[]; empty?: string }
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
-  | { type: "import"; label: string };
+  | { type: "import"; label: string }
+  | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[] }
+  | { type: "month"; label: string; collection: string; fields: JournalFields; month: string; days: JournalDay[] }
+  | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
+  | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
+  | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string };
+
+/** One record of a journal collection, as the journal blocks show it. `data` is there only when the block edits it. */
+export type JournalEntry = { id: string; date: string; excerpt: string; mark: string | null; media: string[]; template: string | null; layout: string | null; data?: RecordData };
+/** A day of a journal collection: its newest mark, first photo, a short excerpt and how many records. */
+export type JournalDay = { date: string; mark: string | null; media: string | null; excerpt: string; count: number };
 
 export type ViewMissingInputs = { tool: string; fields: string[] };
+
+const EXCERPT = 280;
+
+function journalEntry(context: ExtensionContext, collection: string, fields: JournalFields, record: StoredRecord, full = false): JournalEntry {
+  const pick = (name?: string) => (name && typeof record.data[name] === "string" ? record.data[name] as string : null);
+  return {
+    id: record.id, date: dayOf(context, collection, record), excerpt: richTextPlain(record.data[fields.text], EXCERPT),
+    mark: pick(fields.mark), media: fields.media ? mediaIds(record.data[fields.media]) : [], template: pick(fields.template), layout: pick(fields.layout),
+    ...(full ? { data: record.data } : {}),
+  };
+}
+
+/** Records grouped by day (records arrive newest first, so the first one seen is the newest). */
+export function journalDays(context: ExtensionContext, collection: string, fields: JournalFields, records: StoredRecord[]): JournalDay[] {
+  const days = new Map<string, JournalDay>();
+  for (const record of records) {
+    const entry = journalEntry(context, collection, fields, record);
+    const day = days.get(entry.date) ?? { date: entry.date, mark: null, media: null, excerpt: "", count: 0 };
+    day.count++;
+    day.mark ??= entry.mark;
+    day.media ??= entry.media[0] ?? null;
+    if (!day.excerpt && entry.excerpt) day.excerpt = entry.excerpt;
+    days.set(entry.date, day);
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const monthEnd = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
+/** A calendar layer's days between two dates, for Albarque's Calendar. */
+export async function calendarLayerDays(context: ExtensionContext, from: string, to: string) {
+  const layer = context.manifest.calendarLayer;
+  if (!layer) return [];
+  return journalDays(context, layer.collection, layer.fields, await context.records.list(layer.collection, { from, to }));
+}
 
 /** Fill a view's blocks with values from the extension's own records. */
 export async function resolveView(context: ExtensionContext, viewId: string, locale: string) {
@@ -425,6 +482,35 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           locked: (state.locked ?? []).filter((l) => l.messages.length).map((l) => ({ sender: l.sender, count: l.messages.length })), passwords: Object.keys(state.pdfPasswords ?? {}) };
       }
       case "import": return { type: "import", label: text(block.label) };
+      case "composer": {
+        const records = await context.records.list(block.collection, { from: context.today, to: context.today });
+        return { type: "composer", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today,
+          entries: records.map((r) => journalEntry(context, block.collection, block.fields, r, true)) };
+      }
+      case "month": {
+        const month = (context.at ?? context.today).slice(0, 7);
+        const records = await context.records.list(block.collection, { from: `${month}-01`, to: monthEnd(month) });
+        return { type: "month", label: text(block.label), collection: block.collection, fields: block.fields, month, days: journalDays(context, block.collection, block.fields, records) };
+      }
+      case "pixels": {
+        const year = (context.at ?? context.today).slice(0, 4);
+        const records = await context.records.list(block.collection, { from: `${year}-01-01`, to: `${year}-12-31` });
+        return { type: "pixels", label: text(block.label), collection: block.collection, fields: block.fields, year, days: journalDays(context, block.collection, block.fields, records) };
+      }
+      case "timeline": {
+        const records = await context.records.list(block.collection, { to: context.today });
+        return { type: "timeline", label: text(block.label), collection: block.collection, fields: block.fields,
+          entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), truncated: records.length >= RECORD_READ_LIMIT };
+      }
+      case "onthisday": {
+        const day = monthDay(context.today);
+        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter((r) => {
+          const date = dayOf(context, block.collection, r);
+          return monthDay(date) === day && date.slice(0, 4) < context.today.slice(0, 4);
+        });
+        return { type: "onthisday", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today,
+          entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), empty: block.empty ? text(block.empty) : undefined };
+      }
       case "prompts": return { type: "prompts", label: block.label ? text(block.label) : undefined, items: block.items.map((i) => ({ label: text(i.label), ask: text(i.ask) })) };
     }
   };
