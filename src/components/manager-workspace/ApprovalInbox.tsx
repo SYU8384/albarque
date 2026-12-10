@@ -13,6 +13,7 @@ import { ContactProposalFields, ContactReconciliationLabel } from "./ContactProp
 import { contactChangeForDisplay, contactProposalPresentation } from "@/lib/contact-reconciliation";
 import {ContactName} from "@/components/relationships/ContactName";
 import { useLocale, useTranslations } from "next-intl";
+import { localizedCopy } from "@/lib/preferences";
 import { useQueuedDraftSend } from "@/components/email/use-queued-draft-send";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useClientPathname, useClientSearchParams } from "@/lib/client-navigation";
@@ -45,15 +46,15 @@ import {
 } from "@/lib/approval-inbox";
 
 type Detail = ApprovalDetail;
-const types = [
-  ["", "All types"],
-  ["email_reply", "Replies"],
-  ["create_calendar_item", "New calendar events"],
-  ["update_calendar_item", "Calendar updates"],
-  ["create_plan", "Projects"],
-  ["create_contact", "People"],
-  ["create_note", "Notes"],
-  ["knowledge", "Knowledge"],
+const types: Array<[id: string, en: string, zh: string, ja: string]> = [
+  ["", "All types", "所有类型", "すべての種類"],
+  ["email_reply", "Replies", "回复", "返信"],
+  ["create_calendar_item", "New calendar events", "新日历活动", "新しい予定"],
+  ["update_calendar_item", "Calendar updates", "日历更新", "予定の更新"],
+  ["create_plan", "Projects", "项目", "プロジェクト"],
+  ["create_contact", "People", "联系人", "連絡先"],
+  ["create_note", "Notes", "笔记", "メモ"],
+  ["knowledge", "Knowledge", "知识", "ナレッジ"],
 ];
 export function ApprovalInbox({ destination, reviewOnly = false, initialView = "suggested", followLinks = true, onCountChange, panelOpen, proposalId, onDismiss }: {
   proposalId?: string;
@@ -73,6 +74,11 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
   const { proposals } = useProductTransport();
   const locale = useLocale();
   const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
+  const urgencyLabel = (urgency: string) => urgency === "Overdue" ? lc("Overdue", "已逾期", "期限切れ")
+    : urgency === "Due soon" ? lc("Due soon", "即将到期", "期限間近")
+    : urgency === "High priority" ? lc("High priority", "高优先级", "優先度: 高")
+    : urgency;
+  const lc = useCallback((en: string, zhText: string, jaText: string) => localizedCopy(locale, en, zhText, jaText), [locale]);
   const pathname = useClientPathname(usePathname());
   const params = useClientSearchParams(useSearchParams());
   const labels = {suggested: (locale === "ja" ? "提案" : zh ? "建议" : "Suggested"), later: (locale === "ja" ? "後で" : zh ? "稍后" : "Later"), history: (locale === "ja" ? "履歴" : zh ? "历史" : "History")};
@@ -186,7 +192,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
       const params = new URLSearchParams({ view, search, type, cursor, destination });
       const next = await approvalsApi.listApprovals({ view, search, type, cursor, destination });
       if (sequence.current !== seq) return;
-      if (!next.counts || !Array.isArray(next.items)) throw new Error("Could not load suggestions. Please retry.");
+      if (!next.counts || !Array.isArray(next.items)) throw new Error(lc("Could not load suggestions. Please retry.", "无法加载建议，请重试。", "提案を読み込めませんでした。もう一度お試しください。"));
       if (Number(cursor) > 0 && Number(cursor) >= next.total) {
         setCursor(String(Math.max(0, Math.floor((next.total - 1) / 30) * 30)));
         return;
@@ -206,7 +212,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     } finally {
       if (sequence.current === seq) setLoading(false);
     }
-  }, [view, search, type, cursor, manager.userId, destination, reviewOnly, proposalId, approvalsApi]);
+  }, [view, search, type, cursor, manager.userId, destination, reviewOnly, proposalId, approvalsApi, lc]);
   useEffect(() => {
     if (reviewOnly || proposalId) return;
     const cached = readClientResource<{ query: string; data: ApprovalList }>(
@@ -271,12 +277,12 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     setError("");
     void approvalsApi.getApprovalDetail("proposal", proposalId).then(next => {
       if (!live || detailSequence.current !== seq) return;
-      if (!next.item || !next.proposal) throw new Error("Could not load this proposal. Please retry.");
+      if (!next.item || !next.proposal) throw new Error(lc("Could not load this proposal. Please retry.", "无法加载这条提案，请重试。", "この提案を読み込めませんでした。もう一度お試しください。"));
       setOpened(next.item);
       setDetail(next);
     }).catch(error => { if (live) setError(error.message); });
     return () => { live = false; };
-  }, [proposalId, manager.userId, approvalsApi]);
+  }, [proposalId, manager.userId, approvalsApi, lc]);
   async function refreshProposal(id = detail?.proposal?.id) {
     if (!id || !opened || proposalActionInFlight.current) return;
     proposalActionInFlight.current = true;
@@ -286,7 +292,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     try {
       const next = await approvalsApi.getApprovalDetail("proposal", id);
       if (detailSequence.current !== seq) return;
-      if (!next.item || !next.proposal) throw new Error("Could not load this proposal. Please retry.");
+      if (!next.item || !next.proposal) throw new Error(lc("Could not load this proposal. Please retry.", "无法加载这条提案，请重试。", "この提案を読み込めませんでした。もう一度お試しください。"));
       setDetail({...next, proposal: proposalId ? next.proposal : projectReviewPacket(next.proposal, destination)});
       setOpened({...next.item, view: opened.view});
     } catch (error) {
@@ -372,7 +378,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     if (!items.length) return;
     const until = snoozeChoiceTime(snooze, customTime);
     if (action === "snooze" && !until) {
-      setError("Choose a future time.");
+      setError(lc("Choose a future time.", "请选择一个将来的时间。", "未来の日時を選んでください。"));
       return;
     }
     setBusy(true);
@@ -393,7 +399,11 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
         (o) => !["dismissed", "snoozed"].includes(o.outcome),
       ).length;
       setNotice(
-        `${result.outcomes.length - changed} ${action === "dismiss" ? "dismissed" : "moved to Later"}.${changed ? ` ${changed} could not be changed; refresh and review them again.` : ""}`,
+        action === "dismiss"
+          ? lc(`${result.outcomes.length - changed} dismissed.`, `已忽略 ${result.outcomes.length - changed} 条。`, `${result.outcomes.length - changed} 件を非表示にしました。`)
+            + (changed ? lc(` ${changed} could not be changed; refresh and review them again.`, `${changed} 条无法更改，请刷新后重新查看。`, `${changed} 件は変更できませんでした。更新してもう一度確認してください。`) : "")
+          : lc(`${result.outcomes.length - changed} moved to Later.`, `已将 ${result.outcomes.length - changed} 条移到稍后。`, `${result.outcomes.length - changed} 件を後でに移動しました。`)
+            + (changed ? lc(` ${changed} could not be changed; refresh and review them again.`, `${changed} 条无法更改，请刷新后重新查看。`, `${changed} 件は変更できませんでした。更新してもう一度確認してください。`) : ""),
       );
         close();
       await load();
@@ -457,12 +467,12 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
       );
       setNotice(
         result.calendarSync?.some((s) => s.status === "failed")
-          ? "Approved in Albarque; calendar sync needs attention."
+          ? lc("Approved in Albarque; calendar sync needs attention.", "已在 Albarque 中批准；日历同步需要处理。", "Albarque で承認しました。カレンダーの同期を確認してください。")
           : action === "approve_selected"
-            ? "Approved."
+            ? lc("Approved.", "已批准。", "承認しました。")
             : action === "suppress_similar"
               ? ((ja ? "無視しました。変更のない同じ情報源からの重複は表示されません。" : zh ? "已忽略。将阻止同一未变更来源的重复建议。" : "Dismissed. Repeats from the same unchanged source will be prevented."))
-              : "Request updated.",
+              : lc("Request updated.", "请求已更新。", "リクエストを更新しました。"),
       );
       if (action === "suppress_similar") {
         // The save is complete: retire the row now and reconcile once in the background.
@@ -491,7 +501,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
   async function reviseProposal(text: string) {
     if (!detail?.proposal || !opened) return;
     const full = await approvalsApi.getApprovalDetail("proposal",opened.id);
-    if(full.proposal && (full.proposal.mutations.length !== detail.proposal.mutations.length || (full.proposal.knowledgeSuggestions?.length??0)!==(detail.proposal.knowledgeSuggestions?.length??0))) {setError("Review related suggestions separately before revising this proposal.");return;}
+    if(full.proposal && (full.proposal.mutations.length !== detail.proposal.mutations.length || (full.proposal.knowledgeSuggestions?.length??0)!==(detail.proposal.knowledgeSuggestions?.length??0))) {setError(lc("Review related suggestions separately before revising this proposal.", "修改这条提案前，请先分别审核相关建议。", "この提案を修正する前に、関連する提案を個別に確認してください。"));return;}
     setBusy(true);
     setError("");
     try {
@@ -521,13 +531,13 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           if (result.workspace)
             manager.updateWorkspaceState(() => result.workspace!);
           setNotice(
-            "Proposal revised. Review the updated decision before approving.",
+            lc("Proposal revised. Review the updated decision before approving.", "提案已修改。请先查看更新后的内容再批准。", "提案を修正しました。承認する前に更新内容を確認してください。"),
           );
           await load();
           return;
         }
         throw new Error(
-          "No replacement proposal was created. The original remains pending.",
+          lc("No replacement proposal was created. The original remains pending.", "没有生成替代提案，原提案仍待处理。", "代わりの提案は作成されませんでした。元の提案は保留のままです。"),
         );
       }
       await approvalsApi.actOnProposal(opened.id, {
@@ -558,13 +568,13 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
         // approval stays pending and reappears here when the list reloads.
         const result = await queuedSend.send(opened.id, APPROVALS_REQUEST_FAILED, draftBody, () => void load());
         close();
-        setNotice(result.queued ? "" : "Reply sent.");
+        setNotice(result.queued ? "" : lc("Reply sent.", "回复已发送。", "返信を送信しました。"));
         await load();
         return;
       }
       await mailDrafts.regenerateEmailDraft(opened.id, draftBody, APPROVALS_REQUEST_FAILED);
       await open(opened);
-      setNotice("Draft revised. Review it before sending.");
+      setNotice(lc("Draft revised. Review it before sending.", "草稿已修改。发送前请先检查。", "下書きを修正しました。送信する前に確認してください。"));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -639,16 +649,16 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
               setCursor("0");
             }}
           >
-            {types.filter(([id]) => !id || (destination === "inbox" ? id === "email_reply" : destination === "relationships" ? id.includes("contact") : destination === "work" ? /task|plan|calendar/.test(id) : /note|knowledge/.test(id))).map(([id, label]) => (
+            {types.filter(([id]) => !id || (destination === "inbox" ? id === "email_reply" : destination === "relationships" ? id.includes("contact") : destination === "work" ? /task|plan|calendar/.test(id) : /note|knowledge/.test(id))).map(([id, en, zhLabel, jaLabel]) => (
               <option key={id} value={id}>
-                {label}
+                {lc(en, zhLabel, jaLabel)}
               </option>
             ))}
           </select>
         </div></details>
         {error && (
           <p role="alert" className="approval-error">
-            {error} <button onClick={() => {void proposals.suggestionGroups.reconcile().then(()=>load()).catch(e=>setError((e as Error).message));}}>Retry</button>
+            {error} <button onClick={() => {void proposals.suggestionGroups.reconcile().then(()=>load()).catch(e=>setError((e as Error).message));}}>{lc("Retry", "重试", "再試行")}</button>
           </p>
         )}
         {notice && <p role="status">{notice}</p>}
@@ -676,7 +686,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           >
             {items.length > 1 && (
               <div className="approval-group-label">
-                {items[0].source_label} · {items.length} related decisions
+                {items[0].source_label} · {lc(`${items.length} related decisions`, `${items.length} 个相关决定`, `関連する判断 ${items.length} 件`)}
               </div>
             )}
             {items.map((item) => {
@@ -707,7 +717,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                       <span className="approval-row-kind">{ja ? "提案" : zh ? "建议" : item.item_type.replaceAll("_", " ")}</span>
                     )}
                     {item.duplicate_group?<span className="quiet">{ja?"本人確認が必要 · ":zh?"需要确认身份 · ":"Identity review · "}{item.duplicate_group.members.length+(item.duplicate_group.savedRecords?.length??0)}</span>:null}
-                    <strong>{name ? <ContactName contact={name} locale={ja?"ja":zh?"zh-CN":"en"}/> : item.title || "Untitled decision"}</strong>
+                    <strong>{name ? <ContactName contact={name} locale={ja?"ja":zh?"zh-CN":"en"}/> : item.title || lc("Untitled decision", "未命名的决定", "無題の判断")}</strong>
                     {isContact && candidate ? <>
                       {reconciliation?.classification === "clarification" && !saved && reconciliation.candidateContactIds.length === 1 ? (
                         <p>{(ja ? "一致の可能性" : zh ? "可能匹配" : "Possible match")} · {manager.workspace.contacts?.find(contact => contact.id === reconciliation.candidateContactIds[0])?.label ?? reconciliation.targetContactLabel}</p>
@@ -719,7 +729,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     <span className="quiet">
                       {item.source_label}
                       {item.snoozed_until && view === "later"
-                        ? ` · Returns ${new Date(item.snoozed_until).toLocaleString()}`
+                        ? lc(` · Returns ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)}`, ` · ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)} 回来`, ` · ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)} に戻ります`)
                         : ""}
                       {view === "history"
                         ? ` · ${item.status} · ${item.dismissal_reason ?? ""}`
@@ -730,7 +740,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     {sending ? <span role="status">{tSend("cardSending")}</span> : null}
                     {approvalUrgency(item) && view !== "history" && (
                       <span className="approval-urgency">
-                        {approvalUrgency(item)}
+                        {urgencyLabel(approvalUrgency(item))}
                       </span>
                     )}
                     {item.due_at && (
@@ -744,12 +754,15 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
             })}
           </section>
         ))}
-        {view === "suggested" && !search && !type && data && data.total > 3 ? <button className="om-button om-button-quiet" onClick={()=>{setExpanded(!expanded);if(expanded)setCursor("0");}}>{expanded?((locale === "ja" ? "折りたたむ" : zh?"收起":"Show less")):(zh?`查看全部 ${data.total} 条建议`:`View all ${data.total} suggestions`)}</button>:null}
+        {view === "suggested" && !search && !type && data && data.total > 3 ? <button className="om-button om-button-quiet" onClick={()=>{setExpanded(!expanded);if(expanded)setCursor("0");}}>{expanded?((locale === "ja" ? "折りたたむ" : zh?"收起":"Show less")):lc(`View all ${data.total} suggestions`, `查看全部 ${data.total} 条建议`, `${data.total} 件の提案をすべて表示`)}</button>:null}
         {data && data.total > 30 && !preview && (
           <div className="approval-pagination">
             <span>
-              {Number(cursor) + 1}–{Number(cursor) + data.items.length} of{" "}
-              {data.total}
+              {lc(
+                `${Number(cursor) + 1}–${Number(cursor) + data.items.length} of ${data.total}`,
+                `第 ${Number(cursor) + 1}–${Number(cursor) + data.items.length} 条，共 ${data.total} 条`,
+                `${data.total} 件中 ${Number(cursor) + 1}–${Number(cursor) + data.items.length} 件`,
+              )}
             </span>
             <button
               disabled={cursor === "0" || loading}
@@ -757,13 +770,13 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                 setCursor(String(Math.max(0, Number(cursor) - 30)))
               }
             >
-              Previous
+              {lc("Previous", "上一页", "前へ")}
             </button>
             <button
               disabled={!data.nextCursor || loading}
               onClick={() => setCursor(data.nextCursor ?? "0")}
             >
-              Next
+              {lc("Next", "下一页", "次へ")}
             </button>
           </div>
         )}
@@ -824,11 +837,11 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           {!detail ? (
             error && embedded
               ? <button type="button" className="om-button om-button-secondary" onClick={() => void open(opened)}>{(locale === "ja" ? "再試行" : zh ? "重试" : "Retry")}</button>
-              : <p role="status">{embedded ? ((locale === "ja" ? "レビューを読み込み中…" : zh ? "正在加载审核…" : "Loading review…")) : "Loading full details…"}</p>
+              : <p role="status">{embedded ? ((locale === "ja" ? "レビューを読み込み中…" : zh ? "正在加载审核…" : "Loading review…")) : lc("Loading full details…", "正在加载完整详情…", "詳細を読み込み中…")}</p>
           ) : detail.draft ? (
             <>
               <p>
-                <strong>To:</strong> {detail.draft.to_email}
+                <strong>{lc("To:", "收件人：", "宛先:")}</strong> {detail.draft.to_email}
               </p>
               {!!detail.draft.cc_emails?.length && (
                 <p>CC: {detail.draft.cc_emails.join(", ")}</p>
@@ -838,25 +851,24 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
               )}
               {detail.draft.stale_reason && (
                 <p role="alert">
-                  The source changed. Revise this draft before sending.
+                  {lc("The source changed. Revise this draft before sending.", "原邮件已变化。发送前请修改这份草稿。", "元のメールが変わりました。送信する前に下書きを修正してください。")}
                 </p>
               )}
               {replyHasPlaceholder && (
                 <p role="alert">
-                  Add the recipient’s name before sending. You can revise the
-                  draft or edit it in Inbox.
+                  {lc("Add the recipient’s name before sending. You can revise the draft or edit it in Inbox.", "发送前请添加收件人的名字。你可以修改草稿，或在收件箱中编辑。", "送信する前に宛先の名前を追加してください。下書きを修正するか、受信トレイで編集できます。")}
                 </p>
               )}
               <pre className="approval-reply-body">
                 {detail.draft.suggested_reply}
               </pre>
               <button type="button" onClick={() => openSourceEmail(detail.draft!.message_id)}>
-                Open source email and version history
+                {lc("Open source email and version history", "打开原邮件和版本历史", "元のメールと版の履歴を開く")}
               </button>
               {active && (
                 <>
                   <label>
-                    Changes for the draft
+                    {lc("Changes for the draft", "草稿的修改要求", "下書きへの修正内容")}
                     <textarea
                       value={feedback}
                       onChange={(e) => setFeedback(e.target.value)}
@@ -867,13 +879,13 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                       disabled={busy || !feedback.trim()}
                       onClick={() => void emailAction("regenerate")}
                     >
-                      Revise
+                      {lc("Revise", "修改", "修正")}
                     </button>
                     <button
                       disabled={busy}
                       onClick={() => void batch("dismiss", [opened])}
                     >
-                      Dismiss
+                      {lc("Dismiss", "忽略", "非表示にする")}
                     </button>
                     <button
                       className="om-button om-button-primary"
@@ -884,7 +896,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                       }
                       onClick={() => void emailAction("send")}
                     >
-                      Approve &amp; send
+                      {lc("Approve & send", "批准并发送", "承認して送信")}
                     </button>
                   </div>
                   {snoozeControls}
@@ -892,7 +904,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     disabled={busy}
                     onClick={() => void batch("snooze", [opened])}
                   >
-                    Later
+                    {lc("Later", "稍后", "後で")}
                   </button>
                 </>
               )}
@@ -972,6 +984,7 @@ function ApprovalDetailDialog({
   embedded?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const locale = useLocale();
   useEffect(() => {
     if (embedded) return;
     const previous = document.activeElement as HTMLElement;
@@ -997,7 +1010,7 @@ function ApprovalDetailDialog({
     >
       <header>
         <h2>{title}</h2>
-        <button aria-label="Close details" onClick={onClose}>
+        <button aria-label={localizedCopy(locale, "Close details", "关闭详情", "詳細を閉じる")} onClick={onClose}>
           <X size={20} />
         </button>
       </header>

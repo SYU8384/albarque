@@ -1,7 +1,8 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { localizedCopy } from "@/lib/preferences";
 import { AlarmClock, AlarmClockOff, ArrowDownUp, Bell, BellOff, Flag, MoreHorizontal, Pin, Tag } from "lucide-react";
 import type { BulkEmailMessageAction, MailStatus } from "@/lib/types";
 import type { InboxBulkSelection } from "./inbox-types";
@@ -70,6 +71,8 @@ export function InboxBulkActionBar({
   onMoveToFolder?: () => void;
 }) {
   const tFilters = useTranslations("inboxFilters");
+  const locale = useLocale();
+  const lc = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
   const target = contextActionsTarget ?? actionsTarget;
   const selected = selectedCount > 0;
   const tInbox = useTranslations("inbox");
@@ -118,7 +121,7 @@ export function InboxBulkActionBar({
   ) : null;
   const busyLabel =
     busyAction === "mark_read" || busyAction === "mark_unread"
-      ? `Marking ${selectedCount}...`
+      ? lc(`Marking ${selectedCount}...`, `正在标记 ${selectedCount} 封…`, `${selectedCount} 件をマーク中…`)
       : null;
 
   const pinItems = selectionMode === "ids" &&
@@ -126,7 +129,7 @@ export function InboxBulkActionBar({
     mailStatusFilter.every((workflow) => pinEligibleInboxViews.has(workflow))
     ? (["pin", "unpin"] as const).map((action) => ({
         key: action,
-        label: action === "pin" ? "Pin" : "Unpin",
+        label: action === "pin" ? lc("Pin", "置顶", "ピン留め") : lc("Unpin", "取消置顶", "ピン留めを外す"),
         className: "om-button om-button-secondary om-email-card-action",
         onSelect: () => onAction(action),
       }))
@@ -164,17 +167,17 @@ export function InboxBulkActionBar({
             className="om-bulk-menu"
               viewportAnchor={target ? "start" : undefined}
             disabled={Boolean(busyAction)}
-            label="Mark"
+            label={lc("Mark", "标记", "マーク")}
             items={[
               {
                 key: "mark_read",
-                label: "Read",
+                label: lc("Read", "已读", "既読"),
                 className: "om-button om-button-secondary om-email-card-action",
                 onSelect: () => onAction("mark_read"),
               },
               {
                 key: "mark_unread",
-                label: "Unread",
+                label: lc("Unread", "未读", "未読"),
                 className: "om-button om-button-secondary om-email-card-action",
                 onSelect: () => onAction("mark_unread"),
               },
@@ -182,14 +185,14 @@ export function InboxBulkActionBar({
                 ? [
                     {
                       key: "flag",
-                      label: "Flag",
+                      label: lc("Flag", "加旗标", "フラグを付ける"),
                       className:
                         "om-button om-button-secondary om-email-card-action",
                       onSelect: () => onAction("flag" as const),
                     },
                     {
                       key: "unflag",
-                      label: "Unflag",
+                      label: lc("Unflag", "取消旗标", "フラグを外す"),
                       className:
                         "om-button om-button-secondary om-email-card-action",
                       onSelect: () => onAction("unflag" as const),
@@ -201,8 +204,8 @@ export function InboxBulkActionBar({
           />
           {selectionMode === "ids" && contextActionsTarget ? (
             <>
-              <button type="button" className="om-button om-button-danger" disabled={Boolean(busyAction)} onClick={() => onAction("mark_spam")}>Mark as spam</button>
-              <button type="button" className="om-button om-button-danger" disabled={Boolean(busyAction)} onClick={() => onAction("delete")}>Delete</button>
+              <button type="button" className="om-button om-button-danger" disabled={Boolean(busyAction)} onClick={() => onAction("mark_spam")}>{lc("Mark as spam", "标记为垃圾邮件", "スパムにする")}</button>
+              <button type="button" className="om-button om-button-danger" disabled={Boolean(busyAction)} onClick={() => onAction("delete")}>{lc("Delete", "删除", "削除")}</button>
             </>
           ) : null}
           {selectionMode === "ids" && !contextActionsTarget ? (
@@ -210,18 +213,18 @@ export function InboxBulkActionBar({
               className="om-bulk-menu"
               disabled={Boolean(busyAction)}
               icon={<MoreHorizontal size={14} />}
-              label="More"
+              label={lc("More", "更多", "その他")}
               viewportAnchor={target ? "start" : undefined}
               items={[
                 {
                   key: "mark_spam",
-                  label: "Mark as spam",
+                  label: lc("Mark as spam", "标记为垃圾邮件", "スパムにする"),
                   className: "om-button om-button-danger om-email-card-action",
                   onSelect: () => onAction("mark_spam"),
                 },
                 {
                   key: "delete",
-                  label: "Delete",
+                  label: lc("Delete", "删除", "削除"),
                   className: "om-button om-button-danger om-email-card-action",
                   onSelect: () => onAction("delete"),
                 },
@@ -234,7 +237,7 @@ export function InboxBulkActionBar({
             disabled={Boolean(busyAction)}
             onClick={onClear}
           >
-            Clear
+            {lc("Clear", "清除", "クリア")}
           </button>
         </div>
       ) : null;
@@ -243,7 +246,7 @@ export function InboxBulkActionBar({
     <div
       className="om-inbox-bulk-bar"
       role="toolbar"
-      aria-label="Bulk email actions"
+      aria-label={lc("Bulk email actions", "批量邮件操作", "メールの一括操作")}
     >
       <label>
         <input
@@ -254,8 +257,12 @@ export function InboxBulkActionBar({
         />
         {busyLabel ??
           (selected
-            ? `${selectedCount}${selectionMode === "query" ? " matching" : ""} selected`
-            : matchingCount === null ? "Updating counts…" : `Select all ${matchingCount} matching`)}
+            ? (selectionMode === "query"
+              ? lc(`${selectedCount} matching selected`, `已选 ${selectedCount} 封符合条件的邮件`, `条件に合う ${selectedCount} 件を選択中`)
+              : lc(`${selectedCount} selected`, `已选 ${selectedCount} 封`, `${selectedCount} 件を選択中`))
+            : matchingCount === null
+              ? lc("Updating counts…", "正在更新数量…", "件数を更新中…")
+              : lc(`Select all ${matchingCount} matching`, `全选 ${matchingCount} 封符合条件的邮件`, `条件に合う ${matchingCount} 件をすべて選択`))}
       </label>
       {target ? createPortal(controls, target) : controls}
     </div>

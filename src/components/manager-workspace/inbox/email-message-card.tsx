@@ -196,6 +196,8 @@ export function EmailMessageCard({
   const activeDraftInstructionsRef = useRef("");
   const manualTextEditedDuringDraftRef = useRef(false);
   const interfaceLocale = useLocale();
+  const lc = (en: string, zh: string, ja: string) => localizedCopy(interfaceLocale, en, zh, ja);
+  const sendingAddressesError = "Could not load sending addresses.";
   const inlinePriorityLabel = localizedCopy(interfaceLocale, "High priority", "高重要性", "重要度: 高");
   const [manualText, setManualText] = useState("");
   const [replyHighPriority, setReplyHighPriority] = useState(false);
@@ -340,7 +342,7 @@ export function EmailMessageCard({
   const presentation = buildEmailTriagePresentation(message, triage);
   const urgencyReasons =
     message.urgencyReasons ?? fallbackUrgencyReasons(triage);
-  const actionModel = getEmailMessageActionModelV2(message, triage);
+  const actionModel = getEmailMessageActionModelV2(message, triage, interfaceLocale);
   const forwardDraft = inboxMessageDraft(message, "forward");
   const isForwardAction = (action: EmailOutcomeAction) => action.kind === "forward" ||
     (action.kind === "open_draft" && Boolean(forwardDraft && action.draftId === forwardDraft.id));
@@ -456,13 +458,13 @@ export function EmailMessageCard({
     void (async () => {
       try {
         const response = await emailTools.replySenders(senderMessageId, controller.signal);
-        if (!response.ok) throw new Error("Could not load sending addresses.");
+        if (!response.ok) throw new Error(sendingAddressesError);
         const data = response.value;
         if (!controller.signal.aborted) {
           setResolvedReplySender({ key: replySenderKey, email: data.fromEmail, senders: data.senders ?? [], smtpIdentityIds: data.smtpIdentityIds, warning: data.warning });
         }
       } catch {
-        if (!controller.signal.aborted) setResolvedReplySender({ key: replySenderKey, email: null, senders: [], warning: "Could not load sending addresses." });
+        if (!controller.signal.aborted) setResolvedReplySender({ key: replySenderKey, email: null, senders: [], warning: sendingAddressesError });
       }
     })();
     return () => controller.abort();
@@ -606,9 +608,9 @@ export function EmailMessageCard({
     try {
       await onSaveForwardSignature(editableReplySignature, messageLanguage);
       setSavedReplySignature(editableReplySignature);
-      setReplySignatureStatus("Signature saved as default.");
+      setReplySignatureStatus(lc("Signature saved as default.", "签名已设为默认。", "署名をデフォルトとして保存しました。"));
     } catch {
-      setReplySignatureStatus("Could not save the default signature.");
+      setReplySignatureStatus(lc("Could not save the default signature.", "无法保存默认签名。", "デフォルトの署名を保存できませんでした。"));
     } finally {
       setReplySignatureSaving(false);
     }
@@ -620,9 +622,9 @@ export function EmailMessageCard({
     try {
       await onSaveForwardSignature(editableForwardSignature, messageLanguage);
       setSavedForwardSignature(editableForwardSignature);
-      setForwardSignatureStatus("Signature saved as default.");
+      setForwardSignatureStatus(lc("Signature saved as default.", "签名已设为默认。", "署名をデフォルトとして保存しました。"));
     } catch {
-      setForwardSignatureStatus("Could not save the default signature.");
+      setForwardSignatureStatus(lc("Could not save the default signature.", "无法保存默认签名。", "デフォルトの署名を保存できませんでした。"));
     } finally {
       setForwardSignatureSaving(false);
     }
@@ -712,7 +714,7 @@ export function EmailMessageCard({
       else setForwardAttachmentDraft(updated);
     } catch (error) {
       const report = kind === "reply" ? setManualError : setDraftingUnavailable;
-      report(error instanceof Error ? error.message : "Could not remove attachment.");
+      report(error instanceof Error ? error.message : lc("Could not remove attachment.", "无法移除附件。", "添付ファイルを削除できませんでした。"));
     } finally {
       action.current = false;
       if (kind === "reply") setManualSaving(false);
@@ -735,7 +737,7 @@ export function EmailMessageCard({
         bccEmails: (manualBccVisible ? manualBccFlushRef.current?.() ?? manualBccRecipients : manualBccRecipients).map((recipient) => recipient.email),
         replyMode: manualReplyMode,
       };
-      if (!recipients.toEmails.length) throw new Error("Add a To recipient before saving.");
+      if (!recipients.toEmails.length) throw new Error(lc("Add a To recipient before saving.", "保存前请先添加收件人。", "保存する前に宛先を追加してください。"));
       if (!manualReplyAll && (recipients.ccEmails.length || recipients.bccEmails.length)) recipients.replyMode = "custom";
       const payload = await mailMessages.saveManualDraft(replyTarget?.id ?? message.id, {
         suggestedReply: manualText,
@@ -746,10 +748,10 @@ export function EmailMessageCard({
         ...recipients,
         ...(selectedSmtpIdentity ? {} : { composeSignature: editableReplySignature }),
       });
-      if (!payload.draft) throw new Error(payload.error ?? "Could not save manual draft.");
+      if (!payload.draft) throw new Error(payload.error ?? lc("Could not save manual draft.", "无法保存草稿。", "下書きを保存できませんでした。"));
       if ((payload.draft.highPriority === true) !== replyHighPriority) {
         const updated = await mailDrafts.upsertComposeDraft(payload.draft.id, { highPriority: replyHighPriority, expectedUpdatedAt: payload.draft.updatedAt });
-        if (!updated.draft) throw new Error("Could not save the priority setting.");
+        if (!updated.draft) throw new Error(lc("Could not save the priority setting.", "无法保存重要性设置。", "重要度の設定を保存できませんでした。"));
         payload.draft = updated.draft;
       }
       let saved = payload.draft;
@@ -768,16 +770,16 @@ export function EmailMessageCard({
           expectedUpdatedAt: payload.draft.updatedAt,
         });
         if (sent === false) {
-          setManualError("Your reply was saved, but sending was not confirmed. Review the draft before trying again.");
+          setManualError(lc("Your reply was saved, but sending was not confirmed. Review the draft before trying again.", "回复已保存，但未能确认发送。请先检查草稿再重试。", "返信は保存されましたが、送信を確認できませんでした。もう一度送る前に下書きを確認してください。"));
           return;
         }
       } else if (replyTarget) {
         // The draft belongs to the earlier email, not this message's draft list.
         void loadMessageDetail(false, true);
-        toast({ tone: "success", body: `Draft saved as a reply to ${replyTarget.fromLabel}.`, durationMs: 4000 });
+        toast({ tone: "success", body: lc(`Draft saved as a reply to ${replyTarget.fromLabel}.`, `已保存为回复 ${replyTarget.fromLabel} 的草稿。`, `${replyTarget.fromLabel} への返信として下書きを保存しました。`), durationMs: 4000 });
       } else {
         onManualDraftSaved(payload.draft);
-        toast({ tone: "success", body: "Draft saved.", durationMs: 4000 });
+        toast({ tone: "success", body: lc("Draft saved.", "草稿已保存。", "下書きを保存しました。"), durationMs: 4000 });
       }
       setReplyTarget(null);
       setReplyAttachmentDraft(undefined);
@@ -790,7 +792,7 @@ export function EmailMessageCard({
       setDraftingUnavailable(null);
       setInstructions("");
     } catch (error) {
-      setManualError(error instanceof Error ? error.message : send ? "Could not send reply." : "Could not save manual draft.");
+      setManualError(error instanceof Error ? error.message : send ? lc("Could not send reply.", "无法发送回复。", "返信を送信できませんでした。") : lc("Could not save manual draft.", "无法保存草稿。", "下書きを保存できませんでした。"));
     } finally {
       manualActionRef.current = false;
       setManualSaving(false);
@@ -813,12 +815,12 @@ export function EmailMessageCard({
         ...(selectedSmtpIdentity ? {} : { composeSignature: editableForwardSignature }),
         ...(forwardDraftVersion ? { expectedUpdatedAt: forwardDraftVersion } : {}),
       };
-      if (send && !input.toEmails.length) throw new Error("Add a To recipient before sending.");
+      if (send && !input.toEmails.length) throw new Error(lc("Add a To recipient before sending.", "发送前请先添加收件人。", "送信する前に宛先を追加してください。"));
       let draft = await mailMessages.saveForwardDraft(forwardTarget?.id ?? message.id, input);
-      if (!draft) throw new Error("The server did not confirm saving this forward.");
+      if (!draft) throw new Error(lc("The server did not confirm saving this forward.", "服务器未确认已保存这封转发邮件。", "サーバーがこの転送の保存を確認できませんでした。"));
       if ((draft.highPriority === true) !== forwardHighPriority) {
         const updated = await mailDrafts.upsertComposeDraft(draft.id, { highPriority: forwardHighPriority, expectedUpdatedAt: draft.updatedAt });
-        if (!updated.draft) throw new Error("Could not save the priority setting.");
+        if (!updated.draft) throw new Error(lc("Could not save the priority setting.", "无法保存重要性设置。", "重要度の設定を保存できませんでした。"));
         draft = updated.draft;
       }
       let saved = draft;
@@ -852,11 +854,11 @@ export function EmailMessageCard({
       setForwardTarget(null);
       setActiveInlinePanel(null);
       if (sent === false) {
-        setDraftingUnavailable("Your forward was saved. Check its delivery status before trying again.");
+        setDraftingUnavailable(lc("Your forward was saved. Check its delivery status before trying again.", "转发已保存。重试前请先查看投递状态。", "転送は保存されました。もう一度送る前に配信状況を確認してください。"));
         return;
       }
       if (send || targetedEarlier) void loadMessageDetail(false, true);
-      toast({ tone: "success", body: send ? "Forward sent." : "Draft saved.", durationMs: 4000 });
+      toast({ tone: "success", body: send ? lc("Forward sent.", "转发已发送。", "転送しました。") : lc("Draft saved.", "草稿已保存。", "下書きを保存しました。"), durationMs: 4000 });
     } catch (error) {
       setDraftingUnavailable(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1120,7 +1122,7 @@ export function EmailMessageCard({
     });
     toast({
       tone: "success",
-      body: "Future matching mail will skip model triage.",
+      body: lc("Future matching mail will skip model triage.", "以后符合条件的邮件将跳过 AI 分类。", "今後一致するメールは AI による仕分けをスキップします。"),
       durationMs: 4000,
     });
   }
@@ -1136,11 +1138,11 @@ export function EmailMessageCard({
   function showSpamMovedToast() {
     toast({
       tone: "info",
-      body: "Moved to Spam.",
+      body: lc("Moved to Spam.", "已移到垃圾邮件。", "スパムに移動しました。"),
       durationMs: 9000,
       actions: [
         {
-          label: "Always spam this sender",
+          label: lc("Always spam this sender", "总是将此发件人视为垃圾邮件", "この差出人を常にスパムにする"),
           onClick: async () => {
             await createTriageRule(preferredSenderRuleMatchType());
           },
@@ -1148,7 +1150,7 @@ export function EmailMessageCard({
         ...(message.listId
           ? [
               {
-                label: "Always spam this mailing list",
+                label: lc("Always spam this mailing list", "总是将此邮件列表视为垃圾邮件", "このメーリングリストを常にスパムにする"),
                 onClick: async () => {
                   await createTriageRule("list_id");
                 },
@@ -1156,7 +1158,7 @@ export function EmailMessageCard({
             ]
           : []),
         {
-          label: "Undo",
+          label: lc("Undo", "撤销", "元に戻す"),
           onClick: async () => {
             await onCommand("restore");
           },
@@ -1172,12 +1174,12 @@ export function EmailMessageCard({
       await onCommand(command);
       const confirmation =
         command === "flag"
-          ? "Flagged."
+          ? lc("Flagged.", "已加旗标。", "フラグを付けました。")
           : command === "unflag"
-            ? "Flag removed."
+            ? lc("Flag removed.", "已取消旗标。", "フラグを外しました。")
             : command === "pin"
-              ? "Pinned."
-              : "Pin removed.";
+              ? lc("Pinned.", "已置顶。", "ピン留めしました。")
+              : lc("Pin removed.", "已取消置顶。", "ピン留めを外しました。");
       toast({ tone: "success", body: confirmation, durationMs: 4000 });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1540,19 +1542,19 @@ export function EmailMessageCard({
       aria-pressed={activeInlinePanel === "manual_reply" && manualReplyAll && !replyTarget}
       onClick={toggleReplyAll}>
       <ReplyAll size={14} aria-hidden="true" />
-      <span className="om-email-card-action-label">Reply all</span>
+      <span className="om-email-card-action-label">{lc("Reply all", "回复全部", "全員に返信")}</span>
     </button>
   ) : null;
   function composeModeSwitch(current: "reply" | "reply_all" | "forward", busy: boolean) {
     const source = current === "forward" ? forwardTarget : replyTarget;
     const canReplyAll = (source ? replyAllRecipientsFor(source) : currentReplyAllRecipients).length > 0;
     const modes = [
-      { key: "reply" as const, label: "Reply" },
-      ...(canReplyAll ? [{ key: "reply_all" as const, label: "Reply all" }] : []),
-      { key: "forward" as const, label: "Forward" },
+      { key: "reply" as const, label: lc("Reply", "回复", "返信") },
+      ...(canReplyAll ? [{ key: "reply_all" as const, label: lc("Reply all", "回复全部", "全員に返信") }] : []),
+      { key: "forward" as const, label: lc("Forward", "转发", "転送") },
     ];
     return (
-      <div className="om-compose-mode" role="radiogroup" aria-label="Response type">
+      <div className="om-compose-mode" role="radiogroup" aria-label={lc("Response type", "回复方式", "返信の種類")}>
         {modes.map((mode) => (
           <button key={mode.key} type="button" role="radio" aria-checked={current === mode.key}
             className={current === mode.key ? "is-active" : ""} disabled={busy}
@@ -1564,22 +1566,27 @@ export function EmailMessageCard({
   function composeTargetChip(target: ComposeTarget | null, kind: "reply" | "forward", busy: boolean) {
     if (!target) return null;
     const when = composeTargetDate(target, interfaceLocale);
+    const useCurrentMessageLabel = kind === "forward"
+      ? lc("Forward the current message instead", "改为转发当前邮件", "代わりに現在のメールを転送")
+      : lc("Reply to the current message instead", "改为回复当前邮件", "代わりに現在のメールに返信");
     return (
       <div className="om-compose-target" role="status">
-        <span>{kind === "forward" ? "Forwarding" : "Replying to"} <strong>{target.fromLabel}</strong>{when ? ` · ${when}` : ""}</span>
+        <span>{kind === "forward" ? lc("Forwarding", "正在转发", "転送元:") : lc("Replying to", "正在回复", "返信先:")} <strong>{target.fromLabel}</strong>{when ? ` · ${when}` : ""}</span>
         <button type="button" className="om-compose-target-clear" disabled={busy}
-          aria-label={kind === "forward" ? "Forward the current message instead" : "Reply to the current message instead"}
-          title={kind === "forward" ? "Forward the current message instead" : "Reply to the current message instead"}
+          aria-label={useCurrentMessageLabel}
+          title={useCurrentMessageLabel}
           onClick={() => (kind === "forward" ? openForward(null) : openManualReply({ replyAll: manualReplyAll }))}>
           <X size={13} aria-hidden="true" />
         </button>
       </div>
     );
   }
+  const flagLabel = message.isFlagged ? lc("Unflag", "取消旗标", "フラグを外す") : lc("Flag", "加旗标", "フラグを付ける");
+  const pinLabel = message.isPinned ? lc("Unpin", "取消置顶", "ピン留めを外す") : lc("Pin", "置顶", "ピン留め");
   const baseMarkItems = [
     ...(onReadStateChange ? [{
       key: "read-state",
-      label: message.isUnread ? "Mark as read" : "Mark as unread",
+      label: message.isUnread ? lc("Mark as read", "标为已读", "既読にする") : lc("Mark as unread", "标为未读", "未読にする"),
       className: "om-button om-button-secondary om-email-card-action",
       disabled: commandBusy,
       restoreFocusOnSelect: true,
@@ -1587,7 +1594,7 @@ export function EmailMessageCard({
     }] : []),
     ...(isReadingPane ? [{
       key: "flag",
-      label: message.isFlagged ? "Unflag" : "Flag",
+      label: flagLabel,
       className: "om-button om-button-secondary om-email-card-action",
       disabled: commandBusy,
       restoreFocusOnSelect: true,
@@ -1595,7 +1602,7 @@ export function EmailMessageCard({
     }] : []),
     ...(isReadingPane && canPinInboxMessage(message) ? [{
       key: "pin",
-      label: message.isPinned ? "Unpin" : "Pin",
+      label: pinLabel,
       className: "om-button om-button-secondary om-email-card-action",
       disabled: pinBusy || commandBusy,
       restoreFocusOnSelect: true,
@@ -1683,7 +1690,7 @@ export function EmailMessageCard({
           ? "om-email-card-actions om-email-reader-actions"
           : "om-email-card-actions"
       }
-      aria-label={`Actions for ${message.subject || "email"}`}
+      aria-label={lc(`Actions for ${message.subject || "email"}`, `“${message.subject || "邮件"}”的操作`, `「${message.subject || "メール"}」の操作`)}
     >
       {!isReadingPane ? (
         <>
@@ -1694,8 +1701,8 @@ export function EmailMessageCard({
                 ? "om-button om-button-secondary om-email-card-action active"
                 : "om-button om-button-secondary om-email-card-action"
             }
-            aria-label={message.isFlagged ? "Unflag" : "Flag"}
-            title={message.isFlagged ? "Unflag" : "Flag"}
+            aria-label={flagLabel}
+            title={flagLabel}
             aria-pressed={message.isFlagged === true}
             aria-busy={commandBusy}
             disabled={commandBusy}
@@ -1705,7 +1712,7 @@ export function EmailMessageCard({
           >
             <Flag size={14} fill={message.isFlagged ? "currentColor" : "none"} />
             <span className="om-email-card-action-label">
-              {message.isFlagged ? "Unflag" : "Flag"}
+              {flagLabel}
             </span>
           </button>
           {canPinInboxMessage(message) ? (
@@ -1716,8 +1723,8 @@ export function EmailMessageCard({
                   ? "om-button om-button-secondary om-email-card-action active"
                   : "om-button om-button-secondary om-email-card-action"
               }
-              aria-label={message.isPinned ? "Unpin" : "Pin"}
-              title={message.isPinned ? "Unpin" : "Pin"}
+              aria-label={pinLabel}
+              title={pinLabel}
               aria-pressed={message.isPinned === true}
               aria-busy={pinBusy || commandBusy}
               disabled={pinBusy || commandBusy}
@@ -1728,10 +1735,8 @@ export function EmailMessageCard({
               <Pin size={14} fill={message.isPinned ? "currentColor" : "none"} />
               <span className="om-email-card-action-label">
                 {pinBusy || commandBusy
-                  ? "Saving"
-                  : message.isPinned
-                    ? "Unpin"
-                    : "Pin"}
+                  ? lc("Saving", "正在保存", "保存中")
+                  : pinLabel}
               </span>
             </button>
           ) : null}
@@ -1809,7 +1814,7 @@ export function EmailMessageCard({
       ) : null}
       {snoozeButton}
       {sharedToolbar ? (
-        <ActionMenu className="om-card-mark-menu" label="Mark" items={markItems} viewportAnchor="start" />
+        <ActionMenu className="om-card-mark-menu" label={lc("Mark", "标记", "マーク")} items={markItems} viewportAnchor="start" />
       ) : null}
       {sharedToolbar && !compactInboxLayout && responseActions}
       <ActionMenu
@@ -1822,7 +1827,7 @@ export function EmailMessageCard({
         }
         icon={<MoreHorizontal size={16} aria-hidden="true" />}
         iconOnly
-        label={phoneReader ? localizedCopy(interfaceLocale, "More", "更多", "その他") : "More"}
+        label={lc("More", "更多", "その他")}
         closeLabel={phoneReader ? localizedCopy(interfaceLocale, "Close", "关闭", "閉じる") : undefined}
         dialogLabel={phoneReader ? localizedCopy(interfaceLocale, "More actions", "更多操作", "その他の操作") : undefined}
         viewportAnchor="end"
@@ -1925,6 +1930,19 @@ export function EmailMessageCard({
     </details>
   );
 
+  const fromLabel = lc("From", "发件人", "差出人");
+  const toLabel = lc("To", "收件人", "宛先");
+  const checkingSenderLabel = lc("Checking sending address…", "正在检查发件地址…", "送信アドレスを確認中…");
+  const senderWarning = senderOptions?.warning === sendingAddressesError
+    ? lc(sendingAddressesError, "无法加载发件地址。", "送信アドレスを読み込めませんでした。")
+    : senderOptions?.warning;
+  const forwardedContentLabel = lc("Forwarded email content", "转发邮件内容", "転送するメールの内容");
+  const cancelLabel = lc("Cancel", "取消", "キャンセル");
+  const savingLabel = lc("Saving…", "正在保存…", "保存中…");
+  const saveDraftLabel = lc("Save draft", "保存草稿", "下書きを保存");
+  const sendingLabel = lc("Sending…", "正在发送…", "送信中…");
+  const sendLabel = lc("Send", "发送", "送信");
+  const draftWithLabel = lc(`Draft with ${managerName}`, `用 ${managerName} 起草`, `${managerName} で下書き`);
   const triageChips = (
     <>
       {message.triage.reviewState === "delayed" ? (
@@ -1932,7 +1950,7 @@ export function EmailMessageCard({
           className="om-badge om-badge-amber om-inbox-triage-retry"
           role="status"
         >
-          Triage delayed
+          {lc("Triage delayed", "分类延迟", "仕分けが遅れています")}
         </span>
       ) : null}
       {urgencyReasons.map((chip) => (
@@ -1940,12 +1958,15 @@ export function EmailMessageCard({
       ))}
       {message.workState === "pending_review" ||
       message.workState === "pending" ? (
-        <span>Proposal waiting</span>
+        <span>{lc("Proposal waiting", "有待处理的提案", "提案が保留中")}</span>
       ) : null}
       {message.linkedRecordCount > 0 ? (
         <span>
-          Linked to {message.linkedRecordCount} record
-          {message.linkedRecordCount === 1 ? "" : "s"}
+          {lc(
+            `Linked to ${message.linkedRecordCount} record${message.linkedRecordCount === 1 ? "" : "s"}`,
+            `已关联 ${message.linkedRecordCount} 条记录`,
+            `${message.linkedRecordCount} 件の記録にリンク`,
+          )}
         </span>
       ) : null}
     </>
@@ -1955,7 +1976,7 @@ export function EmailMessageCard({
       {presentation.chips.length > 0 ? (
         <div
           className="email-action-items"
-          aria-label={`Categories for ${message.subject || "email"}`}
+          aria-label={lc(`Categories for ${message.subject || "email"}`, `“${message.subject || "邮件"}”的分类`, `「${message.subject || "メール"}」のカテゴリ`)}
         >
           {presentation.chips
             .filter((chip) => !urgencyReasons.includes(chip))
@@ -1967,11 +1988,14 @@ export function EmailMessageCard({
       {suggestedLabels.length > 0 ? (
         <div
           className="email-action-items"
-          aria-label={`Suggestions for ${message.subject || "email"}`}
+          aria-label={lc(`Suggestions for ${message.subject || "email"}`, `“${message.subject || "邮件"}”的建议`, `「${message.subject || "メール"}」の提案`)}
         >
           <span>
-            {suggestedLabels.length} category suggestion
-            {suggestedLabels.length === 1 ? "" : "s"}
+            {lc(
+              `${suggestedLabels.length} category suggestion${suggestedLabels.length === 1 ? "" : "s"}`,
+              `${suggestedLabels.length} 个分类建议`,
+              `カテゴリの提案 ${suggestedLabels.length} 件`,
+            )}
           </span>
         </div>
       ) : null}
@@ -1983,7 +2007,7 @@ export function EmailMessageCard({
     </button>
   ) : null;
   const triageSummary = (
-    <div className="email-action-items" aria-label={"Triage summary for " + (message.subject || "email")}>
+    <div className="email-action-items" aria-label={lc("Triage summary for " + (message.subject || "email"), `“${message.subject || "邮件"}”的分类摘要`, `「${message.subject || "メール"}」の仕分けの概要`)}>
       <ConversationStatus
         message={messageDetail?.conversationHeadId && messageDetail.conversationHeadId !== message.id ? messageDetail : message}
         priority={messageDetail?.conversationHeadId && messageDetail.conversationHeadId !== message.id ? messageDetail.triage.priority : triage.priority}
@@ -2089,37 +2113,37 @@ export function EmailMessageCard({
             aria-live="polite"
           >
             <p>
-              <strong>Drafting issue.</strong> {draftingUnavailable}
+              <strong>{lc("Drafting issue.", "起草出现问题。", "下書きの作成で問題が発生しました。")}</strong> {draftingUnavailable}
             </p>
           </div>
         ) : null}
         {activeInlinePanel === "forward" ? (
-          <div className="om-forward-draft-form om-composer" role="group" aria-label="Forward composer" data-compose-for={message.id}>
+          <div className="om-forward-draft-form om-composer" role="group" aria-label={lc("Forward composer", "转发编辑器", "転送の作成")} data-compose-for={message.id}>
             <div className="om-compose-heading">
-              <h3 className="om-composer-title">Forward</h3>
+              <h3 className="om-composer-title">{lc("Forward", "转发", "転送")}</h3>
               {actionModel.canDraft ? composeModeSwitch("forward", Boolean(forwardSaving)) : null}
             </div>
             {composeTargetChip(forwardTarget, "forward", Boolean(forwardSaving))}
-            <div className="om-reply-from"><span>From</span>
+            <div className="om-reply-from"><span>{fromLabel}</span>
               {replyAccountId && senderOptions?.senders.length && !savedSenderDraft ? (
-                <select aria-label="From" value={replySender ?? ""} disabled={Boolean(forwardSaving)} onChange={event => setReplySenderSelection(event.target.value)}>
-                  {!replySender ? <option value="" disabled>Choose a sender</option> : null}
+                <select aria-label={fromLabel} value={replySender ?? ""} disabled={Boolean(forwardSaving)} onChange={event => setReplySenderSelection(event.target.value)}>
+                  {!replySender ? <option value="" disabled>{lc("Choose a sender", "选择发件人", "差出人を選択")}</option> : null}
                   {senderOptions.senders.map(email => <option key={email} value={email}>{email}{senderOptions.smtpIdentityIds?.[email.toLowerCase()] ? " · SMTP" : ""}</option>)}
                 </select>
-              ) : <strong>{replySender ?? (replyAccountId ? "Checking sending address…" : "Original sending account")}</strong>}
+              ) : <strong>{replySender ?? (replyAccountId ? checkingSenderLabel : lc("Original sending account", "原发件账户", "元の送信アカウント"))}</strong>}
             </div>
-            {replyAccountId && senderOptions?.warning ? <p role="status">{senderOptions.warning} <button type="button" onClick={() => retryReplySenders(value => value + 1)}>Retry</button></p> : null}
+            {replyAccountId && senderOptions?.warning ? <p role="status">{senderWarning} <button type="button" onClick={() => retryReplySenders(value => value + 1)}>{lc("Retry", "重试", "再試行")}</button></p> : null}
             <div className="om-forward-recipient-row">
-              <RecipientInput
-                label="Forward to"
-                visibleLabel="To"
+              <RecipientInput locale={interfaceLocale}
+                label={lc("Forward to", "转发给", "転送先")}
+                visibleLabel={toLabel}
                 disabled={Boolean(forwardSaving)}
                 flushRef={forwardToFlushRef}
                 recipients={forwardToRecipients}
                 onChange={setForwardToRecipients}
                 suggestions={manualRecipientSuggestions}
                 onSearch={searchManualRecipients}
-                placeholder="Name or email address"
+                placeholder={lc("Name or email address", "姓名或邮箱地址", "名前またはメールアドレス")}
               />
               <div className="om-forward-recipient-actions">
                 <button
@@ -2145,7 +2169,7 @@ export function EmailMessageCard({
               </div>
             </div>
             {forwardCcVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Cc"
                 disabled={Boolean(forwardSaving)}
                 flushRef={forwardCcFlushRef}
@@ -2156,7 +2180,7 @@ export function EmailMessageCard({
               />
             ) : null}
             {forwardBccVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Bcc"
                 disabled={Boolean(forwardSaving)}
                 flushRef={forwardBccFlushRef}
@@ -2167,16 +2191,16 @@ export function EmailMessageCard({
               />
             ) : null}
             <label className="om-reply-subject">
-              <span>Subject</span>
-              <input aria-label="Forward subject" readOnly value={forwardSubjectForMessage(message.subject)} />
+              <span>{lc("Subject", "主题", "件名")}</span>
+              <input aria-label={lc("Forward subject", "转发主题", "転送の件名")} readOnly value={forwardSubjectForMessage(message.subject)} />
             </label>
             <div className="om-inline-editor-box" {...forwardFileDrop}>
             <EmailFormatEditor
               value={forwardNote}
               onChange={setForwardNote}
               disabled={Boolean(forwardSaving)}
-              ariaLabel="Message (optional)"
-              placeholder="Add a note above the forwarded message…"
+              ariaLabel={lc("Message (optional)", "附言（可选）", "メッセージ（任意）")}
+              placeholder={lc("Add a note above the forwarded message…", "在转发的邮件上方添加附言…", "転送するメールの上にメモを追加…")}
               savedReplies={{ userId, accountId: replyAccountId, language: messageLanguage }}
             />
             <DraftAttachments attachments={visibleForwardAttachments} queued={forwardFiles.queued} disabled={Boolean(forwardSaving)}
@@ -2184,9 +2208,9 @@ export function EmailMessageCard({
             <details
               className="om-compose-signature om-forward-signature"
               hidden={Boolean(selectedSmtpIdentity)}
-              aria-label="Forward signature"
+              aria-label={lc("Forward signature", "转发签名", "転送の署名")}
             >
-              <summary>Signature <span>From Settings</span></summary>
+              <summary>{lc("Signature", "签名", "署名")} <span>{lc("From Settings", "来自设置", "設定から")}</span></summary>
               <div className="om-compose-signature-heading">
                 {forwardSignatureChanged ? (
                   <button
@@ -2196,13 +2220,13 @@ export function EmailMessageCard({
                     onClick={() => void saveForwardSignatureAsDefault()}
                   >
                     {forwardSignatureSaving
-                      ? "Saving signature..."
-                      : "Save as default"}
+                      ? lc("Saving signature...", "正在保存签名…", "署名を保存中…")
+                      : lc("Save as default", "设为默认", "デフォルトとして保存")}
                   </button>
                 ) : null}
               </div>
               <input
-                aria-label="Signature closing phrase"
+                aria-label={lc("Signature closing phrase", "签名结束语", "署名の結びの言葉")}
                 value={editableForwardSignature.closingPhrase}
                 onChange={(event) => {
                   forwardSignatureEdited.current = true;
@@ -2211,10 +2235,10 @@ export function EmailMessageCard({
                     closingPhrase: event.target.value,
                   }));
                 }}
-                placeholder="Closing phrase"
+                placeholder={lc("Closing phrase", "结束语", "結びの言葉")}
               />
               <input
-                aria-label="Signature name"
+                aria-label={lc("Signature name", "签名名字", "署名の名前")}
                 value={editableForwardSignature.signatureName}
                 onChange={(event) => {
                   forwardSignatureEdited.current = true;
@@ -2223,7 +2247,7 @@ export function EmailMessageCard({
                     signatureName: event.target.value,
                   }));
                 }}
-                placeholder="Your name"
+                placeholder={lc("Your name", "你的名字", "あなたの名前")}
               />
               {forwardSignatureStatus ? (
                 <span className="quiet" role="status">
@@ -2232,27 +2256,27 @@ export function EmailMessageCard({
               ) : null}
             </details>
             </div>
-            <details className="om-forward-preview" aria-label="Forwarded email preview">
-              <summary>Forwarded message</summary>
+            <details className="om-forward-preview" aria-label={lc("Forwarded email preview", "转发邮件预览", "転送するメールのプレビュー")}>
+              <summary>{lc("Forwarded message", "转发的邮件", "転送するメール")}</summary>
               <div>
                 {forwardTarget ? (
                   forwardTarget.bodyHtml ? (
                     <div
-                      aria-label="Forwarded email content"
+                      aria-label={forwardedContentLabel}
                       className="om-email-thread-html om-forward-preview-html"
                       dangerouslySetInnerHTML={{ __html: forwardTarget.bodyHtml }}
                     />
                   ) : (
-                    <pre aria-label="Forwarded email content">{forwardTargetPreview(forwardTarget)}</pre>
+                    <pre aria-label={forwardedContentLabel}>{forwardTargetPreview(forwardTarget)}</pre>
                   )
                 ) : messageDetail?.bodyHtml ? (
                   <div
-                    aria-label="Forwarded email content"
+                    aria-label={forwardedContentLabel}
                     className="om-email-thread-html om-forward-preview-html"
                     dangerouslySetInnerHTML={{ __html: messageDetail.bodyHtml }}
                   />
                 ) : (
-                  <pre aria-label="Forwarded email content">
+                  <pre aria-label={forwardedContentLabel}>
                     {buildForwardPreview(message, messageDetail?.bodyText)}
                   </pre>
                 )}
@@ -2262,12 +2286,12 @@ export function EmailMessageCard({
             <div className="om-row-actions om-composer-footer">
               <EmailRevision key={message.id} managerName={managerName} text={forwardNote} onApply={setForwardNote} disabled={Boolean(forwardSaving)} />
               <label className="om-inline-priority"><input type="checkbox" checked={forwardHighPriority} disabled={Boolean(forwardSaving)} onChange={event => setForwardHighPriority(event.target.checked)} />{inlinePriorityLabel}</label>
-              <button type="button" className="om-button om-button-quiet" disabled={Boolean(forwardSaving)} onClick={() => { forwardFiles.clear(); setForwardAttachmentDraft(undefined); setForwardTarget(null); setActiveInlinePanel(null); }}>Cancel</button>
+              <button type="button" className="om-button om-button-quiet" disabled={Boolean(forwardSaving)} onClick={() => { forwardFiles.clear(); setForwardAttachmentDraft(undefined); setForwardTarget(null); setActiveInlinePanel(null); }}>{cancelLabel}</button>
               <button type="button" className="om-button om-button-secondary" disabled={Boolean(forwardSaving) || replySenderRequired} onClick={() => void handleForwardSave(false)}>
-                {forwardSaving === "save" ? "Saving…" : "Save draft"}
+                {forwardSaving === "save" ? savingLabel : saveDraftLabel}
               </button>
               <button type="button" className="om-button om-button-primary" disabled={Boolean(forwardSaving) || replySenderRequired} onClick={() => void handleForwardSave(true)}>
-                {forwardSaving === "send" ? "Sending…" : "Send"}
+                {forwardSaving === "send" ? sendingLabel : sendLabel}
               </button>
             </div>
           </div>
@@ -2275,34 +2299,34 @@ export function EmailMessageCard({
         {(!replyDraft || replyTarget || composerDraftActive) &&
         actionModel.canDraft &&
         activeInlinePanel === "manual_reply" ? (
-          <div className="om-manual-reply-editor om-composer" role="group" aria-label="Reply composer" data-compose-for={message.id}>
+          <div className="om-manual-reply-editor om-composer" role="group" aria-label={lc("Reply composer", "回复编辑器", "返信の作成")} data-compose-for={message.id}>
             <div className="om-compose-heading">
-              <h3 className="om-composer-title">{manualReplyAll ? "Reply all" : "Reply"}</h3>
+              <h3 className="om-composer-title">{manualReplyAll ? lc("Reply all", "回复全部", "全員に返信") : lc("Reply", "回复", "返信")}</h3>
               {composeModeSwitch(manualReplyAll ? "reply_all" : "reply", manualSaving)}
             </div>
             {composeTargetChip(replyTarget, "reply", manualSaving)}
             <div className="om-reply-from">
-              <span>From</span>
+              <span>{fromLabel}</span>
               {replyAccountId && senderOptions?.senders.length && !savedSenderDraft ? (
-                <select aria-label="From" value={replySender ?? ""} disabled={manualSaving}
+                <select aria-label={fromLabel} value={replySender ?? ""} disabled={manualSaving}
                   onChange={event => setReplySenderSelection(event.target.value)}>
-                  {!replySender ? <option value="" disabled>Choose a sender</option> : null}
+                  {!replySender ? <option value="" disabled>{lc("Choose a sender", "选择发件人", "差出人を選択")}</option> : null}
                   {senderOptions.senders.map(email => <option key={email} value={email}>{email}{senderOptions.smtpIdentityIds?.[email.toLowerCase()] ? " · SMTP" : ""}</option>)}
                 </select>
               ) : (
-                <strong role="status">{replySender ?? (senderOptions ? "Sender unavailable" : "Checking sending address…")}</strong>
+                <strong role="status">{replySender ?? (senderOptions ? lc("Sender unavailable", "无可用发件人", "差出人を利用できません") : checkingSenderLabel)}</strong>
               )}
             </div>
             {replyAccountId && senderOptions?.warning ? (
               <div className="om-reply-sender-warning">
-                <span role="status">{senderOptions.warning}</span>
+                <span role="status">{senderWarning}</span>
                 <button type="button" className="om-button-link" disabled={manualSaving}
-                  onClick={() => retryReplySenders(value => value + 1)}>Retry</button>
+                  onClick={() => retryReplySenders(value => value + 1)}>{lc("Retry", "重试", "再試行")}</button>
               </div>
             ) : null}
             <div className="om-reply-recipient-row">
-              <RecipientInput
-                label="To"
+              <RecipientInput locale={interfaceLocale}
+                label={toLabel}
                 disabled={manualSaving}
                 flushRef={manualToFlushRef}
                 recipients={manualToRecipients}
@@ -2334,7 +2358,7 @@ export function EmailMessageCard({
               </div>
             </div>
             {manualCcVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Cc"
                 disabled={manualSaving}
                 flushRef={manualCcFlushRef}
@@ -2349,7 +2373,7 @@ export function EmailMessageCard({
               />
             ) : null}
             {manualBccVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Bcc"
                 disabled={manualSaving}
                 flushRef={manualBccFlushRef}
@@ -2363,14 +2387,14 @@ export function EmailMessageCard({
               <p className="om-reply-all-count" role="status">
                 {(() => {
                   const people = new Set([...manualToRecipients, ...visibleManualCcRecipients, ...manualBccRecipients].map((recipient) => recipient.email)).size;
-                  return `Reply all goes to ${people} ${people === 1 ? "person" : "people"}.`;
+                  return lc(`Reply all goes to ${people} ${people === 1 ? "person" : "people"}.`, `回复全部将发送给 ${people} 人。`, `全員に返信すると ${people} 人に送られます。`);
                 })()}
               </p>
             ) : null}
             <label className="om-reply-subject">
-              <span>Subject</span>
+              <span>{lc("Subject", "主题", "件名")}</span>
               <input
-                aria-label="Reply subject"
+                aria-label={lc("Reply subject", "回复主题", "返信の件名")}
                 readOnly
                 value={replySubjectForMessage(replyTarget?.subject ?? message.subject)}
               />
@@ -2388,7 +2412,7 @@ export function EmailMessageCard({
                 </p>
               ) : null}
               <EmailFormatEditor
-                ariaLabel={`Manual reply for ${message.subject}`}
+                ariaLabel={lc(`Manual reply for ${message.subject}`, `回复“${message.subject}”`, `「${message.subject}」への返信`)}
                 placeholder={
                   draftingBusy
                     ? localizedCopy(
@@ -2397,7 +2421,7 @@ export function EmailMessageCard({
                         `${managerName} 正在起草您的回复…`,
                         `${managerName} が返信の下書きを作成しています…`,
                       )
-                    : "Write your reply…"
+                    : lc("Write your reply…", "写下你的回复…", "返信を入力…")
                 }
                 disabled={manualSaving}
                 value={manualText}
@@ -2414,9 +2438,9 @@ export function EmailMessageCard({
             <details
               className="om-compose-signature"
               hidden={Boolean(selectedSmtpIdentity)}
-              aria-label="Reply signature"
+              aria-label={lc("Reply signature", "回复签名", "返信の署名")}
             >
-              <summary>Signature <span>From Settings</span></summary>
+              <summary>{lc("Signature", "签名", "署名")} <span>{lc("From Settings", "来自设置", "設定から")}</span></summary>
               <div className="om-compose-signature-heading">
                 {replySignatureChanged ? (
                   <button
@@ -2426,13 +2450,13 @@ export function EmailMessageCard({
                     onClick={() => void saveReplySignatureAsDefault()}
                   >
                     {replySignatureSaving
-                      ? "Saving signature..."
-                      : "Save as default"}
+                      ? lc("Saving signature...", "正在保存签名…", "署名を保存中…")
+                      : lc("Save as default", "设为默认", "デフォルトとして保存")}
                   </button>
                 ) : null}
               </div>
               <input
-                aria-label="Reply signature closing phrase"
+                aria-label={lc("Reply signature closing phrase", "回复签名结束语", "返信署名の結びの言葉")}
                 disabled={manualSaving}
                 value={editableReplySignature.closingPhrase}
                 onChange={(event) => {
@@ -2442,10 +2466,10 @@ export function EmailMessageCard({
                     closingPhrase: event.target.value,
                   }));
                 }}
-                placeholder="Closing phrase"
+                placeholder={lc("Closing phrase", "结束语", "結びの言葉")}
               />
               <input
-                aria-label="Reply signature name"
+                aria-label={lc("Reply signature name", "回复签名名字", "返信署名の名前")}
                 disabled={manualSaving}
                 value={editableReplySignature.signatureName}
                 onChange={(event) => {
@@ -2455,7 +2479,7 @@ export function EmailMessageCard({
                     signatureName: event.target.value,
                   }));
                 }}
-                placeholder="Your name"
+                placeholder={lc("Your name", "你的名字", "あなたの名前")}
               />
               {replySignatureStatus ? (
                 <span className="quiet" role="status">
@@ -2473,7 +2497,7 @@ export function EmailMessageCard({
             {actionModel.canDraft && (!replyDraft || composerDraftActive) && draftInstructionsOpen ? (
               <div className="om-draft-request">
                 <input
-                  aria-label={`Drafting instructions for ${message.subject}`}
+                  aria-label={lc(`Drafting instructions for ${message.subject}`, `“${message.subject}”的起草说明`, `「${message.subject}」の下書き指示`)}
                   placeholder={localizedCopy(
                     interfaceLocale,
                     "Optional drafting instructions",
@@ -2499,8 +2523,8 @@ export function EmailMessageCard({
                 >
                   <Send size={14} />
                   {draftingBusy && (!instructions.trim() || instructions.trim() === activeDraftInstructionsRef.current)
-                    ? "Drafting…"
-                    : `Draft with ${managerName}`}
+                    ? lc("Drafting…", "正在起草…", "下書き作成中…")
+                    : draftWithLabel}
                 </button>
                 <button
                   className="om-button om-button-secondary"
@@ -2512,7 +2536,7 @@ export function EmailMessageCard({
                   }}
                   type="button"
                 >
-                  Cancel
+                  {cancelLabel}
                 </button>
               </div>
             ) : null}
@@ -2521,17 +2545,17 @@ export function EmailMessageCard({
                 <button type="button" className="om-button om-button-secondary"
                   disabled={manualSaving || draftingBusy || Boolean(manualText.trim())}
                   onClick={() => { void handleDraft(); }}>
-                  <Sparkles size={15} aria-hidden="true" />{`Draft with ${managerName}`}
+                  <Sparkles size={15} aria-hidden="true" />{draftWithLabel}
                 </button>
               ) : null}
               <EmailRevision key={message.id} managerName={managerName} text={manualText} onApply={setManualText} disabled={manualSaving || draftingBusy} />
               <label className="om-inline-priority"><input type="checkbox" checked={replyHighPriority} disabled={manualSaving} onChange={event => setReplyHighPriority(event.target.checked)} />{inlinePriorityLabel}</label>
-              <button type="button" className="om-button om-button-quiet" disabled={manualSaving} onClick={() => { replyFiles.clear(); setReplyAttachmentDraft(undefined); cancelDrafting(); setDraftInstructionsOpen(false); setComposerDraftActive(false); setComposerDraftSummary(null); setActiveInlinePanel(null); }}>Cancel</button>
+              <button type="button" className="om-button om-button-quiet" disabled={manualSaving} onClick={() => { replyFiles.clear(); setReplyAttachmentDraft(undefined); cancelDrafting(); setDraftInstructionsOpen(false); setComposerDraftActive(false); setComposerDraftSummary(null); setActiveInlinePanel(null); }}>{cancelLabel}</button>
               <button type="button" className="om-button om-button-secondary" disabled={manualSaving || replySenderRequired || !replyHasContent} onClick={() => void handleManualSave()}>
-                {manualSaving && !manualSending ? "Saving…" : "Save draft"}
+                {manualSaving && !manualSending ? savingLabel : saveDraftLabel}
               </button>
               <button type="button" className="om-button om-button-primary" disabled={manualSaving || replySenderRequired || !replyHasContent} onClick={() => void handleManualSave(true)}>
-                {manualSending ? "Sending…" : "Send"}
+                {manualSending ? sendingLabel : sendLabel}
               </button>
             </div>
           </div>
@@ -2540,7 +2564,7 @@ export function EmailMessageCard({
         {messageDrafts.length > 0 ? (
           <section
             className="om-inbox-draft-stack"
-            aria-label="Active email drafts"
+            aria-label={lc("Active email drafts", "当前邮件草稿", "作成中の下書き")}
           >
             {messageDrafts.filter(draft =>
               !(activeInlinePanel === "forward" && forwardDraftVersion && draft.id === forwardDraft?.id) &&
@@ -2549,20 +2573,19 @@ export function EmailMessageCard({
               <div id={`email-draft-${draft.id}`} key={draft.id}>
                 {draft.draftKind === "forward" && draft.state === "draft" ? (
                   <p className="email-status">
-                    <strong>Forward draft.</strong> Send it or discard it; Reply
-                    remains available.
+                    <strong>{lc("Forward draft.", "转发草稿。", "転送の下書き。")}</strong>{" "}
+                    {lc("Send it or discard it; Reply remains available.", "发送或舍弃它；仍可以回复。", "送信するか破棄してください。返信は引き続き使えます。")}
                   </p>
                 ) : null}
                 {draft.state === "failed" ? (
                   <p className="email-status">
-                    <strong>Send failed ? draft saved.</strong> Edit and retry
-                    when ready.
+                    <strong>{lc("Send failed. Draft saved.", "发送失败，草稿已保存。", "送信に失敗しました。下書きは保存されています。")}</strong>{" "}
+                    {lc("Edit and retry when ready.", "准备好后编辑并重试。", "準備ができたら編集して再試行してください。")}
                   </p>
                 ) : null}
                 {draft.state === "delivery_unknown" ? (
                   <Banner tone="warning">
-                    Delivery could not be confirmed. Do not resend; check Sent
-                    first.
+                    {lc("Delivery could not be confirmed. Do not resend; check Sent first.", "无法确认是否送达。请勿重发，先查看已发送。", "配信を確認できませんでした。再送せず、まず送信済みを確認してください。")}
                   </Banner>
                 ) : null}
                 <EmailDraftCard
@@ -2606,8 +2629,7 @@ export function EmailMessageCard({
         )}
         {messageDrafts.length > 0 && shouldWarnMissingAttachment(message) ? (
           <Banner tone="warning">
-            This draft mentions an attachment, but no source attachment is
-            available in Albarque.
+            {lc("This draft mentions an attachment, but no source attachment is available in Albarque.", "这份草稿提到了附件，但 Albarque 中没有可用的原始附件。", "この下書きは添付ファイルに触れていますが、Albarque に元の添付ファイルがありません。")}
           </Banner>
         ) : null}
       </article>
@@ -2627,14 +2649,14 @@ export function EmailMessageCard({
             <div className="om-sheet-header">
               <div>
                 <h2 id={`message-detail-title-${message.id}`}>
-                  {message.subject || "(no subject)"}
+                  {message.subject || lc("(no subject)", "（无主题）", "（件名なし）")}
                 </h2>
               </div>
               <button
                 ref={drawerCloseRef}
                 type="button"
                 className="om-icon-button"
-                aria-label="Close message"
+                aria-label={lc("Close message", "关闭邮件", "メールを閉じる")}
                 onClick={closeMessageDrawer}
               >
                 <X size={16} />
@@ -2648,7 +2670,7 @@ export function EmailMessageCard({
                 <Banner tone="warning">{messageDetailError}</Banner>
               ) : null}
               <section className="om-detail-section">
-                <h3>Message</h3>
+                <h3>{lc("Message", "邮件", "メール")}</h3>
                 <dl className="om-message-metadata">
                   <div>
                     <dt>{tEmail("from")}</dt>
@@ -2659,7 +2681,7 @@ export function EmailMessageCard({
                     <dd>
                       {(messageDetail?.recipients ?? message.recipients).join(
                         ", ",
-                      ) || "Unknown"}
+                      ) || lc("Unknown", "未知", "不明")}
                     </dd>
                   </div>
                   <div>
@@ -2676,7 +2698,7 @@ export function EmailMessageCard({
                 <EmailConversationReader items={threadItems} conversation={readerDetail?.conversation} selectedMessageId={message.id} hostMetadata={hostMetadata} tabsTarget={sharedToolbar || compactInboxLayout ? conversationTabsTarget : undefined} onMessageAction={actionModel.canDraft ? handleConversationAction : undefined} />
               </section>
               <details className="om-filter-details">
-                <summary>Why Alba routed this</summary>
+                <summary>{lc("Why Alba routed this", "Alba 这样分类的原因", "Alba がこう仕分けた理由")}</summary>
                 <p>{triage.reason}</p>
                 {triage.suggestedAction ? (
                   <p className="quiet">{triage.suggestedAction}</p>
@@ -2723,7 +2745,7 @@ export function EmailMessageCard({
               </button>
             </div>
             <div className="om-sheet-body om-triage-sheet-body" aria-busy={organizationBusy}>
-              <p className="om-triage-subject">{message.subject || "(no subject)"}</p>
+              <p className="om-triage-subject">{message.subject || lc("(no subject)", "（无主题）", "（件名なし）")}</p>
               <label className="om-triage-setting">
                 <span>
                   <strong>{tInbox("classification.workflow")}</strong>
@@ -2840,7 +2862,7 @@ export function EmailMessageCard({
             <div className="om-sheet-body">
               <section className="om-detail-section">
                 <p>
-                  <strong>{message.subject || "(no subject)"}</strong> from{" "}
+                  <strong>{message.subject || lc("(no subject)", "（无主题）", "（件名なし）")}</strong>{lc(" from ", "，发件人：", "、差出人: ")}
                   {message.sender}
                 </p>
                 <p className="quiet">{tMailboxViews("deleteForeverConfirm")}</p>
