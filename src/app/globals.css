@@ -10533,11 +10533,9 @@ h3 {
 
 
 /* Work calendar: a quiet planning board rather than a list disguised as one. */
-.om-work-calendar { display: grid; gap: var(--space-3); }
-.om-work-calendar-header { display: flex; justify-content: space-between; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.om-work-calendar-header h2 { margin: 0; font-size: var(--text-xl); }
-.om-work-calendar-header .quiet { margin: 2px 0 0; }
-.om-work-calendar-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.om-work-calendar { display: grid; gap: 0; align-content: start; }
+.om-work-calendar-header { position: sticky; top: 0; z-index: 3; }
+.om-work-calendar > .om-work-calendar-layout { padding: var(--space-4); }
 .om-work-calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 0.5fr); gap: var(--space-3); align-items: start; }
 .om-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--line); gap: 1px; }
 .om-month-weekday { padding: 9px 10px; background: var(--panel-soft); color: var(--muted); font-size: var(--text-xs); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
@@ -10590,9 +10588,6 @@ h3 {
 .om-calendar-connection .om-button { justify-self: start; }
 @media (max-width: 980px) { .om-work-calendar-layout { grid-template-columns: 1fr; } .om-month-week, .om-month-day { min-height: 108px; } }
 @media (max-width: 620px) {
-  .om-work-calendar-header { display: grid; gap: 10px; }
-  .om-work-calendar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  .om-work-calendar-actions .om-button { flex: 0 0 auto; min-height: 40px; white-space: nowrap; justify-content: center; }
   .om-month-weekday { padding: 7px 2px; text-align: center; font-size: 10px; }
   .om-month-week, .om-month-day { min-height: 84px; }
   .om-month-day { padding: 4px; cursor: pointer; }
@@ -13620,15 +13615,6 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
  .om-notebook-group,.om-notebook-entry,.om-notebook-overview-section { scroll-margin-top:88px; }
 }
 
-/* Keep the mobile Memory title and help on one compact, touchable row. */
-@media(max-width:800px) {
- .om-memory-page-header { flex-direction:row; align-items:center; padding:4px 16px; gap:8px; }
- .om-memory-page-header .om-main-header-eyebrow { display:none; }
- .om-memory-page-header .om-main-header-title { font-size:18px; line-height:1.3; }
- .om-memory-page-header .om-main-header-actions { width:auto; flex:0 0 auto; flex-wrap:nowrap; }
- .om-memory-page-header .om-page-help-trigger { width:44px; height:44px; }
- .om-memory-page-header + .om-main-scroll { padding-top:8px; }
-}
 
 /* Inbox title, search and mailbox actions share one compact control toolbar. */
 .om-inbox-control-toolbar { position: relative; display: flex; flex-wrap: wrap; grid-column: 1 / -1; grid-row: 1; align-items: center; gap: 8px; min-width: 0; }
@@ -13970,7 +13956,6 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 .om-calendar-intake-feedback[role="alert"] { color: var(--red); }
 .om-calendar-intake-edit { padding: var(--space-4); display: grid; gap: var(--space-3); }
 @media (max-width: 620px) { .om-calendar-intake-composer textarea { font-size: 16px; } .om-calendar-intake .om-button { min-height: 44px; } .om-calendar-intake-tabs { gap: var(--space-3); } }
-@media (max-width: 620px) { .om-work-calendar-actions .om-button:last-child { flex-basis: 100%; white-space: nowrap; } }
 @media (max-width: 980px) {
   .om-work-calendar-side.is-editing { grid-row: 1; }
 }
@@ -15547,3 +15532,80 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
   .om-ai-task { grid-template-columns: 1fr; }
   .om-ai-task > .om-label { padding-top: 0; }
 }
+
+/* One page header for every top-bar page (Today, Alba, Projects, Calendar,
+   Relationships, Knowledge, Settings): title and subtitle on one line, the
+   page's view tabs beside them, actions on the right, one compact height. */
+.om-main-header {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 7px max(var(--space-4), var(--om-safe-area-right)) 7px max(var(--space-4), var(--om-safe-area-left));
+  gap: var(--space-4);
+}
+.om-main-header-heading { display: flex; align-items: baseline; gap: 2px var(--space-2); min-width: 0; flex-wrap: wrap; }
+.om-main-header .om-main-header-title,
+.om-main-header .om-main-header-single-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-xl);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.om-main-header .om-main-header-description { margin: 0; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.om-main-header-tabs { display: flex; align-items: center; min-width: 0; }
+.om-main-header-tabs :is(.om-workspace-tabs, .manager-view-tabs) {
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.om-main-header-tabs :is(.om-workspace-tabs > button, .manager-view-tabs > a) {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.om-main-header-actions { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.om-main-header-actions :is(.om-button, a.om-button) {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+}
+@media (max-width: 760px) {
+  .om-main-header { flex-wrap: wrap; row-gap: var(--space-2); padding-block: var(--space-2); }
+  .om-main-header-tabs { order: 3; flex-basis: 100%; overflow-x: auto; }
+  .om-main-header .om-main-header-description { white-space: normal; }
+  .om-main-header-actions { justify-content: flex-start; }
+  .om-main-header-actions :is(.om-button, a.om-button) { min-height: 40px; }
+}
+/* Alba's name and subtitle live in the page header; the chat's own bar only
+   names the open conversation. */
+.manager-tab-workspace .manager-chat-modern .chat-header { padding: 0 0 8px; }
+.manager-tab-workspace .manager-chat-modern .chat-header-title { font-size: var(--text-lg); font-weight: 650; }
+.manager-tab-workspace .manager-chat-modern .chat-header-actions :is(.om-button, button) { min-height: 32px; }
+/* Relationships tabs moved into the page header; search and filters sit alone. */
+.om-relationships-controls { border-bottom: 0; margin-bottom: var(--space-3); justify-content: flex-start; }
+/* Relationships: the list panel (or its empty state) fills the page height. */
+.om-relationships-scroll { display: flex; flex-direction: column; }
+.om-relationships-scroll > .om-embedded-content { display: flex; flex: 1 0 auto; flex-direction: column; }
+.om-relationships-scroll .om-object-layout { flex: 1 0 auto; }
+.om-relationships-scroll .om-object-layout > section:last-child { display: flex; flex-direction: column; }
+.om-relationships-scroll .om-object-layout > section:last-child > :is(.om-empty, .om-relationship-grid-empty) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* Knowledge: Notes, Files and Memory panels fill the page height. */
+.om-knowledge-scroll { display: flex; flex-direction: column; }
+.om-knowledge-scroll > :is(.om-embedded-content, .om-knowledge-files, .om-memory-shell) { flex: 1 0 auto; }
+.om-knowledge-scroll > .om-embedded-content { display: flex; flex-direction: column; }
+.om-knowledge-scroll > .om-embedded-content > .om-notes-workspace { display: flex; flex: 1 0 auto; flex-direction: column; }
+.om-knowledge-scroll .om-notes-workspace > .om-notes-grid { flex: 1 0 auto; }
+.om-relationships-scroll .om-object-layout { grid-auto-rows: minmax(0, 1fr); align-items: stretch; align-content: stretch; }
+.om-knowledge-scroll > .om-memory-shell { width: 100%; max-width: none; margin-inline: 0; }
+.om-knowledge-scroll > .om-knowledge-files { align-content: start; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.om-knowledge-scroll .om-notes-workspace > .om-notes-grid { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.om-knowledge-scroll .om-notes-workspace { padding-block: 0; }
+.om-knowledge-scroll .om-notes-grid > .om-notes-sidebar { max-height: none; }
+.om-memory-header-actions .om-suggestions-entry { margin: 0; }
+.om-memory-header-actions { align-items: center; gap: var(--space-2); }

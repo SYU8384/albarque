@@ -329,6 +329,13 @@ export function RelationshipsRouteSurface() {
       <WorkspacePageHeader
         eyebrow={t("eyebrow")}
         title={t("summary", { people: people.length, organizations: organizations.length })}
+        tabs={<WorkspaceTabs label={t("views")} value={graphMode ? "graph" : activeView}
+          items={[
+            { value: "people", label: t("tabs.people"), count: people.length },
+            { value: "organizations", label: t("tabs.organizations"), count: organizations.length },
+            { value: "graph", label: t("tabs.graph") },
+          ]}
+          onChange={showRelationshipsView} />}
         actions={<>
           <SuggestionsPanel destination="relationships" />
           {!graphMode && !formExpanded && !manager.editingContactId ? (
@@ -345,16 +352,9 @@ export function RelationshipsRouteSurface() {
           ) : null}
         </>}
       />
-      <div className="om-main-scroll">
-        <div className="om-relationships-controls">
-          <WorkspaceTabs label={t("views")} value={graphMode ? "graph" : activeView}
-            items={[
-              { value: "people", label: t("tabs.people"), count: people.length },
-              { value: "organizations", label: t("tabs.organizations"), count: organizations.length },
-              { value: "graph", label: t("tabs.graph") },
-            ]}
-            onChange={showRelationshipsView} />
-          {!graphMode ? <>
+      <div className="om-main-scroll om-relationships-scroll">
+        {!graphMode ? <div className="om-relationships-controls">
+          <>
             <label className="om-relationship-search">
               <span className="om-sr-only">{activeView === "people" ? t("searchPeople") : t("searchOrganizations")}</span>
               <Search size={16} aria-hidden="true" />
@@ -376,8 +376,8 @@ export function RelationshipsRouteSurface() {
                 {relationshipTags.tags.map(tag => <option key={tag.id} value={tag.id}>{tag.label} ({tag.contactIds.length})</option>)}
               </select>
             </label> : null}
-          </> : null}
-        </div>
+          </>
+        </div> : null}
         {graphMode ? (
           <RelationshipGraphView />
         ) : (
@@ -421,18 +421,16 @@ export function KnowledgeRouteSurface({ showManagerNoteRecovery = true }: { show
   return (
     <>
       <WorkspacePageHeader
-        className={activeView === "memory" ? "om-memory-page-header" : undefined}
         eyebrow={t("knowledge.eyebrow")}
-        title={activeView === "files" ? t("knowledge.files.title") : t(activeView === "notes" ? "notes.title" : "memory.title")}
-      />
-      <div className="om-main-scroll">
-        <WorkspaceTabs label="Knowledge views" value={activeView}
+        tabs={<WorkspaceTabs label="Knowledge views" value={activeView}
           items={[{value:"notes",label:t("notes.title")},{value:"files",label:t("knowledge.files.title")},{value:"memory",label:t("memory.title")}]}
-          onChange={showKnowledgeView} />
+          onChange={showKnowledgeView} />}
+      />
+      <div className="om-main-scroll om-knowledge-scroll">
         {activeView === "notes" ? (
           <NotesRouteSurface requestedNoteId={searchParams.get("note")} embedded showManagerNoteRecovery={showManagerNoteRecovery} toolbarEnd={<SuggestionsPanel destination="knowledge" />} />
         ) : (
-          activeView === "files" ? <KnowledgeFiles key={manager.userId}/> : <><SuggestionsPanel destination="knowledge" /><UnifiedMemoryPanel userId={manager.userId} /></>
+          activeView === "files" ? <KnowledgeFiles key={manager.userId}/> : <UnifiedMemoryPanel userId={manager.userId} headerActions={<SuggestionsPanel destination="knowledge" />} />
         )}
       </div>
     </>

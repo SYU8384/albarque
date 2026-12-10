@@ -13,6 +13,7 @@ import { initialWorkspace } from "@/lib/sample-workspace";
 import { navigateClient } from "@/lib/client-navigation";
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search)
 }));
 

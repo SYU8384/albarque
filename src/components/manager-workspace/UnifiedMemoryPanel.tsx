@@ -63,7 +63,7 @@ function parseMemoryView(value: string | null): MemoryView {
   return value === "review" || value === "history" ? value : "document";
 }
 
-export function UnifiedMemoryPanel({ userId = "memory-panel" }: { userId?: string }) {
+export function UnifiedMemoryPanel({ userId = "memory-panel", headerActions }: { userId?: string; headerActions?: ReactNode }) {
   const { workspaceOps } = useProductTransport();
   const { memory } = useProductTransport();
   const t = useTranslations("route.memory");
@@ -264,7 +264,7 @@ export function UnifiedMemoryPanel({ userId = "memory-panel" }: { userId?: strin
         <MemoryHeader
           title={t("title")}
           description={t("description")}
-        />
+        >{headerActions}</MemoryHeader>
         <div className="om-memory-body om-memory-loading">
           <EmptyState
             icon={<Clock size={22} />}
@@ -313,6 +313,7 @@ export function UnifiedMemoryPanel({ userId = "memory-panel" }: { userId?: strin
         title={activeView === "document" ? t("title") : (viewLabels[activeView] ?? t("title"))}
         description={viewDescriptions[activeView]}
       >
+        {headerActions}
         <div className="om-memory-options">
           <button
             type="button"
