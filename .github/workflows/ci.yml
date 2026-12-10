@@ -1,10 +1,11 @@
 # Checks and desktop builds (Phase 5c).
 #
-# The checks job runs on every push to main and on every pull request. The
-# desktop builds run on every push to main and when started by hand (the
-# Actions tab, or `gh workflow run ci.yml`), so a package that no longer
-# builds is caught before a release rather than by it. The repository is
-# public, so these runners cost nothing.
+# The checks and the desktop builds (Windows, macOS and Linux) run on every
+# push to main, on every pull request and when started by hand (the Actions
+# tab, or `gh workflow run ci.yml`), so a package that no longer builds is
+# caught before it merges rather than by a release. A pull request that only
+# changes prose, docs or the website skips the desktop builds. The repository
+# is public, so these runners cost nothing.
 # Prose-only pushes skip CI. Pull requests always report the required check.
 name: CI
 
@@ -112,9 +113,42 @@ jobs:
           echo "$RESULTS"
           jq -e 'all(. == "success")' <<< "$RESULTS" > /dev/null
 
+  # Decides whether a pull request can change the desktop app. Pushes to main
+  # and runs started by hand always build it.
+  changes:
+    name: Find what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Everything outside prose, docs and the website can reach the app.
+          if git diff --name-only "$BASE...$HEAD" | grep -vqE '(\.md$|^docs/|^website/|^\.agents/loops/)'; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only prose, docs or the website changed: skipping the desktop builds."
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          fi
+
   desktop:
     name: Desktop app (${{ matrix.os }})
-    if: github.event_name != 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -165,7 +199,10 @@ jobs:
 
       - name: Build the installers
         run: npm run desktop:package -- --publish never
+      # Pull requests only check that the installers build; try a branch's
+      # app with a test build (dev-build.yml) instead.
       - name: Keep the installers
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: albarque-${{ runner.os }}
@@ -177,3 +214,20 @@ jobs:
             dist-desktop/*.deb
           if-no-files-found: error
           retention-days: 14
+
+  # One result for the three desktop builds, so branch protection can require
+  # "Desktop builds" by a single name. A skipped build (a docs-only pull
+  # request) counts as a pass.
+  desktop-builds:
+    name: Desktop builds
+    needs: [changes, desktop]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every desktop build passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq -e 'all(. == "success" or . == "skipped")' <<< "$RESULTS" > /dev/null
