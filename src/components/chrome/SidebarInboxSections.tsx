@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { onChange } from "@/lib/change-events";
 import { navigateClient } from "@/lib/client-navigation";
 import { useProductTransport } from "@/lib/product-transport/context";
@@ -51,7 +51,12 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     return () => { live = false; stopMailChanges(); };
   }, [transport, userId]);
 
+  // The Inbox's picks before the last click, for the double-click that follows it.
+  const beforeLastClick = useRef<{ at: number; statuses: string[]; categories: string[] } | null>(null);
+
   function open(statuses: string[], categories: string[]) {
+    const saved = readInboxChipSelections(userId, "");
+    beforeLastClick.current = { at: Date.now(), statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] };
     saveInboxChipSelections(userId, "", statuses, categories);
     // A loaded Inbox takes the selection and writes it to the address itself.
     if (otherMailbox) navigateClient(inboxSelectionHref(statuses, categories));
@@ -61,7 +66,9 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
   // Off the Inbox page the list shows no picks, so "only this" remembers the Inbox's own.
   const onlyView = useInboxOnlyView();
   function showOnly(category: string) {
-    const saved = readInboxChipSelections(userId, "");
+    // A double-click's first click already saved the category; the picks before it are the ones to keep.
+    const recent = beforeLastClick.current && Date.now() - beforeLastClick.current.at < 1000 ? beforeLastClick.current : null;
+    const saved = recent ?? readInboxChipSelections(userId, "");
     setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] } });
     open([], [category]);
   }

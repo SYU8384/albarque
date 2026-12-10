@@ -60,7 +60,9 @@ function keyTakenElsewhere(event: KeyboardEvent) {
   if (event.defaultPrevented) return true;
   const target = event.target instanceof HTMLElement ? event.target : null;
   if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return true;
-  return Boolean(document.querySelector("[role=dialog], [role=alertdialog], [role=menu], dialog[open]"));
+  // Only an overlay on screen counts: some closed dialogs stay mounted, hidden.
+  return Array.from(document.querySelectorAll<HTMLElement>("[role=dialog], [role=alertdialog], [role=menu], dialog[open]"))
+    .some(element => element.getClientRects().length > 0);
 }
 
 export type InboxPicks = { statuses: string[]; categories: string[] };

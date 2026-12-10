@@ -1,4 +1,4 @@
-import { MAX_INBOX_CATEGORIES, resolveInboxCategorySelection, resolveInboxStatusSelection, visibleMailStatuses, type InboxQuery } from "@/lib/inbox-query";
+import { MAX_INBOX_CATEGORY_TOKENS, resolveInboxCategorySelection, resolveInboxStatusSelection, visibleMailStatuses, type InboxQuery } from "@/lib/inbox-query";
 
 export function cycleInboxChip(selections: string[], value: string) {
   if (selections.includes(value)) return selections.map(entry => entry === value ? "!" + value : entry);
@@ -28,5 +28,5 @@ export function withInboxLeaveOuts(statuses: string[], categories: string[], lef
   const named = new Set(categories.map(entry => entry.replace(/^!/, "")));
   const hiddenCategories = keys.filter(key => key.startsWith("category:")).map(key => key.slice(9))
     .filter(slug => slug.length > 0 && !named.has(slug)).map(slug => "!" + slug);
-  return { statuses: leftStatuses, categories: [...categories, ...hiddenCategories].slice(0, Math.max(categories.length, MAX_INBOX_CATEGORIES)) };
+  return { statuses: leftStatuses, categories: [...categories, ...hiddenCategories].slice(0, MAX_INBOX_CATEGORY_TOKENS) };
 }

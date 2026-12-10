@@ -281,6 +281,12 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setInboxOnlyView(null);
     updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
   }, []);
+  // The picks Back restores belong to the account scope they were made in.
+  const onlyViewAccountKey = useRef(mailAccountFilterKey);
+  useEffect(() => {
+    if (onlyViewAccountKey.current !== mailAccountFilterKey) setInboxOnlyView(null);
+    onlyViewAccountKey.current = mailAccountFilterKey;
+  }, [mailAccountFilterKey]);
   const mailboxSwitchRevision = useRef(0);
   const showReceivingAccount = mailAccounts.accounts.length > 1 && mailAccountFilter.length !== 1;
   // "Search all of <address>": runs only on click, under the local search results.

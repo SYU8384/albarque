@@ -50,6 +50,10 @@ describe("sidebar folder selection", () => {
     expect(withInboxLeaveOuts([], ["news"], leftOut)).toEqual({ statuses: [], categories: ["news"] });
     expect(withInboxLeaveOuts([], ["!news"], leftOut)).toEqual({ statuses: [], categories: ["!news"] });
     expect(withInboxLeaveOuts([], [], leftOut, true)).toEqual({ statuses: [], categories: [] });
+    // Hidden categories never fall off the query when picks fill the 16 a selection allows.
+    const picks = Array.from({ length: 16 }, (_, index) => "!pick-" + index);
+    const manyHidden = new Set(Array.from({ length: 30 }, (_, index) => `category:hidden-${index}`));
+    expect(withInboxLeaveOuts([], picks, manyHidden).categories).toHaveLength(46);
     const everyStatus = new Set(["status:suggestions", "status:important", "status:fyi", "status:done"]);
     expect(withInboxLeaveOuts([], [], everyStatus)).toEqual({ statuses: [], categories: [] });
   });
