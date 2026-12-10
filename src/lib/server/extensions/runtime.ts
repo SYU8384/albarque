@@ -12,6 +12,7 @@ import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
 import { companionSettings, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
 import { isPendingAlba, mentionsOf, PROPOSAL_LOOKBACK, proposalDay } from "./companion-records";
+import { pinsOf, placeKey, waitingPlaces, type PlacePin } from "./places";
 import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
 import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from "./trends";
 
@@ -319,6 +320,8 @@ export type ResolvedBlock =
   | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
   | { type: "trends"; label: string; collection: string; fields: JournalFields; trends: Trends; calendar: boolean }
   | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
+  /** Pins for places Alba found, the entries behind them, and who was mentioned with them (for the person filter). */
+  | { type: "map"; label: string; collection: string; fields: JournalFields; pins: PlacePin[]; entries: JournalEntry[]; people: { name: string; entries: string[] }[]; waiting: number; unfound: string[]; lookups: boolean }
   /** The years that have entries, newest first, with how many; the page loads the entries it prints. */
   | { type: "book"; label: string; collection: string; fields: JournalFields; years: { year: string; entries: number }[] }
   | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string }
@@ -630,6 +633,29 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const records = (await context.records.list(block.collection, { to: context.today })).filter(shown(block.fields));
         return { type: "timeline", label: text(block.label), collection: block.collection, fields: block.fields,
           entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), truncated: records.length >= RECORD_READ_LIMIT };
+      }
+      case "map": {
+        const companion = context.manifest.companion;
+        const settings = companionSettings(context.install.settings.companion);
+        const mentions = companion ? await context.records.list(companion.mentions, { to: context.today }) : [];
+        const records = (await context.records.list(block.collection, { to: context.today })).filter(shown(block.fields));
+        const ids = new Set(records.map((r) => r.id));
+        const pins = pinsOf(mentions, ids);
+        const pinned = new Set(pins.flatMap((p) => p.entries));
+        const people = new Map<string, { name: string; entries: string[] }>();
+        for (const m of mentions) {
+          const entry = String(m.data.entry);
+          if (m.data.kind !== "person" || !pinned.has(entry)) continue;
+          const name = String(m.data.label);
+          const person = people.get(placeKey(name)) ?? { name, entries: [] };
+          if (!person.entries.includes(entry)) person.entries.push(entry);
+          people.set(placeKey(name), person);
+        }
+        const unfound = [...new Set(mentions.filter((m) => m.data.kind === "place" && m.data.geo === "none" && ids.has(String(m.data.entry))).map((m) => String(m.data.label)))];
+        return { type: "map", label: text(block.label), collection: block.collection, fields: block.fields, pins,
+          entries: records.filter((r) => pinned.has(r.id)).map((r) => journalEntry(context, block.collection, block.fields, r)),
+          people: [...people.values()].sort((a, b) => b.entries.length - a.entries.length).slice(0, 40),
+          waiting: waitingPlaces(mentions.filter((m) => ids.has(String(m.data.entry)))).size, unfound: unfound.slice(0, 50), lookups: settings.placeLookups };
       }
       case "book": {
         const counts = new Map<string, number>();

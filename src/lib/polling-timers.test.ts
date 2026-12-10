@@ -17,6 +17,7 @@ const allowed = new Map<string, string>([
   ["components/email/EmailSendSafetyProvider.tsx", "sends in progress, until they settle"],
   ["components/today/today-source-loader.ts", "clock tick, no request"],
   ["components/product-guide/guide-workspace.tsx", "layout measurement"],
+  ["components/extensions/journal/Voice.tsx", "recording clock while the user records, no request"],
   ["lib/server/", "server code"],
   ["app/api/changes/route.ts", "server keep-alive comment on the live update stream, no request"],
 ]);

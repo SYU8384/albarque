@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
 import { BookOpen, Camera, ChevronLeft, ChevronRight, ImagePlus, Lock, LockOpen, Paintbrush, Pencil, Plus, Search, Sparkles, Trash2, X, Zap } from "lucide-react";
-import { joinMediaIds, mediaIds, parseRichText, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
+import { joinMediaIds, mediaIds, parseRichText, RICH_LIMITS, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
 import { PHOTO_LAYOUTS, type ExtensionManifest, type JournalFields } from "@/lib/extensions/manifest";
 import type { RecordData } from "@/lib/extensions/records";
 import type { JournalDay, JournalEntry, JournalMention, ResolvedBlock } from "@/lib/server/extensions/runtime";
@@ -12,6 +12,7 @@ import { RichTextEditor, RichTextView } from "./RichText";
 import { DrawingCanvas } from "./DrawingCanvas";
 import { MentionChips } from "./Mentions";
 import { GooglePhotosButton } from "./GooglePhotos";
+import { VoiceButton } from "./Voice";
 import { formatDay, journalApi, localToday, markOptions, preparePhoto, shiftMonth, templateOf, type JournalConfig } from "./journal-client";
 import styles from "./journal.module.css";
 
@@ -222,6 +223,16 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
       }
     }
   };
+  // Spoken words join the page as paragraphs, after what is already written.
+  const addSpoken = (spoken: string) => {
+    // A paragraph holds up to RICH_LIMITS.blockText characters, so a long ramble is split at a sentence end.
+    const pieces = (p: string): string[] => p.length <= RICH_LIMITS.blockText ? [p]
+      : [p.slice(0, cut(p)).trim(), ...pieces(p.slice(cut(p)).trim())];
+    const cut = (p: string) => { const at = Math.max(...[". ", "。", "! ", "? ", "！", "？"].map((m) => p.lastIndexOf(m, RICH_LIMITS.blockText - 2))); return at > 200 ? at + 1 : RICH_LIMITS.blockText; };
+    const paragraphs = spoken.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).flatMap(pieces).filter(Boolean).map((p) => ({ t: "p" as const, text: p }));
+    const kept = latest.current.doc.blocks.filter((b, i, all) => !(i === all.length - 1 && b.t === "p" && !b.text.trim()));
+    change({ doc: { v: 1, blocks: [...kept, ...paragraphs] } });
+  };
   const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     event.target.value = "";
@@ -319,6 +330,7 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
             <button type="button" className="om-button om-button-secondary" onClick={() => setDrawing(true)}><Paintbrush size={15} aria-hidden="true" />{copy("Draw", "画画", "絵を描く")}</button>
           </>
         ) : null}
+        {manifest.permissions.includes("ai") ? <VoiceButton extensionId={manifest.id} locale={locale} copy={copy} onText={addSpoken} /> : null}
         {fields.layout && draft.photos.length > 1 ? (
           <div className={styles.chips} role="group" aria-label={copy("Photo layout", "照片排版", "写真のレイアウト")}>
             {PHOTO_LAYOUTS.map((l) => {
@@ -460,7 +472,7 @@ function DayDialog({ ctx, config, date, onClose }: { ctx: JournalCtx; config: Jo
 }
 
 /** Opens a day: the day dialog, plus `?date=` in the address so Calendar can link here. */
-function useDay(ctx: JournalCtx, config: JournalConfig) {
+export function useDay(ctx: JournalCtx, config: JournalConfig) {
   const [day, setDay] = useState<string | null>(null);
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("date");

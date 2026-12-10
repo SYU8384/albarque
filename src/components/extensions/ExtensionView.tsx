@@ -16,6 +16,7 @@ import { CompanionBlock, CompanionSettingsBlock } from "./journal/Companion";
 import { LockSettingsBlock } from "./Lock";
 import { TrendsBlock } from "./journal/Trends";
 import { BookBlock } from "./journal/Book";
+import { MapBlock } from "./journal/PlacesMap";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -70,6 +71,7 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "trends": return <TrendsBlock block={block} ctx={ctx} />;
     case "timeline": return <TimelineBlock block={block} ctx={ctx} />;
     case "book": return <BookBlock block={block} ctx={ctx} />;
+    case "map": return <MapBlock block={block} ctx={ctx} />;
     case "onthisday": return <OnThisDayBlock block={block} ctx={ctx} />;
     case "companion": return <CompanionBlock block={block} ctx={ctx} />;
     case "companionSettings": return <CompanionSettingsBlock block={block} ctx={ctx} />;
