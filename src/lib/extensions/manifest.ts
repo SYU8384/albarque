@@ -23,7 +23,7 @@ export type ExtensionTier = "official" | "verified" | "community";
  * as files in Albarque's data folder. The rest of the design's list (files.import,
  * workspace.*, network) comes later.
  */
-export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match", "media", "workspace.propose"] as const;
+export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match", "media", "workspace.propose", "maps"] as const;
 export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
 
 /**
@@ -191,6 +191,8 @@ export type ViewBlock =
   | { type: "trends"; label: Localized; collection: string; fields: JournalFields }
   /** Every record as a feed, newest first, with search and filters. */
   | { type: "timeline"; label: Localized; collection: string; fields: JournalFields }
+  /** Places Alba found in entries, pinned on an OpenStreetMap map (the maps permission, and the companion's mentions). */
+  | { type: "map"; label: Localized; collection: string; fields: JournalFields }
   /** A printable book of entries over a year or a date range, saved as PDF or printed. */
   | { type: "book"; label: Localized; collection: string; fields: JournalFields }
   /** Records from this day in earlier years. */
@@ -565,11 +567,13 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "trends":
       case "timeline":
       case "book":
+      case "map":
       case "onthisday":
         need(localized(block.label), `${where} needs a label`);
         checkJournal(block.collection, block.fields, where);
         if (block.type === "composer") need(m.permissions?.includes("media") || !block.fields?.media, `${where} needs the media permission to keep photos`);
         if (block.type === "pixels" || block.type === "month" || block.type === "trends") need(Boolean(block.fields?.mark), `${where} needs a mark field`);
+        if (block.type === "map") need(Boolean(m.permissions?.includes("maps") && m.companion), `${where} needs the maps permission and the manifest's companion section`);
         if (block.type === "onthisday" && block.empty !== undefined) need(localized(block.empty), `${where} empty needs English text`);
         return 1;
       case "companion":

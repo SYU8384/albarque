@@ -232,6 +232,21 @@ describe("journal views", () => {
     expect(composer.entries[0].data).toBeDefined();
   });
 
+  it("pins places found in shown entries, with who was there and what is still to look up", async () => {
+    const mentions: RecordData[] = [
+      { date: "2026-12-09", entry: "entries-0", kind: "place", label: "Ichiran Shibuya", geo: "found", lat: 35.66, lon: 139.7 },
+      { date: "2026-12-09", entry: "entries-0", kind: "person", label: "Ken" },
+      { date: "2026-12-09", entry: "entries-1", kind: "place", label: "Station ramen" },
+      { date: "2026-12-02", entry: "entries-2", kind: "place", label: "Nowhere", geo: "none" },
+    ];
+    const view = await resolveView(context(diaryExtension, { entries, mentions }), "map", "en");
+    const map = view.blocks[0] as Extract<typeof view.blocks[number], { type: "map" }>;
+    expect(map.pins).toEqual([{ key: "ichiran shibuya", label: "Ichiran Shibuya", lat: 35.66, lon: 139.7, entries: ["entries-0"] }]);
+    expect(map.entries.map((e) => e.id)).toEqual(["entries-0"]);
+    expect(map.people).toEqual([{ name: "Ken", entries: ["entries-0"] }]);
+    expect(map).toMatchObject({ waiting: 1, unfound: ["Nowhere"], lookups: false });
+  });
+
   it("lists the years a book can cover, leaving out Alba's entries still waiting", async () => {
     const waiting = { date: "2023-05-01", author: "alba", status: "proposed", body: body("Not kept yet") };
     const view = await resolveView(context(diaryExtension, { entries: [...entries, waiting] }), "book", "en");

@@ -59,7 +59,7 @@ function setup(settings: Partial<CompanionSettings> = { learning: true }, state:
   const { rows, records } = memory(diaryExtension);
   const context: ExtensionContext = {
     manifest: diaryExtension,
-    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, ...settings }, companionState: state }, installedAt: "" },
+    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, ...settings }, companionState: state }, installedAt: "" },
     records: records as never, today: TODAY, timeZone: "Asia/Tokyo",
   };
   return { rows, records, context };
