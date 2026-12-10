@@ -5,9 +5,9 @@ import { AiFeatureNotice, useAiCapabilities } from "./AiFeatureNotice";
 
 export function ChatRouteSurface({ active = true }: { active?: boolean } = {}) {
   const ai = useAiCapabilities();
-  return <><AiFeatureNotice ai={ai} /><ManagerConversationSurface active={active} /></>;
+  return <ManagerConversationSurface active={active} notice={<AiFeatureNotice ai={ai} />} />;
 }
 export function UpdatesRouteSurface({ active = true }: { active?: boolean }) {
   const ai = useAiCapabilities();
-  return <><AiFeatureNotice ai={ai} /><ManagerConversationSurface updatesOnly active={active} /></>;
+  return <ManagerConversationSurface updatesOnly active={active} notice={<AiFeatureNotice ai={ai} />} />;
 }

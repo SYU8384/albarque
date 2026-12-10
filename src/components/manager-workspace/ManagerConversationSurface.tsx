@@ -2,6 +2,7 @@
 
 import { startBackoffPolling } from "@/lib/visible-polling";
 import { localDateKey } from "@/lib/today-model";
+import { WorkspacePageHeader } from "./page-header";
 import { localizedCopy, resolveLocale } from "@/lib/preferences";
 import { contactNames } from "@/lib/contact-names";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { createSubmissionIdentities } from "@/lib/submission-identity";
 import { announceChange } from "@/lib/change-events";
 import { groupManagerChats } from "@/lib/manager-chat-history";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams as useNextSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -59,11 +60,11 @@ type Pane = { kind: "chat"; id?: string } | { kind: "new-chat" };
 
 const UpdateItemDetail = dynamic(() => import("./UpdateItemDetail").then(module => module.UpdateItemDetail));
 
-export function ManagerConversationSurface({ updatesOnly = false, active = true }: { updatesOnly?: boolean; active?: boolean }) {
+export function ManagerConversationSurface({ updatesOnly = false, active = true, notice }: { updatesOnly?: boolean; active?: boolean; notice?: ReactNode }) {
   const { userId } = useManagerWorkspace();
-  return updatesOnly ? <UpdatesHistoryView key={userId} active={active} /> : <ManagerChatSurface key={userId} active={active} />;
+  return updatesOnly ? <>{notice}<UpdatesHistoryView key={userId} active={active} /></> : <ManagerChatSurface key={userId} active={active} notice={notice} />;
 }
-function ManagerChatSurface({ active = true }: { active?: boolean }) {
+function ManagerChatSurface({ active = true, notice }: { active?: boolean; notice?: ReactNode }) {
   const manager = useManagerWorkspace();
   const { updates: updatesTransport, conversations: conversationReads } = useProductTransport();
   const { setWorkHelpRequest } = manager;
@@ -628,10 +629,13 @@ function ManagerChatSurface({ active = true }: { active?: boolean }) {
   }
   return (
     <div className="manager-tab-workspace">
-      <nav className="manager-view-tabs" aria-label={"Alba"}>
-        {tabLink(chatUrl, l("Chat", "聊天", "チャット"), !taskView)}
-        {tabLink(tasksUrl, l("Tasks", "任务", "タスク"), taskView)}
-      </nav>
+      <WorkspacePageHeader className="manager-page-header" eyebrow={manager.assistantName}
+        title={l("Your AI assistant", "你的 AI 助手", "あなたのAIアシスタント")}
+        tabs={<nav className="manager-view-tabs" aria-label={manager.assistantName}>
+          {tabLink(chatUrl, l("Chat", "聊天", "チャット"), !taskView)}
+          {tabLink(tasksUrl, l("Tasks", "任务", "タスク"), taskView)}
+        </nav>} />
+      {notice}
       {taskView && <section className="manager-tasks-page">
         <nav className="manager-view-tabs" aria-label={l("Task type", "任务类型", "タスクの種類")}>
           {tabLink(tasksUrl, l("One-time", "一次性", "単発"), !recurring)}
@@ -686,6 +690,7 @@ function ManagerChatSurface({ active = true }: { active?: boolean }) {
             renderMessage={message => { const group = securityByAnchor.get(message.id); return !group ? <></> : group.length > 1 && group[0].updateFinding ? <div className="connected-update-group">{group.map(item => <div key={item.id}>{renderUpdatesHighlight(item)}</div>)}</div> : group.length > 1 ? <UpdatesSecurityDigest messages={group} renderItem={renderUpdatesHighlight} /> : renderUpdatesHighlight(message); }}
             continuousChatSession={pane.kind === "chat" && !pane.id ? manager.workspace.sessions.find((session) => session.kind === "continuous_chat") : undefined}
             headerLeading={railToggle}
+            inPageHeader
             input={input}
             memoryEntries={manager.workspace.canonicalMemoryEntries ?? []}
             autoScrollToLatest={!isUpdates}

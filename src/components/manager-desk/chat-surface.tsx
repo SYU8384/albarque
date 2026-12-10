@@ -60,6 +60,7 @@ export function ChatSurface({
   continuousChatSession,
   headerLeading,
   headerActions,
+  inPageHeader = false,
   headerTitle,
   afterHeader,
   threadLeading,
@@ -103,6 +104,8 @@ export function ChatSurface({
   continuousChatSession?: AgentSession;
   headerLeading?: React.ReactNode;
   headerActions?: React.ReactNode;
+  /** The page already shows the assistant's name, subtitle and help in its own header bar. */
+  inPageHeader?: boolean;
   headerTitle?: React.ReactNode;
   afterHeader?: React.ReactNode;
   threadLeading?: React.ReactNode;
@@ -245,12 +248,14 @@ export function ChatSurface({
       <header className="chat-header">
         {headerLeading}
         <div>
-          {headerTitle ?? <h1 className="chat-header-title">{conversationTitle ?? (modernChat ? assistantName : tChat("talkTo", { name: assistantName }))}</h1>}
-          {modernChat && !headerTitle ? <p className="manager-chat-subtitle">{localizedCopy(locale, "Your AI assistant", "你的 AI 助手", "あなたのAIアシスタント")}</p> : null}
+          {headerTitle ?? (inPageHeader
+            ? <h2 className="chat-header-title">{conversationTitle ?? (modernChat ? localizedCopy(locale, "New chat", "新对话", "新しいチャット") : tChat("talkTo", { name: assistantName }))}</h2>
+            : <h1 className="chat-header-title">{conversationTitle ?? (modernChat ? assistantName : tChat("talkTo", { name: assistantName }))}</h1>)}
+          {modernChat && !headerTitle && !inPageHeader ? <p className="manager-chat-subtitle">{localizedCopy(locale, "Your AI assistant", "你的 AI 助手", "あなたのAIアシスタント")}</p> : null}
         </div>
         <div className="chat-header-actions">
           {headerActions}
-          <PageHelp />
+          {inPageHeader ? null : <PageHelp />}
           <SetupGuideButton
             onClick={onChecklistReopen}
             showGlow={showSetupGuideButtonGlow}

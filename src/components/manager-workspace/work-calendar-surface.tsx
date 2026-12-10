@@ -1,4 +1,5 @@
 "use client";
+import { WorkspacePageHeader } from "./page-header";
 import { useProductTransport } from "@/lib/product-transport/context";
 import { localizedCopy } from "@/lib/preferences";
 
@@ -221,20 +222,15 @@ export function WorkCalendarSurface({ items, undatedTasks = [], editor, onCreate
   }, [locale, selectedDay]);
   return (
     <section data-guide-panel="calendar" className="om-work-calendar" aria-label={t("ariaLabel")}>
-      <header className="om-work-calendar-header">
-        <div>
-          <p className="om-eyebrow">{t("eyebrow")}</p>
-          <h2>{title}</h2>
-          <p className="quiet">{t("albarqueEvents", { count: items.length })}</p>
-        </div>
-        <div className="om-work-calendar-actions">
+      <WorkspacePageHeader className="om-work-calendar-header" eyebrow={t("eyebrow")}
+        title={`${title} · ${t("albarqueEvents", { count: items.length })}`}
+        actions={<>
           <button className="om-button om-button-secondary" type="button" aria-label={t("previousMonth")} onClick={() => showMonth(addMonths(cursor, -1))}><ChevronLeft size={16} /></button>
           <button className="om-button om-button-secondary" type="button" onClick={() => { const now = new Date(); setCursor(startOfMonth(now)); setSelectedDay(now); }}>{t("today")}</button>
           <button className="om-button om-button-secondary" type="button" aria-label={t("nextMonth")} onClick={() => showMonth(addMonths(cursor, 1))}><ChevronRight size={16} /></button>
           <button className="om-button om-button-secondary" type="button" onClick={startNewEvent}><Plus size={16} /> {t("addEvent")}</button>
           <CalendarChat scheme={colorScheme.scheme} eventColors={google.eventColors} existing={displayEvents.filter((event) => event.external !== "task")} onSave={onSaveDraft} />
-        </div>
-      </header>
+        </>} />
       <div className="om-work-calendar-layout">
         <div className={"om-month-grid" + (compactCalendar ? " is-compact" : "")} role="grid" aria-label={title}>
           {(["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const).map((day) => <div className="om-month-weekday" key={day}>{tShared(day)}</div>)}

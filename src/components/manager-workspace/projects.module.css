@@ -6,6 +6,16 @@
   overflow: auto;
   color: var(--ink);
 }
+.listPage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink);
+}
+.detailBody { display: contents; }
 .header, .reviewFooter, .viewBar {
   display: flex;
   align-items: center;
