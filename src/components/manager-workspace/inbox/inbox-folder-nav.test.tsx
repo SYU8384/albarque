@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailLabelWithCounts } from "@/lib/types";
 import { renderWithIntl } from "../../../../tests/utils/renderWithIntl";
@@ -162,6 +163,26 @@ describe("InboxFolderNav", () => {
     renderNav(labels, { categories: ["cat-1"], onlyCategory: "cat-1" });
     expect(screen.getByRole("button", { name: "Category 3" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();
+  });
+
+  it("keeps an unpinned category's row through a double-click that starts by unpicking it", () => {
+    vi.useFakeTimers();
+    try {
+      const labels = [label(1, { isPinned: true }), label(2), label(3)];
+      function Stateful() {
+        const [categories, setCategories] = useState<string[]>(["cat-3"]);
+        return <InboxFolderNav statuses={[]} categories={categories} labels={labels} counts={null} openCounts={null}
+          onStatuses={vi.fn()} onCategories={setCategories} onIntent={vi.fn()} onManage={vi.fn()} onCreate={vi.fn()} onPin={vi.fn()}
+          pendingPinIds={new Set<string>()} onOnly={vi.fn()} onBack={vi.fn()} />;
+      }
+      renderWithIntl(<Stateful />, { locale: "en" });
+      fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 1 });
+      expect(screen.getByRole("button", { name: "Category 3" })).toHaveAttribute("aria-pressed", "false");
+      act(() => { vi.advanceTimersByTime(700); });
+      expect(screen.queryByRole("button", { name: "Category 3" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("goes back from only this with the heading button, Esc, or another double-click, without moving the heading", () => {

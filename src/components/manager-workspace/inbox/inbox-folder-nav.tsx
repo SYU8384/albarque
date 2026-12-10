@@ -97,6 +97,13 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const statusCopy = useTranslations("inbox.classification.workflows");
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
+  // A category the first click of a double-click just unpicked keeps its row until the second click lands.
+  const [lingering, setLingering] = useState<string | null>(null);
+  useEffect(() => {
+    if (!lingering) return;
+    const timer = window.setTimeout(() => setLingering(null), 600);
+    return () => window.clearTimeout(timer);
+  }, [lingering]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [menu, setMenu] = useState<FolderMenu | null>(null);
   const [showHidden, setShowHidden] = useState<Record<FolderKind, boolean>>({ status: false, category: false });
@@ -136,7 +143,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
     if (needle) return listedLabels.filter(label => label.name.toLocaleLowerCase(locale).includes(needle));
     const pinned = listedLabels.filter(label => label.isPinned);
     // While one category is shown by itself, the ones picked before it keep their rows, so nothing moves.
-    const always = listedLabels.filter(label => label.isPinned || chosen(categories, label.slug) || chosen(onlyBefore, label.slug));
+    const always = listedLabels.filter(label => label.isPinned || chosen(categories, label.slug) || chosen(onlyBefore, label.slug) || label.slug === lingering);
     if (expanded) return [...pinned, ...listedLabels.filter(label => !label.isPinned)];
     // A picked category stays where it was in the list, so picking one moves nothing.
     const preview = new Set(pinned.length > 0 ? always : [...always, ...listedLabels.filter(label => !always.includes(label)).slice(0, Math.max(0, UNPINNED_PREVIEW - always.length))]);
@@ -217,7 +224,10 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
       onClick={event => {
         // The second click of a double-click is the double-click's; the first already picked the entry.
         if (only && event.detail > 1) return;
-        if (only) setPicksBeforeClick({ statuses, categories });
+        if (only) {
+          setPicksBeforeClick({ statuses, categories });
+          if (included || excluded) setLingering(value);
+        }
         select(event);
       }}
       onDoubleClick={only ? () => {
@@ -323,7 +333,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   function hiddenCategoryList() {
     if (!hiddenLabels.length) return null;
     // A picked hidden category keeps the group open, so what is shown is never out of sight.
-    const open = showHidden.category || hiddenLabels.some(label => chosen(categories, label.slug) || label.slug === onlyCategory);
+    const open = showHidden.category || hiddenLabels.some(label => chosen(categories, label.slug) || label.slug === onlyCategory || label.slug === lingering);
     return <>
       <button type="button" className="om-inbox-folder-more" aria-expanded={open} aria-controls={`${idPrefix}-hidden-category`}
         title={copy("hiddenCategoriesHint")}

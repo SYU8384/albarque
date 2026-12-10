@@ -330,8 +330,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   );
   // A category picked by its id (from an address) is kept as its slug, like every other pick.
   useEffect(() => {
+    // Runs on every pick change too, so ids from a saved search or a link become slugs.
     setCategoryFilter(current => categoryPicksAsSlugs(current, categoryLabels));
-  }, [categoryLabels]);
+  }, [categoryLabels, categoryFilter]);
   const inboxMessageListRef = useRef<HTMLDivElement | null>(null);
   const inboxLayoutSnapshotRef = useRef<Map<string, DOMRect> | null>(null);
   const loadCategoriesRef = useRef<() => void>(() => undefined);
