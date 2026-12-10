@@ -1,13 +1,15 @@
 import type { ExtensionField, ExtensionManifest, Localized } from "../manifest";
 
-const CATEGORIES = ["groceries", "dining", "transport", "housing", "utilities", "shopping", "health", "entertainment", "travel", "subscriptions", "education", "gifts", "fees", "other"];
+const CATEGORIES = ["groceries", "dining", "social", "entertainment", "transport", "housing", "utilities", "shopping", "personal", "health", "travel", "subscriptions", "education", "gifts", "fees", "other"];
 const CATEGORY_LABELS: Record<string, Localized> = {
   groceries: { en: "Groceries", "zh-CN": "买菜", ja: "食料品" },
   dining: { en: "Eating out", "zh-CN": "外出就餐", ja: "外食" },
+  social: { en: "Social", "zh-CN": "社交", ja: "交際費" },
   transport: { en: "Transport", "zh-CN": "交通", ja: "交通" },
   housing: { en: "Housing", "zh-CN": "住房", ja: "住居" },
   utilities: { en: "Bills", "zh-CN": "水电网费", ja: "光熱費・通信" },
   shopping: { en: "Shopping", "zh-CN": "购物", ja: "買い物" },
+  personal: { en: "Personal care", "zh-CN": "个人护理", ja: "日用品・美容" },
   health: { en: "Health", "zh-CN": "医疗健康", ja: "医療・健康" },
   entertainment: { en: "Fun", "zh-CN": "娱乐", ja: "娯楽" },
   travel: { en: "Travel", "zh-CN": "旅行", ja: "旅行" },
@@ -19,7 +21,9 @@ const CATEGORY_LABELS: Record<string, Localized> = {
 };
 const category = (required: boolean): ExtensionField => ({
   name: "category", type: "enum", options: CATEGORIES, optionLabels: CATEGORY_LABELS, required,
+  custom: { collection: "categories", fallback: "other" },
   label: { en: "Category", "zh-CN": "类别", ja: "カテゴリ" },
+  description: "Food bought to cook is groceries; meals, coffee and takeaway are dining; going out with friends or family, drinks and treating others are social.",
 });
 
 /**
@@ -71,9 +75,18 @@ Card emails
 - Albarque reads mail only from senders listed in mail senders, and turns those emails into expenses by itself. To add a sender, ask for the exact address the alerts come from (or "@bank-domain.com" for every address of that domain) and save it with expenses_add_sender. Never add a sender the user did not confirm.
 - Older emails are imported only from the Mail tab, after the user sees how many messages it covers.
 
+Categories
+- Every expense gets a category and, when you know it, a short "item" saying what it was for ("Dinner with Ana", "Winter coat"). The category field lists the keys with the user's own names; use the user's names when talking.
+- If the user wants a new category, or to rename or hide one, use expenses_save_category. Hidden categories stay on old expenses but are not offered for new ones.
+- When the user corrects a category, update the expense; Albarque then remembers that shop's category for future card emails and files.
+
 Budgets
 - settings.month_budget is the overall monthly budget. Category limits are in budgets: one per category; to change one, find it with expenses_list_budgets and update it, or delete and add.
 - When asked how the month is going, use expenses_month_status (spent, left, projected, daily pace) and expenses_category_totals.
+
+Reports and advice
+- For a monthly report, call expenses_spend_by_category for the month (from the 1st to the last day) and for the month before, plus expenses_top_merchants. Give the total and the change, the two or three categories that moved most with amounts, any new recurring charge, and two or three specific, doable tips (for example "eating out was 9 times, 214 EUR; cooking two of those at home saves about 40 EUR"). Use the user's currency and category names. No lectures and no judging.
+- For "where can I save", look at 90 days: repeated small purchases, subscriptions, categories over their limit, and fees. Rank ideas by how much they save.
 
 Insights
 - For "where does my money go", compare categories and top merchants (expenses_top_merchants) over the last 30 to 90 days, and point out recurring charges such as subscriptions. Give two or three concrete observations; no lectures.
@@ -90,6 +103,7 @@ Safety
         { name: "date", type: "date", required: true, label: { en: "Date", "zh-CN": "日期", ja: "日付" } },
         { name: "amount", type: "number", min: -1000000, max: 1000000, required: true, label: { en: "Amount", "zh-CN": "金额", ja: "金額" }, description: "In the home currency. Negative for refunds." },
         { name: "merchant", type: "string", maxLength: 120, required: true, label: { en: "Where", "zh-CN": "商家", ja: "店舗" } },
+        { name: "item", type: "string", maxLength: 120, label: { en: "What", "zh-CN": "内容", ja: "内容" }, description: "What it was for, in a few words, such as \"Birthday dinner with Ana\" or \"Running shoes\". Leave empty when unknown." },
         category(true),
         { name: "card", type: "string", maxLength: 40, label: { en: "Paid with", "zh-CN": "支付方式", ja: "支払い方法" }, description: "Card or account name with at most the last four digits, such as \"Visa ··4821\"." },
         { name: "note", type: "string", maxLength: 200, label: { en: "Note", "zh-CN": "备注", ja: "メモ" } },
@@ -119,6 +133,23 @@ Safety
       ],
     },
     {
+      id: "categories",
+      label: { en: "Categories", "zh-CN": "类别", ja: "カテゴリ" },
+      fields: [
+        { name: "key", type: "string", maxLength: 40, label: { en: "Key", "zh-CN": "键", ja: "キー" }, description: "A built-in category key to rename or hide it; empty for a new category." },
+        { name: "name", type: "string", maxLength: 40, label: { en: "Name", "zh-CN": "名称", ja: "名前" } },
+        { name: "hidden", type: "boolean", label: { en: "Hidden", "zh-CN": "隐藏", ja: "非表示" } },
+      ],
+    },
+    {
+      id: "category_rules",
+      label: { en: "Category rules", "zh-CN": "分类规则", ja: "分類ルール" },
+      fields: [
+        { name: "match", type: "string", maxLength: 120, required: true, label: { en: "Shop", "zh-CN": "商家", ja: "店舗" } },
+        { name: "value", type: "string", maxLength: 40, required: true, label: { en: "Category", "zh-CN": "类别", ja: "カテゴリ" } },
+      ],
+    },
+    {
       id: "mail_senders",
       label: { en: "Mail senders", "zh-CN": "邮件发件人", ja: "メールの送信元" },
       fields: [
@@ -130,16 +161,20 @@ Safety
   mail: {
     senders: { collection: "mail_senders", field: "address" },
     into: "expenses",
-    fields: ["date", "amount", "merchant", "category", "card", "note", "source"],
+    fields: ["date", "amount", "merchant", "item", "category", "card", "note", "source"],
     instructions: "Extract each completed card or account transaction the email reports: purchases, payments, withdrawals, transfers out, fees, and refunds (as negative amounts). A monthly statement or bill email (in its body or an attached PDF) lists many charges: return one record per charge line, and skip the statement total, the minimum payment, the previous balance, interest summaries and lines that record your payment to the card. Skip authorisation holds that say they are pending, declined payments, and payment reminders. date is the transaction date (or the received date if none). amount is in the email's currency; if it differs from the usual one, keep the number and put the currency code in note. merchant is the shop or payee in plain words. card is the card or account name with at most its last four digits. source is \"statement\" for lines from a statement or bill and \"email\" for a single-payment alert.",
     dedupe: { amount: "amount", text: "merchant", days: 3, kind: "source" },
   },
+  learn: { collection: "expenses", key: "merchant", field: "category", rules: "category_rules" },
   tools: [
     { kind: "insert", name: "add_expense", collection: "expenses", description: "Log one expense (negative amount for a refund)." },
     { kind: "update", name: "update_expense", collection: "expenses", description: "Correct an expense by id. Pass only the fields that change." },
     { kind: "delete", name: "delete_expense", collection: "expenses", description: "Delete an expense by id." },
     { kind: "query", name: "find_expenses", collection: "expenses", limit: 100, description: "List expenses for a date range (default the last 7 days), newest first, with their ids." },
     { kind: "summary", name: "daily_spend", collection: "expenses", sum: ["amount"], description: "Total spending per day for a date range (default the last 7 days)." },
+    { kind: "summary", name: "spend_by_category", collection: "expenses", sum: ["amount"], by: "category", description: "Total spending per category for a date range (default the last 7 days; pass from and to for a month), largest first." },
+    { kind: "query", name: "list_categories", collection: "categories", limit: 100, description: "The user's own categories and renamed or hidden built-in ones. The full list of keys is in the category field of add_expense." },
+    { kind: "insert", name: "save_category", collection: "categories", description: "Add a category (pass name), or rename or hide one (pass its key, the name, and hidden). Only when the user asks." },
     { kind: "frequent", name: "top_merchants", collection: "expenses", field: "merchant", range: "90d", description: "The merchants paid most often in the last 90 days, with counts and an example expense." },
     { kind: "query", name: "get_settings", collection: "settings", description: "Read the home currency and the overall monthly budget." },
     { kind: "insert", name: "set_settings", collection: "settings", description: "Save the home currency and overall monthly budget (replaces both; keep values the user did not change)." },
@@ -176,6 +211,29 @@ Safety
       ],
       units: { spent_month: "currency", budget: "currency", left: "currency", per_day: "currency", projected: "currency", projected_gap: "currency", left_per_day: "currency", used_share: "%", last_30_days: "currency" },
     },
+    {
+      kind: "compute",
+      name: "report",
+      input: "settings",
+      quiet: true,
+      description: "Totals for the month shown on the Report tab and the one before. From chat this covers the last 7 days; for a monthly report use spend_by_category with from and to instead.",
+      aggregates: {
+        now: { collection: "expenses", op: "sum", field: "amount", range: "period" },
+        before: { collection: "expenses", op: "sum", field: "amount", range: "prev_period" },
+        purchases: { collection: "expenses", op: "count", range: "period" },
+        days: { collection: "expenses", op: "days", range: "period" },
+      },
+      formulas: [
+        ["spent", "round(now, 2)"],
+        ["spent_before", "round(before, 2)"],
+        ["change", "round(now - before, 2)"],
+        ["change_pct", "when(before, round((now - before) / before * 100), 0)"],
+        ["count", "purchases"],
+        ["average", "when(purchases, round(now / purchases, 2), 0)"],
+        ["spending_days", "days"],
+      ],
+      units: { spent: "currency", spent_before: "currency", change: "currency", change_pct: "%", average: "currency" },
+    },
   ],
   views: [
     {
@@ -210,9 +268,48 @@ Safety
           ],
         },
         { type: "chart", chart: "bar", label: { en: "Spending per day, last 30 days", "zh-CN": "近 30 天每日支出", ja: "過去30日の1日あたりの支出" }, collection: "expenses", field: "amount", range: "30d", perDay: "sum", unit: "=settings.currency" },
-        { type: "list", label: { en: "This month", "zh-CN": "本月明细", ja: "今月の明細" }, collection: "expenses", range: "month", columns: ["date", "merchant", "category", "amount", "card", "source"], limit: 100,
+        { type: "list", label: { en: "This month", "zh-CN": "本月明细", ja: "今月の明細" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "category", "amount", "card"], edit: ["category"], limit: 100,
           empty: { en: "No expenses yet this month. Tell Alba what you spent, send a receipt, or add a card email sender on the Mail tab.", "zh-CN": "本月还没有支出。告诉 Alba 你花了多少、发一张小票，或在“邮件”页添加刷卡邮件的发件人。", ja: "今月の支出はまだありません。Alba に使った金額を伝えるか、レシートを送るか、「メール」タブでカードの通知メールの送信元を追加してください。" } },
-        { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "expenses", fields: ["date", "amount", "merchant", "category", "note"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
+        { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "expenses", fields: ["date", "amount", "merchant", "item", "category", "note"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
+      ],
+    },
+    {
+      id: "report",
+      label: { en: "Report", "zh-CN": "报告", ja: "レポート" },
+      periods: "months",
+      blocks: [
+        {
+          type: "row",
+          blocks: [
+            { type: "stat", label: { en: "Spent", "zh-CN": "支出", ja: "支出" }, value: { compute: "report", output: "spent" }, decimals: 0, unit: "=settings.currency" },
+            { type: "stat", label: { en: "Compared with before", "zh-CN": "与之前相比", ja: "前回との差" }, value: { compute: "report", output: "change" }, decimals: 0, signed: true, unit: "=settings.currency",
+              caption: { en: "Before: the same days of the month before", "zh-CN": "之前：上个月的同一时段", ja: "前回：前月の同じ期間" } },
+            { type: "stat", label: { en: "Purchases", "zh-CN": "笔数", ja: "件数" }, value: { compute: "report", output: "count" } },
+            { type: "stat", label: { en: "Average purchase", "zh-CN": "平均每笔", ja: "1件あたり" }, value: { compute: "report", output: "average" }, decimals: 0, unit: "=settings.currency" },
+          ],
+        },
+        { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "period", unit: "=settings.currency", compare: true,
+          empty: { en: "Nothing spent in this period.", "zh-CN": "这段时间没有支出。", ja: "この期間の支出はありません。" } },
+        {
+          type: "prompts",
+          label: { en: "Advice from Alba", "zh-CN": "Alba 的建议", ja: "Alba のアドバイス" },
+          items: [
+            { label: { en: "Write my monthly report", "zh-CN": "写我的月度报告", ja: "月次レポートを書いて" }, ask: {
+              en: "Write my spending report for last month: the total, how it compares with the month before, the categories that changed most, and two or three practical, specific tips for next month.",
+              "zh-CN": "写一份我上个月的消费报告：总额、与前一个月的对比、变化最大的类别，以及两三条下个月可以执行的具体建议。",
+              ja: "先月の支出レポートを書いてください。合計、前月との比較、大きく変わったカテゴリ、来月に向けた具体的なアドバイスを2〜3個。" } },
+            { label: { en: "Where can I save?", "zh-CN": "哪里可以省钱？", ja: "どこを節約できる？" }, ask: {
+              en: "Looking at my last three months, where could I realistically spend less without giving up what matters to me? Be specific.",
+              "zh-CN": "看看我近三个月的支出，在不放弃重要东西的前提下，哪里可以实际地少花一些？请具体一点。",
+              ja: "過去3か月を見て、大事なことを我慢せずに現実的に減らせるところはどこですか？具体的に教えてください。" } },
+            { label: { en: "Am I on track this month?", "zh-CN": "本月进度正常吗？", ja: "今月は順調？" }, ask: {
+              en: "How is this month going compared with last month and my budget? Anything I should watch?",
+              "zh-CN": "本月与上个月和预算相比怎么样？有什么需要注意的吗？",
+              ja: "今月は先月や予算と比べてどうですか？気をつけることはありますか？" } },
+          ],
+        },
+        { type: "chart", chart: "bar", label: { en: "Spending per day", "zh-CN": "每日支出", ja: "1日あたりの支出" }, collection: "expenses", field: "amount", range: "period", perDay: "sum", unit: "=settings.currency" },
+        { type: "top", label: { en: "Where you went most", "zh-CN": "去得最多的地方", ja: "よく使ったお店" }, collection: "expenses", field: "merchant", range: "period", limit: 6 },
       ],
     },
     {
@@ -242,6 +339,20 @@ Safety
         { type: "prompts", items: [
           { label: { en: "Suggest budgets", "zh-CN": "推荐预算", ja: "予算を提案" }, ask: { en: "Suggest a monthly budget and category limits based on my last three months of spending.", "zh-CN": "根据我近三个月的支出，推荐每月预算和分类上限。", ja: "過去3か月の支出をもとに、月の予算とカテゴリの上限を提案してください。" } },
         ] },
+      ],
+    },
+    {
+      id: "categories",
+      label: { en: "Categories", "zh-CN": "类别", ja: "カテゴリ" },
+      blocks: [
+        { type: "options", label: { en: "Your categories", "zh-CN": "你的类别", ja: "カテゴリ" }, collection: "expenses", field: "category",
+          empty: {
+            en: "Add your own, rename any of them, or hide ones you don't use. Hidden categories keep their old expenses. When you change an expense's category, Albarque remembers it for that shop, so the next card email from it lands in the same place.",
+            "zh-CN": "可以添加自己的类别、重命名任意类别，或隐藏不用的类别。隐藏的类别会保留以前的支出。当你修改某笔支出的类别时，Albarque 会记住这家商家，下次来自它的刷卡邮件会归到同一类。",
+            ja: "自分のカテゴリを追加したり、名前を変えたり、使わないものを隠したりできます。隠したカテゴリの過去の支出はそのまま残ります。支出のカテゴリを変えると、Albarque はそのお店について覚え、次のカードのメールも同じカテゴリに入ります。",
+          } },
+        { type: "list", label: { en: "Remembered shops", "zh-CN": "已记住的商家", ja: "覚えたお店" }, collection: "category_rules", range: "all", columns: ["match", "value"],
+          empty: { en: "None yet. Change the category of an expense on This month and it shows up here.", "zh-CN": "还没有。在“本月”里修改某笔支出的类别后，就会出现在这里。", ja: "まだありません。「今月」で支出のカテゴリを変えるとここに表示されます。" } },
       ],
     },
     {

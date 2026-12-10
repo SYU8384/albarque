@@ -1,5 +1,6 @@
 "use client";
 
+import type { Period } from "@/lib/extensions/records";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isPrimaryWorkspaceHref, navigateClient } from "@/lib/client-navigation";
@@ -40,9 +41,12 @@ export const extensionsApi = {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
   }).then((r) => json<{ extension: ExtensionListing }>(r)),
   uninstall: (id: string, deleteData: boolean) => fetch(`/api/extensions/${encodeURIComponent(id)}${deleteData ? "?deleteData=1" : ""}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
-  view: <T,>(id: string, view: string, locale: string, period: 7 | 30 = 7, at?: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}?locale=${encodeURIComponent(locale)}&period=${period}&tz=${encodeURIComponent(deviceTimeZone() ?? "")}${at ? `&at=${at}` : ""}`, { cache: "no-store" }).then((r) => json<T>(r)),
+  view: <T,>(id: string, view: string, locale: string, period: Period = 7, at?: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}?locale=${encodeURIComponent(locale)}&period=${period}&tz=${encodeURIComponent(deviceTimeZone() ?? "")}${at ? `&at=${at}` : ""}`, { cache: "no-store" }).then((r) => json<T>(r)),
   addRecord: (id: string, collection: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data, timeZone: deviceTimeZone() }),
+  }).then((r) => json<{ record: unknown }>(r)),
+  updateRecord: (id: string, collection: string, recordId: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data }),
   }).then((r) => json<{ record: unknown }>(r)),
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
   mailEstimate: (id: string, days: number) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}`, { cache: "no-store" })

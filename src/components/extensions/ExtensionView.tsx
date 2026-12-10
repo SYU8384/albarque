@@ -6,6 +6,7 @@ import { MessageCircle, Trash2 } from "lucide-react";
 import type { ExtensionCollection, ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import type { RecordData } from "@/lib/extensions/records";
+import { offeredOptions } from "@/lib/extensions/options";
 import { announceExtensionsChanged, askAlbaHref, extensionsApi, useGo } from "./extensions-client";
 import { text, type Copy } from "./copy";
 import styles from "./extensions.module.css";
@@ -57,6 +58,7 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "callout": return <p className={styles.callout} data-tone={block.tone}>{block.text}</p>;
     case "quick": return <Quick block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
+    case "options": return <Options block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
     case "composer": return <ComposerBlock block={block} ctx={ctx} />;
@@ -211,6 +213,10 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
     announceExtensionsChanged();
     ctx.reload();
   };
+  const change = async (id: string, field: string, value: string) => {
+    await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value }).catch(() => undefined);
+    ctx.reload();
+  };
   return (
     <section className={styles.panel}>
       <h3 className={styles.panelTitle}>{block.label}</h3>
@@ -225,6 +231,18 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
               <tr key={row.id}>
                 {block.columns.map((c) => {
                   const field = fieldOf(collection, c);
+                  if (block.edit?.includes(c)) {
+                    const current = typeof row.data[c] === "string" ? String(row.data[c]) : "";
+                    const choices = offeredOptions(field);
+                    return (
+                      <td key={c}>
+                        <select className={styles.cellSelect} value={current} aria-label={text(field.label, ctx.locale)} onChange={(e) => change(row.id, c, e.target.value)}>
+                          {current && !choices.includes(current) ? <option value={current}>{formatValue(field, current, ctx.locale)}</option> : null}
+                          {choices.map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
+                        </select>
+                      </td>
+                    );
+                  }
                   return <td key={c} className={field.type === "number" || field.type === "integer" ? styles.num : undefined}>{formatValue(field, row.data[c], ctx.locale)}</td>;
                 })}
                 <td className={styles.rowActions}><button type="button" className={styles.iconButton} onClick={() => remove(row.id)} aria-label={ctx.copy("Delete", "删除", "削除")} title={ctx.copy("Delete", "删除", "削除")}><Trash2 size={14} /></button></td>
@@ -280,7 +298,7 @@ function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>;
               {field.type === "enum" ? (
                 <select id={id} value={values[name]} required={field.required} onChange={(e) => setValues({ ...values, [name]: e.target.value })}>
                   <option value="">{ctx.copy("Choose…", "请选择…", "選択…")}</option>
-                  {field.options!.map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
+                  {offeredOptions(field).map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
                 </select>
               ) : (
                 <input id={id} value={values[name]} required={field.required && !(field.type === "date" && !block.single)}
@@ -369,7 +387,7 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
             return (
               <label key={name}><span>{text(field.label, ctx.locale)}</span>
                 <select value={choices[name] ?? ""} onChange={(e) => setChoices({ ...choices, [name]: e.target.value })}>
-                  {field.options!.map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
+                  {offeredOptions(field).map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
                 </select>
               </label>
             );
@@ -401,15 +419,86 @@ function Prompts({ block, ctx }: { block: Extract<ResolvedBlock, { type: "prompt
   );
 }
 
+/** "+12 EUR" in red when spending went up, green when down. */
+function Change({ now, before, money }: { now: number; before: number; money: (v: number) => string }) {
+  const diff = Math.round((now - before) * 100) / 100;
+  if (diff === 0) return <span className={styles.muted}>±0</span>;
+  return <span className={diff > 0 ? styles.over : styles.good}>{diff > 0 ? "+" : "\u2212"}{money(Math.abs(diff))}</span>;
+}
+
+/** The options of an enum the user can add to: rename, hide or show, delete their own. */
+function Options({ block, ctx }: { block: Extract<ResolvedBlock, { type: "options" }>; ctx: Ctx }) {
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState("");
+  const [editing, setEditing] = useState<{ key: string; name: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = async (data: Record<string, unknown>) => {
+    setBusy(true); setProblem(null);
+    try { await extensionsApi.addRecord(ctx.manifest.id, block.store, data); announceExtensionsChanged(); ctx.reload(); }
+    catch { setProblem(ctx.copy("That couldn't be saved.", "保存失败。", "保存できませんでした。")); }
+    setBusy(false);
+  };
+  const remove = async (recordId: string) => {
+    setBusy(true);
+    await extensionsApi.deleteRecord(ctx.manifest.id, block.store, recordId).catch(() => undefined);
+    announceExtensionsChanged(); ctx.reload(); setBusy(false);
+  };
+  const shown = block.rows.filter((r) => !r.hidden), hidden = block.rows.filter((r) => r.hidden);
+  const row = (r: (typeof block.rows)[number]) => (
+    <li key={r.key} className={styles.optionRow} data-hidden={r.hidden || undefined}>
+      {editing?.key === r.key ? (
+        <form className={styles.optionEdit} onSubmit={(e) => { e.preventDefault(); if (editing.name.trim()) void save({ key: r.key, name: editing.name.trim(), hidden: r.hidden }).then(() => setEditing(null)); }}>
+          <input value={editing.name} maxLength={40} autoFocus onChange={(e) => setEditing({ key: r.key, name: e.target.value })} aria-label={ctx.copy("New name", "新名称", "新しい名前")} />
+          <button type="submit" className="om-button om-button-primary" disabled={busy}>{ctx.copy("Save", "保存", "保存")}</button>
+          <button type="button" className="om-button om-button-quiet" onClick={() => setEditing(null)}>{ctx.copy("Cancel", "取消", "キャンセル")}</button>
+          {r.renamed && r.recordId ? <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => { void save({ key: r.key, name: "", hidden: r.hidden }); setEditing(null); }}>{ctx.copy("Use the original name", "恢复原名", "元の名前に戻す")}</button> : null}
+        </form>
+      ) : (
+        <>
+          <span className={styles.optionName}>{r.label}{r.builtIn ? null : <small className={styles.optionTag}>{ctx.copy("yours", "自定义", "追加")}</small>}</span>
+          <span className={styles.muted}>{r.count ? ctx.copy(`${r.count} in 90 days`, `近 90 天 ${r.count} 笔`, `90日で ${r.count} 件`) : ""}</span>
+          <span className={styles.optionActions}>
+            <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => setEditing({ key: r.key, name: r.label })}>{ctx.copy("Rename", "重命名", "名前を変更")}</button>
+            <button type="button" className="om-button om-button-quiet" disabled={busy || (!r.hidden && shown.length <= 1)} onClick={() => void save({ key: r.key, name: r.renamed || !r.builtIn ? r.label : "", hidden: !r.hidden })}>
+              {r.hidden ? ctx.copy("Show", "显示", "表示") : ctx.copy("Hide", "隐藏", "隠す")}
+            </button>
+            {!r.builtIn && r.recordId ? <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => remove(r.recordId!)}
+              title={r.count ? ctx.copy("Its expenses move to Other", "其中的支出会移到“其他”", "その支出は「その他」に移ります") : undefined}>{ctx.copy("Delete", "删除", "削除")}</button> : null}
+          </span>
+        </>
+      )}
+    </li>
+  );
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label}</h3>
+      {block.empty ? <p className={styles.muted}>{block.empty}</p> : null}
+      <ul className={styles.optionList}>{shown.map(row)}</ul>
+      <form className={styles.optionEdit} onSubmit={(e) => { e.preventDefault(); const name = adding.trim(); if (name) void save({ name }).then(() => setAdding("")); }}>
+        <input value={adding} maxLength={40} onChange={(e) => setAdding(e.target.value)} placeholder={ctx.copy("New category, such as Pets", "新类别，例如：宠物", "新しいカテゴリ（例：ペット）")} aria-label={ctx.copy("New category", "新类别", "新しいカテゴリ")} />
+        <button type="submit" className="om-button om-button-secondary" disabled={busy || !adding.trim()}>{ctx.copy("Add", "添加", "追加")}</button>
+      </form>
+      {hidden.length ? (
+        <details className={styles.optionHidden}>
+          <summary>{ctx.copy(`Hidden (${hidden.length})`, `已隐藏（${hidden.length}）`, `非表示（${hidden.length}）`)}</summary>
+          <ul className={styles.optionList}>{hidden.map(row)}</ul>
+        </details>
+      ) : null}
+      {problem ? <p className={styles.error} role="alert">{problem}</p> : null}
+    </section>
+  );
+}
+
 function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "breakdown" }>; ctx: Ctx }) {
-  const rows = block.rows.filter((r) => r.value !== 0 || r.limit !== null);
+  const rows = block.rows.filter((r) => r.value !== 0 || r.limit !== null || (r.before ?? 0) !== 0);
   const scale = Math.max(1, ...rows.map((r) => Math.max(r.value, r.limit ?? 0)));
   const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
   return (
     <section className={styles.panel}>
       <div className={styles.chartHead}>
         <h3 className={styles.panelTitle}>{block.label}</h3>
-        {rows.length ? <span className={styles.muted}>{ctx.copy("Total", "合计", "合計")} <strong className={styles.breakdownTotal}>{money(block.total)}</strong></span> : null}
+        {rows.length ? <span className={styles.muted}>{ctx.copy("Total", "合计", "合計")} <strong className={styles.breakdownTotal}>{money(block.total)}</strong>
+          {block.totalBefore !== undefined ? <> · {ctx.copy("before", "之前", "前回")} {money(block.totalBefore)} <Change now={block.total} before={block.totalBefore} money={money} /></> : null}</span> : null}
       </div>
       {rows.length === 0 ? <p className={styles.empty}>{block.empty ?? ctx.copy("Nothing in this period yet.", "这段时间还没有记录。", "この期間の記録はまだありません。")}</p> : (
         <ul className={styles.breakdown}>
@@ -425,7 +514,8 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
                 </span>
                 <span className={styles.breakdownValue}>
                   {money(r.value)}
-                  <small>{r.limit !== null
+                  <small>{r.before !== undefined ? <Change now={r.value} before={r.before} money={money} />
+                    : r.limit !== null
                     ? (over ? ctx.copy(`${money(r.value - r.limit)} over`, `超出 ${money(r.value - r.limit)}`, `${money(r.value - r.limit)} 超過`) : ctx.copy(`of ${money(r.limit)}`, `上限 ${money(r.limit)}`, `上限 ${money(r.limit)}`))
                     : `${share}%`}</small>
                 </span>
