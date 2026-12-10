@@ -2,9 +2,11 @@
 #
 # The checks and the desktop builds (Windows, macOS and Linux) run on every
 # push to main, on every pull request and when started by hand (the Actions
-# tab, or `gh workflow run ci.yml`), so a package that no longer builds is
-# caught before it merges rather than by a release. A pull request that only
-# changes prose, docs or the website skips the desktop builds. The repository
+# tab, or `gh workflow run ci.yml`), so an app that no longer builds, packages
+# or starts is caught before it merges rather than by a release. Pull requests
+# skip building the installers themselves (main still builds them), and a
+# pull request that only changes prose, docs or the website skips the desktop
+# builds. The repository
 # is public, so these runners cost nothing.
 # Prose-only pushes skip CI. Pull requests always report the required check.
 name: CI
@@ -65,9 +67,13 @@ jobs:
         run: npm audit --audit-level=high
       - name: Check whitespace in the change
         if: github.event_name == 'pull_request'
+        # Passed through the environment, not pasted into the script, so a
+        # branch name can't be run as shell code.
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          git diff --check "origin/${{ github.base_ref }}" HEAD
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git diff --check "origin/$BASE_REF" HEAD
 
   tests:
     name: Tests (${{ matrix.shard }}/3)
@@ -197,10 +203,14 @@ jobs:
             ALBARQUE_SMOKE_EXECUTABLE="$exe" npm run desktop:smoke
           fi
 
+      # Pull requests stop at the packaged smoke test above, which already
+      # runs electron-builder for each system; the installers (about 4
+      # minutes on macOS, the slowest build) are built on pushes to main, by
+      # hand and by releases. Try a branch's app with a test build
+      # (dev-build.yml) instead.
       - name: Build the installers
+        if: github.event_name != 'pull_request'
         run: npm run desktop:package -- --publish never
-      # Pull requests only check that the installers build; try a branch's
-      # app with a test build (dev-build.yml) instead.
       - name: Keep the installers
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
