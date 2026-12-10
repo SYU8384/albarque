@@ -76,10 +76,10 @@ describe("effectiveTaskDeadline", () => {
     })).toEqual({ date: "2026-09-10", at: "2026-09-10T07:00:00.000Z" });
   });
 
-  it("derives the civil date from the legacy due timestamp in the product timezone", () => {
-    // 2026-09-10T16:30:00Z is 2026-09-11 01:30 in Asia/Tokyo.
-    expect(effectiveTaskDeadline({ deadline_date: null, deadline_at: null, due_at: "2026-09-10T16:30:00.000Z" }))
-      .toEqual({ date: "2026-09-11", at: null });
+  it("derives the civil date from the legacy due timestamp in this computer's time zone", () => {
+    // Midday UTC is the same date from Honolulu to Kiritimati.
+    expect(effectiveTaskDeadline({ deadline_date: null, deadline_at: null, due_at: "2026-09-10T12:00:00.000Z" }))
+      .toEqual({ date: "2026-09-10", at: null });
   });
 
   it("returns no deadline for undated tasks", () => {
@@ -89,8 +89,9 @@ describe("effectiveTaskDeadline", () => {
 });
 
 describe("toCivilDateString", () => {
-  it("preserves the JST calendar date across the UTC boundary", () => {
-    expect(toCivilDateString("2026-09-10T15:00:00.000Z")).toBe("2026-09-11");
-    expect(toCivilDateString("2026-09-10T14:59:59.000Z")).toBe("2026-09-10");
+  it("keeps the calendar date of the given zone across the UTC boundary", () => {
+    expect(toCivilDateString("2026-09-10T15:00:00.000Z", "Asia/Tokyo")).toBe("2026-09-11");
+    expect(toCivilDateString("2026-09-10T14:59:59.000Z", "Asia/Tokyo")).toBe("2026-09-10");
+    expect(toCivilDateString("2026-09-11T03:00:00.000Z", "America/Los_Angeles")).toBe("2026-09-10");
   });
 });

@@ -1,4 +1,4 @@
-import {beforeEach,expect,it,vi} from "vitest";
+import {beforeEach,describe,expect,it,vi} from "vitest";
 const m=vi.hoisted(()=>({admin:vi.fn(),calendar:vi.fn()}));
 vi.mock("./supabase-admin",()=>({createSupabaseAdmin:m.admin}));
 vi.mock("./calendar-connector",()=>({getGoogleCalendarAccessToken:m.calendar}));
@@ -287,4 +287,12 @@ it("defers fallback-triaged automated mail and skips non-pressing automated noti
  const res=await processConnectedAssessments(undefined,errDb);
  expect("errors" in res ? res.errors : []).toContain("assessment_unavailable");
  expect(calls.some(c=>c.name==="om_finish_connected_update")).toBe(false);
+});
+
+describe("firstScanSince", () => {
+  it("looks back one week from when the person started watching", async () => {
+    const { firstScanSince } = await import("./connected-updates");
+    expect(firstScanSince("2026-12-10T09:00:00.000Z")).toBe("2026-12-03T09:00:00.000Z");
+    expect(firstScanSince(null, Date.parse("2026-12-10T00:00:00.000Z"))).toBe("2026-12-03T00:00:00.000Z");
+  });
 });

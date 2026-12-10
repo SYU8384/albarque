@@ -1,8 +1,9 @@
+import { localTimeZone } from "./local-time-zone";
 import type { CanonicalMemoryEntry, Note } from "./types";
 
-export function memoryRecallDate(now = new Date()) {
+export function memoryRecallDate(now = new Date(), timeZone = localTimeZone()) {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit",
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
   }).format(now);
 }
 

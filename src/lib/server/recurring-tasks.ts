@@ -6,7 +6,7 @@ import { readRecurringRunEvidence, readRecurringPrivateSnapshot } from "./recurr
 import { rankRecurringFindings } from "./recurring-finding-ranking";
 import { searchRecurringTask } from "./recurring-task-search";
 import { createSupabaseAdmin } from "./supabase-admin";
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 
 type DB = ReturnType<typeof createSupabaseAdmin>;
 type Claim = { source: RecurringTaskSource; since_at: string | null; run_id: string; user_id: string; query: string; lease_token: string; created_at: string; reference_file_ids?: string[] };
@@ -90,7 +90,7 @@ async function runSelectedSources(claim: Claim, input: { userId: string; runId: 
 }
 
 export async function drainRecurringTasks(signal: AbortSignal, database?: DB) {
-  if (!recurringTasksEnabled()) return { processed: 0 };
+  if (!recurringTasksEnabled() || await aiTemporarilyUnavailable()) return { processed: 0 };
   const db = database ?? createSupabaseAdmin();
   let processed = 0;
   for (let count = 0; count < 3 && !signal.aborted; count++) {

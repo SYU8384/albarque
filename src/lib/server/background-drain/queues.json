@@ -395,5 +395,19 @@
       "ALBARQUE_AGENT_RUNTIME",
       "ALBARQUE_DIRECT_CONNECTIONS"
     ]
+  },
+  "email-learning": {
+    "everyMs": 300000,
+    "maxRunMs": 900000,
+    "secrets": [
+      "SUPABASE_URL",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "ALBARQUE_RUNTIME_URL",
+      "ALBARQUE_RUNTIME_TOKEN"
+    ],
+    "flags": [
+      "ALBARQUE_AGENT_RUNTIME",
+      "ALBARQUE_DIRECT_CONNECTIONS"
+    ]
   }
 }

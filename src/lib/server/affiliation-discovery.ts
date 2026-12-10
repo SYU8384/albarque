@@ -4,7 +4,7 @@ import type { ProposedWorkspaceMutation } from "@/lib/types";
 import { splitEmailThreadText } from "@/lib/email-thread-segments";
 import { matchOrganizationByDomain, matchOrganizationCard, organizationNameKeys, parentInstitutionName, type OrganizationCard } from "@/lib/organization-match";
 import { runAgentWorkflow } from "./agent-invocation";
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 import { admitProposalCandidates, type ProposalCandidate } from "./proposal-pipeline";
 import { suggestionObservationKey } from "./suggestion-admission";
 import { createSupabaseAdmin } from "./supabase-admin";
@@ -468,6 +468,7 @@ async function admitParentRollups(userId: string, rollups: ParentRollup[], label
 
 /** Background-drain step: at most one owner per tick, each owner at most every six hours. */
 export async function processAffiliationDiscovery(db: Db = createSupabaseAdmin(), now = Date.now()) {
+  if (await aiTemporarilyUnavailable("manage_memory")) return [];
   const owners = [...new Set((await rows<{ user_id: string }>(db.from("workspace_contacts").select("user_id").eq("entity_type", "person").neq("status", "archived").limit(5000))).map(row => row.user_id))];
   for (const userId of owners) {
     if (!(await claimUserRun(userId, db, now))) continue;

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ access: vi.fn(), fold: vi.fn(), overview: vi.fn(), db: vi.fn() }));
-vi.mock("./ai-capabilities", () => ({ canRunAiJob: m.access }));
+vi.mock("./ai-capabilities", () => ({ aiTemporarilyUnavailable: async () => false, canRunAiJob: m.access }));
 vi.mock("./project-correspondence", () => ({ foldLinkedConversationReplies: m.fold }));
 vi.mock("./project-workspace", () => ({ refreshProjectOverview: m.overview }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: m.db }));

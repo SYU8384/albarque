@@ -7,7 +7,7 @@ vi.mock("./connected-update-source",()=>({
  documentSource:(s:any)=>({type:s.type,id:s.id,version:s.version,title:s.document.title??s.document.subject,body:JSON.stringify(s.document),links:[]}),
  updateData:async(q:any)=>{const r=await q;if(r.error)throw new Error(r.error.message);return r.data;}
 }));
-vi.mock("./ai-capabilities",()=>({canRunAiJob:m.allowed}));
+vi.mock("./ai-capabilities",()=>({ aiTemporarilyUnavailable: async () => false,canRunAiJob:m.allowed}));
 vi.mock("./updates-routes",()=>({updateRouteEstimate:m.route}));
 vi.mock("./email-evidence",async original=>({...await original<any>(),evidencePacketCurrent:m.current}));
 import {scanScheduleUpdates,finishScheduleCandidate} from "./updates-schedule";

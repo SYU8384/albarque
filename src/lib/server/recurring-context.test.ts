@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ run: vi.fn(), allowed: vi.fn(), calendar: vi.fn() }));
 vi.mock("./agent-invocation", () => ({ runAgentWorkflow: mocks.run }));
-vi.mock("./ai-capabilities", () => ({ canRunAiJob: mocks.allowed }));
+vi.mock("./ai-capabilities", () => ({ aiTemporarilyUnavailable: async () => false, canRunAiJob: mocks.allowed }));
 vi.mock("./updates-calendar-context", () => ({ listPrimaryCalendarOccurrences: mocks.calendar }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => { throw new Error("inject db"); } }));
 import { googleContextSources, learnRecurringContext, parseRecurringEntities, type ContextSource } from "./recurring-context";

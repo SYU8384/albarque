@@ -15643,3 +15643,9 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
   .om-settings-nav-link { min-block-size: 34px; padding-block: 6px; font-size: var(--text-md); }
   .om-settings-nav-group + .om-settings-nav-group { margin-top: var(--space-2); }
 }
+
+/* Settings > App: background work that is failing or late. */
+.om-background-problems { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.om-background-problems li { padding-left: 14px; position: relative; }
+.om-background-problems li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.om-background-problems li[data-state="failing"]::before { background: var(--red); }

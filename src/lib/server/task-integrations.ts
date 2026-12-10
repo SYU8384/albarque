@@ -1,10 +1,10 @@
+import { localTimeZone } from "@/lib/local-time-zone";
 import { deleteGoogleCalendarEvent, deleteAlbarqueCalendarItemFromGoogle, syncAlbarqueCalendarItemToGoogle } from "./google-calendar";
 import { getGoogleCalendarAccessToken, getGoogleTasksAccessToken } from "./calendar-connector";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { TASK_CATEGORY_DEFAULT_BY_KEY, TASK_CATEGORY_DEFAULTS } from "@/lib/task-categories";
 
 const GOOGLE_TASKS_URL = "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks";
-const TASK_TIME_ZONE = "Asia/Tokyo";
 
 export type TaskRow = {
   id: string;
@@ -63,9 +63,10 @@ export function effectiveTaskDeadline(task: Pick<TaskRow, "deadline_date" | "dea
   return { date, at: task.deadline_at };
 }
 
-export function toCivilDateString(instant: string) {
+/** The calendar date of an instant in this computer's zone (the hosted service used Tokyo). */
+export function toCivilDateString(instant: string, timeZone = localTimeZone()) {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: TASK_TIME_ZONE,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit"

@@ -3930,6 +3930,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "后台任务",
+      "healthy": "一切正常运行。",
+      "problems": "有项目需要处理。",
+      "off": "此窗口中没有运行后台任务。",
+      "loadError": "无法检查后台任务。",
+      "refresh": "重新检查",
+      "hint": "Albarque 打开时会同步和整理邮件、发送定时邮件，并更新 Alba 的记忆。如果这里一直出错，数据文件夹中的日志文件有详细信息。",
+      "mailWaiting": "{count} 封邮件等待状态已超过 15 分钟。",
+      "mailFailed": "{count} 封邮件整理失败，稍后会重试。",
+      "state": {
+        "failing": "{name}：上次运行失败。",
+        "stale": "{name}：已有一段时间没有运行。",
+        "healthy": "{name}：运行中。",
+        "never": "{name}：尚未运行。"
+      },
+      "queues": {
+        "mail-sync": "邮件同步",
+        "email-triage": "整理邮件",
+        "email-send-queue": "定时发送",
+        "connected-updates": "动态",
+        "connected-updates-calendar": "日历检查",
+        "manager-routines": "Alba 的例行任务",
+        "agent-memory": "Alba 的记忆",
+        "email-learning": "学习你的写作风格",
+        "note-memory-learning": "从笔记中学习",
+        "recurring-tasks": "定期检查",
+        "project-replies": "项目回复",
+        "manager-chats": "Alba 的后台任务",
+        "extension-mail": "扩展读取邮件",
+        "extension-companion": "日记陪伴"
+      }
+    },
     "title": "桌面应用",
     "closeToTray": "关闭窗口后继续运行 Albarque",
     "closeToTrayHint": "邮件会继续同步，定时邮件也会按时发出。如需退出，请使用托盘中的 Albarque 图标。",

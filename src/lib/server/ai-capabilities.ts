@@ -65,6 +65,18 @@ export async function modelReadiness(workflow?: LlmWorkflow, env: Env = process.
   return connectionReadiness(await getLlmSnapshot(true), { workflow, env });
 }
 
+/**
+ * Whether queued AI work should wait instead of running now: the provider asked
+ * us to wait, or rejected the key. Both are expected to clear (by themselves or
+ * once the key is fixed), so a queue leaves its jobs for a later pass rather
+ * than consuming them without AI. With no provider at all ("not_connected") the
+ * jobs are still consumed as before, so a person without AI builds no backlog.
+ */
+export async function aiTemporarilyUnavailable(workflow?: LlmWorkflow) {
+  const reason = await modelReadiness(workflow);
+  return reason === "cooling_down" || reason === "key_rejected";
+}
+
 /** Whether AI is ready for this person, for one workflow or for any. */
 export async function getAiCapabilities(userId: string, db?: DB, workflow?: LlmWorkflow): Promise<AiCapabilities & { plan: AccountPlan }> {
   const entitlement = await getEmailMatchingEntitlement(userId, db);
