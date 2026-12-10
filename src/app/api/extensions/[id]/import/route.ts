@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
-import { openExtension } from "@/lib/server/extensions/runtime";
+import { openForPage } from "@/lib/server/extensions/lock";
 import { extensionErrorResponse, noStore } from "@/lib/server/extensions/api";
 import { importStatementFile } from "@/lib/server/extensions/mail-matcher";
 import { ExtensionError } from "@/lib/server/extensions/store";
@@ -21,7 +21,7 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
   if (typeof body?.text !== "string" || !body.text.trim() || body.text.length > MAX_TEXT) return NextResponse.json({ error: "invalid" }, { status: 400 });
   const filename = typeof body.filename === "string" ? body.filename.slice(0, 200) : "statement.csv";
   try {
-    const extension = await openExtension(user.id, id);
+    const extension = await openForPage(request, user.id, id);
     if (!extension.manifest.mail) throw new ExtensionError("not_found");
     return NextResponse.json(await importStatementFile(extension, filename, body.text), noStore);
   } catch (error) {

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
-import { openExtension } from "@/lib/server/extensions/runtime";
+import { openForPage } from "@/lib/server/extensions/lock";
 import { extensionErrorResponse } from "@/lib/server/extensions/api";
 import { MEDIA_MAX_BYTES, saveMedia } from "@/lib/server/extensions/media";
 
@@ -18,7 +18,7 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MEDIA_MAX_BYTES) return NextResponse.json({ error: "invalid", problems: ["images must be under 10 MB"] }, { status: 413 });
   try {
-    const extension = await openExtension(user.id, id);
+    const extension = await openForPage(request, user.id, id);
     const bytes = new Uint8Array(await request.arrayBuffer());
     const media = await saveMedia(user.id, extension.manifest, bytes);
     return NextResponse.json({ media }, { status: 201 });

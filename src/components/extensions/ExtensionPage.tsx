@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "next-intl";
-import { MessageCircle, Settings2 } from "lucide-react";
+import { Lock, MessageCircle, Settings2 } from "lucide-react";
 import type { ResolvedBlock, ViewMissingInputs } from "@/lib/server/extensions/runtime";
 import { ExtensionIcon } from "./ExtensionIcon";
 import { Blocks } from "./ExtensionView";
 import { askAlbaHref, extensionsApi, onExtensionsChanged, replaceQuery, useGo, type ExtensionListing } from "./extensions-client";
 import { copyFor, text, tierCopy } from "./copy";
+import { lockApi, LockScreen, useLockKeeper } from "./Lock";
 import styles from "./extensions.module.css";
 
 type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[] };
@@ -27,6 +28,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const [viewId, setViewId] = useState<string | null>(null);
   const [view, setView] = useState<ResolvedView | null>(null);
   const [failed, setFailed] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [period, setPeriod] = useState<7 | 30>(7);
   const [loads, setLoads] = useState(0);
   // The day a journal view looks at (its month or year). A link from Calendar names it with ?date=.
@@ -56,9 +58,12 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const load = useCallback(() => {
     if (!viewId || !id || listing?.state !== "ready") return;
     setFailed(false);
-    extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => { setView(next); setLoads((n) => n + 1); }).catch(() => setFailed(true));
+    extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => { setLocked(false); setView(next); setLoads((n) => n + 1); })
+      .catch((error: { status?: number }) => { if (error.status === 423) { setLocked(true); setView(null); } else setFailed(true); });
   }, [id, viewId, locale, listing?.state, period, at]);
   useEffect(load, [load]);
+  const lockEnabled = Boolean(listing?.install?.settings.lockSummary?.enabled);
+  useLockKeeper(id, lockEnabled && !locked && listing?.state === "ready", () => { setLocked(true); setView(null); });
 
   if (listing === undefined) return <div className={styles.page}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
   if (listing === null || !listing.install) {
@@ -89,6 +94,11 @@ export function ExtensionPage({ slug }: { slug: string }) {
           {manifest.permissions.includes("ai") && manifest.tools.length ? <a className="om-button om-button-secondary" href={askAlbaHref("")} onClick={(e) => { e.preventDefault(); go(askAlbaHref(copy(`Open ${manifest.name.en}. `, `打开${text(manifest.name, locale)}。`, `${text(manifest.name, locale)}を開いて。`))); }}>
             <MessageCircle size={14} aria-hidden="true" />{copy("Ask Alba", "问 Alba", "Alba に聞く")}
           </a> : null}
+          {lockEnabled && !locked && state === "ready" ? (
+            <button type="button" className="om-button om-button-quiet" onClick={() => { void lockApi.lock(manifest.id).finally(() => { setLocked(true); setView(null); }); }} title={copy("Lock now", "立即上锁", "今すぐロック")}>
+              <Lock size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Lock", "上锁", "ロック")}</span>
+            </button>
+          ) : null}
           <button type="button" className="om-button om-button-quiet" onClick={() => go("/extensions?tab=installed")} title={copy("Manage extensions", "管理扩展", "拡張機能を管理")}>
             <Settings2 size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Manage", "管理", "管理")}</span>
           </button>
@@ -99,6 +109,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
           <p>{state === "disabled" ? copy("This extension is turned off.", "这个扩展已关闭。", "この拡張機能はオフになっています。") : copy("This update asks for new permissions. Review them in the Store to keep using it.", "此次更新需要新权限。请在商店中查看并同意后继续使用。", "この更新では新しい権限が必要です。引き続き使うにはストアで確認してください。")}</p>
           <button type="button" className="om-button" onClick={() => go("/extensions?tab=installed")}>{copy("Manage", "管理", "管理")}</button>
         </div>
+      ) : locked ? (
+        <LockScreen extensionId={manifest.id} name={text(manifest.name, locale)} copy={copy} onUnlocked={() => { setLocked(false); load(); }} />
       ) : (
         <>
           <nav className={styles.viewTabs} aria-label={copy("Views", "视图", "ビュー")}>

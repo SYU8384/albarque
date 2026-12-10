@@ -13,17 +13,25 @@ export function listing(manifest: ExtensionManifest, install: ExtensionInstall |
   return { manifest, install: install ? withoutSecrets(install) : null, state: install ? extensionState(manifest, install) : "available" };
 }
 
-/** The page never needs saved statement passwords, even encrypted. */
+/** What the page may know about an install's lock: whether there is one, and for how long it stays open. */
+export type LockSummary = NonNullable<ExtensionInstall["settings"]["lockSummary"]>;
+
+/** The page never needs saved statement passwords or the lock's hashes, even encrypted. */
 function withoutSecrets(install: ExtensionInstall): ExtensionInstall {
-  const mail = install.settings.mail;
-  if (!mail?.pdfPasswords) return install;
-  const { pdfPasswords: _secrets, ...rest } = mail;
-  void _secrets;
-  return { ...install, settings: { ...install.settings, mail: rest } };
+  const { mail, lock, ...settings } = install.settings;
+  const cleanMail = mail?.pdfPasswords ? (({ pdfPasswords: _secrets, ...rest }) => { void _secrets; return rest; })(mail) : mail;
+  return {
+    ...install,
+    settings: {
+      ...settings,
+      ...(cleanMail ? { mail: cleanMail } : {}),
+      ...(lock ? { lockSummary: { enabled: true, minutes: lock.minutes } satisfies LockSummary } : {}),
+    },
+  };
 }
 
 const STATUS: Record<ExtensionError["code"], number> = {
-  not_installed: 404, not_found: 404, needs_consent: 409, disabled: 409, invalid: 400, limit: 409, unavailable: 503,
+  not_installed: 404, not_found: 404, needs_consent: 409, disabled: 409, invalid: 400, limit: 409, unavailable: 503, locked: 423,
 };
 
 export function extensionErrorResponse(error: unknown) {

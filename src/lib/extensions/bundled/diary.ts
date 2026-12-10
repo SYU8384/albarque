@@ -152,6 +152,9 @@ export const diaryExtension: ExtensionManifest = {
     { id: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, blocks: [{ type: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, collection: "entries", fields }] },
     { id: "year", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, blocks: [{ type: "pixels", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, collection: "entries", fields }] },
     { id: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, blocks: [{ type: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, collection: "entries", fields }] },
-    { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [{ type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") }] },
+    { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [
+      { type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") },
+      { type: "lockSettings", label: l("Diary lock", "日记锁", "日記のロック") },
+    ] },
   ],
 };
