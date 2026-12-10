@@ -1,5 +1,6 @@
 // @vitest-environment node
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { openLocalDatabase, type LocalDatabase } from "./database";
 
@@ -42,4 +43,13 @@ it("still leaves out a mailbox whose AI is switched off, for automatic work", as
 it("knows the person's own connected mailbox when suggesting contacts", async () => {
   const { rows } = await database.pg.query<{ emails: string[] }>("select public.om_memory_contact_owner($1)->'emails' as emails", [user]);
   expect(rows[0].emails).toContain("me@example.com");
+});
+
+it("moves the Updates scan time back a week once, so mail the old bug skipped gets a look", async () => {
+  await database.pg.query("select public.om_ensure_proactive($1)", [user]);
+  await database.pg.query("update public.manager_proactive_settings set watch_after = now() - interval '30 days', connected_scanned_at = now() where user_id = $1", [user]);
+  await database.pg.exec(await readFile(path.join(process.cwd(), "db/migrations/0027_updates_catch_up_missed_mail.sql"), "utf8"));
+  const { rows } = await database.pg.query<{ days: number }>(
+    "select round(extract(epoch from now() - connected_scanned_at) / 86400)::int as days from public.manager_proactive_settings where user_id = $1", [user]);
+  expect(rows).toEqual([{ days: 7 }]);
 });
