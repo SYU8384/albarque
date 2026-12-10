@@ -12,9 +12,10 @@ import type { RecordData } from "@/lib/extensions/records";
 import type { CompanionSettings, CompanionState } from "@/lib/extensions/companion";
 import { serializeRichText } from "@/lib/extensions/journal";
 import { resolveView, type ExtensionContext } from "./runtime";
+import { proposalDay } from "./companion-records";
 import { ExtensionError, type StoredRecord } from "./store";
 import {
-  albaDay, answerPrompt, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
+  albaDay, answerPrompt, maybeRecap, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
   type CompanionDeps, type Extraction,
 } from "./companion";
 
@@ -58,7 +59,7 @@ function setup(settings: Partial<CompanionSettings> = { learning: true }, state:
   const { rows, records } = memory(diaryExtension);
   const context: ExtensionContext = {
     manifest: diaryExtension,
-    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, ...settings }, companionState: state }, installedAt: "" },
+    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, ...settings }, companionState: state }, installedAt: "" },
     records: records as never, today: TODAY, timeZone: "Asia/Tokyo",
   };
   return { rows, records, context };
@@ -260,5 +261,64 @@ describe("the companion manifest", () => {
     expect(() => validateManifest(broken)).toThrow(/companion needs the ai and workspace.propose permissions/);
     const noStatus = { ...diaryExtension, companion: { ...diaryExtension.companion!, fields: { ...diaryExtension.companion!.fields, status: "mood" } } };
     expect(() => validateManifest(noStatus)).toThrow(/companion status must be an enum with proposed and kept/);
+  });
+});
+
+describe("recaps", () => {
+  it("counts a late recap's waiting days from when it was written", () => {
+    expect(proposalDay({ data: { date: "2026-12-06" }, createdAt: "2026-12-09T13:00:00.000Z" }, "date")).toBe("2026-12-09");
+    expect(proposalDay({ data: { date: "2026-12-10" }, createdAt: "2026-12-10T13:00:00.000Z" }, "date")).toBe("2026-12-10");
+  });
+
+
+  const SUNDAY = "2026-12-13";
+  const sundayNight = () => new Date("2026-12-13T14:00:00Z"); // 23:00 in Tokyo
+  const entry = (date: string, text: string, extra: RecordData = {}) => ({ date, author: "you", body: body(text), ...extra });
+
+  it("is due on Sunday (or 31 December) an hour after the evening time, and catches up a missed one only after the first", () => {
+    expect(recapDue("week", "21:30", SUNDAY, "22:30")).toBe(SUNDAY);
+    expect(recapDue("week", "21:30", SUNDAY, "22:00")).toBeUndefined();
+    expect(recapDue("week", "21:30", "2026-12-14", "09:00")).toBeUndefined();
+    expect(recapDue("week", "21:30", "2026-12-14", "09:00", "2026-12-06")).toBe(SUNDAY);
+    expect(recapDue("week", "21:30", "2026-12-18", "09:00", "2026-12-06")).toBeUndefined();
+    expect(recapDue("year", "21:30", "2026-12-31", "23:00")).toBe("2026-12-31");
+    expect(recapDue("year", "21:30", "2027-01-02", "08:00", "2025-12-31")).toBe("2026-12-31");
+    expect(recapDue("year", "21:30", "2026-12-13", "23:00")).toBeUndefined();
+  });
+
+  it("writes the week from the user's own entries, never private or Alba's ones, with photos from the best days", async () => {
+    const { context, records } = setup();
+    await records.insert("entries", entry("2026-12-08", "Lunch with Ken at Ichiran.", { mood: "good", photos: "m_aaaaaaaaaaaaaaaaaaaaaaaa.jpg" }));
+    await records.insert("entries", entry("2026-12-10", "Finished the trip plan. A lovely evening walk.", { mood: "great", photos: "m_bbbbbbbbbbbbbbbbbbbbbbbb.jpg,m_cccccccccccccccccccccccc.jpg" }));
+    await records.insert("entries", entry("2026-12-11", "Something I keep to myself.", { mood: "bad", private: true, photos: "m_dddddddddddddddddddddddd.jpg" }));
+    await records.insert("entries", { date: "2026-12-12", author: "alba", status: "kept", body: body("Dentist at 3.") });
+    const d = deps({ now: sundayNight, model: vi.fn(async () => JSON.stringify({ skip: false, title: "A week of small wins", paragraphs: ["Lunch with Ken, then the trip plan was done."] })) });
+    const written = await maybeRecap(context, "week", d);
+    expect(written?.data).toMatchObject({ date: SUNDAY, author: "alba", status: "proposed", recap: "week", photos: "m_bbbbbbbbbbbbbbbbbbbbbbbb.jpg,m_aaaaaaaaaaaaaaaaaaaaaaaa.jpg", layout: "grid" });
+    const prompt = String(d.model.mock.calls[0][1].prompt);
+    expect(prompt).toContain("Ichiran");
+    expect(prompt).not.toContain("keep to myself");
+    expect(prompt).not.toContain("Dentist");
+    expect(prompt).not.toContain("m_bbbb");
+    expect(saved.calls).toContainEqual({ state: { lastWeekRecap: SUNDAY } });
+  });
+
+  it("doesn't stop Alba's own entry for Sunday", async () => {
+    const { context, records } = setup();
+    await records.insert("entries", { date: SUNDAY, author: "alba", status: "proposed", recap: "week", body: body("A week") });
+    const d = deps({ now: sundayNight, events: vi.fn(async () => [{ title: "Brunch with Mei", startsAt: `${SUNDAY}T11:00:00+09:00` }]),
+      model: vi.fn(async () => JSON.stringify({ skip: false, paragraphs: ["Brunch with Mei."] })) });
+    expect((await maybeWrite(context, d))?.data.body).toBeDefined();
+  });
+
+  it("skips a quiet week, and does nothing while recaps or Alba are off", async () => {
+    const { context, records } = setup();
+    await records.insert("entries", entry("2026-12-09", "Only one day."));
+    const d = deps({ now: sundayNight });
+    expect(await maybeRecap(context, "week", d)).toBeUndefined();
+    expect(d.model).not.toHaveBeenCalled();
+    expect(saved.calls).toContainEqual({ state: { lastWeekRecap: SUNDAY } });
+    expect(await maybeRecap(setup({ learning: true, recaps: false }).context, "week", d)).toBeUndefined();
+    expect(await maybeRecap(setup({ learning: false }).context, "week", d)).toBeUndefined();
   });
 });
