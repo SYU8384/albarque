@@ -41,3 +41,10 @@ it("splits system and user messages for native triage and omits drafting-only bo
   expect(chatMessages[0].role).toBe("user");
   expect(chatMessages[0].content).toContain("For Japanese student-to-professor drafts");
 });
+
+it("gives chat saved organizations, earlier mentions and a rule to look up indirect references", () => {
+  const icc = { id: "icc", label: "ICC", kind: "other" as const, status: "active" as const, notes: "International office", entityType: "organization" as const, updatedAt: "2026-11-01" };
+  const prompt = buildAgentInput({ mode: "chat", userMessage: "I have an ICC shift, and my supervisor wants a summary", recentConversation: ["Earlier text"], workspaceSnapshot: { ...initialWorkspace, contacts: [icc] } }, "native");
+  expect(prompt).toContain("International office");
+  expect(prompt).toContain("call search_relationships");
+});

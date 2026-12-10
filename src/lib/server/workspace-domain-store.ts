@@ -246,6 +246,16 @@ export async function listRelationships(userId: string) {
   return hydrateContactEmails(userId, buildDomainWorkspace({ contacts, objectSourceRefs }).contacts, db);
 }
 
+/** Relationship cards with their roles at organizations, for Alba's read-only lookup. */
+export async function listRelationshipsForChat(userId: string) {
+  const db = createSupabaseAdmin();
+  const [contacts, affiliations] = await Promise.all([
+    checkedArray<WorkspaceContactRow>(db.from("workspace_contacts").select("*").eq("user_id", userId).order("updated_at", { ascending: false })),
+    checkedArray<WorkspaceRelationshipAffiliationRow>(db.from("workspace_relationship_affiliations").select("*").eq("user_id", userId).order("updated_at", { ascending: false }))
+  ]);
+  return hydrateContactEmails(userId, buildDomainWorkspace({ contacts, affiliations }).contacts, db);
+}
+
 export async function listRelationshipActivity(userId: string) {
   const db = createSupabaseAdmin();
   const refs = await checkedArray<Pick<WorkspaceObjectSourceRefRow, "object_id" | "email_message_id">>(
