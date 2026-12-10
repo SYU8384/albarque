@@ -4680,6 +4680,27 @@ h3 {
   gap: 8px;
 }
 
+.om-desktop-update-notice {
+  border-color: color-mix(in srgb, var(--accent, #2f6f8f) 45%, var(--line));
+}
+
+.om-desktop-update-notice .om-web-update-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.om-desktop-update-notice .om-web-update-text > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent, #2f6f8f);
+}
+
+.om-desktop-update-notice strong {
+  font-weight: 600;
+}
+
 .om-onboarding-banner .setup-guide-card {
   margin: 0;
 }

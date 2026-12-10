@@ -26,6 +26,7 @@ import { useProductTransport } from "@/lib/product-transport/context";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { personalMemorySections } from "@/lib/single-agents";
 import { WebUpdateBanner } from "./WebUpdateBanner";
+import { DesktopUpdateNotice } from "./DesktopUpdateNotice";
 import { ReleaseNotesSheet } from "./ReleaseNotesSheet";
 import { useReleaseNotes } from "@/lib/hooks/useReleaseNotes";
 import { isPrimaryWorkspaceHref, navigateClient, useClientPathname } from "@/lib/client-navigation";
@@ -335,6 +336,7 @@ export function AppShell({ children }: AppShellProps) {
       <main className="om-main" id="om-main-content" tabIndex={-1}>
         {staging && <p className="om-web-update-banner">{localizedCopy(locale, "Staging environment", "预发布环境", "ステージング環境")}</p>}
         <WebUpdateBanner />
+        <DesktopUpdateNotice />
         {shouldRenderOnboardingChecklist ? (
           <div className="om-onboarding-banner">
             <OnboardingChecklist

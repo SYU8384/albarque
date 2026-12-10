@@ -12,6 +12,7 @@ import { effectiveManifest, optionCollections, optionKey } from "@/lib/extension
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
+import { recordRules } from "@/lib/extensions/record-rules";
 
 export type ExtensionInstall = {
   extensionId: string;
@@ -234,12 +235,36 @@ export class ExtensionRecords {
     return typeof value === "string" ? value.slice(0, 10) : null;
   }
 
+  keyedId(key: string) {
+    return `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${key}`).digest("hex").slice(0, 24)}`;
+  }
+
+  /** First writer wins: a retry must not reopen a dismissed suggestion or send a second alert. */
+  async insertOnce(collectionId: string, input: RecordData, key: string, source?: Record<string, unknown>) {
+    return this.insertInternal(collectionId, input, { key, source, ignoreDuplicate: true });
+  }
+
+  /** Extra rules an Official extension adds to its records (see record-rules.ts). */
+  private checkRules(collection: string, data: RecordData) {
+    const problems = recordRules(this.manifest.id)?.check?.(collection, data) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
+  }
+
+  private async checkPatchRules(collection: string, current: RecordData, patch: RecordData) {
+    const problems = await recordRules(this.manifest.id)?.checkPatch?.(collection, current, patch, (c, id) => this.get(c, id)) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
+  }
+
   /**
    * Add a record. A single-record collection keeps one row, which this replaces.
    * `key` makes the write idempotent: the same key always writes the same row,
    * so a retried chat turn does not log a meal twice.
    */
   async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
+    return (await this.insertInternal(collectionId, input, options))!;
+  }
+
+  private async insertInternal(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData; ignoreDuplicate?: boolean }) {
     const collection = this.collection(collectionId);
     const owners = optionCollections(this.base);
     let prepared = input;
@@ -263,6 +288,7 @@ export class ExtensionRecords {
       if (!address) throw new ExtensionError("invalid", [`${senders.field} must be an email address, or @domain for a whole domain`]);
       checked.value[senders.field] = address;
     }
+    await this.checkPatchRules(collectionId, checked.value, checked.value);
     if (collection.single) {
       const current = await this.single(collectionId);
       if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
@@ -270,11 +296,27 @@ export class ExtensionRecords {
     const count = await this.scoped().select("id", { count: "exact", head: true }).eq("user_id", this.userId).eq("extension_id", this.manifest.id);
     if ((count.count ?? 0) >= RECORD_LIMIT) throw new ExtensionError("limit");
     const id = options.key
-      ? `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${options.key}`).digest("hex").slice(0, 24)}`
+      ? this.keyedId(options.key)
       : `rec_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
-    const saved = await this.write(id, collection, checked.value, options.source);
+    const saved = options.ignoreDuplicate
+      ? await this.writeOnce(id, collection, checked.value, options.source)
+      : await this.write(id, collection, checked.value, options.source);
     await this.afterWrite(collectionId);
     return saved;
+  }
+
+  async importOnce(collectionId: string, data: RecordData, options: { key: string; source: Record<string, unknown>; defaults: RecordData }) {
+    return this.insertInternal(collectionId, data, { ...options, ignoreDuplicate: true });
+  }
+
+  private async writeOnce(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>) {
+    this.checkRules(collection.id, value);
+    const { data, error } = await this.scoped().upsert({
+      id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id,
+      data: value, record_date: this.dateOf(collection, value), source: source ?? null,
+    }, { onConflict: "id", ignoreDuplicates: true }).select(RECORD_COLUMNS);
+    if (error) throw new ExtensionError("unavailable");
+    return data?.[0] ? recordFromRow(data[0] as RecordRow) : undefined;
   }
 
   /** Records that used a deleted option of the user's move to the field's fallback. */
@@ -295,6 +337,7 @@ export class ExtensionRecords {
   }
 
   private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
+    this.checkRules(collection.id, value);
     const now = new Date().toISOString();
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id, data: value,
@@ -316,6 +359,7 @@ export class ExtensionRecords {
     if (!current) throw new ExtensionError("not_found");
     const checkedPatch = checkRecord(collection, patch, { partial: true });
     if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
+    await this.checkPatchRules(collectionId, current.data, checkedPatch.value);
     const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
     if (!merged.ok) throw new ExtensionError("invalid", merged.problems);
     const saved = await this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
