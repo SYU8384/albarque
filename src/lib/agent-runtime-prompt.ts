@@ -1,4 +1,4 @@
-import {personChatContext} from "./chat-person-context";
+import {relationshipChatContext} from "./chat-person-context";
 import type { AgentRequestPayload } from "./types";
 import { buildAgentPolicyMessages } from "./agent-policy";
 
@@ -31,8 +31,9 @@ function buildAgentPromptParts(payload: AgentRequestPayload, backend: "openclaw"
 
   const chatLines = payload.mode === "chat" ? [
     "",
-    "Person context (saved cards, available across chats):",
-    JSON.stringify(personChatContext(payload.userMessage, payload.workspaceSnapshot?.contacts ?? [])),
+    "Relationship context (saved people and organization cards, available across chats; organizations and earlierInConversation hold cards named in this message or earlier in this conversation):",
+    JSON.stringify(relationshipChatContext(payload.userMessage, payload.workspaceSnapshot?.contacts ?? [], payload.recentConversation ?? [])),
+    "Use relevant saved cards and memory naturally, without waiting to be asked: for example the person's role when drafting to them, or what an organization is when the user mentions working there. When the user refers to a person or organization indirectly (my supervisor, the professor I TA for, my lab, that office) or by a name with no card above, and the answer would benefit from it, call search_relationships if that tool is available, before answering. Don't narrate the lookup.",
     "Use matching person cards before answering, across conversation IDs. Ask which person when ambiguous. When new durable person facts are explicitly stated by the user, return create_contact or update_contact with exact current-message evidence quotes. Reuse saved person IDs; do not propose unchanged fields. Preserve existing notes. Separate dated meeting facts from permanent relationship facts. Do not infer addresses, names, affiliations or sensitive traits. Unsolicited enrichment is proposed for review; only explicit person-card commands authorize direct changes.",
     "General Q&A: Answer brief general-knowledge questions directly, even when unrelated to workspace functions. Keep answers concise; offer a relevant workspace next step only when useful, without forcing a task or redirecting the user.",
     "For time-sensitive facts such as current election results, news, officeholders, prices or schedules, use available web tools to retrieve and verify current sources before stating a current result. Cite the sources actually retrieved and distinguish confirmed results from projections or incomplete counts. Never present model knowledge, user claims or an old source as verified current information. If tools are unavailable, fail, or provide insufficient evidence, clearly say you cannot verify the current answer; do not guess or claim a search succeeded. Stable explanations such as logistic regression can be answered directly without browsing.",

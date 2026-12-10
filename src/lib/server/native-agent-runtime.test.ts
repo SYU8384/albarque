@@ -2,7 +2,7 @@
 import {beforeEach,expect,it,vi} from "vitest";
 const m=vi.hoisted(()=>({access:vi.fn(),memory:vi.fn(),execute:vi.fn()}));
 vi.mock("./ai-capabilities",()=>({requireAiAccess:m.access}));
-vi.mock("./agent-memory",()=>({prepareAgentMemory:m.memory}));
+vi.mock("./agent-memory",()=>({prepareAgentMemory:m.memory,recentConversationMessages:vi.fn().mockResolvedValue([])}));
 vi.mock("./agent-product-tools",()=>({agentProductTools:()=>({definitions:[{type:"function",function:{name:"search_memory",parameters:{}}}],execute:m.execute})}));
 vi.mock("./model-call",async original=>({...await original<object>(),callModel:(await import("./model-call/testing")).modelCalls.callModel}));
 import {modelCalls} from "./model-call/testing";

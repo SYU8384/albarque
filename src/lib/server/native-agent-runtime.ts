@@ -12,7 +12,7 @@ import { parseAgentResponse, isValidAgentWorkflowOutput, triageRejectionCode } f
 import { runtimeUsage } from "./model-usage";
 import { recoverReadOnlyEmailOutput } from "../email-output-recovery";
 import { callModel,LlmCallFailure,workflowEffort,type ModelMessage } from "./model-call";
-import { prepareAgentMemory } from "./agent-memory";
+import { prepareAgentMemory, recentConversationMessages } from "./agent-memory";
 import { agentProductTools } from "./agent-product-tools";
 import { extensionChatToolset } from "./extensions/chat-tools";
 import { requireAiAccess } from "./ai-capabilities";
@@ -53,7 +53,12 @@ export function createNativeAgentRuntime():AgentRuntime {
     const signal=context.abortSignal?AbortSignal.any([context.abortSignal,AbortSignal.timeout(context.timeoutMs??240000)]):AbortSignal.timeout(context.timeoutMs??240000);
     let phase="memory";
     try {
-      const memory=payload.mode==="chat"&&!context.backgroundPrompt?await prepareAgentMemory(context.userId,payload.conversationId,payload.userMessage??""):undefined;
+      const interactive=payload.mode==="chat"&&!context.backgroundPrompt;
+      const [memory,recentConversation]=interactive?await Promise.all([
+        prepareAgentMemory(context.userId,payload.conversationId,payload.userMessage??""),
+        payload.conversationId?recentConversationMessages(context.userId,payload.conversationId):Promise.resolve([]),
+      ]):[undefined,undefined];
+      if(recentConversation)payload={...payload,recentConversation};
       const taskAttribution = resolveTaskAttribution(payload.mode, context.usageContext, executionId);
       phase="routing";
       const routed=await callModel({workflow:payload.mode,userId:context.userId,preferredModel:context.model,preserveAssignment:context.preserveModelAssignment,timeoutMs:context.timeoutMs,maxInferenceAttempts:context.maxInferenceAttempts,

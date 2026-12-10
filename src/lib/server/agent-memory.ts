@@ -88,6 +88,13 @@ export async function conversationAgentContext(userId:string,conversationId:stri
   return {id:row.id,role:row.role,body:row.body.slice(0,4000),created_at:row.created_at,...(savedCalendarItems?.length?{savedCalendarItems}:{})};
  }).filter(row=>{remaining-=JSON.stringify(row).length;return remaining>=0;}).reverse();
 }
+/** The owner's last few messages in one conversation, oldest first, for matching saved Relationship cards. */
+export async function recentConversationMessages(userId:string,conversationId:string|undefined,db:DB=createSupabaseAdmin()){
+ if(!conversationId)return [];
+ const {data,error}=await db.from("manager_conversation_messages").select("body").eq("user_id",userId).eq("conversation_id",conversationId).order("created_at",{ascending:false}).limit(6);
+ if(error)return [];
+ return (data??[]).map(row=>String(row.body??"").slice(0,2000)).reverse();
+}
 export async function prepareAgentMemory(userId:string,conversationId:string|undefined,query:string){
  const db=createSupabaseAdmin();
  const [approved,memories,history,compressed]=await Promise.all([
