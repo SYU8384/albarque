@@ -15551,3 +15551,5 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .om-knowledge-scroll .om-notes-workspace > .om-notes-grid { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .om-knowledge-scroll .om-notes-workspace { padding-block: 0; }
 .om-knowledge-scroll .om-notes-grid > .om-notes-sidebar { max-height: none; }
+.om-memory-header-actions .om-suggestions-entry { margin: 0; }
+.om-memory-header-actions { align-items: center; gap: var(--space-2); }

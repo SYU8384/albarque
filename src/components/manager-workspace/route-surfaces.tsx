@@ -430,7 +430,7 @@ export function KnowledgeRouteSurface({ showManagerNoteRecovery = true }: { show
         {activeView === "notes" ? (
           <NotesRouteSurface requestedNoteId={searchParams.get("note")} embedded showManagerNoteRecovery={showManagerNoteRecovery} toolbarEnd={<SuggestionsPanel destination="knowledge" />} />
         ) : (
-          activeView === "files" ? <KnowledgeFiles key={manager.userId}/> : <><SuggestionsPanel destination="knowledge" /><UnifiedMemoryPanel userId={manager.userId} /></>
+          activeView === "files" ? <KnowledgeFiles key={manager.userId}/> : <UnifiedMemoryPanel userId={manager.userId} headerActions={<SuggestionsPanel destination="knowledge" />} />
         )}
       </div>
     </>
