@@ -323,7 +323,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   function hiddenCategoryList() {
     if (!hiddenLabels.length) return null;
     // A picked hidden category keeps the group open, so what is shown is never out of sight.
-    const open = showHidden.category || hiddenLabels.some(label => chosen(categories, label.slug));
+    const open = showHidden.category || hiddenLabels.some(label => chosen(categories, label.slug) || label.slug === onlyCategory);
     return <>
       <button type="button" className="om-inbox-folder-more" aria-expanded={open} aria-controls={`${idPrefix}-hidden-category`}
         title={copy("hiddenCategoriesHint")}
