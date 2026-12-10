@@ -16,7 +16,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
   try {
     const extension = await openForPage(request, user.id, id, { timeZone: cleanTimeZone(params.get("tz")) });
     const locale = ["en", "zh-CN", "ja"].includes(params.get("locale") ?? "") ? params.get("locale")! : "en";
-    const period = params.get("period") === "30" ? 30 : 7;
+    const asked = params.get("period");
+    const period = asked === "30" ? 30 : asked === "7" ? 7 : asked === "month" || asked === "last_month" ? asked : undefined;
     const at = /^\d{4}-\d{2}-\d{2}$/.test(params.get("at") ?? "") ? params.get("at")! : undefined;
     return NextResponse.json(await resolveView({ ...extension, period, at }, view, locale), noStore);
   } catch (error) {

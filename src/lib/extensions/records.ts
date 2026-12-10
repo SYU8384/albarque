@@ -4,6 +4,7 @@
  * Shared by the server (tools, API) and the client (forms).
  */
 import type { DateRange, ExtensionCollection, ExtensionField } from "./manifest";
+import { offeredOptions } from "./options";
 import { joinMediaIds, MEDIA_ID, MEDIA_LIMIT, parseRichText, RICH_LIMITS, serializeRichText } from "./journal";
 
 export type RecordData = Record<string, string | number | boolean | null>;
@@ -93,7 +94,13 @@ function fieldSchema(field: ExtensionField): Record<string, unknown> {
     case "boolean": return { ...base, type: "boolean" };
     case "date": return { ...base, type: "string", description: `${description ?? ""} Date as YYYY-MM-DD.`.trim() };
     case "datetime": return { ...base, type: "string", description: `${description ?? ""} ISO 8601 date and time with offset.`.trim() };
-    case "enum": return { ...base, type: "string", enum: field.options };
+    case "enum": {
+      if (!field.custom) return { ...base, type: "string", enum: field.options };
+      // The user's own option names, so the model can match "my coffee category" to a key.
+      const offered = offeredOptions(field);
+      const names = offered.map((o) => `${o} = ${field.optionLabels?.[o]?.en ?? o}`).join("; ");
+      return { type: "string", enum: offered, description: [description, `The user's categories (key = name): ${names}.`].filter(Boolean).join(" ") };
+    }
     case "string":
     case "text": return { ...base, type: "string", maxLength: field.maxLength ?? DEFAULT_MAX[field.type] };
     case "richtext": return { ...base, type: "string", description: `${description ?? ""} Plain text, one paragraph per line.`.trim() };
@@ -128,14 +135,35 @@ export function addDays(date: string, days: number) {
   return parsed.toISOString().slice(0, 10);
 }
 
-/** Days in a view's report period ("period" and "prev_period" ranges). */
-export type Period = 7 | 30;
+/**
+ * A view's report period ("period" and "prev_period" ranges): 7 or 30 days, or a calendar
+ * month. "month" is this month so far, compared with last month up to the same day;
+ * "last_month" is last month in full, compared with the month before it.
+ */
+export type Period = 7 | 30 | "month" | "last_month";
+export const PERIODS: readonly Period[] = [7, 30, "month", "last_month"];
+
+/** The first day of the month `offset` months from `date`'s month. */
+export function monthStart(date: string, offset = 0) {
+  const d = new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The last day of `date`'s month. */
+export function monthEnd(date: string) {
+  return addDays(monthStart(date, 1), -1);
+}
 
 /** The first local date a range covers, or undefined for "all". */
 export function rangeStart(range: DateRange, today: string, period: Period = 7) {
+  if (typeof period === "string" && (range === "period" || range === "prev_period")) {
+    const back = (period === "last_month" ? 1 : 0) + (range === "prev_period" ? 1 : 0);
+    return monthStart(today, -back);
+  }
   switch (range) {
-    case "period": return addDays(today, -(period - 1));
-    case "prev_period": return addDays(today, -(2 * period - 1));
+    case "period": return addDays(today, -((period as number) - 1));
+    case "prev_period": return addDays(today, -(2 * (period as number) - 1));
     case "today": return today;
     case "7d": return addDays(today, -6);
     case "30d": return addDays(today, -29);
@@ -147,7 +175,24 @@ export function rangeStart(range: DateRange, today: string, period: Period = 7) 
 
 /** The last local date a range covers when it ends before today. */
 export function rangeEnd(range: DateRange, today: string, period: Period = 7) {
+  if (period === "month") {
+    if (range !== "prev_period") return undefined;
+    // Last month up to the same day, so a part month is compared with a part month.
+    const start = monthStart(today, -1);
+    const day = Math.min(Number(today.slice(8, 10)), Number(monthEnd(start).slice(8, 10)));
+    return `${start.slice(0, 8)}${String(day).padStart(2, "0")}`;
+  }
+  if (period === "last_month") {
+    if (range === "period") return monthEnd(monthStart(today, -1));
+    if (range === "prev_period") return monthEnd(monthStart(today, -2));
+    return undefined;
+  }
   return range === "prev_period" ? addDays(today, -period) : undefined;
+}
+
+/** Letters and digits only, full-width folded, accents dropped, lowercased: "ＡＭＡＺＯＮ．ＣＯ．ＪＰ" and "Amazon.co.jp" match, as do "Café" and "CAFE". */
+export function matchText(value: unknown) {
+  return typeof value === "string" ? value.normalize("NFKC").normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") : "";
 }
 
 /** A valid IANA time zone name, or undefined. */

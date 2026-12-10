@@ -7,7 +7,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
-import { checkRecord, cleanSender, rangeStart, type RecordData } from "@/lib/extensions/records";
+import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
+import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
@@ -172,11 +173,50 @@ export async function uninstallExtension(userId: string, extensionId: string, de
 
 /** Records of one extension: the scope every record action works inside. */
 export class ExtensionRecords {
+  /** The manifest with the user's own options folded in (see loadOptions). */
+  manifest: ExtensionManifest;
+  private rules?: Map<string, string>;
+
   constructor(
     readonly userId: string,
-    readonly manifest: ExtensionManifest,
+    readonly base: ExtensionManifest,
     readonly db: SupabaseClient = createSupabaseAdmin(),
-  ) {}
+  ) {
+    this.manifest = base;
+  }
+
+  /** Fold the user's added, renamed and hidden options into `manifest`. */
+  async loadOptions() {
+    const owners = optionCollections(this.base);
+    if (!owners.size) return this.manifest;
+    const rows = new Map<string, RecordData[]>();
+    for (const id of owners.keys()) rows.set(id, (await this.list(id, { limit: 200 })).map((r) => r.data));
+    this.manifest = effectiveManifest(this.base, rows);
+    return this.manifest;
+  }
+
+  /** The key a new option is saved under: an existing option with the same name (any case) keeps its key. */
+  private optionKeyFor(collectionId: string, value: RecordData) {
+    const fields = optionCollections(this.base).get(collectionId) ?? [];
+    const existing = fields.flatMap(({ collection, field }) => {
+      const f = this.collection(collection).fields.find((x) => x.name === field);
+      return (f?.options ?? []).map((o) => ({ key: o, label: f?.optionLabels?.[o]?.en ?? o }));
+    });
+    const wanted = optionKey(value.key) || optionKey(value.name);
+    const lower = wanted.toLowerCase();
+    return existing.find((o) => o.key.toLowerCase() === lower || o.label.toLowerCase() === lower)?.key ?? wanted;
+  }
+
+  /** The remembered value of the learn field for this record's key text, if any. */
+  private async learned(value: RecordData) {
+    const learn = this.manifest.learn!;
+    const match = matchText(value[learn.key]);
+    if (!match) return undefined;
+    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => [String(r.data.match), String(r.data.value)]));
+    const remembered = this.rules.get(match);
+    const field = this.collection(learn.collection).fields.find((f) => f.name === learn.field);
+    return remembered && field?.options?.includes(remembered) ? remembered : undefined;
+  }
 
   collection(id: string): ExtensionCollection {
     const found = this.manifest.collections.find((c) => c.id === id);
@@ -201,8 +241,22 @@ export class ExtensionRecords {
    */
   async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
     const collection = this.collection(collectionId);
-    const checked = checkRecord(collection, input, { defaults: options.defaults });
+    const owners = optionCollections(this.base);
+    let prepared = input;
+    if (owners.has(collectionId) && prepared && typeof prepared === "object") {
+      // An option is stored under its key, so adding "Social" twice, or hiding a built-in, updates one row.
+      const key = this.optionKeyFor(collectionId, prepared as RecordData);
+      if (!key) throw new ExtensionError("invalid", ["name is required"]);
+      prepared = { hidden: false, ...(prepared as RecordData), key };
+      options = { ...options, key: `option:${key.toLowerCase()}` };
+    }
+    const checked = checkRecord(collection, prepared, { defaults: options.defaults });
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
+    const learn = this.manifest.learn;
+    if (learn?.collection === collectionId && ["mail", "import"].includes(String(options.source?.kind))) {
+      const remembered = await this.learned(checked.value);
+      if (remembered) checked.value[learn.field] = remembered;
+    }
     const senders = this.manifest.mail?.senders;
     if (senders?.collection === collectionId) {
       const address = cleanSender(checked.value[senders.field]);
@@ -218,7 +272,26 @@ export class ExtensionRecords {
     const id = options.key
       ? `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${options.key}`).digest("hex").slice(0, 24)}`
       : `rec_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
-    return this.write(id, collection, checked.value, options.source);
+    const saved = await this.write(id, collection, checked.value, options.source);
+    await this.afterWrite(collectionId);
+    return saved;
+  }
+
+  /** Records that used a deleted option of the user's move to the field's fallback. */
+  private async retireOption(owners: { collection: string; field: string }[], key: string) {
+    for (const { collection, field } of owners) {
+      const base = this.base.collections.find((c) => c.id === collection)?.fields.find((f) => f.name === field);
+      const fallback = base?.custom?.fallback;
+      if (!fallback || base?.options?.includes(key)) continue;
+      for (const record of (await this.all()).filter((r) => r.collection === collection && r.data[field] === key)) {
+        await this.update(collection, record.id, { [field]: fallback }, { learn: false }).catch(() => undefined);
+      }
+    }
+  }
+
+  private async afterWrite(collectionId: string) {
+    if (optionCollections(this.base).has(collectionId)) await this.loadOptions();
+    if (this.manifest.learn?.rules === collectionId) this.rules = undefined;
   }
 
   private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
@@ -237,7 +310,7 @@ export class ExtensionRecords {
     return data ? recordFromRow(data as RecordRow) : undefined;
   }
 
-  async update(collectionId: string, id: string, patch: unknown) {
+  async update(collectionId: string, id: string, patch: unknown, options: { learn?: boolean } = {}) {
     const collection = this.collection(collectionId);
     const current = typeof id === "string" ? await this.get(collectionId, id) : undefined;
     if (!current) throw new ExtensionError("not_found");
@@ -248,6 +321,14 @@ export class ExtensionRecords {
     const saved = await this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
     const kept = new Set(recordMedia(this.manifest, collectionId, saved.data));
     await this.dropMedia(recordMedia(this.manifest, collectionId, current.data).filter((m) => !kept.has(m)));
+    await this.afterWrite(collectionId);
+    const learn = this.manifest.learn;
+    const changed = learn?.collection === collectionId ? checkedPatch.value[learn.field] : undefined;
+    if (learn && options.learn !== false && typeof changed === "string" && changed !== current.data[learn.field]) {
+      // A correction is remembered for this shop, so the next card email from it is filed the same way.
+      const match = matchText(merged.value[learn.key]);
+      if (match) await this.insert(learn.rules, { match, value: changed }, { key: `rule:${match}` }).catch(() => undefined);
+    }
     return saved;
   }
 
@@ -258,11 +339,14 @@ export class ExtensionRecords {
   }
 
   async remove(collectionId: string, id: string) {
-    const current = this.collection(collectionId).fields.some((f) => f.type === "media") ? await this.get(collectionId, id) : undefined;
+    const owners = optionCollections(this.base).get(collectionId);
+    const current = owners || this.collection(collectionId).fields.some((f) => f.type === "media") ? await this.get(collectionId, id) : undefined;
     const { data, error } = await this.scoped().delete().eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).eq("id", id).select("id");
     if (error) throw new ExtensionError("unavailable");
     if (!data?.length) throw new ExtensionError("not_found");
     await this.dropMedia(recordMedia(this.manifest, collectionId, current?.data));
+    await this.afterWrite(collectionId);
+    if (owners && typeof current?.data.key === "string") await this.retireOption(owners, current.data.key);
   }
 
   /** Replace a record's source note (the host's own bookkeeping), leaving its data and updated time alone. */
