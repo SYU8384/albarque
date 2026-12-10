@@ -12,7 +12,7 @@ type Status = {
 };
 
 /** Queues people know by what they do; the rest show under their own names only when they fail. */
-const KNOWN = new Set(["mail-sync", "email-triage", "email-send-queue", "connected-updates", "manager-routines", "agent-memory", "email-learning", "note-memory-learning", "recurring-tasks", "project-replies", "manager-chats", "extension-mail", "extension-companion", "connected-updates-calendar"]);
+const KNOWN = new Set(["mail-sync", "email-triage", "email-send-queue", "connected-updates", "manager-routines", "agent-memory", "email-learning", "memory-audit", "note-memory-learning", "recurring-tasks", "project-replies", "manager-chats", "extension-mail", "extension-companion"]);
 
 /**
  * Whether the work Albarque does in the background is running: mail sync,
