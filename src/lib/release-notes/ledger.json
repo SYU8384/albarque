@@ -41,6 +41,14 @@
             "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
             "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
           }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
+            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
+            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
+          }
         }
       ]
     },
