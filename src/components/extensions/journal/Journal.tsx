@@ -2,14 +2,15 @@
 /* eslint-disable @next/next/no-img-element -- photos come from the local media route, already sized; next/image would re-encode them through a server it doesn't have. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { BookOpen, Camera, ChevronLeft, ChevronRight, ImagePlus, Paintbrush, Pencil, Plus, Search, Sparkles, Trash2, X, Zap } from "lucide-react";
+import { BookOpen, Camera, ChevronLeft, ChevronRight, ImagePlus, Lock, LockOpen, Paintbrush, Pencil, Plus, Search, Sparkles, Trash2, X, Zap } from "lucide-react";
 import { joinMediaIds, mediaIds, parseRichText, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
 import { PHOTO_LAYOUTS, type ExtensionManifest, type JournalFields } from "@/lib/extensions/manifest";
 import type { RecordData } from "@/lib/extensions/records";
-import type { JournalDay, JournalEntry, ResolvedBlock } from "@/lib/server/extensions/runtime";
+import type { JournalDay, JournalEntry, JournalMention, ResolvedBlock } from "@/lib/server/extensions/runtime";
 import { text, type Copy } from "../copy";
 import { RichTextEditor, RichTextView } from "./RichText";
 import { DrawingCanvas } from "./DrawingCanvas";
+import { MentionChips } from "./Mentions";
 import { formatDay, journalApi, localToday, markOptions, preparePhoto, shiftMonth, templateOf, type JournalConfig } from "./journal-client";
 import styles from "./journal.module.css";
 
@@ -51,35 +52,40 @@ function Lightbox({ src, onClose, copy }: { src: string; onClose: () => void; co
   );
 }
 
-function Paper({ config, template, children, compact }: { config: JournalConfig; template: string | null; children: React.ReactNode; compact?: boolean }) {
+function Paper({ config, template, children, compact, alba }: { config: JournalConfig; template: string | null; children: React.ReactNode; compact?: boolean; alba?: boolean }) {
   const look = templateOf(config.manifest, template);
-  return <div className={styles.paper} data-paper={look?.paper ?? "plain"} data-font={look?.font ?? "sans"} data-accent={look?.accent ?? "ink"} data-compact={compact ? "true" : undefined}>{children}</div>;
+  return <div className={styles.paper} data-paper={look?.paper ?? "plain"} data-font={look?.font ?? "sans"} data-accent={look?.accent ?? "ink"} data-compact={compact ? "true" : undefined} data-alba={alba ? "true" : undefined}>{children}</div>;
 }
 
 /** One entry on its page: date, mood, words and photos. */
-export function EntryPage({ ctx, config, date, data, onEdit, onDelete }: { ctx: JournalCtx; config: JournalConfig; date: string; data: RecordData; onEdit?: () => void; onDelete?: () => void }) {
+export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions }: { ctx: JournalCtx; config: JournalConfig; date: string; data: RecordData; onEdit?: () => void; onDelete?: (forget: boolean) => void; mentions?: JournalMention[] }) {
   const { fields } = config;
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [forget, setForget] = useState(false);
   const marks = markOptions(config, ctx.locale);
   const mark = fields.mark ? marks.find((m) => m.key === data[fields.mark!]) : undefined;
   const energy = fields.energy && typeof data[fields.energy] === "number" ? data[fields.energy] as number : null;
   const doc = parseRichText(data[fields.text]);
   const photos = fields.media ? mediaIds(data[fields.media]) : [];
-  const byAlba = data.author === "alba";
+  const byAlba = data[fields.author ?? "author"] === "alba";
+  const isPrivate = fields.private ? data[fields.private] === true : false;
+  const learned = (mentions ?? []).some((m) => m.kind === "fact");
   return (
-    <Paper config={config} template={fields.template ? (data[fields.template] as string | null) : null}>
+    <Paper config={config} template={fields.template ? (data[fields.template] as string | null) : null} alba={byAlba}>
       <header className={styles.entryHead}>
         <span className={styles.entryDate}>{formatDay(date, ctx.locale)}</span>
         {mark ? <span className={styles.entryMark} title={mark.label} aria-label={mark.label}>{mark.icon}</span> : null}
         {energy ? <span className={styles.entryEnergy} title={ctx.copy(`Energy ${energy} of 5`, `精力 ${energy}/5`, `元気 ${energy}/5`)}><Zap size={12} aria-hidden="true" />{energy}</span> : null}
         {byAlba ? <span className={styles.albaBadge}><Sparkles size={12} aria-hidden="true" />Alba</span> : null}
+        {isPrivate ? <span className={styles.privateBadge} title={ctx.copy("Private from Alba", "不让 Alba 读", "Alba に非公開")}><Lock size={12} aria-hidden="true" />{ctx.copy("Private", "私密", "非公開")}</span> : null}
         <span className={styles.toolGap} />
         {onEdit ? <button type="button" className="om-button om-button-quiet" onClick={onEdit}><Pencil size={14} aria-hidden="true" />{ctx.copy("Edit", "编辑", "編集")}</button> : null}
         {onDelete ? (confirm ? (
           <span className={styles.confirm}>
             {ctx.copy("Delete this entry?", "删除这篇日记？", "この日記を削除しますか？")}
-            <button type="button" className="om-button om-button-danger" onClick={onDelete}>{ctx.copy("Delete", "删除", "削除")}</button>
+            {learned ? <ForgetBox ctx={ctx} checked={forget} onChange={setForget} /> : null}
+            <button type="button" className="om-button om-button-danger" onClick={() => onDelete(forget)}>{ctx.copy("Delete", "删除", "削除")}</button>
             <button type="button" className="om-button om-button-quiet" onClick={() => setConfirm(false)}>{ctx.copy("Cancel", "取消", "キャンセル")}</button>
           </span>
         ) : <button type="button" className="om-button om-button-quiet" aria-label={ctx.copy("Delete entry", "删除日记", "日記を削除")} onClick={() => setConfirm(true)}><Trash2 size={14} aria-hidden="true" /></button>) : null}
@@ -87,15 +93,27 @@ export function EntryPage({ ctx, config, date, data, onEdit, onDelete }: { ctx: 
       {doc && serializeRichText(doc) ? <RichTextView doc={doc} /> : null}
       <Photos extensionId={config.manifest.id} ids={photos} layout={fields.layout ? (data[fields.layout] as string | null) : null} onOpen={setOpen} copy={ctx.copy} />
       {open ? <Lightbox src={journalApi.mediaSrc(config.manifest.id, open)} onClose={() => setOpen(null)} copy={ctx.copy} /> : null}
+      {mentions?.length ? <MentionChips ctx={ctx} mentions={mentions} /> : null}
     </Paper>
+  );
+}
+
+/** "Also forget what Alba learned from it", offered when deleting an entry Alba learned from. */
+function ForgetBox({ ctx, checked, onChange }: { ctx: JournalCtx; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className={styles.forget}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {ctx.copy("Also forget what Alba learned from it", "同时忘掉 Alba 从中学到的内容", "Alba がここから覚えたことも忘れる")}
+    </label>
   );
 }
 
 /* ---------- Writing an entry ---------- */
 
-type Draft = { mark: string | null; energy: number | null; doc: RichDoc; photos: string[]; template: string | null; layout: string | null };
+type Draft = { mark: string | null; energy: number | null; doc: RichDoc; photos: string[]; template: string | null; layout: string | null; private: boolean | null };
+type CompanionFlags = { learning: boolean | null; defaultPrivate: boolean };
 
-function draftOf(config: JournalConfig, data: RecordData | undefined): Draft {
+function draftOf(config: JournalConfig, data: RecordData | undefined, companion?: CompanionFlags): Draft {
   const { fields } = config;
   const pick = (name?: string) => (name && typeof data?.[name] === "string" ? data[name] as string : null);
   return {
@@ -105,6 +123,8 @@ function draftOf(config: JournalConfig, data: RecordData | undefined): Draft {
     photos: fields.media ? mediaIds(data?.[fields.media]) : [],
     template: pick(fields.template),
     layout: pick(fields.layout),
+    // null: not chosen, so a new entry takes the user's default on the server.
+    private: fields.private ? (data ? data[fields.private] === true : companion ? companion.defaultPrivate : null) : null,
   };
 }
 
@@ -116,6 +136,7 @@ function dataOf(config: JournalConfig, draft: Draft): RecordData {
   if (fields.media) data[fields.media] = joinMediaIds(draft.photos);
   if (fields.template) data[fields.template] = draft.template;
   if (fields.layout) data[fields.layout] = draft.photos.length > 1 ? draft.layout : null;
+  if (fields.private && draft.private !== null) data[fields.private] = draft.private;
   return data;
 }
 
@@ -126,10 +147,12 @@ const hasContent = (draft: Draft) => Boolean(draft.mark || draft.photos.length |
  * Every change is saved by itself, so a tired day takes one tap and nothing is
  * lost when the page closes.
  */
-export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, autoFocus }: { ctx: JournalCtx; config: JournalConfig; date: string; record: Saved | null; onSaved: (record: Saved) => void; onDeleted: (id: string) => void; autoFocus?: boolean }) {
+export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, autoFocus, companion, mentions }: { ctx: JournalCtx; config: JournalConfig; date: string; record: Saved | null; onSaved: (record: Saved) => void; onDeleted: (id: string) => void; autoFocus?: boolean; companion?: CompanionFlags; mentions?: JournalMention[] }) {
   const { copy, locale } = ctx;
   const { fields, manifest } = config;
-  const [draft, setDraft] = useState<Draft>(() => draftOf(config, record?.data));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(config, record?.data, companion));
+  const [forget, setForget] = useState(false);
+  const learned = (mentions ?? []).some((m) => m.kind === "fact");
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [uploading, setUploading] = useState(0);
   const [drawing, setDrawing] = useState(false);
@@ -214,7 +237,7 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
     if (!idRef.current) return;
     try {
       await chain.current;
-      await journalApi.remove(manifest.id, config.collection, idRef.current);
+      await journalApi.remove(manifest.id, config.collection, idRef.current, forget);
       onDeleted(idRef.current);
     } catch {
       setStatus("failed");
@@ -244,11 +267,12 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
         </div>
       ) : null}
 
-      <Paper config={config} template={draft.template}>
+      <Paper config={config} template={draft.template} alba={record?.data[fields.author ?? "author"] === "alba"}>
         <RichTextEditor value={draft.doc} onChange={(doc) => change({ doc }, "soon")} copy={copy} autoFocus={autoFocus}
           placeholder={copy("Write about your day, or just add a photo…", "写写今天，或者只放一张照片…", "今日のことを書くか、写真を1枚追加するだけでも…")} />
         <Photos extensionId={manifest.id} ids={draft.photos} layout={draft.layout} copy={copy} onRemove={(id) => change({ photos: latest.current.photos.filter((p) => p !== id) })} />
         {uploading > 0 ? <p className={styles.muted}>{copy("Adding photos…", "正在添加照片…", "写真を追加中…")}</p> : null}
+        {mentions?.length && !draft.private ? <MentionChips ctx={ctx} mentions={mentions} /> : null}
       </Paper>
 
       <div className={styles.composerTools}>
@@ -286,9 +310,17 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
           {status === "saving" ? copy("Saving…", "保存中…", "保存中…") : status === "saved" ? copy("Saved", "已保存", "保存しました") : status === "failed" ? <span className={styles.error}>{copy("Couldn't save. Check your connection and try again.", "无法保存，请稍后再试。", "保存できませんでした。もう一度お試しください。")}</span> : copy("Saved on this computer as you write", "边写边保存在这台电脑上", "書くたびにこのパソコンに保存されます")}
         </span>
         <span className={styles.toolGap} />
+        {fields.private && companion?.learning ? (
+          <button type="button" className={styles.privacy} aria-pressed={draft.private === true} onClick={() => change({ private: !draft.private }, idRef.current ? "now" : "soon")}
+            title={draft.private ? copy("Alba won't read this entry. Click to let Alba read it.", "Alba 不会读这篇。点击允许 Alba 读。", "Alba はこの日記を読みません。クリックすると読めるようにします。") : copy("Alba may read this entry. Click to keep it private.", "Alba 可以读这篇。点击设为私密。", "Alba はこの日記を読めます。クリックで非公開にします。")}>
+            {draft.private ? <Lock size={14} aria-hidden="true" /> : <LockOpen size={14} aria-hidden="true" />}
+            {draft.private ? copy("Private from Alba", "不让 Alba 读", "Alba に非公開") : copy("Alba can read", "Alba 可以读", "Alba が読める")}
+          </button>
+        ) : null}
         {idRef.current ? (confirm ? (
           <span className={styles.confirm}>
             {copy("Delete this entry and its photos?", "删除这篇日记及其照片？", "この日記と写真を削除しますか？")}
+            {learned ? <ForgetBox ctx={ctx} checked={forget} onChange={setForget} /> : null}
             <button type="button" className="om-button om-button-danger" onClick={() => void remove()}>{copy("Delete", "删除", "削除")}</button>
             <button type="button" className="om-button om-button-quiet" onClick={() => setConfirm(false)}>{copy("Cancel", "取消", "キャンセル")}</button>
           </span>
@@ -305,6 +337,7 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
 export function ComposerBlock({ block, ctx }: { block: Block<"composer">; ctx: JournalCtx }) {
   const config = configOf(ctx, block);
   const [entries, setEntries] = useState<Saved[]>(() => block.entries.map((e) => ({ id: e.id, data: e.data ?? {} })));
+  const mentionsOf = (id: string | null) => block.entries.find((e) => e.id === id)?.mentions;
   const mine = entries.filter((e) => e.data.author !== "alba");
   const [currentId, setCurrentId] = useState<string | null>(mine[0]?.id ?? null);
   const [editorKey, setEditorKey] = useState(0);
@@ -321,12 +354,12 @@ export function ComposerBlock({ block, ctx }: { block: Block<"composer">; ctx: J
         <h2 className={styles.dayTitle}>{formatDay(block.date, ctx.locale)}</h2>
         {current ? <button type="button" className="om-button om-button-secondary" onClick={() => edit(null)}><Plus size={15} aria-hidden="true" />{ctx.copy("New entry", "新日记", "新しい日記")}</button> : null}
       </header>
-      <EntryEditor key={editorKey} ctx={ctx} config={config} date={block.date} record={current} onSaved={onSaved}
+      <EntryEditor key={editorKey} ctx={ctx} config={config} date={block.date} record={current} onSaved={onSaved} companion={block.companion} mentions={mentionsOf(currentId)}
         onDeleted={(id) => { setEntries((list) => list.filter((e) => e.id !== id)); edit(null); }} />
       {others.length ? (
         <div className={styles.stack}>
           <h3 className={styles.subhead}>{ctx.copy("Also today", "今天的其他日记", "今日のほかの日記")}</h3>
-          {others.map((e) => <EntryPage key={e.id} ctx={ctx} config={config} date={block.date} data={e.data} onEdit={() => edit(e.id)} />)}
+          {others.map((e) => <EntryPage key={e.id} ctx={ctx} config={config} date={block.date} data={e.data} onEdit={() => edit(e.id)} mentions={mentionsOf(e.id)} />)}
         </div>
       ) : null}
     </section>
@@ -341,9 +374,14 @@ function DayDialog({ ctx, config, date, onClose }: { ctx: JournalCtx; config: Jo
   const changed = useRef(false);
   useEffect(() => {
     journalApi.day(config.manifest.id, config.collection, date)
-      .then((records) => { setEntries(records.map((r) => ({ id: r.id, data: r.data }))); if (!records.length) setEditing("new"); })
+      .then((all) => {
+        // Alba's entries waiting on Today's card are not part of the day yet.
+        const records = all.filter((r) => !(config.fields.author && config.fields.status && r.data[config.fields.author] === "alba" && r.data[config.fields.status] === "proposed"));
+        setEntries(records.map((r) => ({ id: r.id, data: r.data })));
+        if (!records.length) setEditing("new");
+      })
       .catch(() => setFailed(true));
-  }, [config.manifest.id, config.collection, date]);
+  }, [config.manifest.id, config.collection, config.fields.author, config.fields.status, date]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(changed.current); };
     window.addEventListener("keydown", onKey);
@@ -354,8 +392,8 @@ function DayDialog({ ctx, config, date, onClose }: { ctx: JournalCtx; config: Jo
     setEntries((list) => (list ?? []).some((e) => e.id === saved.id) ? (list ?? []).map((e) => (e.id === saved.id ? saved : e)) : [saved, ...(list ?? [])]);
     setEditing(saved.id);
   }, []);
-  const remove = async (id: string) => {
-    await journalApi.remove(config.manifest.id, config.collection, id).then(() => {
+  const remove = async (id: string, forget: boolean) => {
+    await journalApi.remove(config.manifest.id, config.collection, id, forget).then(() => {
       changed.current = true;
       setEntries((list) => (list ?? []).filter((e) => e.id !== id));
     }).catch(() => setFailed(true));
@@ -373,7 +411,7 @@ function DayDialog({ ctx, config, date, onClose }: { ctx: JournalCtx; config: Jo
         <div className={styles.stack}>
           {(entries ?? []).map((e) => editing === e.id
             ? <EntryEditor key={e.id} ctx={ctx} config={config} date={date} record={e} onSaved={onSaved} onDeleted={(id) => { changed.current = true; setEntries((list) => (list ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
-            : <EntryPage key={e.id} ctx={ctx} config={config} date={date} data={e.data} onEdit={() => setEditing(e.id)} onDelete={() => void remove(e.id)} />)}
+            : <EntryPage key={e.id} ctx={ctx} config={config} date={date} data={e.data} onEdit={() => setEditing(e.id)} onDelete={(forget) => void remove(e.id, forget)} />)}
           {editing === "new" && !future ? <EntryEditor ctx={ctx} config={config} date={date} record={null} onSaved={onSaved} onDeleted={() => setEditing(null)} autoFocus /> : null}
         </div>
         {entries && editing !== "new" && !future ? (
@@ -432,7 +470,7 @@ export function MonthBlock({ block, ctx }: { block: Block<"month">; ctx: Journal
           const mark = marks.find((m) => m.key === day?.mark);
           const label = `${formatDay(date, ctx.locale)}${mark ? `, ${mark.label}` : ""}${day ? "" : `, ${ctx.copy("no entry", "没有日记", "日記なし")}`}`;
           return (
-            <button key={date} type="button" role="gridcell" className={styles.monthDay} data-today={date === today ? "true" : undefined} data-has={day ? "true" : undefined} data-future={date > today ? "true" : undefined}
+            <button key={date} type="button" role="gridcell" className={styles.monthDay} data-today={date === today ? "true" : undefined} data-has={day ? "true" : undefined} data-alba={day?.alba ? "true" : undefined} data-future={date > today ? "true" : undefined}
               aria-label={label} onClick={() => open(date)} disabled={date > today && !day}>
               {day?.media ? <img className={styles.monthPhoto} src={journalApi.mediaSrc(config.manifest.id, day.media)} alt="" loading="lazy" /> : null}
               <span className={styles.monthNumber}>{Number(date.slice(8))}</span>

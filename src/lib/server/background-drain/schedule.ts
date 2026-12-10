@@ -2,6 +2,7 @@ import { processAgentMemoryBatch } from "../agent-memory-maintenance";
 import { drainConnectedUpdates, drainConnectedUpdatesCalendar } from "../connected-updates-drain";
 import { processDueEmailSends } from "../email-send-queue";
 import { drainEmailTriage } from "../email-triage-drain";
+import { drainExtensionCompanion } from "../extensions/companion";
 import { drainExtensionMail } from "../extensions/mail-matcher";
 import { drainManagerChats } from "../manager-chats-drain";
 import { drainManagerRoutines } from "../manager-routines-drain";
@@ -33,6 +34,7 @@ const drains: Record<QueueName, (signal: AbortSignal) => Promise<DrainResult>> =
   "manager-chats": () => drainManagerChats(),
   "note-memory-learning": (signal) => drainNoteMemoryLearning(signal),
   "extension-mail": (signal) => drainExtensionMail(signal),
+  "extension-companion": (signal) => drainExtensionCompanion(signal),
 };
 
 export const BACKGROUND_DRAIN_SCHEDULE: readonly DrainQueue[] = (Object.keys(queues) as QueueName[]).map((name) => ({
