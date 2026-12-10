@@ -1,8 +1,9 @@
 import JSZip from "jszip";
 import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
+import { requireUnlocked } from "@/lib/server/extensions/lock";
 import { catalogExtension } from "@/lib/server/extensions/catalog";
-import { ExtensionRecords, getInstall } from "@/lib/server/extensions/store";
+import { ExtensionRecords } from "@/lib/server/extensions/store";
 import { extensionErrorResponse } from "@/lib/server/extensions/api";
 import { serializeCsv } from "@/lib/csv-export";
 import { richTextPlain } from "@/lib/extensions/journal";
@@ -18,11 +19,11 @@ type Context = { params: Promise<{ id: string }> };
  * and every photo or drawing in media/. Works whether or not
  * the extension is turned on, so a user can always take their data out.
  */
-export const GET = withRouteAuth(async (user, _request: NextRequest, context: Context) => {
+export const GET = withRouteAuth(async (user, request: NextRequest, context: Context) => {
   const { id } = await context.params;
   const manifest = catalogExtension(id);
   try {
-    if (!manifest || !(await getInstall(user.id, id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (!manifest || !(await requireUnlocked(request, user.id, id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
     const records = await new ExtensionRecords(user.id, manifest).all();
     const zip = new JSZip();
     const exportedAt = new Date().toISOString();

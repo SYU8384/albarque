@@ -28,7 +28,9 @@ export async function extensionChatToolset(userId: string, run: { id: string; ti
     .map((install) => ({ install, manifest: catalogExtension(install.extensionId) }))
     .filter((entry): entry is { install: typeof entry.install; manifest: ExtensionManifest } => Boolean(entry.manifest) && extensionState(entry.manifest!, entry.install) === "ready")
     // An extension without tools (such as Diary before Alba may read it) is never offered to Alba.
-    .filter(({ manifest }) => manifest.tools.length > 0);
+    .filter(({ manifest }) => manifest.tools.length > 0)
+    // A locked extension stays out of chat: its PIN guards what anyone at the screen can see, and chat would show it.
+    .filter(({ install }) => !install.settings.lock);
   if (!ready.length) return undefined;
 
   const timeZone = cleanTimeZone(run.timeZone);

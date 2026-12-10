@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
-import { openExtension } from "@/lib/server/extensions/runtime";
+import { openForPage } from "@/lib/server/extensions/lock";
 import { extensionErrorResponse } from "@/lib/server/extensions/api";
 import { forgetEntry } from "@/lib/server/extensions/companion";
 
@@ -14,7 +14,7 @@ export const PATCH = withRouteAuth(async (user, request: NextRequest, context: C
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (typeof body?.collection !== "string" || !body.data || typeof body.data !== "object") return NextResponse.json({ error: "invalid" }, { status: 400 });
   try {
-    const extension = await openExtension(user.id, id);
+    const extension = await openForPage(request, user.id, id);
     const record = await extension.records.update(body.collection, recordId, body.data);
     return NextResponse.json({ record });
   } catch (error) {
@@ -31,7 +31,7 @@ export const DELETE = withRouteAuth(async (user, request: NextRequest, context: 
   const collection = request.nextUrl.searchParams.get("collection");
   if (!collection) return NextResponse.json({ error: "invalid" }, { status: 400 });
   try {
-    const extension = await openExtension(user.id, id, { allowDisabled: true });
+    const extension = await openForPage(request, user.id, id, { allowDisabled: true });
     extension.records.collection(collection);
     if (extension.manifest.companion?.collection === collection) await forgetEntry(extension, recordId, request.nextUrl.searchParams.get("forget") === "1");
     await extension.records.remove(collection, recordId);

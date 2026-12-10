@@ -2,6 +2,68 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.1.7",
+      "date": null,
+      "title": {
+        "en": "Diary",
+        "zh-CN": "日记",
+        "ja": "日記"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
+            "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
+            "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
+            "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
+            "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Add photos to an entry from Google Photos, and lock the diary with a PIN.",
+            "zh-CN": "可以从 Google 相册给日记添加照片，并用 PIN 给日记上锁。",
+            "ja": "Google フォトから写真を追加でき、日記を PIN でロックできます。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.6",
+      "date": "2026-12-10",
+      "title": {
+        "en": "A tidier page header",
+        "zh-CN": "更简洁的页面标题栏",
+        "ja": "すっきりしたページヘッダー"
+      },
+      "highlights": [
+        {
+          "kind": "change",
+          "text": {
+            "en": "Today, Alba, Projects, Calendar, Relationships and Knowledge share one compact header, with the page's tabs and buttons in the same row.",
+            "zh-CN": "“今天”“Alba”“项目”“日历”“关系”和“知识”页面现在使用同一个紧凑的标题栏，页面的标签和按钮都在同一行。",
+            "ja": "「今日」「Alba」「プロジェクト」「カレンダー」「関係者」「知識」の各ページで、同じコンパクトなヘッダーを使うようになりました。ページのタブとボタンも同じ行に並びます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Panels on Projects, Relationships and Knowledge fill the height of the window.",
+            "zh-CN": "“项目”“关系”和“知识”页面中的面板现在会填满窗口高度。",
+            "ja": "「プロジェクト」「関係者」「知識」のパネルがウィンドウの高さいっぱいに表示されるようになりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "0.1.5",
       "date": "2026-12-10",
       "title": {

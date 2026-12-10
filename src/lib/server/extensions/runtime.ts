@@ -319,7 +319,8 @@ export type ResolvedBlock =
   | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
   | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string }
   | { type: "companion"; label: string; collection: string; fields: JournalFields; settings: CompanionSettings; proposals: JournalEntry[]; prompt: { id: string; date: string; question: string } | null }
-  | { type: "companionSettings"; label: string; settings: CompanionSettings; error: string | null };
+  | { type: "companionSettings"; label: string; settings: CompanionSettings; error: string | null }
+  | { type: "lockSettings"; label: string; enabled: boolean; minutes: number | null };
 
 /** One record of a journal collection, as the journal blocks show it. `data` is there only when the block edits it. */
 export type JournalEntry = {
@@ -576,6 +577,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           proposals: pending.map((r) => journalEntry(context, companion.collection, companion.fields, r, true)),
           prompt: open ? { id: open.id, date: String(open.data.date), question: String(open.data.question) } : null };
       }
+      case "lockSettings":
+        return { type: "lockSettings", label: text(block.label), enabled: Boolean(context.install.settings.lock), minutes: context.install.settings.lock?.minutes ?? null };
       case "companionSettings":
         return { type: "companionSettings", label: text(block.label), settings: companionSettings(context.install.settings.companion), error: context.install.settings.companionState?.error ?? null };
       case "month": {

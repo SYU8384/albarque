@@ -192,7 +192,9 @@ export type ViewBlock =
   /** Alba's cards for today: the first-run question, the evening question and Alba's proposed entries. Needs `companion`. */
   | { type: "companion"; label: Localized }
   /** Settings for Alba's part: on or off, private by default, Propose or Auto-write, evening time. Needs `companion`. */
-  | { type: "companionSettings"; label: Localized };
+  | { type: "companionSettings"; label: Localized }
+  /** Lock the extension's pages with a PIN: set, change or remove it, and how long it stays open. */
+  | { type: "lockSettings"; label: Localized };
 
 /**
  * Turns mail from senders the user chose into records (needs mail.match and ai).
@@ -561,6 +563,9 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "companion":
       case "companionSettings":
         need(localized(block.label) && m.companion, `${where} needs a label and the manifest's companion section`);
+        return 1;
+      case "lockSettings":
+        need(localized(block.label), `${where} needs a label`);
         return 1;
       case "markdown": need(localized(block.text), `${where} needs text`); return 1;
       case "callout":

@@ -11,6 +11,7 @@ import { text, type Copy } from "../copy";
 import { RichTextEditor, RichTextView } from "./RichText";
 import { DrawingCanvas } from "./DrawingCanvas";
 import { MentionChips } from "./Mentions";
+import { GooglePhotosButton } from "./GooglePhotos";
 import { formatDay, journalApi, localToday, markOptions, preparePhoto, shiftMonth, templateOf, type JournalConfig } from "./journal-client";
 import styles from "./journal.module.css";
 
@@ -280,6 +281,8 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
           <>
             <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={onFiles} />
             <button type="button" className="om-button om-button-secondary" onClick={() => fileInput.current?.click()}><ImagePlus size={15} aria-hidden="true" />{copy("Add photos", "添加照片", "写真を追加")}</button>
+            <GooglePhotosButton extensionId={manifest.id} slug={manifest.toolPrefix} room={12 - draft.photos.length} copy={copy} beforeLeave={persist}
+              onPicked={(ids) => change({ photos: [...latest.current.photos, ...ids].slice(0, 12), layout: latest.current.layout ?? "grid" })} />
             <button type="button" className="om-button om-button-secondary" onClick={() => setDrawing(true)}><Paintbrush size={15} aria-hidden="true" />{copy("Draw", "画画", "絵を描く")}</button>
           </>
         ) : null}
