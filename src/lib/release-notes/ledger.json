@@ -2,31 +2,12 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "version": "0.1.6",
-      "date": null,
-      "title": {
-        "en": "Release notes in the app",
-        "zh-CN": "应用内更新日志",
-        "ja": "アプリ内のリリースノート"
-      },
-      "highlights": [
-        {
-          "kind": "feature",
-          "text": {
-            "en": "A bell in the top bar opens the release notes for this version and every earlier one. After an update, they open on their own the first time you start Albarque.",
-            "zh-CN": "顶栏新增铃铛按钮，可查看当前版本及以往所有版本的更新日志。更新后首次打开 Albarque 时，更新日志会自动弹出。",
-            "ja": "上部バーのベルから、このバージョンと過去のすべてのバージョンのリリースノートを開けます。アップデート後に初めて Albarque を起動すると、自動で表示されます。"
-          }
-        }
-      ]
-    },
-    {
       "version": "0.1.5",
       "date": "2026-12-10",
       "title": {
-        "en": "Extensions, and an assistant called Alba",
-        "zh-CN": "扩展功能，以及名为 Alba 的助手",
-        "ja": "拡張機能と、アシスタント「Alba」"
+        "en": "Extensions, release notes, and an assistant called Alba",
+        "zh-CN": "扩展功能、更新日志，以及名为 Alba 的助手",
+        "ja": "拡張機能、リリースノート、アシスタント「Alba」"
       },
       "highlights": [
         {
@@ -43,6 +24,22 @@
             "en": "Rules can now keep mail out of a mail status or category.",
             "zh-CN": "规则现在可以让邮件不进入某个邮件状态或分类。",
             "ja": "ルールで、メールを特定のステータスやカテゴリに入れないようにできるようになりました。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "A bell in the top bar opens the release notes for this version and every earlier one. After an update, they open on their own the first time you start Albarque.",
+            "zh-CN": "顶栏新增铃铛按钮，可查看当前版本及以往所有版本的更新日志。更新后首次打开 Albarque 时，更新日志会自动弹出。",
+            "ja": "上部バーのベルから、このバージョンと過去のすべてのバージョンのリリースノートを開けます。アップデート後に初めて Albarque を起動すると、自動で表示されます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "The Mail status and Categories lists in the sidebar can show several at once. Right-click an entry to hide it from the sidebar or leave it out of the Inbox.",
+            "zh-CN": "侧栏中的“邮件状态”和“分类”现在可以同时选择多个。右键点击某一项，可以在侧栏中隐藏它，或让它不在收件箱中显示。",
+            "ja": "サイドバーの「メールのステータス」と「カテゴリ」で、複数を同時に表示できるようになりました。項目を右クリックすると、サイドバーに表示しない、または受信トレイに表示しないように設定できます。"
           }
         },
         {

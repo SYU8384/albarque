@@ -1,4 +1,5 @@
 "use client";
+import { WorkspacePageHeader } from "./page-header";
 import { useProductTransport } from "@/lib/product-transport/context";
 import { ProjectChat } from "./ProjectChat";
 import { useInboxRealtime } from "./inbox/use-inbox-realtime";
@@ -169,10 +170,9 @@ export function ProjectsSurface({ active, owner }: { active: boolean; owner?: st
 
   const archiveCount = projects?.filter(project => project.status === "archived").length;
   const visible = projects?.filter(project => (project.status === "archived") === archived);
-  return <div data-guide-panel="projects" className={selected && !creating ? `${styles.page} ${styles.detailPage}` : styles.page}>
-    {(!selected || creating) && <header className={styles.header}>
-      <div><h1>{t("title")}</h1><p>{t("subtitle")}</p></div>
-      {!creating && <div className={styles.projectHeaderActions}>
+  const detail = Boolean(selected && !creating);
+  return <div data-guide-panel="projects" className={detail ? `${styles.page} ${styles.detailPage}` : styles.listPage}>
+    {!detail && <WorkspacePageHeader eyebrow={t("title")} title={t("subtitle")} actions={!creating && <>
         <button ref={viewButton} type="button" className="om-button" onClick={() => {
           setMenu(null);
           navigateClient(archived ? "/projects" : "/projects?view=archived");
@@ -184,8 +184,8 @@ export function ProjectsSurface({ active, owner }: { active: boolean; owner?: st
         <button type="button" className="om-button om-button-primary" onClick={() => navigateClient("/projects?new=1")}>
           <Plus size={16} aria-hidden />{t("new")}
         </button>
-      </div>}
-    </header>}
+      </>} />}
+    <div className={detail ? styles.detailBody : "om-main-scroll"}>
     {creating ? <ProjectSetup key={seed ?? "new"} seed={seed} /> : selected ?
       <ProjectDetail
         key={selected}
@@ -270,6 +270,7 @@ export function ProjectsSurface({ active, owner }: { active: boolean; owner?: st
           {actionError && <p role="alert" className={styles.error}>{t("lifecycle.deleteError")}</p>}
         </ConfirmDialog>
       </>}
+    </div>
   </div>;
 }
 

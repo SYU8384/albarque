@@ -6,6 +6,16 @@
   overflow: auto;
   color: var(--ink);
 }
+.listPage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink);
+}
+.detailBody { display: contents; }
 .header, .reviewFooter, .viewBar {
   display: flex;
   align-items: center;
@@ -453,3 +463,8 @@
 .detailSkeleton > span { display: block; height: 18px; width: 80%; max-width: 680px; border-radius: var(--radius-sm); background: var(--panel-soft); }
 .detailSkeleton > span:nth-child(2) { width: 60%; }
 .detailSkeleton > span:nth-child(3) { width: 70%; }
+
+/* The project list panel fills the page, like the panels on other pages. */
+.listPage > :global(.om-main-scroll) { display: flex; flex-direction: column; }
+.listPage > :global(.om-main-scroll) > .list { flex: 1 0 auto; display: flex; flex-direction: column; }
+.listPage > :global(.om-main-scroll) > .list > .empty { margin-block: auto; }
