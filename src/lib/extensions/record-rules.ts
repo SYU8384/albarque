@@ -9,6 +9,8 @@ type Lookup = (collection: string, id: string) => Promise<{ id: string; data: Re
  * engine itself has no extension-specific checks.
  */
 export type RecordRules = {
+  /** The record as stored, such as without empty fields an older app version doesn't know. */
+  prepare?(collection: string, data: RecordData): RecordData;
   /** Problems with a full record about to be written. */
   check?(collection: string, data: RecordData): string[];
   /** Problems with a patch, given the current record and a way to read others. */
@@ -17,6 +19,13 @@ export type RecordRules = {
 
 const rules: Record<string, RecordRules> = {
   [EXPENSE_BOOK]: {
+    // Version 0.1.7 rejects an edit to an expense that holds a field it doesn't know, so an
+    // unlinked payment is stored without bill_id and stays editable after a downgrade.
+    prepare: (collection, data) => {
+      if (collection !== "expenses" || data.bill_id != null || !("bill_id" in data)) return data;
+      const { bill_id: _unlinked, ...rest } = data;
+      return rest;
+    },
     check: billProblems,
     async checkPatch(collection, current, patch, get) {
       if (collection !== "expenses") return [];

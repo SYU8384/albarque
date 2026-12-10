@@ -303,6 +303,15 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
 
 /* ---------- Views ---------- */
 
+/** Locked statements per sender, from ordinary reads and extras-only scans, each message counted once. */
+export function lockedCounts(state: { locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[] }) {
+  const bySender = new Map<string, Set<string>>();
+  for (const l of [...(state.locked ?? []), ...(state.extrasLocked ?? [])]) {
+    bySender.set(l.sender, new Set([...(bySender.get(l.sender) ?? []), ...l.messages]));
+  }
+  return [...bySender].filter(([, ids]) => ids.size).map(([sender, ids]) => ({ sender, count: ids.size }));
+}
+
 export type ResolvedBlock =
   | { type: "bills"; overview: BillOverview }
   | { type: "row"; blocks: ResolvedBlock[] }
@@ -567,7 +576,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const senders = await context.records.list(mail.senders.collection, { limit: 200 });
         const state = context.install.settings.mail ?? {};
         return { type: "mail", label: text(block.label), senders: senders.length, lastCheckedAt: state.lastCheckedAt ?? null, imported: state.imported ?? 0, error: state.error ?? null,
-          locked: (state.locked ?? []).filter((l) => l.messages.length).map((l) => ({ sender: l.sender, count: l.messages.length })), passwords: Object.keys(state.pdfPasswords ?? {}) };
+          locked: lockedCounts(state), passwords: Object.keys(state.pdfPasswords ?? {}) };
       }
       case "import": return { type: "import", label: text(block.label) };
       case "composer": {

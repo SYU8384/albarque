@@ -20,7 +20,7 @@ import { extensionHooks, type MailExtra } from "./hooks";
 export { matchText };
 import { catalogExtension, extensionCatalog } from "./catalog";
 import { extensionState, openExtension, type ExtensionContext } from "./runtime";
-import { ExtensionError, saveMailState, type ExtensionMailState } from "./store";
+import { ExtensionError, getInstall, saveMailState, type ExtensionMailState } from "./store";
 
 /** Messages one extension reads per run; the rest wait for the next run. */
 export const MAIL_BATCH = 15;
@@ -357,6 +357,7 @@ export async function matchNewMail(context: ExtensionContext, options: { extract
 async function readRows(context: ExtensionContext, rows: MailRow[], extract: Extract, db: SupabaseClient, senders: string[], locked: Locked,
   options: { history?: boolean; extrasOnly?: boolean; replace?: boolean } = {}) {
   let read = 0, imported = 0, lastDone: string | undefined;
+  const done: string[] = [];
   let error: MailRunResult["error"];
   const extra = extensionHooks(context.manifest.id)?.mail;
   const since = rows.length && extra ? await extra.since(context) : null;
@@ -376,13 +377,20 @@ async function readRows(context: ExtensionContext, rows: MailRow[], extract: Ext
       for (const item of result.extras) {
         const quote = typeof item.quote === "string" ? item.quote.trim().replace(/\s+/g, " ").slice(0, 400) : "";
         if (!quote || !evidence.includes(quote)) continue;
-        await extra.save(context, item, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
+        try {
+          await extra.save(context, item, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
+        } catch { error = "failed"; break; }
       }
     }
+    // A failed extra still leaves this message's records saved: it counts as read, so a
+    // retry does not read it again over later edits, but the run stops here.
+    if (error && options.extrasOnly) break;
     read++;
     lastDone = row.received_at;
+    done.push(row.id);
+    if (error) break;
   }
-  return { read, imported, lastDone, error };
+  return { read, imported, lastDone, error, done };
 }
 
 const LOCKED_MESSAGES = 24;
@@ -418,20 +426,57 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   context.install.settings.mail = { ...state, pdfPasswords: passwords };
   await saveMailState(userId, context.manifest.id, { pdfPasswords: passwords }, db);
   const ids = state.locked?.find((l) => l.sender === clean)?.messages ?? [];
-  if (!ids.length) return { read: 0, imported: 0, waiting: false, unlocked: true };
-  const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", ids).order("received_at").limit(LOCKED_MESSAGES);
-  if (error) throw new ExtensionError("unavailable");
+  // Statements queued only for extras are read again only while extras are still turned on;
+  // if the user has turned them off since, they are dropped unread.
+  const extrasOn = Boolean(await extensionHooks(context.manifest.id)?.mail?.since(context));
+  const queuedExtras = state.extrasLocked?.find((l) => l.sender === clean)?.messages ?? [];
+  const extraIds = extrasOn ? queuedExtras.filter((id) => !ids.includes(id)) : [];
+  if (!ids.length && !extraIds.length) {
+    if (queuedExtras.length) await saveMailState(userId, context.manifest.id, { extrasLocked: (state.extrasLocked ?? []).filter((l) => l.sender !== clean) }, db);
+    return { read: 0, imported: 0, waiting: false, unlocked: true };
+  }
+  const rowsFor = async (list: string[]) => {
+    if (!list.length) return [];
+    const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", list).order("received_at").limit(LOCKED_MESSAGES);
+    if (error) throw new ExtensionError("unavailable");
+    return (data ?? []) as MailRow[];
+  };
+  const extract = options.extract ?? modelExtract;
   const locked: Locked = new Map();
   // These messages are already being sent to the AI again, so the extension's extras (bill
   // suggestions) are read too, even for a statement that a confirmed older-mail scan found.
-  const result = await readRows(context, (data ?? []) as MailRow[], options.extract ?? modelExtract, db, senders, locked, { replace: true, history: true });
+  // Both lists are fetched before anything is saved, so a failed fetch cannot leave
+  // expenses written with the queues unsettled.
+  const [rows, extraRows] = [await rowsFor(ids), await rowsFor(extraIds)];
+  const result = await readRows(context, rows, extract, db, senders, locked, { replace: true, history: true });
+  // Statements from an extras-only scan: extras only, never records.
+  const extrasLocked: Locked = new Map();
+  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] }
+    // Any throw here (a preference lookup, say) must not skip settling the regular pass above.
+    : await readRows(context, extraRows, extract, db, senders, extrasLocked, { history: true, extrasOnly: true })
+      .catch(() => ({ read: 0, error: "failed" as const, done: [] as string[] }));
   const still = locked.get(clean);
-  const rest = (state.locked ?? []).filter((l) => l.sender !== clean);
+  // After a failure part way, only statements not yet read stay queued with those still locked:
+  // reading a finished one again would overwrite edits made to its records since.
+  const unfinished = (list: string[], pass: { error?: unknown; done: string[] }, locked?: Set<string>) =>
+    pass.error ? new Set([...list.filter((id) => !pass.done.includes(id)), ...(locked ?? [])]) : locked;
+  const stillExtras = unfinished(extraIds, extras, extrasLocked.get(clean));
+  // A statement in both queues was read by the regular pass; it stays queued only if that failed.
+  const keptExtras = new Set([...(stillExtras ?? []), ...queuedExtras.filter((id) => ids.includes(id) && unfinished(ids, result, still)?.has(id))]);
+  // Re-read the state: a scan in another window may have queued statements meanwhile.
+  // Only the ids tried here are settled; anything added since is kept.
+  const latest = (await getInstall(userId, context.manifest.id, db))?.settings.mail ?? state;
+  const settle = (list: ExtensionMailState["locked"], tried: string[], kept?: Set<string>) => (list ?? [])
+    .map((l) => l.sender === clean ? { sender: l.sender, messages: l.messages.filter((id) => !tried.includes(id) || kept?.has(id)) } : l)
+    .concat(list?.some((l) => l.sender === clean) ? [] : kept?.size ? [{ sender: clean, messages: [...kept] }] : [])
+    .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
-    locked: still ? [...rest, { sender: clean, messages: [...still] }] : rest,
-    imported: (state.imported ?? 0) + result.imported,
+    locked: settle(latest.locked, ids, unfinished(ids, result, still)),
+    extrasLocked: settle(latest.extrasLocked, queuedExtras, keptExtras),
+    imported: (latest.imported ?? 0) + result.imported,
   }, db);
-  return { read: result.read, imported: result.imported, waiting: false, unlocked: !still, ...(result.error ? { error: result.error } : {}) };
+  const error = result.error ?? extras.error;
+  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !result.error && !still?.size && !keptExtras.size, ...(error ? { error } : {}) };
 }
 
 /** How many messages a backfill of `days` would read. */
@@ -469,6 +514,9 @@ export async function backfillExtensionMail(context: ExtensionContext, request: 
   const rows = await matchingMail(db, context.records.userId, senders, { after, before }, MAIL_BATCH);
   const locked: Locked = new Map();
   const result = await readRows(context, rows, options.extract ?? modelExtract, db, senders, locked, { history: true, extrasOnly: request.extrasOnly });
+  // An extras-only scan keeps its locked statements apart, so a password retry reads them
+  // for extras only and never adds expenses from old mail.
+  if (request.extrasOnly && locked.size) await saveMailState(context.records.userId, context.manifest.id, { extrasLocked: mergeLocked(state.extrasLocked, locked) }, db);
   if (!request.extrasOnly) await saveMailState(context.records.userId, context.manifest.id, { since: before, cursor: state.cursor ?? before, lastCheckedAt: now.toISOString(), imported: (state.imported ?? 0) + result.imported, error: result.error ?? null, ...(locked.size ? { locked: mergeLocked(state.locked, locked) } : {}) }, db);
   const more = !result.error && rows.length === MAIL_BATCH;
   return { read: result.read, imported: result.imported, ...(more ? { next: result.lastDone } : {}), ...(result.error ? { error: result.error } : {}) };
