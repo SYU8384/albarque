@@ -51,6 +51,10 @@ export async function startServer(start) {
   // Mail accounts of every kind, synced by the background work.
   process.env.ALBARQUE_MULTI_ACCOUNT_EMAIL ??= "true";
   process.env.ALBARQUE_ADDITIONAL_EMAIL_PROVIDERS ??= "true";
+  // Updates: Alba reads new mail, calendar and project changes in the background
+  // and writes short notes about what changed; Today shows the ones that matter now.
+  // The hosted service switched this on with a flag the desktop app never set.
+  process.env.ALBARQUE_CONNECTED_UPDATES ??= "on";
   await applyBundledOAuthClients(start.appDir);
   if (!start.dev) process.env.NODE_ENV = "production";
   const launch = { port: start.port, secret: start.secret };

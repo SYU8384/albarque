@@ -165,6 +165,12 @@ export async function queueConnectedUpdate(userId:string,type:UpdateSourceType,i
  const priority=updatesCandidatePriority(text);
  if(priority)await updateData(db.from("manager_update_candidates").update({priority}).eq("user_id",userId).eq("source_type",type).eq("source_id",id).eq("status","pending").lt("priority",priority));
 }
+const FIRST_SCAN_DAYS=7;
+/** Where a person's first Updates scan starts for notes, projects and memory: a week before they started watching. */
+export function firstScanSince(watchAfter:string|null|undefined,now=Date.now()){
+ const from=watchAfter&&Number.isFinite(Date.parse(watchAfter))?Date.parse(watchAfter):now;
+ return new Date(from-FIRST_SCAN_DAYS*86400000).toISOString();
+}
 async function scanUser(s:ConnectedSettings,db:DB) {
  const since=s.connected_scanned_at??s.watch_after,now=new Date();
  const tables:Record<Exclude<UpdateSourceType,"email">,string>={calendar:"workspace_calendar_items",task:"workspace_tasks",plan:"workspace_plans",note:"notes",memory:"canonical_memory_entries"};
@@ -176,7 +182,8 @@ async function scanUser(s:ConnectedSettings,db:DB) {
   } else {
    let q=db.from(tables[type]).select("id").eq("user_id",s.user_id).order("updated_at",{ascending:false}).limit(250);
    if(type==="calendar")q=q.gte("starts_at",now.toISOString()).lte("starts_at",new Date(now.getTime()+14*86400000).toISOString());
-   else if(type!=="task")q=q.gte("updated_at",s.connected_scanned_at??"1970-01-01");
+   // The first scan looks back a week, like the mail catch-up, rather than at every note and memory ever written.
+   else if(type!=="task")q=q.gte("updated_at",s.connected_scanned_at??firstScanSince(s.watch_after));
    const rows=await updateData(q)??[];
    for(const row of rows) await updateData(db.rpc("om_queue_connected_update",{p_user:s.user_id,p_type:type,p_id:String(row.id),p_multi:multi()}));
   }
