@@ -34,7 +34,7 @@ function collectDatabaseReferences() {
     }
   }
   // Storage buckets use .from("bucket") on the storage client, not tables.
-  for (const bucket of ["email-attachments", "product-feedback", "relationship-avatars", "knowledge-files"]) tables.delete(bucket);
+  for (const bucket of ["email-attachments", "product-feedback", "relationship-avatars", "knowledge-files", "extension-media"]) tables.delete(bucket);
   return { tables, functions, embeds };
 }
 
@@ -57,7 +57,7 @@ describe("local database baseline", () => {
              (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public')::int as functions,
              (select count(*) from storage.buckets)::int as buckets,
              (select count(*) from albarque_meta.migrations)::int as migrations`);
-    expect(rows[0]).toEqual({ tables: 246, functions: 463, buckets: 4, migrations: 23 });
+    expect(rows[0]).toEqual({ tables: 246, functions: 463, buckets: 5, migrations: 24 });
   });
 
   it("knows every table and function the app uses", () => {

@@ -19,13 +19,19 @@ export type ExtensionTier = "official" | "verified" | "community";
 /**
  * What an extension may use. `mail.match` lets Albarque read mail from senders
  * the user lists in the extension and turn it into records; the extension never
- * sees the mail itself. The rest of the design's list (files.import,
+ * sees the mail itself. `media` lets it keep photos and drawings the user adds,
+ * as files in Albarque's data folder. The rest of the design's list (files.import,
  * workspace.*, network) comes later.
  */
-export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match"] as const;
+export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match", "media"] as const;
 export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
 
-export type FieldType = "number" | "integer" | "string" | "text" | "boolean" | "date" | "datetime" | "enum";
+/**
+ * `richtext` is a block document (paragraphs, headings, lists, checklists, quotes) kept as JSON text;
+ * `media` holds up to 12 photos or drawings, as ids of files the host keeps. Both are shown and
+ * edited only by the host's composer, never by a form or a model tool.
+ */
+export type FieldType = "number" | "integer" | "string" | "text" | "boolean" | "date" | "datetime" | "enum" | "richtext" | "media";
 export type ExtensionField = {
   name: string;
   type: FieldType;
@@ -37,6 +43,8 @@ export type ExtensionField = {
   unit?: string;
   options?: string[];
   optionLabels?: Record<string, Localized>;
+  /** A short emoji for each option, such as a mood face. The first option is the best on a scale. */
+  optionIcons?: Record<string, string>;
   /** Shown to the model in tool schemas. */
   description?: string;
 };
@@ -50,6 +58,28 @@ export type ExtensionCollection = {
   /** The date or datetime field that places a record in time, for "today" and charts. */
   dateField?: string;
 };
+
+/** A page look for records written in the composer. Templates are data: a paper, a font, a colour and optional section headings. */
+export type ExtensionTemplate = {
+  id: string;
+  label: Localized;
+  paper: (typeof TEMPLATE_PAPERS)[number];
+  font: (typeof TEMPLATE_FONTS)[number];
+  accent: (typeof TEMPLATE_ACCENTS)[number];
+  /** Headings a new page starts with, such as "Three good things". */
+  sections?: Localized[];
+};
+export const TEMPLATE_PAPERS = ["plain", "lined", "grid", "dots", "kraft", "night"] as const;
+export const TEMPLATE_FONTS = ["sans", "serif", "hand"] as const;
+export const TEMPLATE_ACCENTS = ["rose", "sky", "sage", "amber", "lilac", "ink"] as const;
+export const PHOTO_LAYOUTS = ["single", "pair", "grid", "scatter"] as const;
+
+/**
+ * Which fields of a dated collection the journal blocks read and write. `text` is a richtext field,
+ * `mark` an enum with optionIcons (a mood), `media` a media field; `energy` an integer, `template` a
+ * string holding a template id and `layout` an enum of PHOTO_LAYOUTS.
+ */
+export type JournalFields = { text: string; mark?: string; energy?: string; media?: string; template?: string; layout?: string };
 
 /** "month" is the calendar month so far; "period" is the view's report period (7 or 30 days) and "prev_period" the one before it. */
 export type DateRange = "today" | "7d" | "30d" | "90d" | "month" | "period" | "prev_period" | "all";
@@ -120,7 +150,17 @@ export type ViewBlock =
   | { type: "top"; label: Localized; collection: string; field: string; range: DateRange; limit?: number; empty?: Localized }
   /** The mail-matching panel: chosen senders, last check, and "check now". Needs the manifest's `mail` section. */
   | { type: "mail"; label: Localized }
-  | { type: "import"; label: Localized };
+  | { type: "import"; label: Localized }
+  /** Write and edit records of a dated collection: a quick mark, rich text on a template, photos and drawings. */
+  | { type: "composer"; label: Localized; collection: string; fields: JournalFields }
+  /** A month grid: each day shows its mark or a photo; a day opens its records. */
+  | { type: "month"; label: Localized; collection: string; fields: JournalFields }
+  /** A year as small squares coloured by the mark (the first option is the best). */
+  | { type: "pixels"; label: Localized; collection: string; fields: JournalFields }
+  /** Every record as a feed, newest first, with search and filters. */
+  | { type: "timeline"; label: Localized; collection: string; fields: JournalFields }
+  /** Records from this day in earlier years. */
+  | { type: "onthisday"; label: Localized; collection: string; fields: JournalFields; empty?: Localized };
 
 /**
  * Turns mail from senders the user chose into records (needs mail.match and ai).
@@ -175,8 +215,12 @@ export type ExtensionManifest = {
   tools: ExtensionTool[];
   views: ExtensionView[];
   mail?: ExtensionMail;
-  /** Tags that change how data is treated, such as "health". */
-  dataTags?: ("health" | "money")[];
+  /** Tags that change how data is treated, such as "health". `personal` marks private writing such as a diary. */
+  dataTags?: ("health" | "money" | "personal")[];
+  /** Page looks for the composer. */
+  templates?: ExtensionTemplate[];
+  /** Show a dated collection on Albarque's Calendar, as a layer the user turns on. */
+  calendarLayer?: { collection: string; label: Localized; fields: JournalFields };
 };
 
 export const FUNDING_PLATFORMS = {
@@ -194,14 +238,16 @@ const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/;
 const NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const PREFIX = /^[a-z][a-z0-9]{1,15}$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
-const ICONS = new Set(["apple", "wallet", "footprints", "repeat", "book", "dumbbell", "heart", "puzzle"]);
+const ICONS = new Set(["apple", "wallet", "footprints", "repeat", "book", "dumbbell", "heart", "puzzle", "notebook"]);
 const RANGES = new Set<DateRange>(["today", "7d", "30d", "90d", "month", "period", "prev_period", "all"]);
 /** Numbers every compute tool can use without declaring them. */
 export const COMPUTE_BUILTINS = ["day_of_month", "days_in_month"] as const;
-const FIELD_TYPES = new Set<FieldType>(["number", "integer", "string", "text", "boolean", "date", "datetime", "enum"]);
+const FIELD_TYPES = new Set<FieldType>(["number", "integer", "string", "text", "boolean", "date", "datetime", "enum", "richtext", "media"]);
+/** Field types only the composer edits. */
+const COMPOSER_ONLY = new Set<FieldType>(["richtext", "media"]);
 /** Field names the host writes itself. */
 const RESERVED_FIELDS = new Set(["id", "created_at", "updated_at"]);
-const MAX = { collections: 12, fields: 40, tools: 24, views: 6, blocks: 30, skill: 12_000, formulas: 24 };
+const MAX = { collections: 12, fields: 40, tools: 24, views: 6, blocks: 30, skill: 12_000, formulas: 24, templates: 16 };
 
 export class ManifestError extends Error {
   constructor(readonly problems: string[]) {
@@ -270,6 +316,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(FIELD_TYPES.has(f.type), `field ${where} has an unknown type`);
         need(localized(f.label), `field ${where} needs a label`);
         if (f.type === "enum") need(Array.isArray(f.options) && f.options.length > 0 && f.options.every((o) => typeof o === "string" && NAME.test(o)), `enum field ${where} needs options`);
+        if (f.optionIcons !== undefined) need(f.type === "enum" && Object.entries(f.optionIcons).every(([o, icon]) => f.options?.includes(o) && typeof icon === "string" && icon.length > 0 && icon.length <= 8), `field ${where} optionIcons must give short text for options of an enum`);
       }
       if (c.dateField !== undefined) {
         const date = c.fields.find((f) => f.name === c.dateField);
@@ -327,6 +374,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
       if (!need(collections.has(t.collection), `tool ${t.name} names unknown collection ${t.collection}`)) continue;
       if ((t.kind === "insert" || t.kind === "update") && t.fields) {
         for (const f of t.fields) need(fieldOf(t.collection, f), `tool ${t.name} names unknown field ${f}`);
+        for (const f of t.fields) need(!COMPOSER_ONLY.has(fieldOf(t.collection, f)?.type as FieldType), `tool ${t.name} cannot write ${f}: only the composer writes rich text and media`);
       }
       if (t.kind === "frequent") {
         need(hasDate(t.collection) && RANGES.has(t.range) && ["string", "enum"].includes(fieldOf(t.collection, t.field)?.type ?? ""), `frequent tool ${t.name} needs a text field of a dated collection`);
@@ -371,6 +419,40 @@ export function validateManifest(input: unknown): ExtensionManifest {
     const [collection, field] = unit.slice(1).split(".");
     need(collections.get(collection)?.single && fieldOf(collection, field ?? "")?.type === "string", `${where} unit ${unit} must name a text field of a single-record collection`);
   };
+  const checkJournal = (collection: string, fields: JournalFields | undefined, where: string) => {
+    const c = collections.get(collection);
+    if (!need(c && !c.single && c.dateField && fields && typeof fields === "object", `${where} needs a dated list collection and its fields`)) return;
+    const type = (name: string | undefined) => (name ? fieldOf(collection, name)?.type : undefined);
+    need(type(fields!.text) === "richtext", `${where} text must be a richtext field`);
+    if (fields!.mark !== undefined) {
+      const mark = fieldOf(collection, fields!.mark);
+      need(mark?.type === "enum" && mark.options?.every((o) => mark.optionIcons?.[o]), `${where} mark must be an enum field with an icon for every option`);
+    }
+    if (fields!.energy !== undefined) need(type(fields!.energy) === "integer", `${where} energy must be an integer field`);
+    if (fields!.media !== undefined) need(type(fields!.media) === "media", `${where} media must be a media field`);
+    if (fields!.template !== undefined) need(type(fields!.template) === "string" && (m.templates?.length ?? 0) > 0, `${where} template must be a text field, and the manifest needs templates`);
+    if (fields!.layout !== undefined) {
+      const layout = fieldOf(collection, fields!.layout);
+      need(layout?.type === "enum" && layout.options?.every((o) => (PHOTO_LAYOUTS as readonly string[]).includes(o)), `${where} layout must be an enum of ${PHOTO_LAYOUTS.join(", ")}`);
+    }
+  };
+  if (m.templates !== undefined) {
+    const ids = new Set<string>();
+    if (need(Array.isArray(m.templates) && m.templates.length > 0 && m.templates.length <= MAX.templates, `templates must list 1-${MAX.templates} templates`)) {
+      for (const t of m.templates) {
+        const where = `template ${String(t?.id)}`;
+        if (!need(t && typeof t.id === "string" && NAME.test(t.id) && !ids.has(t.id), `${where} has an invalid or repeated id`)) continue;
+        ids.add(t.id);
+        need(localized(t.label), `${where} needs a label`);
+        need((TEMPLATE_PAPERS as readonly string[]).includes(t.paper) && (TEMPLATE_FONTS as readonly string[]).includes(t.font) && (TEMPLATE_ACCENTS as readonly string[]).includes(t.accent), `${where} needs a known paper, font and accent`);
+        need(t.sections === undefined || (Array.isArray(t.sections) && t.sections.length <= 8 && t.sections.every(localized)), `${where} sections must be up to 8 texts`);
+      }
+    }
+  }
+  if (m.calendarLayer !== undefined) {
+    need(m.calendarLayer && localized(m.calendarLayer.label), "calendarLayer needs a label");
+    checkJournal(m.calendarLayer?.collection, m.calendarLayer?.fields, "calendarLayer");
+  }
   const checkBlock = (block: ViewBlock, where: string, depth: number): number => {
     if (!block || typeof block !== "object") { need(false, `${where} is not a block`); return 1; }
     if ("unit" in block) checkUnit(block.unit, where);
@@ -398,6 +480,18 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "form":
         need(localized(block.label), `${where} needs a label`);
         need(collections.has(block.collection) && Array.isArray(block.fields) && block.fields.every((f) => fieldOf(block.collection, f)), `${where} names unknown fields`);
+        need(!Array.isArray(block.fields) || block.fields.every((f) => !COMPOSER_ONLY.has(fieldOf(block.collection, f)?.type as FieldType)), `${where} cannot edit rich text or media; use a composer block`);
+        return 1;
+      case "composer":
+      case "month":
+      case "pixels":
+      case "timeline":
+      case "onthisday":
+        need(localized(block.label), `${where} needs a label`);
+        checkJournal(block.collection, block.fields, where);
+        if (block.type === "composer") need(m.permissions?.includes("media") || !block.fields?.media, `${where} needs the media permission to keep photos`);
+        if (block.type === "pixels" || block.type === "month") need(Boolean(block.fields?.mark), `${where} needs a mark field`);
+        if (block.type === "onthisday" && block.empty !== undefined) need(localized(block.empty), `${where} empty needs English text`);
         return 1;
       case "markdown": need(localized(block.text), `${where} needs text`); return 1;
       case "callout":

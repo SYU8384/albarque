@@ -9,8 +9,10 @@ import type { RecordData } from "@/lib/extensions/records";
 import { announceExtensionsChanged, askAlbaHref, extensionsApi, useGo } from "./extensions-client";
 import { text, type Copy } from "./copy";
 import styles from "./extensions.module.css";
+import { mediaIds, richTextPlain } from "@/lib/extensions/journal";
+import { ComposerBlock, MonthBlock, OnThisDayBlock, PixelsBlock, TimelineBlock } from "./journal/Journal";
 
-type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void };
+type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
 function collectionOf(manifest: ExtensionManifest, id: string) {
   return manifest.collections.find((c) => c.id === id)!;
@@ -26,7 +28,9 @@ function formatNumber(value: number, locale: string, decimals?: number, signed?:
 
 function formatValue(field: ExtensionField, value: RecordData[string], locale: string) {
   if (value === null || value === undefined || value === "") return "";
-  if (field.type === "enum") return text(field.optionLabels?.[String(value)], locale) || String(value);
+  if (field.type === "enum") return [field.optionIcons?.[String(value)], text(field.optionLabels?.[String(value)], locale) || String(value)].filter(Boolean).join(" ");
+  if (field.type === "richtext") return richTextPlain(value, 160);
+  if (field.type === "media") { const n = mediaIds(value).length; return n ? `📷 ${n}` : ""; }
   if (typeof value === "number") return `${formatNumber(value, locale)}${field.unit ? ` ${field.unit}` : ""}`;
   if (field.type === "date" && typeof value === "string") {
     return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
@@ -54,6 +58,11 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
+    case "composer": return <ComposerBlock block={block} ctx={ctx} />;
+    case "month": return <MonthBlock block={block} ctx={ctx} />;
+    case "pixels": return <PixelsBlock block={block} ctx={ctx} />;
+    case "timeline": return <TimelineBlock block={block} ctx={ctx} />;
+    case "onthisday": return <OnThisDayBlock block={block} ctx={ctx} />;
     case "top": return (
       <section className={styles.panel}>
         <h3 className={styles.panelTitle}>{block.label}</h3>

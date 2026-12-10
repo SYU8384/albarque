@@ -5,6 +5,8 @@ import { catalogExtension } from "@/lib/server/extensions/catalog";
 import { ExtensionRecords, getInstall } from "@/lib/server/extensions/store";
 import { extensionErrorResponse } from "@/lib/server/extensions/api";
 import { serializeCsv } from "@/lib/csv-export";
+import { richTextPlain } from "@/lib/extensions/journal";
+import { readMedia, recordMedia } from "@/lib/server/extensions/media";
 
 export const runtime = "nodejs";
 
@@ -12,7 +14,8 @@ type Context = { params: Promise<{ id: string }> };
 
 /**
  * Everything the extension keeps, as a ZIP: data.json with every record by
- * collection, and a CSV per collection for spreadsheets. Works whether or not
+ * collection, a CSV per collection for spreadsheets (rich text as plain text),
+ * and every photo or drawing in media/. Works whether or not
  * the extension is turned on, so a user can always take their data out.
  */
 export const GET = withRouteAuth(async (user, _request: NextRequest, context: Context) => {
@@ -31,7 +34,15 @@ export const GET = withRouteAuth(async (user, _request: NextRequest, context: Co
     zip.file("data.json", JSON.stringify({ format: "albarque-extension-export", formatVersion: 1, extension: manifest.id, version: manifest.version, schemaVersion: manifest.schemaVersion, exportedAt, collections }, null, 2));
     for (const collection of collections) {
       const fields = collection.fields.map((f) => f.name);
-      zip.file(`${collection.id}.csv`, serializeCsv(["id", "created_at", ...fields], collection.records.map((r) => [r.id, r.createdAt, ...fields.map((f) => (r as Record<string, unknown>)[f] ?? "")])));
+      const rich = new Set(collection.fields.filter((f) => f.type === "richtext").map((f) => f.name));
+      zip.file(`${collection.id}.csv`, serializeCsv(["id", "created_at", ...fields], collection.records.map((r) => [r.id, r.createdAt, ...fields.map((f) => {
+        const value = (r as Record<string, unknown>)[f] ?? "";
+        return rich.has(f) ? richTextPlain(value) : value;
+      })])));
+    }
+    for (const mediaId of new Set(records.flatMap((r) => recordMedia(manifest, r.collection, r.data)))) {
+      const file = await readMedia(user.id, manifest, mediaId).catch(() => null);
+      if (file) zip.file(`media/${mediaId}`, file.bytes);
     }
     const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     const name = `${manifest.toolPrefix}-${exportedAt.slice(0, 10)}.zip`;
