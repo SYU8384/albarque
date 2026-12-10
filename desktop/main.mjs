@@ -293,9 +293,7 @@ function registerSettingsBridge() {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const patch = parseSettingsPatch(value);
     if (patch.closeToTray !== undefined && !MAC) await writeDesktopPreferences(dataDir, { closeToTray: patch.closeToTray });
-    if (patch.locale !== undefined && (await readDesktopPreferences(dataDir)).locale !== patch.locale) {
-      await writeDesktopPreferences(dataDir, { locale: patch.locale });
-    }
+    if (patch.locale !== undefined) await writeDesktopPreferences(dataDir, { locale: patch.locale });
     if (patch.updateChannel !== undefined && updater && updater.state().status !== "unsupported") {
       await writeDesktopPreferences(dataDir, { updateChannel: patch.updateChannel });
       updater.setChannel(patch.updateChannel);

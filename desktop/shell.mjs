@@ -334,6 +334,8 @@ const preferenceWrites = new Map();
  */
 async function mergeDesktopPreferences(dataDir, patch) {
   const saved = await readDesktopFile(dataDir);
+  // Nothing new (the page sends its language on every load): leave the file alone.
+  if (Object.entries(patch).every(([key, value]) => saved[key] === value)) return;
   /** @type {Record<string, unknown>} */
   const next = { ...saved, ...patch };
   if (patch.updateChannel) next.previewUpdates = patch.updateChannel !== "stable";
