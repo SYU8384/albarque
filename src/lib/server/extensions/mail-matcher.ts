@@ -453,12 +453,13 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
     .concat(list?.some((l) => l.sender === clean) ? [] : kept?.size ? [{ sender: clean, messages: [...kept] }] : [])
     .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
-    locked: settle(latest.locked, ids, still),
+    // A failed pass may stop part way: keep every id queued (records are keyed by message, so a re-read is safe).
+    locked: settle(latest.locked, ids, result.error ? new Set(ids) : still),
     extrasLocked: settle(latest.extrasLocked, queuedExtras, keptExtras),
     imported: (latest.imported ?? 0) + result.imported,
   }, db);
   const error = result.error ?? extras.error;
-  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !still?.size && !keptExtras.size, ...(error ? { error } : {}) };
+  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !result.error && !still?.size && !keptExtras.size, ...(error ? { error } : {}) };
 }
 
 /** How many messages a backfill of `days` would read. */
