@@ -377,12 +377,18 @@ async function readRows(context: ExtensionContext, rows: MailRow[], extract: Ext
       for (const item of result.extras) {
         const quote = typeof item.quote === "string" ? item.quote.trim().replace(/\s+/g, " ").slice(0, 400) : "";
         if (!quote || !evidence.includes(quote)) continue;
-        await extra.save(context, item, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
+        try {
+          await extra.save(context, item, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
+        } catch { error = "failed"; break; }
       }
     }
+    // A failed extra still leaves this message's records saved: it counts as read, so a
+    // retry does not read it again over later edits, but the run stops here.
+    if (error && options.extrasOnly) break;
     read++;
     lastDone = row.received_at;
     done.push(row.id);
+    if (error) break;
   }
   return { read, imported, lastDone, error, done };
 }
