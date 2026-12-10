@@ -110,7 +110,7 @@ Recorded on `main` at `d21366d`, before any check was enforced.
   - Error: `gcm-no-tag-length` in `src/lib/server/secret-crypto.ts`, `src/lib/server/content-envelope-crypto.ts` and `scripts/dev-data.mjs`. AES-GCM decryption doesn't pin the authentication tag length, so a shortened tag would be accepted. Worth fixing by passing `{ authTagLength: 16 }` to `createDecipheriv`.
   - Error: `run-shell-injection` in `ci.yml` (`${{ github.base_ref }}` inside `run:`). The base branch name is chosen by people with write access, so the risk is low; moving it into an `env:` variable would clear it.
   - Warning: `shell.openExternal` called with an unchecked URL in `desktop/main.mjs` (3), `dangerouslySetInnerHTML` on mail HTML in `EmailConversationReader.tsx` (2), `rejectUnauthorized: false` in two integration tests that talk to a local test server, and `set local role ${who.role}` in the local PostgREST handler, where the role comes from a fixed set of three.
-  - Info: 57 route handlers without `withRouteAuth`, among them cron jobs, sign-up and device enrolment; each needs checking for what it relies on instead, 9 uses of `dangerouslySetInnerHTML`, 8 MD5/SHA-1 uses (in the code and tests) for content fingerprints.
+  - Info: 57 route handlers without `withRouteAuth` (among them cron jobs, sign-up and device enrolment, each of which needs checking for the check it relies on instead), 9 uses of `dangerouslySetInnerHTML`, 8 MD5/SHA-1 uses (in the code and tests) for content fingerprints.
 - CodeQL: no analysis existed before this change; the first run on `main` sets its baseline.
 
 ## Turning on enforcement
