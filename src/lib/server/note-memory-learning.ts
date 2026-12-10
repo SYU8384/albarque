@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 import { runAgentWorkflow } from "./agent-invocation";
 import { isRoutineMemory } from "./memory-auto-save";
 import { createSupabaseAdmin } from "./supabase-admin";
@@ -32,6 +32,7 @@ export function parseLearnedFacts(reply: string, note: string): LearnedFact[] | 
 }
 
 export async function learnFromChangedNotes(userId?: string, db = createSupabaseAdmin()) {
+  if (await aiTemporarilyUnavailable("manage_memory")) return [];
   const claimed = await db.rpc("om_claim_note_memory_learning", { p_user_id: userId });
   if (claimed.error) throw new Error("NOTE_MEMORY_CLAIM_FAILED");
   const note = claimed.data?.[0];

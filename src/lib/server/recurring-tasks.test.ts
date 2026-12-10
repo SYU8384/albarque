@@ -3,10 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { parseRecurringTaskDefinition } from "@/lib/recurring-tasks";
 import { drainRecurringTasks, listRecurringTasks, recurringTasksEnabled } from "./recurring-tasks";
 
-const mocks = vi.hoisted(() => ({ email: vi.fn(), search: vi.fn(), rank: vi.fn(), allowed: vi.fn(), knowledge: vi.fn(), references: vi.fn(), encrypt: vi.fn(), decrypt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ email: vi.fn(), search: vi.fn(), rank: vi.fn(), allowed: vi.fn(), knowledge: vi.fn(), references: vi.fn(), encrypt: vi.fn(), decrypt: vi.fn(), paused: vi.fn(async () => false) }));
 vi.mock("./recurring-email-report", () => ({ recurringEmailReport: mocks.email }));
 vi.mock("./recurring-finding-ranking", () => ({ rankRecurringFindings: mocks.rank }));
-vi.mock("./ai-capabilities", () => ({ canRunAiJob: mocks.allowed }));
+vi.mock("./ai-capabilities", () => ({ aiTemporarilyUnavailable: mocks.paused, canRunAiJob: mocks.allowed }));
 vi.mock("./recurring-task-search", () => ({ searchRecurringTask: mocks.search }));
 vi.mock("./recurring-knowledge-report", () => ({ recurringKnowledgeReport: mocks.knowledge, readRecurringReferenceFiles: mocks.references }));
 vi.mock("./user-data-keys", () => ({ encryptForUser: mocks.encrypt, decryptForUser: mocks.decrypt }));
@@ -118,6 +118,13 @@ it.each(["email", "web"])("does not count a declined %s finish and continues dra
     .mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: [] });
   await expect(drainRecurringTasks(new AbortController().signal, { rpc } as never)).resolves.toEqual({ processed: 1 });
   expect(rpc).toHaveBeenCalledTimes(5);
+});
+
+it("leaves due runs queued while the provider asks us to wait", async () => {
+  mocks.paused.mockResolvedValueOnce(true);
+  const rpc = vi.fn();
+  await expect(drainRecurringTasks(new AbortController().signal, { rpc } as never)).resolves.toEqual({ processed: 0 });
+  expect(rpc).not.toHaveBeenCalled();
 });
 
 it("performs no external work when disabled or AI access is unavailable", async () => {

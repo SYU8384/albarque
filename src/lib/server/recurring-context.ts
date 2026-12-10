@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { runAgentWorkflow } from "./agent-invocation";
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 import { createSupabaseAdmin } from "./supabase-admin";
 import { listPrimaryCalendarOccurrences } from "./updates-calendar-context";
 import { isRoutineMemory } from "./memory-auto-save";
@@ -73,6 +73,7 @@ export function googleContextSources(events: NonNullable<Awaited<ReturnType<type
 
 /** One durable owner lease, one bounded inference, atomic evidence-checked publication. */
 export async function learnRecurringContext(db = createSupabaseAdmin(), now = new Date()) {
+  if (await aiTemporarilyUnavailable()) return [];
   const claim = await db.rpc("om_claim_recurring_context");
   if (claim.error) throw new Error("RECURRING_CONTEXT_CLAIM_FAILED");
   const job = claim.data?.[0];

@@ -1,4 +1,4 @@
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 import { foldLinkedConversationReplies } from "./project-correspondence";
 import { refreshProjectOverview } from "./project-workspace";
 import { createSupabaseAdmin } from "./supabase-admin";
@@ -43,6 +43,7 @@ export async function projectReplyRefreshQueued(userId: string, projectId: strin
 }
 
 export async function refreshNextProjectReply(db = createSupabaseAdmin()) {
+  if (await aiTemporarilyUnavailable()) return 0;
   const claim = await db.rpc("om_claim_project_reply_refresh");
   if (claim.error) throw new Error(QUEUE_UNAVAILABLE);
   const job = claim.data?.[0];

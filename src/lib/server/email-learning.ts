@@ -8,6 +8,7 @@ import { createSupabaseAdmin } from "./supabase-admin";
 import { getWorkspaceForUser } from "./workspace-store";
 import { cancelGmailSentLearningBackfill } from "./gmail-inbound";
 import { processJobQueue, type JobQueueAdapter } from "./job-queue";
+import { modelReadiness } from "./ai-capabilities";
 
 const ACTIVITY_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_GUIDANCE_LENGTH = 600;
@@ -142,6 +143,18 @@ export async function processSentEmailLearningJobs(limit = 5, db: SupabaseLike =
     },
   };
   return processJobQueue(adapter, limit);
+}
+
+/**
+ * The desktop background drain for sent-email learning. The hosted service ran
+ * this from a cron route; the desktop app has no cron, so without this queue
+ * sent mail was recorded for learning and never learned from. While AI is not
+ * ready the jobs wait, rather than spending their three attempts on failures.
+ */
+export async function drainSentEmailLearning(db: SupabaseLike = createSupabaseAdmin(), readiness: () => Promise<string> = () => modelReadiness("learn_from_sent_email")) {
+  if (await readiness() !== "ready") return { processed: 0 };
+  const results = await processSentEmailLearningJobs(5, db);
+  return { processed: results.length };
 }
 
 async function processOneSentEmailLearningJob(job: { user_id: string; observation_id: string }, db: SupabaseLike) {

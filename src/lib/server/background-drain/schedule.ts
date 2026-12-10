@@ -1,5 +1,6 @@
 import { processAgentMemoryBatch } from "../agent-memory-maintenance";
 import { drainConnectedUpdates, drainConnectedUpdatesCalendar } from "../connected-updates-drain";
+import { drainSentEmailLearning } from "../email-learning";
 import { processDueEmailSends } from "../email-send-queue";
 import { drainEmailTriage } from "../email-triage-drain";
 import { drainExtensionCompanion } from "../extensions/companion";
@@ -35,6 +36,7 @@ const drains: Record<QueueName, (signal: AbortSignal) => Promise<DrainResult>> =
   "note-memory-learning": (signal) => drainNoteMemoryLearning(signal),
   "extension-mail": (signal) => drainExtensionMail(signal),
   "extension-companion": (signal) => drainExtensionCompanion(signal),
+  "email-learning": () => drainSentEmailLearning(),
 };
 
 export const BACKGROUND_DRAIN_SCHEDULE: readonly DrainQueue[] = (Object.keys(queues) as QueueName[]).map((name) => ({

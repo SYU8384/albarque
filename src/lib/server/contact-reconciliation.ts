@@ -185,8 +185,9 @@ export async function assessContactSnapshot(userId:string,s:ContactSnapshot,answ
 export async function loadContactSnapshot(userId:string,id:string,db:Db=createSupabaseAdmin()) {
  const {data,error}=await db.rpc("om_contact_reconciliation_snapshot",{p_user_id:userId,p_mutation_id:id});if(error)throw new Error(error.message);return data as ContactSnapshot|null;
 }
-import { canRunAiJob } from "./ai-capabilities";
+import { canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 export async function processContactReconciliation(limit=1,db:Db=createSupabaseAdmin(),userId?:string) {
+ if(await aiTemporarilyUnavailable("manage_memory"))return [];
  const {data,error}=await db.rpc("om_claim_contact_reconciliation",{p_limit:limit,p_user_id:userId??null});if(error)throw new Error(error.message);
  const receipts=[];
  for(const job of data??[]) {
