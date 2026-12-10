@@ -35,7 +35,7 @@ const rawPrivatePayloadPattern =
 const originalEmailPayloadPattern =
   /(^|\n)(-{2,}\s*original message\s*-{2,}|on .+ wrote:)/i;
 const defaultMemorySource: MemoryWriteServerSource = {
-  sourceLabel: "Manager chat",
+  sourceLabel: "Chat with Alba",
   sourceType: "chat",
 };
 

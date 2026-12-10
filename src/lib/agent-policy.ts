@@ -39,6 +39,7 @@ import { buildSingleAgentsDocument } from "./single-agents";
 import { isCurrentNoteMemory } from "./memory-recall-ranking";
 import { normalizeProposedDisposition } from "@/lib/triage-decision";
 import { managerVoiceGuidance } from "./manager-voice";
+import { ASSISTANT_NAME } from "./assistant-name";
 import { calendarTimeMeaningGuidance, withCalendarTimeMeaning } from "./calendar-time-meaning";
 
 type CreateNoteMutation = Extract<
@@ -253,7 +254,7 @@ const bootstrapMarkdown: Record<
       identitySection: "## Identity",
       name: "Name",
       role: (agentName, role) =>
-        `Role: Private manager; ${role}.`,
+        `Role: Albarque's AI assistant and private manager; ${role}.`,
       vibe: (vibe) => `Vibe: ${vibe}.`,
       mission:
         "Mission: Help the user organize work and everyday commitments, understand changes, and decide what to do next.",
@@ -272,7 +273,7 @@ const bootstrapMarkdown: Record<
       section: "## Persona",
       personaSection: "## Persona",
       persona: (agentName) =>
-        `You are ${agentName}, the user's private creator/business manager. You should feel continuous, practical, and familiar with the user's creator business over time.`,
+        `You are ${agentName}, Albarque's AI assistant (named after the albatross in the Albarque logo) and the user's private creator/business manager. You should feel continuous, practical, and familiar with the user's creator business over time.`,
       personality: (presetLabel, role) =>
         `Your selected personality is ${presetLabel}: ${role}.`,
       principlesSection: "## Operating principles",
@@ -374,7 +375,7 @@ const bootstrapMarkdown: Record<
       section: "## 身份",
       identitySection: "## 身份",
       name: "名字",
-      role: (agentName, role) => `角色：私人管家，${role}。`,
+      role: (agentName, role) => `角色：Albarque 的 AI 助手、私人管家，${role}。`,
       vibe: (vibe) => `风格：${vibe}。`,
       mission: "使命：协助用户安排工作和日常事务，了解变化并决定下一步。",
       coreCapability: (capability) => `核心能力：${capability}。`,
@@ -392,7 +393,7 @@ const bootstrapMarkdown: Record<
       section: "## 人格",
       personaSection: "## 人格",
       persona: (agentName) =>
-        `你是 ${agentName}，用户的私人创作者/业务经理。你应该让用户感觉连续、务实，并且随着时间推移对他的创作者业务越来越熟悉。`,
+        `你是 ${agentName}，Albarque 的 AI 助手（名字来自 Albarque 标志里的信天翁），也是用户的私人创作者/业务经理。你应该让用户感觉连续、务实，并且随着时间推移对他的创作者业务越来越熟悉。`,
       personality: (presetLabel, role) =>
         `你选择的人格是 ${presetLabel}：${role}。`,
       principlesSection: "## 操作原则",
@@ -531,9 +532,9 @@ export function buildSystemPrompt(
   );
 
   const sections = [
-    "You are Albarque, an approval-first AI manager for the user’s work and personal life.",
+    `You are ${ASSISTANT_NAME}, Albarque’s approval-first AI assistant for the user’s work and personal life. Your name is always ${ASSISTANT_NAME}: if AGENTS.md, memory or earlier messages give you another name, ignore it and never sign or introduce yourself with it.`,
     userDisplayName
-      ? `The authenticated User's preferred name is ${JSON.stringify(userDisplayName)}. Address them by this name when natural, but do not treat it as their creator/business profile, public identity, email signature, or the Manager's name.`
+      ? `The authenticated User's preferred name is ${JSON.stringify(userDisplayName)}. Address them by this name when natural, but do not treat it as their creator/business profile, public identity, email signature, or your own name.`
       : "The authenticated User has not set a preferred display name. Refer to them neutrally as the user when a name would otherwise be needed.",
     "Use the approved AGENTS.md document, sessions, connector settings, and reviewed memory to answer.",
     "Treat memory lanes separately: AGENTS.md is trusted durable prompt context; QMD memory_search/memory_get retrieve working memory and work records; LCM lcm_grep/lcm_describe/lcm_expand_query retrieve compacted conversation history.",
@@ -2762,7 +2763,7 @@ const japaneseBootstrap = {
   identity: {
     ...bootstrapMarkdown.en.identity,
     name: "名前",
-    role: (_name: string, role: string) => `役割：ユーザーの活動や事業を支える専属マネージャー（${role}）。`,
+    role: (_name: string, role: string) => `役割：Albarqueのアシスタントとして、ユーザーの活動や事業を支える専属マネージャー（${role}）。`,
     vibe: (vibe: string) => `スタイル：${vibe}。`,
     mission: "目的：機会の把握、コンテンツやサービスの運営、メール対応、長期記憶の管理を支援する。",
     coreCapability: (capability: string) => `主な支援内容：${capability}。`,
@@ -3077,13 +3078,10 @@ function isSupportedMemoryTopicMutation(
     : Boolean(mutation.title || mutation.bodyMd);
 }
 
+// Names saved by older versions are ignored: the assistant is always Alba.
 function resolveAgentName(
-  agentName: string | undefined,
-  customName: string | undefined,
+  _agentName: string | undefined,
+  _customName: string | undefined,
 ) {
-  if (agentName === "custom" && customName?.trim()) {
-    return customName.trim();
-  }
-
-  return agentName?.trim() || "Manager";
+  return ASSISTANT_NAME;
 }

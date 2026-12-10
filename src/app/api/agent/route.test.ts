@@ -974,7 +974,7 @@ it("sanitizes a thrown runtime failure before returning it to a non-admin Manage
 
   expect(response.status).toBe(503);
   expect(await response.json()).toMatchObject({
-    error: "Manager is temporarily unavailable. Please try again later.",
+    error: "Alba is temporarily unavailable. Please try again later.",
     code: "runtime_unavailable",
     retryable: true,
   });

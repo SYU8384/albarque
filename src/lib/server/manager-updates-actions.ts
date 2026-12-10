@@ -287,7 +287,7 @@ export async function confirmProactiveAction(userId:string,eventId:string,action
   const content={...item,...proactiveMutationData(item)} as Record<string,unknown>;
   for(const [key,table] of Object.entries(references)){const id=content[key];if(typeof id!=="string"||!id||id.startsWith("mutation:"))continue;
    const target=await checked(db.from(table).select("*").eq("user_id",userId).eq("id",id).maybeSingle());if(!target)throw new Error("A related record is not available in this workspace.");
-   if(key==="noteId"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String((target as {title?:string}).title)))throw new Error("Manager memory changes must use the dedicated Knowledge approval flow.");
+   if(key==="noteId"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String((target as {title?:string}).title)))throw new Error("Alba memory changes must use the dedicated Knowledge approval flow.");
   }
  }
  await checked(db.from("pending_workspace_mutations").update({kind:mutation.kind,payload:mutation,user_edited_fields:[...new Set([...(original.userEditedFields??[]),...Object.keys(input.fields??{})])]}).eq("user_id",userId).eq("proposal_batch_id",packet.id).eq("id",original.id));

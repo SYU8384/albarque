@@ -105,7 +105,7 @@ export function EmailMessageCard({
   onSaveForwardSignature,
   layout = "card",
   responseOnly = false,
-  managerName = "Manager",
+  managerName = "Alba",
   showReceivingAccount = false,
   compactAction,
   compactActionCommand,
@@ -2676,7 +2676,7 @@ export function EmailMessageCard({
                 <EmailConversationReader items={threadItems} conversation={readerDetail?.conversation} selectedMessageId={message.id} hostMetadata={hostMetadata} tabsTarget={sharedToolbar || compactInboxLayout ? conversationTabsTarget : undefined} onMessageAction={actionModel.canDraft ? handleConversationAction : undefined} />
               </section>
               <details className="om-filter-details">
-                <summary>Why Manager routed this</summary>
+                <summary>Why Alba routed this</summary>
                 <p>{triage.reason}</p>
                 {triage.suggestedAction ? (
                   <p className="quiet">{triage.suggestedAction}</p>

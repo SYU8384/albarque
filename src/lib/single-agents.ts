@@ -19,7 +19,7 @@ export const singleAgentsSections: Array<{
   label: string;
   description: string;
 }> = [
-  { section: "manager_identity", label: "Manager identity", description: "Who the manager is and what role it plays for the user." },
+  { section: "manager_identity", label: "Manager identity", description: "Who Alba is and what role it plays for the user." },
   { section: "communication_style", label: "Communication style", description: "Voice, tone, reply style, and user-facing preferences." },
   { section: "operating_rules", label: "Operating rules", description: "Durable rules for behavior, approval, privacy, and execution." },
   { section: "user_profile", label: "User profile", description: "Stable facts about the user, business, audience, and goals." },
@@ -32,7 +32,7 @@ export const singleAgentsSections: Array<{
 // The canonical document retains operational sections for the runtime, but the
 // product only presents memories the user can meaningfully review and manage.
 export const personalMemorySections = [
-  { section: "user_profile", label: "About you", description: "The stable context that helps your manager support you." },
+  { section: "user_profile", label: "About you", description: "The stable context that helps Alba support you." },
   { section: "preferences", label: "Preferences", description: "How you prefer to work, communicate, and make decisions." },
   { section: "durable_memory", label: "Important context", description: "Long-lived decisions, commitments, and details worth keeping." }
 ] as const satisfies ReadonlyArray<{

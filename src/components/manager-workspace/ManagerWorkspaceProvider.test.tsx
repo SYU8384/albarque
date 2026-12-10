@@ -328,7 +328,7 @@ describe("ManagerWorkspaceProvider", () => {
       </ManagerWorkspaceProvider>
     );
 
-    expect(await screen.findByRole("heading", { name: "Finish setting up your manager." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Finish setting up Alba." })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open setup guide" })).not.toBeInTheDocument();
   });
 
@@ -353,9 +353,9 @@ describe("ManagerWorkspaceProvider", () => {
       "zh-CN"
     );
 
-    expect(await screen.findByRole("heading", { name: "完成你的 Manager 设置。" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "完成 Alba 设置。" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "使用基础设置" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Finish setting up your manager." })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Finish setting up Alba." })).not.toBeInTheDocument();
   });
 
   it("renders the first-run bootstrap screen and pending basic setup status in Chinese", async () => {
@@ -415,12 +415,12 @@ describe("ManagerWorkspaceProvider", () => {
 
     await user.click(screen.getByRole("button", { name: "下一步" }));
     expect(screen.queryByRole("button", { name: "接客户" })).not.toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "个性化你的管家" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "个性化 Alba" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^沉稳/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "创建工作区" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "使用基础设置" }));
-    expect(await screen.findByText("正在创建基础 Manager 设置...")).toBeInTheDocument();
+    expect(await screen.findByText("正在创建基础 Alba 设置...")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/workspace/manual-setup",
       { method: "POST" }
@@ -1114,13 +1114,13 @@ it("resumes a pending interactive tour, saves skip, and replays from the beginni
  });vi.stubGlobal("fetch",fetchMock);
  const mount=()=>renderWithIntl(<ManagerWorkspaceProvider initialWorkspace={saved} signOut={vi.fn()} userId="guide-owner"><IntroductionReplayProbe/></ManagerWorkspaceProvider>);
  const view=mount();const user=userEvent.setup();
- expect(await screen.findByTitle("Interactive tour with Sora")).toBeInTheDocument();
+ expect(await screen.findByTitle("Interactive tour with Alba")).toBeInTheDocument();
  await user.click(screen.getByRole("button",{name:"Skip tour"}));
  expect(await screen.findByText("Workspace content")).toBeInTheDocument();expect(saved.bootstrapAnswers?.introductionStatus).toBe("skipped");
  view.unmount();mount();expect(await screen.findByText("Workspace content")).toBeInTheDocument();
  localStorage.setItem("om-product-guide:v1:guide-owner","9");
  await user.click(screen.getByRole("button",{name:"Replay guide"}));
- const frame=await screen.findByTitle("Interactive tour with Sora") as HTMLIFrameElement;
+ const frame=await screen.findByTitle("Interactive tour with Alba") as HTMLIFrameElement;
  expect(new URL(frame.src).searchParams.get("step")).toBe("0");
  const session=new URL(frame.src).searchParams.get("session");
  fireEvent(window,new MessageEvent("message",{origin:location.origin,source:frame.contentWindow,data:{channel:"albarque-product-guide-v1",session,kind:"finish",status:"completed"}}));

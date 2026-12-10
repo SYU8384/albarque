@@ -202,7 +202,7 @@ export async function restoreCanonicalBackupFolder(
     originalFolder: current.folder_path,
     backupPath: preRestoreBackupPath,
     backupTimestamp,
-    reason: "Backup of the manager note before restoring an earlier version.",
+    reason: "Backup of Alba’s note before restoring an earlier version.",
     db
   });
 
@@ -217,7 +217,7 @@ export async function restoreCanonicalBackupFolder(
       .select("id, body_md, updated_at")
       .maybeSingle()
   );
-  if (!updated) throw new Error("The manager note changed during recovery. Try again.");
+  if (!updated) throw new Error("Alba’s note changed during recovery. Try again.");
 
   return {
     backupPath,

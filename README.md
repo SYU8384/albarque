@@ -1,6 +1,6 @@
 # Albarque
 
-Albarque is a desktop email client with an AI assistant, the Manager. It sorts new mail, drafts replies in your voice, keeps track of what you owe people, and turns mail into tasks, calendar entries and notes. Nothing is sent without your approval.
+Albarque is a desktop email client with an AI assistant named Alba, after the albatross in its logo. It sorts new mail, drafts replies in your voice, keeps track of what you owe people, and turns mail into tasks, calendar entries and notes. Nothing is sent without your approval.
 
 It runs on your own computer. Your mail, notes and settings stay in a data folder on that computer, and there is no Albarque account or server. Mail goes only to your mail provider, and text for AI work goes only to the AI provider you choose.
 
@@ -9,8 +9,8 @@ Albarque is in early development. Expect rough edges, and keep your own backups.
 ## What it does
 
 - **Mail.** Gmail, Outlook and other IMAP accounts in one inbox, with categories, rules, saved replies and scheduled sending.
-- **The Manager.** Ask about your mail and work, get a daily briefing on Today, and review the replies and changes it proposes.
-- To search the public web from a Manager chat, enter `/search` followed by the exact query to share. Use `/open` followed by a public URL to read that page.
+- **Alba, the AI assistant.** Ask about your mail and work, get a daily briefing on Today, and review the replies and changes it proposes.
+- To search the public web from a chat with Alba, enter `/search` followed by the exact query to share. Use `/open` followed by a public URL to read that page.
 - **Projects, calendar and people.** Conversations linked to projects, events found in mail, and a record of the people you write to.
 - **Your choice of AI.** Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model running on your computer through Ollama or LM Studio. Settings > AI usage shows the tokens each task used and an estimate of what it cost.
 - **Updates.** Installed copies check for new releases and update themselves.

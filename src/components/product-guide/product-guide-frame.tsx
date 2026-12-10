@@ -6,6 +6,7 @@ import { workspaceStorageKeyForUser } from "@/lib/auth";
 import { navigateClient } from "@/lib/client-navigation";
 import { createGuideTransport, GUIDE_USER } from "./sample-transport";
 import { validGuideStep } from "./protocol";
+import { ASSISTANT_NAME } from "@/lib/assistant-name";
 const Workspace = dynamic(() => import("./guide-workspace").then(module => module.GuideWorkspace), { ssr: false });
 
 /** This component lives outside the authenticated app layout and only runs embedded. */
@@ -16,7 +17,7 @@ export function ProductGuideFrame() {
     if (window.parent === window) return;
     const params = new URLSearchParams(location.search), session = params.get("session") ?? "";
     if (!/^[\w-]{16,100}$/.test(session)) return;
-    const assistantName = (params.get("name") || "Manager").slice(0, 100);
+    const assistantName = ASSISTANT_NAME;
     const requested = Number(params.get("step")), initialStep = validGuideStep(requested) ? requested : 0;
     const sample = createGuideTransport(locale, assistantName), nativeFetch = window.fetch;
     window.fetch = sample.fetch;

@@ -321,7 +321,7 @@
 },
   "metadata": {
     "title": "Albarque",
-    "description": "面向创作者商业工作流的 AI 管家工作台。"
+    "description": "面向创作者商业工作流的 AI 邮件工作台。"
   },
   "nav": {
     "today": "今天",
@@ -330,7 +330,7 @@
     "workspace": "工作区",
     "mailSection": "邮件",
     "settingsSection": "设置",
-    "manager": "经理",
+    "manager": "Alba",
     "inbox": "收件箱",
     "projects": "项目",
     "review": "审批",
@@ -368,7 +368,7 @@
       "sections": {
         "updates": "活动历史",
         "account": "个人资料",
-        "manager": "管家",
+        "manager": "Alba",
         "email": "邮件账户",
         "emailDrafting": "起草设置",
         "emailCategories": "分类与规则",
@@ -463,8 +463,8 @@
       "contentLanguageError": "无法保存摘要语言设置。"
     },
     "manager": {
-      "title": "管家",
-      "description": "设置管家的名称、声音风格和长期指令。",
+      "title": "Alba",
+      "description": "设置 Alba 的语气和长期指令。",
       "startPage": {
         "heading": "启动页面",
         "saving": "正在保存启动页面…",
@@ -474,7 +474,7 @@
         "options": {
           "today": "今天",
           "inbox": "收件箱",
-          "manager": "管家对话",
+          "manager": "与 Alba 的对话",
           "updates": "活动历史"
         },
         "errors": {
@@ -484,11 +484,11 @@
     },
     "account": {
       "title": "账户",
-      "description": "设置你的登录邮箱和显示名称。显示名称会影响管家在聊天里如何称呼你。",
+      "description": "设置你的登录邮箱和显示名称。显示名称会影响 Alba 在聊天里如何称呼你。",
       "emailLabel": "邮箱",
       "notAvailable": "不可用",
       "displayNameLabel": "显示名称",
-      "displayNamePlaceholder": "希望管家怎么称呼你？",
+      "displayNamePlaceholder": "希望 Alba 怎么称呼你？",
       "savedToast": "账户设置已保存。",
       "loadFailed": "无法加载账户设置。",
       "saveFailed": "无法保存账户设置。",
@@ -545,7 +545,7 @@
       "privacyPolicyLink": "查看隐私政策",
       "contactSupportLink": "联系支持",
       "localTitle": "个人资料",
-      "localDescription": "管家称呼你的名字。Albarque 没有账户：它只在这台电脑上为你一个人运行。",
+      "localDescription": "Alba 称呼你的名字。Albarque 没有账户：它只在这台电脑上为你一个人运行。",
       "localPrivacyTitle": "隐私",
       "localPrivacyDescription": "你的邮件、笔记和设置都保存在这台电脑上。Albarque 只把邮件发给你的邮件服务商，把 AI 工作的文字只发给你在“AI 服务商”中选择的服务商。不会发送任何内容给 Albarque。"
     },
@@ -574,7 +574,7 @@
       "without": "不使用 AI",
       "with": "使用 AI",
       "privacyTitle": "AI 能看到什么",
-      "privacyBody": "你的邮件和数据保存在这台电脑上。连接 AI 后，Albarque 会把正在处理的邮件以及你发给管家的内容发送给你设置的 AI 服务。未连接 AI 时，不会向任何 AI 服务发送内容。",
+      "privacyBody": "你的邮件和数据保存在这台电脑上。连接 AI 后，Albarque 会把正在处理的邮件以及你发给 Alba 的内容发送给你设置的 AI 服务。未连接 AI 时，不会向任何 AI 服务发送内容。",
       "rows": [
         {
           "feature": "邮件状态",
@@ -597,7 +597,7 @@
           "with": "增加摘要、建议操作和回复草稿。"
         },
         {
-          "feature": "管家",
+          "feature": "Alba",
           "without": "不可用。",
           "with": "询问邮件、日历和项目，让 Albarque 起草、安排或归档，由你确认。"
         },
@@ -642,7 +642,7 @@
         "set": "已设置",
         "missing": "缺失"
       },
-      "assistance": "Manager 助手",
+      "assistance": "Alba 协助",
       "checking": "正在检查可用状态…",
       "upgradeRequired": "Pro 套餐包含 AI 助手功能。",
       "trialLimit": "试用的 AI 额度已用完。手动功能仍可使用。",
@@ -771,7 +771,7 @@
     },
     "usage": {
       "title": "AI 用量",
-      "description": "助手工作的用量：根据 Albarque 调用 AI 服务商的记录，显示每项任务的 token 数和估算费用。",
+      "description": "Alba 工作的用量：根据 Albarque 调用 AI 服务商的记录，显示每项任务的 token 数和估算费用。",
       "period": "时间范围",
       "lastDays": "最近 {days} 天",
       "refresh": "刷新",
@@ -783,7 +783,7 @@
       "calls": "AI 调用",
       "failedCalls": "{count} 次失败",
       "tasks": "任务",
-      "empty": "这段时间还没有 AI 工作。助手整理邮件、起草回复或回答你的问题后，用量会显示在这里。",
+      "empty": "这段时间还没有 AI 工作。Alba 整理邮件、起草回复或回答你的问题后，用量会显示在这里。",
       "daily": "每日 Token",
       "dayBar": "{date}：{tokens} 个 token，{cost}",
       "byModel": "按模型",
@@ -800,7 +800,7 @@
       "priceNote": "费用按服务商的公开价格估算，实际金额以服务商账单为准。在本机运行的模型不收费。",
       "truncated": "只统计了最近的调用。",
       "kinds": {
-        "chat_run": "与管家对话",
+        "chat_run": "与 Alba 对话",
         "agent_background_task": "后台任务",
         "email_triage": "整理新邮件",
         "email_work_extraction": "从邮件中提取任务",
@@ -923,7 +923,7 @@
       "title": "你的账户",
       "emailLabel": "邮箱",
       "displayNameLabel": "显示名称",
-      "displayNamePlaceholder": "希望管家怎么称呼你？",
+      "displayNamePlaceholder": "希望 Alba 怎么称呼你？",
       "saveChanges": "保存更改",
       "signOut": "退出登录",
       "alphaNotice": "你的账户在封闭内测阶段。需要邀请队友吗？",
@@ -1006,7 +1006,7 @@
         },
         "forwardingVerified": {
           "title": "没有新邮件",
-          "description": "管家正在关注你的邮件，新邮件会显示在这里。"
+          "description": "Alba 正在关注你的邮件，新邮件会显示在这里。"
         },
         "confirmForwarding": {
           "title": "去 Gmail 确认转发",
@@ -1038,7 +1038,7 @@
       }
     },
     "knowledge": {
-      "files": {"title":"文件","upload":"上传文件","uploading":"正在上传…","choose":"选择文件预览，或上传 PDF 或 Word 文档。","download":"下载原文件","ready":"经理可以读取此文件。","partial":"经理可以读取文件的前半部分。","noText":"未能提取可读文本。","failure":"无法打开或保存文件，请重试。","formats":"请选择不超过 4 MB 的 PDF 或 DOCX 文件。"},
+      "files": {"title":"文件","upload":"上传文件","uploading":"正在上传…","choose":"选择文件预览，或上传 PDF 或 Word 文档。","download":"下载原文件","ready":"Alba 可以读取此文件。","partial":"Alba 可以读取文件的前半部分。","noText":"未能提取可读文本。","failure":"无法打开或保存文件，请重试。","formats":"请选择不超过 4 MB 的 PDF 或 DOCX 文件。"},
       "eyebrow": "知识",
       "title": "知识"
     },
@@ -1131,7 +1131,7 @@
         "roleHistory": "职务记录",
         "writeEmail": "写邮件",
         "scheduleFollowUp": "设置跟进提醒",
-        "askManager": "询问管家",
+        "askManager": "询问 Alba",
         "followUpDate": "提醒日期",
         "saveFollowUp": "保存提醒",
         "cancel": "取消",
@@ -1201,9 +1201,9 @@
         "triggerLabel": "调整此分类",
         "approvedNotice": "分类已更新。",
         "composerLabel": "需要修改什么？",
-        "composerPlaceholderSource": "告诉管家应该如何不同地对待这封邮件。请具体描述。",
-        "composerPlaceholder": "告诉管家如何调整此分类。请具体描述。",
-        "composerHint": "管家会阅读你的说明，然后给出新的匹配规则，应用前你可以审核。",
+        "composerPlaceholderSource": "告诉 Alba 应该如何不同地对待这封邮件。请具体描述。",
+        "composerPlaceholder": "告诉 Alba 如何调整此分类。请具体描述。",
+        "composerHint": "Alba 会阅读你的说明，然后给出新的匹配规则，应用前你可以审核。",
         "preparingButton": "正在准备...",
         "prepareButton": "准备调整",
         "proposalAriaLabel": "分类调整建议",
@@ -1248,8 +1248,8 @@
         "saveFailed": "无法保存你的分诊反馈。",
         "updateFailed": "无法更新你的分诊反馈。",
         "trigger": "分诊反馈",
-        "hintIntro": "告诉管家这个分诊决策哪里不对。管家会基于你的解释准备一条规则。",
-        "reasonLabel": "管家应该怎么处理？",
+        "hintIntro": "告诉 Alba 这个分诊决策哪里不对。Alba 会基于你的解释准备一条规则。",
+        "reasonLabel": "Alba 应该怎么处理？",
         "reasonPlaceholder": "解释为什么这个分诊决策是错的...",
         "submittingButton": "提交中...",
         "submitButton": "提交反馈",
@@ -1260,7 +1260,7 @@
         "dismissButton": "忽略",
         "approvedHint": "规则已应用，后续的分诊决策会遵循此规则。",
         "dismissedHint": "反馈已忽略。",
-        "failedDefault": "管家无法基于此反馈准备规则。"
+        "failedDefault": "Alba 无法基于此反馈准备规则。"
       },
       "categoryManager": {
         "loadFailed": "无法加载你的分类。",
@@ -1284,7 +1284,7 @@
         "archived": "分类已归档。",
         "categoryDeleted": "分类已删除。",
         "categoryApproved": "分类已批准。",
-        "confirmHint": "管家会阅读此描述并提议匹配规则，激活前请审核。",
+        "confirmHint": "Alba 会阅读此描述并提议匹配规则，激活前请审核。",
         "confirmReplacementHint": "这将替换此分类当前激活的规则。",
         "archiveConfirm": "归档此分类？现有规则将被禁用。",
         "deleteConfirmation": "永久删除此分类？",
@@ -1315,7 +1315,7 @@
         "name": "名称",
         "categoryDefinition": "定义",
         "categoryDefinitionExample": "描述什么邮件应该归入这里。请具体说明对象、内容和原因。",
-        "categoryCreateHint": "管家会基于此定义构建匹配规则，请尽量具体。",
+        "categoryCreateHint": "Alba 会基于此定义构建匹配规则，请尽量具体。",
         "useAiMatching": "使用 AI 匹配",
         "categoryConditions": "满足以下条件时将邮件加入此分类",
         "categoryConditionsHint": "选择发件人、域名、邮件列表或关键词。符合条件的新邮件和近期邮件会被归入此分类。也可以留空，之后手动添加邮件。",
@@ -1326,19 +1326,19 @@
         "creatingCategory": "创建中...",
         "createCategory": "创建分类",
         "confirmTitle": "确认分类策略",
-        "confirmFallbackClarification": "管家无法把 {name} 转成结构化规则，请补充细节或在下方选择直接匹配。",
-        "confirmClarification": "帮管家理解此分类：",
+        "confirmFallbackClarification": "Alba 无法把 {name} 转成结构化规则，请补充细节或在下方选择直接匹配。",
+        "confirmClarification": "帮 Alba 理解此分类：",
         "confirmFallbackSenderOnly": "仅当邮件来自 {name} 时才匹配",
         "confirmFallbackAnyMention": "匹配任何提到 {name} 的邮件",
         "confirmPreviewRunning": "正在准备最近邮件的预览...",
         "confirmPreviewRunningWithCount": "正在准备预览...已扫描 {total} 封中的 {count} 封。",
         "confirmCompiling": "正在编译策略...",
-        "confirmDelayed": "管家花的时间比平时长。你可以继续等待或重新检查。",
+        "confirmDelayed": "Alba 花的时间比平时长。你可以继续等待或重新检查。",
         "confirmKeepChecking": "继续等待",
-        "confirmStalled": "管家还没有回复。请重试，或为定义补充更多细节。",
+        "confirmStalled": "Alba 还没有回复。请重试，或为定义补充更多细节。",
         "confirmFailure": "无法基于此定义构建策略，请补充细节后重试。",
         "directTitle": "直接匹配",
-        "directHint": "跳过管家，直接选一个能涵盖此分类的匹配条件。",
+        "directHint": "跳过 Alba，直接选一个能涵盖此分类的匹配条件。",
         "directLooking": "正在查找直接匹配...",
         "directSuggested": "{count} 封邮件匹配此域名",
         "directUseDomain": "使用 {domain}",
@@ -1351,20 +1351,20 @@
         "directPhraseLabel": "要匹配的短语",
         "directSubmit": "保存直接匹配",
         "confirmAnswer": "你的回答",
-        "confirmAnswerHint": "选择一个选项或写自己的回答。管家会基于你的回答细化规则。",
+        "confirmAnswerHint": "选择一个选项或写自己的回答。Alba 会基于你的回答细化规则。",
         "confirmContinue": "继续",
         "retryInterpretation": "重试解读",
         "matchingFast": "仅快速规则",
         "matchingSmart": "智能规则",
         "matchingAiFirst": "智能 + 语义评估",
         "matchingFastHint": "只运行显式条件，不做语义评估。",
-        "matchingSmartHint": "先运行显式条件，其余情况才调用管家。",
+        "matchingSmartHint": "先运行显式条件，其余情况才调用 Alba。",
         "matchingAiFirstHint": "每封未匹配的邮件会消耗一次 AI-first 评估。",
         "matchingAiFirstEstimate": "最近的预览大约会使用 {count} 次评估。",
         "confirmMatchWhen": "匹配条件",
         "confirmNeverMatch": "永不匹配",
         "confirmAlsoUnderstands": "同时理解",
-        "confirmSemanticsHint": "这些由管家进行语义理解，不会精确匹配发件人、域名或关键词。",
+        "confirmSemanticsHint": "这些由 Alba 进行语义理解，不会精确匹配发件人、域名或关键词。",
         "confirmExplanation": "说明",
         "confirmPreview": "最近预览",
         "confirmPreviewEmpty": "最近没有邮件匹配此分类。",
@@ -1447,7 +1447,7 @@
         "meaningInstead": "按语义匹配", "meaningHint": "描述邮件的主题或目的，包括例外。可同时添加发件人条件。保存前请预览最多30封近期邮件。", "meaningPreviewRequired": "保存语义规则前，请先预览匹配邮件。",
       "describeMatch": "描述要匹配的邮件",
         "describeMatchPlaceholder": "来自品牌方、带有付费合作的邮件...",
-        "suggestHint": "管家会阅读你的描述并提议匹配规则。",
+        "suggestHint": "Alba 会阅读你的描述并提议匹配规则。",
         "suggestRule": "建议规则",
         "thinking": "思考中...",
         "proposalTitle": "建议规则",
@@ -1516,7 +1516,7 @@
         "applyRecent": "应用到最近邮件",
         "deleteRule": "删除规则",
         "changeRule": "调整规则",
-        "changeRulePlaceholder": "告诉管家你想如何调整此规则...",
+        "changeRulePlaceholder": "告诉 Alba 你想如何调整此规则...",
         "updateDraft": "更新草稿",
         "destination": "送至",
         "addToCategory": "添加到{category}",
@@ -1631,7 +1631,7 @@
       },
       "eyebrow": "知识",
       "title": "记忆",
-      "description": "管家随时间积累的规则、偏好和上下文。",
+      "description": "Alba 随时间积累的规则、偏好和上下文。",
       "loading": "正在加载记忆…",
       "unavailable": "记忆不可用",
       "loadingSaved": "正在加载已保存的记忆…",
@@ -1639,7 +1639,7 @@
       "autoMemoryLegend": "自动记忆模式",
       "viewsAria": "记忆视图",
       "composerAria": "更新记忆",
-      "composerPlaceholder": "告诉管家需要记住、修改或忘掉的内容……",
+      "composerPlaceholder": "告诉 Alba 需要记住、修改或忘掉的内容……",
       "composerHint": "会更新你已保存的知识。请尽量使用具体的姓名、日期和主题。",
       "viewChange": "查看变更",
       "undo": "撤销",
@@ -1659,7 +1659,7 @@
       },
       "emptyStates": {
         "nothingSavedTitle": "还没有保存内容",
-        "nothingSavedDescription": "管家学到重要信息后会出现在这里。",
+        "nothingSavedDescription": "Alba 学到重要信息后会出现在这里。",
         "noReviewTitle": "没有待审内容",
         "noReviewDescription": "记忆更新建议会在保存前显示在这里。",
         "noHistoryTitle": "暂无历史记录",
@@ -1668,7 +1668,7 @@
       "document": {},
       "review": {
         "tabLabel": "需要您确认",
-        "description": "管家建议的记忆更新。",
+        "description": "Alba 建议的记忆更新。",
         "rememberThis": "记住这条",
         "defaultTitle": "未命名记忆",
         "reviseLabel": "修订后的内容",
@@ -1723,7 +1723,7 @@
       },
       "documentFeedback": {
         "memoryUpdated": "记忆已更新。",
-        "needMoreDetail": "请告诉管家更多需要记住的内容。",
+        "needMoreDetail": "请告诉 Alba 更多需要记住的内容。",
         "memoryUndone": "已撤销此次记忆更新。",
         "earlierMemoryRestored": "已恢复此前的记忆。"
       },
@@ -1756,17 +1756,17 @@
     "notes": {
       "title": "笔记",
       "backupRestore": {
-        "title": "恢复管家笔记",
-        "description": "选择管家长期指令（AGENTS.md）的一个历史备份。",
+        "title": "恢复 Alba 的笔记",
+        "description": "选择 Alba 长期指令（AGENTS.md）的一个历史备份。",
         "loading": "正在加载备份…",
         "errorLoad": "无法加载备份。",
         "errorRestore": "无法恢复此备份。请重试。",
-        "restoreSuccess": "管家笔记已恢复。恢复前的版本可在备份中找到。",
-        "empty": "没有当前管家笔记的可用备份。",
+        "restoreSuccess": "Alba 的笔记已恢复。恢复前的版本可在备份中找到。",
+        "empty": "没有 Alba 当前笔记的可用备份。",
         "select": "{date}的备份",
         "undated": "日期未知的备份",
         "confirmTitle": "恢复此版本？",
-        "confirmBody": "管家笔记将替换为{date}的备份。恢复前会先备份当前版本。",
+        "confirmBody": "Alba 的笔记将替换为{date}的备份。恢复前会先备份当前版本。",
         "restoreButton": "恢复",
         "restoring": "正在恢复…",
         "back": "返回",
@@ -1872,7 +1872,7 @@
       "priorityNormal": "普通优先级",
       "sourceCountPlural": "{count, plural, other {# 个来源}}",
       "sourceCount": "{count, plural, other {# 个来源}}",
-      "sourceManager": "来自你的管家",
+      "sourceManager": "来自 Alba",
       "sourceKnowledge": "来自知识",
       "sourceManual": "手动添加",
       "sourceNote": "来自笔记",
@@ -1908,7 +1908,7 @@
       "requiredProposalUnavailable": "所需建议不可用",
       "reviewRequiredProposal": "审核所需建议",
       "reviewRequiredBeforeApproval": "请先审核以下所需建议，再批准此更改。",
-      "requiredProposalBlocked": "所需建议不可用或已被忽略。请让管理助手修改此建议。",
+      "requiredProposalBlocked": "所需建议不可用或已被忽略。请让 Alba 修改此建议。",
       "dependencyStatuses": {"pending": "待审核", "partially_approved": "部分已批准", "approved": "已批准", "rejected": "已忽略", "superseded": "已替代"},
       "requires": "依赖",
       "relatedTo": "相关",
@@ -1970,7 +1970,7 @@
         "unchangedLines": "{count} 行未变",
         "added": "新增",
         "removed": "删除",
-        "changed": "这条笔记在提出修改后已被更改。批准会覆盖你的更改，因此无法批准。请让管理助手重新提出修改。",
+        "changed": "这条笔记在提出修改后已被更改。批准会覆盖你的更改，因此无法批准。请让 Alba 重新提出修改。",
         "unavailable": "这条笔记已不存在。"
       },
       "calendarChange": {
@@ -2340,7 +2340,7 @@
       "low": "低优先级"
     },
     "composer": {
-      "label": "给 Manager 发消息",
+      "label": "给 Alba 发消息",
       "placeholder": "询问邮件、机会、笔记、内容数据，或还有什么需要处理...",
       "send": "发送消息"
     }
@@ -2364,7 +2364,7 @@
     "views": {
       "agent": {
         "title": "和 {name} 聊聊",
-        "description": "和你的管家持续、无损的对话。"
+        "description": "和 Alba 持续、无损的对话。"
       },
       "email_summaries": {
         "title": "邮件摘要",
@@ -2376,7 +2376,7 @@
       },
       "approvals": {
         "title": "审批",
-        "description": "{count, plural, =0 {没有 manager 提议等待审批。} other {# 条 manager 提议等待审批。}}"
+        "description": "{count, plural, =0 {没有 Alba 的提议等待审批。} other {# 条 Alba 的提议等待审批。}}"
       },
       "people": {
         "title": "人员",
@@ -2400,7 +2400,7 @@
       },
       "memory": {
         "title": "记忆",
-        "description": "管家长期积累的规则、偏好和上下文。"
+        "description": "Alba 长期积累的规则、偏好和上下文。"
       },
       "notebook": {
         "waiting": "等待整理记忆…",
@@ -2494,13 +2494,13 @@
       "creator": "关于你",
       "goals": "目标",
       "ai": "连接 AI",
-      "personalization": "你的助手"
+      "personalization": "Alba"
     },
     "screen": {
-      "eyebrow": "Manager 设置",
+      "eyebrow": "设置 Alba",
       "title": "从熟悉彼此开始。",
-      "repairTitle": "完成你的 Manager 设置。",
-      "description": "工作、兴趣，还有小小的习惯。让助手多了解你一点。",
+      "repairTitle": "完成 Alba 设置。",
+      "description": "工作、兴趣，还有小小的习惯。让 Alba 多了解你一点。",
       "progressAria": "设置进度"
     },
     "creator": {
@@ -2522,7 +2522,7 @@
       }
     },
     "goals": {
-      "title": "先选择你的 Manager 应该优先帮什么。",
+      "title": "先选择 Alba 应该优先帮什么。",
       "groups": {
         "sales": "销售",
         "audience": "受众",
@@ -2569,7 +2569,7 @@
         }
       },
       "customGoal": {
-        "label": "你的 Manager 应该帮你什么？",
+        "label": "Alba 应该帮你什么？",
         "placeholder": "协调 workshop 线索、管理 grant deadline、准备藏家更新..."
       },
       "relationships": {
@@ -2582,19 +2582,12 @@
       }
     },
     "personalization": {
-      "title": "个性化你的管家",
-      "description": "选择管家在聊天和活动历史中使用的名称与语气。",
+      "title": "个性化 Alba",
+      "description": "选择 Alba 在聊天和活动历史中使用的语气。",
       "userName": {
-        "label": "你的经理应该怎么称呼你？",
+        "label": "Alba 应该怎么称呼你？",
         "placeholder": "你希望被称呼的名字",
-        "helper": "仅用于经理对你的称呼，之后可随时在「设置 > 账户」中修改。"
-      },
-      "agentNames": {
-        "custom": "自定义"
-      },
-      "customName": {
-        "label": "助手名字",
-        "placeholder": "取一个你喜欢的名字"
+        "helper": "仅用于 Alba 对你的称呼，之后可随时在「设置 > 账户」中修改。"
       },
       "voicePresets": {
         "strict_professional": {
@@ -2619,8 +2612,8 @@
         }
       },
       "standingInstruction": {
-        "helper": "可选。它会成为 Manager 在之后聊天和邮件草稿里长期遵守的规则。",
-        "label": "给 Manager 的长期指令",
+        "helper": "可选。它会成为 Alba 在之后聊天和邮件草稿里长期遵守的规则。",
+        "label": "给 Alba 的长期指令",
         "placeholder": "例如：对客户保持温暖，但在我漏跟进时直接提醒我。"
       }
     },
@@ -2633,16 +2626,16 @@
     },
     "status": {
       "loadingWorkspace": "正在加载工作区...",
-      "creatingInitial": "正在创建初始 Manager 文件...",
-      "initialCreated": "初始 Manager 文件已创建。",
-      "creatingBasic": "正在创建基础 Manager 设置...",
-      "basicCreated": "基础 Manager 设置已创建。",
+      "creatingInitial": "正在创建初始 Alba 文件...",
+      "initialCreated": "初始 Alba 文件已创建。",
+      "creatingBasic": "正在创建基础 Alba 设置...",
+      "basicCreated": "基础 Alba 设置已创建。",
       "setupRepairFailed": "设置未能完成。请重试或使用基础设置。",
       "setupFailed": "没能保存，请重试。"
     },
     "personal": {
       "title": "聊聊你自己。",
-      "description": "工作、兴趣，还有小小的习惯。让助手多了解你一点。",
+      "description": "工作、兴趣，还有小小的习惯。让 Alba 多了解你一点。",
       "name": "我该怎么称呼你？",
       "namePlaceholder": "你喜欢的称呼",
       "about": "你平时做什么，又喜欢什么？",
@@ -2665,7 +2658,7 @@
       "joke": "为了做计划，还要先做个计划？有点{type}那味了。也给休息留点空间吧。",
       "greeting": "很高兴认识你，{name}。我们一天一天慢慢来。",
       "friend": "朋友",
-      "editLater": "均为选填，之后可在设置中修改。这些信息不会限制助手能帮你的事。",
+      "editLater": "均为选填，之后可在设置中修改。这些信息不会限制 Alba 能帮你的事。",
       "saveFailed": "没能保存，请重试。",
       "save": "保存个人信息",
       "saved": "个人信息已保存。",
@@ -2726,7 +2719,7 @@
           "caption": "日程、重要变化和等待你处理的事，都在这里。"
         },
         "manager": {
-          "name": "助手",
+          "name": "Alba",
           "title": "聊一聊，理一理",
           "caption": "提个问题、分享想法，或一起考虑一个决定。我可以帮助你处理整个工作区的事。"
         },
@@ -2818,11 +2811,11 @@
     "noticeStructured": "简报已结构化。调整字段后即可开始调研。",
     "noticeStarted": "调研已启动，候选人会陆续出现在面板里。",
     "noticeShortlisted": "已把 {name} 加入你的机会。",
-    "noticeResearch": "正在让管家进一步研究 {name}。",
+    "noticeResearch": "正在让 Alba 进一步研究 {name}。",
     "noticeJurisdictionSaved": "司法管辖区审核已保存。",
     "rejectReason": "不在当前拓展目标范围内",
     "sectionDealTitle": "描述这次合作",
-    "sectionDealHelp": "告诉管家你想找什么样的合作机会。",
+    "sectionDealHelp": "告诉 Alba 你想找什么样的合作机会。",
     "describeLabel": "你想找什么样的合作？",
     "describePlaceholder": "日本中腰部美妆品牌的付费合作，1-2 条短视频加一个 story...",
     "preparingBriefButton": "正在整理简报...",
@@ -2852,7 +2845,7 @@
     "groupOutreachReadyTitle": "可以联系",
     "groupOutreachReadyDescription": "有公开联系方式且司法管辖区已确认的候选人。",
     "groupDiscoveriesTitle": "需要继续研究",
-    "groupDiscoveriesDescription": "管家需要进一步调研，之后才能联系。",
+    "groupDiscoveriesDescription": "Alba 需要进一步调研，之后才能联系。",
     "groupEmpty": "这里还没有候选人。",
     "whyLabel": "为什么匹配：",
     "publicBusinessEmailLabel": "公开商务邮箱：",
@@ -2882,7 +2875,7 @@
     "eyebrow": "邮箱设置",
     "title": "连接你的邮箱",
     "close": "关闭",
-    "intro": "连接你的创作者或工作邮箱，这样管家就能读取重要邮件并代你回复。",
+    "intro": "连接你的创作者或工作邮箱，这样 Alba 就能读取重要邮件并代你回复。",
     "detectedGmail": "我们检测到 <email></email> 使用的是 Gmail。",
     "detectedOutlook": "我们检测到 <email></email> 使用的是 Outlook。",
     "personalEmailWarning": "看起来是个人邮箱。建议使用接收商务合作和品牌合作的邮箱。",
@@ -2914,7 +2907,7 @@
     "verifyingSmtpOutlook": "正在验证 Outlook SMTP 连接...",
     "verifyFailedHint": "请再核对一次应用专用密码。可以粘贴完整的 Google 应用专用密码，空格会自动去除。",
     "connectedTitle": "已连接！",
-    "connectedBody": "管家现在可以代你发送邮件了。接下来设置邮件转发，让管家能看到收到的邮件。",
+    "connectedBody": "Alba 现在可以代你发送邮件了。接下来设置邮件转发，让 Alba 能看到收到的邮件。",
     "cardSendingTitle": "发送连接",
     "cardSendingBody": "SMTP 已连接。Albarque 可以发送已审批的回复和最终的验证邮件。",
     "cardCopyAddressTitle": "复制 Albarque 转发地址",
@@ -2952,8 +2945,8 @@
     "diagnosticsEmptyWhileWaiting": "还没收到 Gmail 确认。如果 Gmail 说已发送，可能还在处理。",
     "cardTurnForwardingTitleVerified": "转发已验证！",
     "cardTurnForwardingTitleUnverified": "开启转发并验证",
-    "verifiedHeadline": "管家正在监听你的邮箱",
-    "verifiedDetail": "你收到的每封邮件都会出现在管家的收件箱里，并附上草拟回复等你审批。",
+    "verifiedHeadline": "Alba 正在监听你的邮箱",
+    "verifiedDetail": "你收到的每封邮件都会出现在 Alba 的收件箱里，并附上草拟回复等你审批。",
     "turnForwardingIntro": "这一步很容易漏。仅有确认是不够的：必须选择转发规则并保存更改。",
     "turnForwardingSteps": {
       "0": "选择「将收到的邮件转发副本到」",
@@ -3083,19 +3076,19 @@
         "initial": "初步分类",
         "pending": "初步分类 · 等待分析",
         "delayed": "分析延迟",
-        "completed": "Manager 已分析",
+        "completed": "Alba 已分析",
         "rule": "匹配了你的规则",
         "organization_rule": "匹配了组织规则",
         "edited": "由你修改",
         "paused": "自动分析已暂停",
         "not_required": "无需自动分析"
       },
-      "initialReason": "Manager 尚未完成分析，邮件暂时使用初步分类。",
-      "delayedReason": "Manager 未能完成分析，你仍可按当前邮件状态处理。",
+      "initialReason": "Alba 尚未完成分析，邮件暂时使用初步分类。",
+      "delayedReason": "Alba 未能完成分析，你仍可按当前邮件状态处理。",
       "reanalyze": "重新分析",
       "reanalyzing": "正在重新分析…",
       "preserveEdits": "保留你的修改和规则。",
-      "trashGuarded": "只有你可以把邮件移到废纸篓，因此 Manager 改为归档了这封邮件。",
+      "trashGuarded": "只有你可以把邮件移到废纸篓，因此 Alba 改为归档了这封邮件。",
       "ruleExcluded": "你的规则不让这类邮件进入“{from}”，所以它在“{to}”。",
       "reviewFailed": "分析未能完成，请稍后重试。",
       "saveFailed": "无法保存邮件状态，请重试。",
@@ -3202,7 +3195,7 @@
       "done": "已完成"
     },
     "detail": {
-      "triageReason": "Manager 的分类原因",
+      "triageReason": "Alba 的分类原因",
       "priority": "优先级",
       "recommendedAction": "建议操作",
       "loading": "正在加载邮件…",
@@ -3226,7 +3219,7 @@
     "button": "{page}帮助",
     "pages": {
       "manager": {
-        "title": "管家",
+        "title": "Alba",
         "tips": [
           "<b>对话</b>中的请求可以在你切换聊天后继续处理。返回原对话查看进度和结果。",
           "<b>审核更改</b>：批准提案前，请核对详情和来源。启用自动记忆后，部分经过验证的 Memory 更新可自动保存。"
@@ -3242,7 +3235,7 @@
       "knowledge": {
         "title": "知识",
         "tips": [
-          "<b>Notes</b> 是你编写和编辑的文档。<b>Memory</b> 保存 Manager 可跨对话调用的事实与偏好。",
+          "<b>Notes</b> 是你编写和编辑的文档。<b>Memory</b> 保存 Alba 可跨对话调用的事实与偏好。",
           "<b>来源与纠正</b>：查看记忆的依据，纠正过时或不准确的事实。启用自动记忆后，经过验证的事实可能无需逐条批准即可保存。",
           "<b>调用记忆</b>时，较早且有时效性的事实权重会降低。过期事实仍可作为历史搜索；长期偏好保持其权重。"
         ]
@@ -3264,7 +3257,7 @@
     }
   },
   "contextHelp": {
-    "account": "显示名称是管家称呼你的方式。",
+    "account": "显示名称是 Alba 称呼你的方式。",
     "affiliations": "任职或隶属关系将此人与组织关联。同一人可以有多项关系。",
     "plan": "AI-first 额度按语义评估计数。一次评估可以同时检查多条规则。",
     "runtime": "AI 辅助与启动后台任务分别检查可用性。“重新检查”会刷新当前状态。",
@@ -3297,7 +3290,7 @@
   "landing": {
     "meta": {
       "title": "Albarque — 邮件与工作的 AI 个人助理",
-      "description": "汇总重要邮件，关联联系人与工作，准备回复和后续行动，并向支持审批的 AI 管理助理提问。目前仅限邀请制内测。"
+      "description": "汇总重要邮件，关联联系人与工作，准备回复和后续行动，并向支持审批的 AI 助手 Alba 提问。目前仅限邀请制内测。"
     },
     "language": {
       "label": "语言"
@@ -3370,7 +3363,7 @@
         }
       },
       "manager": {
-        "label": "询问你的 AI 管理助理",
+        "label": "询问 Alba",
         "question": "周五前有哪些事需要我关注？",
         "answer": "请和陈敏确认周四的时间。回复草稿和日历占位已准备好，等你审阅。"
       },
@@ -3391,9 +3384,9 @@
         },
         "ask": {
           "label": "询问",
-          "status": "AI 管理助理已就绪",
+          "status": "Alba 已就绪",
           "title": "无需重翻每个线程，也能问清楚该关注什么。",
-          "body": "管理助理可以汇总已经关联的邮件和工作上下文，再动态值得审阅的下一步建议。",
+          "body": "Alba 可以汇总已经关联的邮件和工作上下文，再生成值得审阅的下一步建议。",
           "decision": "答案基于这个虚构工作区中的上下文。"
         },
         "approve": {
@@ -3430,7 +3423,7 @@
           "outcome": "关联记录、建议待办、日历后续事项和可审阅的回复。"
         },
         "ask": {
-          "title": "询问你的管理助理",
+          "title": "询问 Alba",
           "body": "在一个地方询问邮件和工作。获得有依据的摘要、解释或下一步建议。",
           "label": "一个有用的问题",
           "outcome": "有哪些事情正在等我？"
@@ -3632,7 +3625,7 @@
       "processingIncomplete": "部分事项未能评估或发布，活动历史可能不完整。你仍可查看收件箱。", "processingPaused": "活动监测因连续出错而暂停。你仍可查看收件箱。", "monitoringLabel": "自动监测活动",
       "newUpdates": "新动态",
       "errorMonitoring": "无法保存活动监测设置，请重试。",
-      "actions": {"reviewCalendar":"查看日历变更（{count}）","chooseCalendar":"选择要保存到 Albarque 日历的事件。未选择的建议仍会保留。","saveSelectedCalendar":"保存所选事件（{count}）","calendarChanged":"日历建议已更改，请重新打开审核以查看最新详情。","calendarNeedsReview":"请打开事件详情，检查缺失信息或冲突。","previousCalendarTime":"原时段","calendarOverlaps":"与 Albarque 中的日程重叠","reviewTodos":"查看建议待办（{count}）","chooseTodos":"选择要添加的任务。未选择的建议仍会保留。","addSelectedTodos":"添加所选待办（{count}）","todoAdded":"已添加到待办","todoNeedsReview":"添加此任务前，请查看相关更改或冲突详情。","reviewTodoDetails":"查看详情","todosChanged":"建议已更改。请关闭并重新打开后再添加。","timeZone":"时区：","saved":"已保存","savedReviewHint":"查看这条动态关联的已保存内容。","savedRecord":"已保存到 Albarque","folder":"文件夹","updateContext":"动态背景","details":{"calendar":"日程详情","task":"待办详情","project":"项目详情","contact":"联系人详情","affiliation":"任职详情","opportunity":"机会详情","knowledge":"知识笔记","reply":"回复详情"},"reviewHint":{"calendar":"保存前请审核日程详情与时间。","task":"审核待办及关联的项目或联系人。","project":"审核项目详情与预期结果。","contact":"审核这条动态中的联系人与关系背景。","affiliation":"保存前请审核任职与部门信息。","opportunity":"审核机会详情及相关背景。","knowledge":"保存前请审核笔记标题与正文。","reply":"操作前请审核回复内容与收件人。"},"fromUpdates":"来自活动历史","cancel":"取消","waitingForModel":"等待 Manager 模型恢复可用后生成操作建议。","relatedContact":"关联联系人","noContact":"不关联联系人","suggestedDependency":"建议的记录 — 需要确认","possibleContact":"可能是已有联系人，请核实","chooseContact":"选择此人","updateProject":"同时用已确认的内容替换项目摘要和预期结果","reply":"起草回复","viewReply":"查看已发送回复","viewDraft":"查看草稿","more":"更多操作","close":"关闭","loading":"正在加载待确认内容…","drafting":"正在准备回复草稿…","error":"无法加载此操作，请重试。","unavailable":"部分操作建议未能完成评估，你可以向经理寻求帮助。","saving":"正在保存…","confirm":"确认更改","confirmLink":"确认关联邮箱","endRequired":"邮件未说明会议时长，请填写结束时间后再保存。时间所用时区：","syncFailed":"已保存到 Albarque，但日历同步失败。请在日历中重试同步。","project":"项目","noProject":"不关联项目","suggestedProject":"建议的项目 — 需要确认","existingContact":"这是已有的联系人吗？","newContact":"新建联系人","linkConfirmation":"请确认这个邮箱属于选中的人。其主要邮箱和备注将被保留。","existingProject":"改为将邮件关联到已有项目？","newProject":"新建项目","dependencies":"此更改还需要确认","conflicts":"此建议有证据冲突，请先在审批中解决后再保存。","evidence":"来源证据","emails":"邮箱地址","primary":"主要邮箱","makePrimary":"设为主要邮箱","removeEmail":"移除地址","addEmail":"添加邮箱地址","add":{"calendar":"添加到日历","task":"添加到待办","project":"添加到项目","contact":"添加到关系","affiliation":"添加任职关系","opportunity":"保存机会","knowledge":"保存到知识"},"update":{"calendar":"更新日历事件","task":"更新待办","project":"更新项目","contact":"更新联系人","affiliation":"更新任职关系","opportunity":"更新机会","knowledge":"更新知识笔记"},"view":{"calendar":"查看日历事件","task":"查看任务","project":"查看项目","contact":"查看联系人","affiliation":"查看任职关系","opportunity":"查看机会","knowledge":"查看知识笔记"},"fields":{"role":"任职","email":"邮箱","organization":"所属机构","title":"标题","label":"姓名","startsAt":"开始时间","endsAt":"结束时间","dueAt":"截止日期","location":"地点或会议链接","notes":"备注","summary":"摘要","outcome":"预期结果","bodyMd":"正文","department":"部门"},"makeDraft":"生成草稿","draftProgress":"草稿进度","hideProgress":"隐藏进度","progressDisconnected":"暂时无法刷新进度，正在重新连接…","queued":"已排队","draftReady":"草稿已就绪","draftFailed":"草稿生成失败，请在 Manager 可用时重试。","retryDraft":"重试","sourceChanged":"邮件会话已更新，请先查看最新邮件再生成回复。","reviewLatest":"查看最新邮件","openLatest":"打开最新邮件","staleDraft":"邮件会话已更新，请在发送草稿前查看最新邮件。"},
+      "actions": {"reviewCalendar":"查看日历变更（{count}）","chooseCalendar":"选择要保存到 Albarque 日历的事件。未选择的建议仍会保留。","saveSelectedCalendar":"保存所选事件（{count}）","calendarChanged":"日历建议已更改，请重新打开审核以查看最新详情。","calendarNeedsReview":"请打开事件详情，检查缺失信息或冲突。","previousCalendarTime":"原时段","calendarOverlaps":"与 Albarque 中的日程重叠","reviewTodos":"查看建议待办（{count}）","chooseTodos":"选择要添加的任务。未选择的建议仍会保留。","addSelectedTodos":"添加所选待办（{count}）","todoAdded":"已添加到待办","todoNeedsReview":"添加此任务前，请查看相关更改或冲突详情。","reviewTodoDetails":"查看详情","todosChanged":"建议已更改。请关闭并重新打开后再添加。","timeZone":"时区：","saved":"已保存","savedReviewHint":"查看这条动态关联的已保存内容。","savedRecord":"已保存到 Albarque","folder":"文件夹","updateContext":"动态背景","details":{"calendar":"日程详情","task":"待办详情","project":"项目详情","contact":"联系人详情","affiliation":"任职详情","opportunity":"机会详情","knowledge":"知识笔记","reply":"回复详情"},"reviewHint":{"calendar":"保存前请审核日程详情与时间。","task":"审核待办及关联的项目或联系人。","project":"审核项目详情与预期结果。","contact":"审核这条动态中的联系人与关系背景。","affiliation":"保存前请审核任职与部门信息。","opportunity":"审核机会详情及相关背景。","knowledge":"保存前请审核笔记标题与正文。","reply":"操作前请审核回复内容与收件人。"},"fromUpdates":"来自活动历史","cancel":"取消","waitingForModel":"等待 Alba 模型恢复可用后生成操作建议。","relatedContact":"关联联系人","noContact":"不关联联系人","suggestedDependency":"建议的记录 — 需要确认","possibleContact":"可能是已有联系人，请核实","chooseContact":"选择此人","updateProject":"同时用已确认的内容替换项目摘要和预期结果","reply":"起草回复","viewReply":"查看已发送回复","viewDraft":"查看草稿","more":"更多操作","close":"关闭","loading":"正在加载待确认内容…","drafting":"正在准备回复草稿…","error":"无法加载此操作，请重试。","unavailable":"部分操作建议未能完成评估，你可以向 Alba 寻求帮助。","saving":"正在保存…","confirm":"确认更改","confirmLink":"确认关联邮箱","endRequired":"邮件未说明会议时长，请填写结束时间后再保存。时间所用时区：","syncFailed":"已保存到 Albarque，但日历同步失败。请在日历中重试同步。","project":"项目","noProject":"不关联项目","suggestedProject":"建议的项目 — 需要确认","existingContact":"这是已有的联系人吗？","newContact":"新建联系人","linkConfirmation":"请确认这个邮箱属于选中的人。其主要邮箱和备注将被保留。","existingProject":"改为将邮件关联到已有项目？","newProject":"新建项目","dependencies":"此更改还需要确认","conflicts":"此建议有证据冲突，请先在审批中解决后再保存。","evidence":"来源证据","emails":"邮箱地址","primary":"主要邮箱","makePrimary":"设为主要邮箱","removeEmail":"移除地址","addEmail":"添加邮箱地址","add":{"calendar":"添加到日历","task":"添加到待办","project":"添加到项目","contact":"添加到关系","affiliation":"添加任职关系","opportunity":"保存机会","knowledge":"保存到知识"},"update":{"calendar":"更新日历事件","task":"更新待办","project":"更新项目","contact":"更新联系人","affiliation":"更新任职关系","opportunity":"更新机会","knowledge":"更新知识笔记"},"view":{"calendar":"查看日历事件","task":"查看任务","project":"查看项目","contact":"查看联系人","affiliation":"查看任职关系","opportunity":"查看机会","knowledge":"查看知识笔记"},"fields":{"role":"任职","email":"邮箱","organization":"所属机构","title":"标题","label":"姓名","startsAt":"开始时间","endsAt":"结束时间","dueAt":"截止日期","location":"地点或会议链接","notes":"备注","summary":"摘要","outcome":"预期结果","bodyMd":"正文","department":"部门"},"makeDraft":"生成草稿","draftProgress":"草稿进度","hideProgress":"隐藏进度","progressDisconnected":"暂时无法刷新进度，正在重新连接…","queued":"已排队","draftReady":"草稿已就绪","draftFailed":"草稿生成失败，请在 Alba 可用时重试。","retryDraft":"重试","sourceChanged":"邮件会话已更新，请先查看最新邮件再生成回复。","reviewLatest":"查看最新邮件","openLatest":"打开最新邮件","staleDraft":"邮件会话已更新，请在发送草稿前查看最新邮件。"},
       "details": "详情",
       "attention": "需要关注",
       "development": "个人动态",
@@ -3668,7 +3661,7 @@
     "startChatHint": "向 {name} 提问，开始一个新对话。",
     "thinking": "{name} 正在思考…",
     "errorStartChat": "无法开启新对话。",
-    "managerRequestFailed": "管家请求失败。",
+    "managerRequestFailed": "向 Alba 发出的请求失败。",
     "errorUpdateConversation": "无法更新该会话。",
     "renamePrompt": "重命名会话",
     "deleteConfirm": "确定删除“{title}”吗？此操作不可撤销。",
@@ -3721,7 +3714,7 @@
       "editLede": "更新此简报的运行时间和方式。",
       "setupLede": "选择时间和邮件范围。报告将显示在活动历史中。",
       "routineNameLabel": "简报名称",
-      "whatShouldMinaDo": "管家需要做什么？",
+      "whatShouldMinaDo": "Alba 需要做什么？",
       "whenShouldItRun": "何时运行？",
       "cadence": "频率",
       "cadenceWeekdays": "工作日",
@@ -3746,7 +3739,7 @@
       "startPageLabel": "将此设为默认起始页",
       "updatedRoutine": "已更新的简报：",
       "readyToActivate": "准备启用：",
-      "briefingPreviewNote": "管家会按这些设置起草每一份简报。",
+      "briefingPreviewNote": "Alba 会按这些设置起草每一份简报。",
       "cancel": "取消",
       "saving": "保存中…",
       "activating": "启用中…",
@@ -3840,7 +3833,7 @@
     "awaitingAnalysis": "正在核对 {count} 条建议的依据，已变化或尚未核实的建议会在核对完成前隐藏。",
     "awaitingAnalysisAutoUpdate": "列表会自动刷新。",
     "refresh": "刷新",
-    "interpretation": "这是 Manager 对邮件的解读。请核对下方原文，再决定是否行动。",
+    "interpretation": "这是 Alba 对邮件的解读。请核对下方原文，再决定是否行动。",
     "suggestedAction": "建议行动：",
     "reasonLabel": "建议理由：",
     "optionalAction": "可选机会：你尚未作出承诺。",
@@ -3958,7 +3951,7 @@
   },
   "updatesSettings": {
     "title": "活动历史",
-    "description": "已连接的信息源有重要变化时，助手会说明情况并提供建议。你可以自行决定如何处理。",
+    "description": "已连接的信息源有重要变化时，Alba 会说明情况并提供建议。你可以自行决定如何处理。",
     "sources": "关注的信息源",
     "source": {
       "email": "邮件",
@@ -4055,13 +4048,13 @@
     "retry": "重试",
     "loading": "正在加载项目…",
     "emptyTitle": "把同一项工作集中起来",
-    "emptyBody": "向 Manager 描述项目，然后审核应纳入的邮件。",
+    "emptyBody": "向 Alba 描述项目，然后审核应纳入的邮件。",
     "back": "所有项目",
-    "setupTitle": "与 Manager 一起创建项目",
+    "setupTitle": "与 Alba 一起创建项目",
     "managerPrompt": "告诉我工作内容、参与者和查找线索。你可以选择示例邮件，也可以提供对方的其他邮箱地址。",
     "projectName": "项目名称",
     "nameExample": "与何教授修订论文一",
-    "description": "希望 Manager 查找什么？",
+    "description": "希望 Alba 查找什么？",
     "descriptionExample": "查找我与何教授讨论“表 11”和“论文一修订”的邮件。他有时会用个人邮箱。",
     "since": "搜索起始日期（可选）",
     "examples": "示例邮件（{count}）",
@@ -4111,7 +4104,7 @@
     "openEmail": "打开邮件",
     "more": "加载更多匹配项",
     "selected": "已选 {count} 封，最多 {max} 封",
-    "saving": "Manager 正在创建项目…",
+    "saving": "Alba 正在创建项目…",
     "create": "创建项目",
     "saveError": "无法保存项目。",
     "noHistory": "此项目暂无已审核的邮件记录。",
@@ -4320,15 +4313,15 @@
     "steps": {
       "0": {
         "title": "从 Today 开始",
-        "text": "点击侧边栏的 Today，查看每日简报：重要变化、日程、下一步工作，以及等你决定的事项。新账户会从这里开始。连接邮箱后，Today 和经理会列出过去 30 天里你欠下的事，并说明原因，每项提供一个操作。连接时选择“整理最近 7 天的邮件”，会先整理最近一周的邮件。在你操作之前不会发送任何内容。"
+        "text": "点击侧边栏的 Today，查看每日简报：重要变化、日程、下一步工作，以及等你决定的事项。新账户会从这里开始。连接邮箱后，Today 和 Alba 会列出过去 30 天里你欠下的事，并说明原因，每项提供一个操作。连接时选择“整理最近 7 天的邮件”，会先整理最近一周的邮件。在你操作之前不会发送任何内容。"
       },
       "1": {
-        "title": "来自你的经理",
-        "text": "经理动态会显示你选择的经理名字。需要你判断或专业意见的重要请求，即使没有截止日期也可能显示。“重要性”会优先显示临近截止或优先级较高的请求，也可切换到“最新”。打开摘要即可阅读经理的原始消息并查看来源。 如果需要发送邮件，请选择「撰写邮件」，检查生成的主题、收件人和抄送人。你可以自己输入正文或选择「使用 AI 起草」。使用正文上方的按钮可以设置粗体、斜体、链接和列表，选择「预览」查看效果；选择「常用回复」可以插入经常发送的文字。点击「添加附件」选择文件，也可以把文件或图片粘贴到正文框，或把文件拖入正文框。选择「返回事项」即可返回。遇到项目冲突时，查看作为依据的邮件，再选择为指定联系人起草回复。"
+        "title": "来自 Alba",
+        "text": "需要你判断或专业意见的重要请求，即使没有截止日期也可能显示。“重要性”会优先显示临近截止或优先级较高的请求，也可切换到“最新”。打开摘要即可阅读 Alba 的原始消息并查看来源。 如果需要发送邮件，请选择「撰写邮件」，检查生成的主题、收件人和抄送人。你可以自己输入正文或选择「使用 AI 起草」。使用正文上方的按钮可以设置粗体、斜体、链接和列表，选择「预览」查看效果；选择「常用回复」可以插入经常发送的文字。点击「添加附件」选择文件，也可以把文件或图片粘贴到正文框，或把文件拖入正文框。选择「返回事项」即可返回。遇到项目冲突时，查看作为依据的邮件，再选择为指定联系人起草回复。"
       },
       "2": {
         "title": "日程：查看已经安排的事项",
-        "text": "在「今天」和「明天」之间切换，或打开日程查看详情。如果邮件提到具体日期，经理会查询 Albarque 和已连接的 Google 主日历中当天的安排。已经保存的日程不会再被重复提议。如果邮件只给出日期而没有时间，经理可以把它提议为全天占位日程，并询问开始时间。你可以在同一窗口里直接回复经理告知时间，或选择“添加为全天占位日程”，确定时间后再更新。如果邮件附带日历邀请，收件箱会把它显示为卡片，列出时间和冲突的日程，你可以选择「接受」「待定」或「拒绝」。"
+        "text": "在「今天」和「明天」之间切换，或打开日程查看详情。如果邮件提到具体日期，Alba 会查询 Albarque 和已连接的 Google 主日历中当天的安排。已经保存的日程不会再被重复提议。如果邮件只给出日期而没有时间，Alba 可以把它提议为全天占位日程，并询问开始时间。你可以在同一窗口里直接回复 Alba 告知时间，或选择“添加为全天占位日程”，确定时间后再更新。如果邮件附带日历邀请，收件箱会把它显示为卡片，列出时间和冲突的日程，你可以选择「接受」「待定」或「拒绝」。"
       },
       "3": {
         "title": "按处理方式查看",
@@ -4336,11 +4329,11 @@
       },
       "4": {
         "title": "接下来做：推动重要工作",
-        "text": "“接下来要做”显示已保存的待办和项目下一步。在经理动态中打开可保存的请求，选择“保存到下一步”即可将它移到这里。打开待办可查看要点，再选择阅读原始消息，查看经理的原话。把请求标为完成或移除，也会在收件箱中同步处理；助理根据确认邮件完成的请求当天仍会在经理动态中显示，并带有删除线。可以选择“查看确认邮件”或“撤销”。次日起可在“已完成”中查看。助理自动关闭的其他请求可在“已为你关闭”中恢复。"
+        "text": "“接下来要做”显示已保存的待办和项目下一步。在「来自 Alba」中打开可保存的请求，选择“保存到下一步”即可将它移到这里。打开待办可查看要点，再选择阅读原始消息，查看 Alba 的原话。把请求标为完成或移除，也会在收件箱中同步处理；Alba 根据确认邮件完成的请求当天仍会在「来自 Alba」中显示，并带有删除线。可以选择“查看确认邮件”或“撤销”。次日起可在“已完成”中查看。Alba 自动关闭的其他请求可在“已为你关闭”中恢复。"
       },
       "5": {
-        "title": "经理：一起想清楚",
-        "text": "点击经理，讨论优先级、安排忙碌的一天、询问项目，或告诉经理你希望它记住的背景。行动前可以先聊一聊。新对话会先告诉你有多少件事需要你处理以及最靠前的几件；选一件即可开始处理。"
+        "title": "Alba：一起想清楚",
+        "text": "点击 Alba，讨论优先级、安排忙碌的一天、询问项目，或告诉 Alba 你希望它记住的背景。行动前可以先聊一聊。新对话会先告诉你有多少件事需要你处理以及最靠前的几件；选一件即可开始处理。"
       },
       "6": {
         "title": "项目：为持续的工作留个位置",
@@ -4348,11 +4341,11 @@
       },
       "7": {
         "title": "概览：明确目的与下一步",
-        "text": "将项目目的、现状和下一步整理在一起。工作推进后，可以让经理帮你更新概览。"
+        "text": "将项目目的、现状和下一步整理在一起。工作推进后，可以让 Alba 帮你更新概览。"
       },
       "8": {
         "title": "目标：看得见的进展",
-        "text": "把工作分成具体成果，需要时添加期限，并查看已完成的内容。可以自己设置，也可以和经理讨论。"
+        "text": "把工作分成具体成果，需要时添加期限，并查看已完成的内容。可以自己设置，也可以和 Alba 讨论。"
       },
       "9": {
         "title": "时间线：保留工作的来龙去脉",
@@ -4368,11 +4361,11 @@
       },
       "12": {
         "title": "知识 · 笔记：整理日常资料",
-        "text": "用“搜索笔记”按标题或正文查找工作坊准备清单。在手机上，打开“浏览笔记”即可查看列表。经理可以整理笔记中的有用信息，形成知识和可供你审核的建议。 右键单击笔记或打开操作菜单，即可整理或导出笔记。"
+        "text": "用“搜索笔记”按标题或正文查找工作坊准备清单。在手机上，打开“浏览笔记”即可查看列表。Alba 可以整理笔记中的有用信息，形成知识和可供你审核的建议。 右键单击笔记或打开操作菜单，即可整理或导出笔记。"
       },
       "13": {
-        "title": "知识 · 记忆：查看经理记住了什么",
-        "text": "打开记忆，查看和更正经理记住的信息。"
+        "title": "知识 · 记忆：查看 Alba 记住了什么",
+        "text": "打开记忆，查看和更正 Alba 记住的信息。"
       },
       "14": {
         "title": "查看周期任务的结果",
@@ -4380,7 +4373,7 @@
       },
       "15": {
         "title": "查看来源文件",
-        "text": "在文件中阅读示例简历。上传的 PDF 和 Word 文档可作为经理推荐的依据。"
+        "text": "在文件中阅读示例简历。上传的 PDF 和 Word 文档可作为 Alba 推荐的依据。"
       }
     }
   },
@@ -4532,7 +4525,7 @@
     "providerSaid": "{message} 服务商返回{status, select, none {} other {（HTTP {status}）}}：“{said}”",
     "providerStatus": "{message}（HTTP {status}）",
     "tasks": {
-      "manager": "与管家对话",
+      "manager": "与 Alba 对话",
       "email_assistance": "回复草稿和摘要",
       "inbox": "整理邮件和分类",
       "work": "从邮件提取待办和动态"
@@ -4540,19 +4533,19 @@
     "taskModelsCurrent": "部分任务使用单独的模型：{list}。",
     "noTrainingConsent": "我已确认，此服务商和账户不会将邮件及工作区内容用于模型训练。",
     "hostedAiPaused": "云端 AI 已暂停。请确认服务商的数据使用条款并保存设置以恢复。",
-    "noToolCalls": "这个模型无法调用工具，因此管理助手不能用它搜索邮件、保存草稿或使用其他工具。如需全部功能，请选择其他模型。",
+    "noToolCalls": "这个模型无法调用工具，因此 Alba 不能用它搜索邮件、保存草稿或使用其他工具。如需全部功能，请选择其他模型。",
     "catalogCredit": "服务商列表来自 models.dev。",
     "catalogCreditDated": "服务商和模型列表来自 models.dev，更新于 {date, date, medium}。Albarque 每天检查一次是否有新列表。"
   },
   "webSearchSettings": {
     "title": "网页搜索",
-    "description": "管理助手可以搜索网页并阅读公开页面，例如核实事实或查看邮件中的链接。页面阅读在这台电脑上进行。搜索使用你的 AI 服务商自带的网页搜索，或你在这里添加的搜索密钥。",
+    "description": "Alba 可以搜索网页并阅读公开页面，例如核实事实或查看邮件中的链接。页面阅读在这台电脑上进行。搜索使用你的 AI 服务商自带的网页搜索，或你在这里添加的搜索密钥。",
     "usingProvider": {
       "openai": "搜索使用 OpenAI 的网页搜索，费用计入你的 OpenAI 账户。",
       "anthropic": "搜索使用 Anthropic 的网页搜索，费用计入你的 Anthropic 账户。"
     },
     "usingKey": "搜索使用 {provider}（密钥 {hint}）。",
-    "unavailable": "你的 AI 服务商没有自带的网页搜索。添加 Brave Search 或 Tavily 密钥后，管理助手即可搜索。",
+    "unavailable": "你的 AI 服务商没有自带的网页搜索。添加 Brave Search 或 Tavily 密钥后，Alba 即可搜索。",
     "keyTitle": "搜索密钥",
     "keyProvider": "搜索服务",
     "providers": {
@@ -4566,7 +4559,7 @@
     "remove": "移除密钥",
     "loadError": "无法加载网页搜索设置。",
     "saveError": "无法保存，没有做任何更改。",
-    "privacyNote": "搜索词会发送给搜索服务。在同一条回复中读取你的私人记录后，管理助手不会再阅读网页。",
+    "privacyNote": "搜索词会发送给搜索服务。在同一条回复中读取你的私人记录后，Alba 不会再阅读网页。",
     "errors": {
       "invalid_key": "请按服务提供的样子输入密钥，不要包含空格。",
       "authentication_failed": "搜索服务拒绝了这个密钥。",

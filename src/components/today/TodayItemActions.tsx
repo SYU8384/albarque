@@ -4,7 +4,7 @@ import { Check, Pin, X, MessageCircle } from "lucide-react";
 import { useLocale } from "next-intl";
 import { localizedCopy } from "@/lib/preferences";
 
-export function TodayItemActions({ title, pinned, onPin, onDone, onDismiss, onChat, hideDone = false, assistantName = "Mina" }: {
+export function TodayItemActions({ title, pinned, onPin, onDone, onDismiss, onChat, hideDone = false, assistantName = "Alba" }: {
   title: string; pinned: boolean; onPin: () => void; onDone: () => void; onDismiss: () => void;
   hideDone?: boolean;
   onChat?: () => void; assistantName?: string;

@@ -417,7 +417,7 @@ describe("MiniMax agent helpers", () => {
       mutations.some((mutation) => mutation.kind === "create_note" && mutation.title === "AGENTS.md" && mutation.bodyMd.includes("Help the user organize work and everyday commitments, understand changes, and decide what to do next."))
     ).toBe(true);
     expect(
-      mutations.some((mutation) => mutation.kind === "create_note" && mutation.title === "AGENTS.md" && mutation.bodyMd.includes("- Name: Mina"))
+      mutations.some((mutation) => mutation.kind === "create_note" && mutation.title === "AGENTS.md" && mutation.bodyMd.includes("- Name: Alba"))
     ).toBe(true);
     expect(
       mutations.some((mutation) => mutation.kind === "create_note" && mutation.title === "AGENTS.md" && mutation.bodyMd.includes("Routines"))

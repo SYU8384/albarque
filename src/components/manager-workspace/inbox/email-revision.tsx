@@ -68,9 +68,9 @@ export function EmailRevision({ text, onApply, disabled, managerName }: { text: 
     </div> : busy ? <p className="om-composer-revision om-draft-progress-status" role="status" aria-live="polite">
       {localizedCopy(
         locale,
-        `${managerName || "Manager"} is revising your draft…`,
-        `${managerName || "Manager"} 正在修改草稿…`,
-        `${managerName || "Manager"} が下書きを修正しています…`,
+        `${managerName || "Alba"} is revising your draft…`,
+        `${managerName || "Alba"} 正在修改草稿…`,
+        `${managerName || "Alba"} が下書きを修正しています…`,
       )}
     </p> : error ? <p className="om-composer-revision quiet" role="status">{error}</p> : null}
     {instructionsOpen ? <div className="om-draft-request om-revise-request">

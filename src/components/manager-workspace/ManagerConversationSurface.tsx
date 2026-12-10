@@ -628,7 +628,7 @@ function ManagerChatSurface({ active = true }: { active?: boolean }) {
   }
   return (
     <div className="manager-tab-workspace">
-      <nav className="manager-view-tabs" aria-label={l("Manager", "助理", "マネージャー")}>
+      <nav className="manager-view-tabs" aria-label={"Alba"}>
         {tabLink(chatUrl, l("Chat", "聊天", "チャット"), !taskView)}
         {tabLink(tasksUrl, l("Tasks", "任务", "タスク"), taskView)}
       </nav>

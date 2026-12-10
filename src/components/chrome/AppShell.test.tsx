@@ -509,7 +509,7 @@ it.each([true, false])("shows the owner's unread Today count only off Today (des
   expect(within(getNav()).getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
   expect(getNav().querySelector(".om-nav-today-count")).toBeNull();
 
-  await userEvent.click(within(getNav()).getByRole("button", { name: "Manager" }));
+  await userEvent.click(within(getNav()).getByRole("button", { name: "Alba" }));
   if (!desktop) await userEvent.click(menu);
   expect(within(getNav()).getByRole("button", { name: "Today · 2 unread items" })).toBeInTheDocument();
   signal(manager.userId, 0);

@@ -52,7 +52,7 @@ export async function sendForwardingVerificationEmail(userId: string) {
     "",
     "If you are reading it in Gmail or Outlook, the test email was delivered to your inbox. That does not finish setup yet.",
     "",
-    "Albarque will finish verification only after your email provider forwards a copy of this same message to your manager address:",
+    "Albarque will finish verification only after your email provider forwards a copy of this same message to your Albarque address:",
     "",
     route.agent_email,
     "",
