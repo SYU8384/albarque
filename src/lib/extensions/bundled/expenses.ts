@@ -11,7 +11,7 @@ const CATEGORY_LABELS: Record<string, Localized> = {
   shopping: { en: "Shopping", "zh-CN": "购物", ja: "買い物" },
   personal: { en: "Personal care", "zh-CN": "个人护理", ja: "日用品・美容" },
   health: { en: "Health", "zh-CN": "医疗健康", ja: "医療・健康" },
-  entertainment: { en: "Fun", "zh-CN": "娱乐", ja: "娯楽" },
+  entertainment: { en: "Entertainment", "zh-CN": "娱乐", ja: "娯楽" },
   travel: { en: "Travel", "zh-CN": "旅行", ja: "旅行" },
   subscriptions: { en: "Subscriptions", "zh-CN": "订阅", ja: "サブスク" },
   education: { en: "Education", "zh-CN": "教育", ja: "教育" },
@@ -282,8 +282,7 @@ Safety
           type: "row",
           blocks: [
             { type: "stat", label: { en: "Spent", "zh-CN": "支出", ja: "支出" }, value: { compute: "report", output: "spent" }, decimals: 0, unit: "=settings.currency" },
-            { type: "stat", label: { en: "Compared with before", "zh-CN": "与之前相比", ja: "前回との差" }, value: { compute: "report", output: "change" }, decimals: 0, signed: true, unit: "=settings.currency",
-              caption: { en: "Before: the same days of the month before", "zh-CN": "之前：上个月的同一时段", ja: "前回：前月の同じ期間" } },
+            { type: "stat", label: { en: "Compared with before", "zh-CN": "与之前相比", ja: "前回との差" }, value: { compute: "report", output: "change" }, decimals: 0, signed: true, unit: "=settings.currency" },
             { type: "stat", label: { en: "Purchases", "zh-CN": "笔数", ja: "件数" }, value: { compute: "report", output: "count" } },
             { type: "stat", label: { en: "Average purchase", "zh-CN": "平均每笔", ja: "1件あたり" }, value: { compute: "report", output: "average" }, decimals: 0, unit: "=settings.currency" },
           ],
