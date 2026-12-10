@@ -10,7 +10,16 @@ export type ExtensionListing = {
 };
 
 export function listing(manifest: ExtensionManifest, install: ExtensionInstall | undefined): ExtensionListing {
-  return { manifest, install: install ?? null, state: install ? extensionState(manifest, install) : "available" };
+  return { manifest, install: install ? withoutSecrets(install) : null, state: install ? extensionState(manifest, install) : "available" };
+}
+
+/** The page never needs saved statement passwords, even encrypted. */
+function withoutSecrets(install: ExtensionInstall): ExtensionInstall {
+  const mail = install.settings.mail;
+  if (!mail?.pdfPasswords) return install;
+  const { pdfPasswords: _secrets, ...rest } = mail;
+  void _secrets;
+  return { ...install, settings: { ...install.settings, mail: rest } };
 }
 
 const STATUS: Record<ExtensionError["code"], number> = {

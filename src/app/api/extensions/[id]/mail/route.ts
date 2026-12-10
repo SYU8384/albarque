@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
 import { openExtension } from "@/lib/server/extensions/runtime";
 import { extensionErrorResponse, noStore } from "@/lib/server/extensions/api";
-import { backfillExtensionMail, estimateBackfill, matchNewMail } from "@/lib/server/extensions/mail-matcher";
+import { backfillExtensionMail, estimateBackfill, matchNewMail, setStatementPassword } from "@/lib/server/extensions/mail-matcher";
 import { ExtensionError } from "@/lib/server/extensions/store";
 
 export const runtime = "nodejs";
@@ -32,6 +32,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
 /**
  * `{ action: "check" }` reads new mail now. `{ action: "backfill", days, after? }`
  * reads one batch of older mail; the page calls again with `next` until it is gone.
+ * `{ action: "password", sender, password }` saves the password that opens a sender's
+ * PDF statements (empty forgets it) and reads the locked ones again.
  */
 export const POST = withRouteAuth(async (user, request: NextRequest, context: Context) => {
   const { id } = await context.params;
@@ -42,6 +44,9 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
     if (body?.action === "backfill" && DAYS.has(Number(body.days))) {
       const after = typeof body.after === "string" && !Number.isNaN(Date.parse(body.after)) ? body.after : undefined;
       return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after }), noStore);
+    }
+    if (body?.action === "password" && typeof body.sender === "string" && typeof body.password === "string") {
+      return NextResponse.json(await setStatementPassword(extension, body.sender, body.password), noStore);
     }
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   } catch (error) {

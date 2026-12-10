@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type ViewBlock } from "@/lib/extensions/manifest";
-import { addDays, localDate, rangeStart, recordSchema, type RecordData } from "@/lib/extensions/records";
+import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
 import { ExtensionError, ExtensionRecords, getInstall, type ExtensionInstall, type StoredRecord } from "./store";
@@ -17,6 +17,8 @@ export type ExtensionContext = {
   records: ExtensionRecords;
   today: string;
   timeZone: string;
+  /** The report period a view asked for; tools default to 7 days. */
+  period?: Period;
 };
 
 export type ExtensionState = "ready" | "disabled" | "needs_consent";
@@ -104,16 +106,29 @@ function lister(context: ExtensionContext): Lister {
   return (collection, range, excludeToday) => {
     const key = `${collection}:${range}:${excludeToday ? 1 : 0}`;
     if (!cache.has(key)) {
-      const to = excludeToday ? addDays(context.today, -1) : undefined;
-      const from = rangeStart(range, excludeToday ? to! : context.today);
+      const base = excludeToday ? addDays(context.today, -1) : context.today;
+      const from = rangeStart(range, base, context.period);
+      const to = rangeEnd(range, base, context.period) ?? (excludeToday ? base : undefined);
       cache.set(key, context.records.list(collection, { from, to }));
     }
     return cache.get(key)!;
   };
 }
 
-async function aggregate(context: ExtensionContext, list: Lister, spec: Aggregate): Promise<number> {
+async function aggregate(context: ExtensionContext, list: Lister, spec: Aggregate): Promise<number | undefined> {
   const records = await list(spec.collection, spec.range, spec.excludeToday);
+  if (spec.op === "days_within") {
+    const bound = async (b?: { compute: string; output: string }) => {
+      if (!b) return undefined;
+      const tool = context.manifest.tools.find((t) => t.kind === "compute" && t.name === b.compute) as ComputeTool;
+      const result = await compute(context, tool, list);
+      return result.ok ? result.outputs[b.output] : null;
+    };
+    const [low, high] = await Promise.all([bound(spec.low), bound(spec.high)]);
+    // Without its bounds (no profile yet) the count is unknown, not zero.
+    if (low === null || high === null) return undefined;
+    return perDay(context, spec.collection, records, spec.field!, "sum").filter(([, v]) => (low === undefined || v >= low) && (high === undefined || v <= high)).length;
+  }
   if (spec.op === "days" || spec.op === "span_days") {
     const days = [...new Set(records.map((r) => dayOf(context, spec.collection, r)))].sort();
     if (spec.op === "days") return days.length;
@@ -255,8 +270,8 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
 
 export type ResolvedBlock =
   | { type: "row"; blocks: ResolvedBlock[] }
-  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string }
-  | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string }
+  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null }
+  | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string; decimals?: number; goal: "target" | "range" | "min" | "max"; low?: number | null; high?: number | null }
   | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
   | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string }
   | { type: "form"; label: string; collection: string; fields: string[]; submit?: string; initial?: RecordData; single: boolean }
@@ -265,7 +280,9 @@ export type ResolvedBlock =
   | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string }
   | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
   | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null }[]; empty?: string }
-  | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null };
+  | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
+  | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
+  | { type: "import"; label: string };
 
 export type ViewMissingInputs = { tool: string; fields: string[] };
 
@@ -326,14 +343,19 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     const unit = "unit" in block ? await unitOf(block.unit) : undefined;
     switch (block.type) {
       case "row": return { type: "row", blocks: (await Promise.all(block.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b)) };
-      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
-      case "ring": return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit };
+      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
+      case "ring": {
+        const goal = block.goal ?? "target";
+        const range = goal === "range" && block.low && block.high ? { low: await value(block.low), high: await value(block.high) } : {};
+        return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit, decimals: block.decimals, goal, ...range };
+      }
       case "chart": {
         const records = await list(block.collection, block.range);
         const points = perDay(context, block.collection, records, block.field, block.perDay ?? "latest").map(([date, v]) => ({ date, value: round(v) }));
-        const from = rangeStart(block.range, context.today) ?? points[0]?.date ?? context.today;
+        const from = rangeStart(block.range, context.today, context.period) ?? points[0]?.date ?? context.today;
+        const to = rangeEnd(block.range, context.today, context.period) ?? context.today;
         const reference = block.reference ? await value(block.reference.value) : null;
-        return { type: "chart", label: text(block.label), chart: block.chart, unit, from, to: context.today, points,
+        return { type: "chart", label: text(block.label), chart: block.chart, unit, from, to, points,
           ...(reference ? { reference: { value: reference, label: text(block.reference!.label) } } : {}) };
       }
       case "list": {
@@ -364,8 +386,9 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
         const sums = new Map<string, number>();
         for (const r of records) {
-          const key = r.data[block.by], v = r.data[block.field];
-          if (typeof key === "string" && isNumber(v)) sums.set(key, (sums.get(key) ?? 0) + v);
+          const raw = r.data[block.by], v = r.data[block.field];
+          const key = typeof raw === "string" ? (by.type === "enum" ? raw : raw.trim().replace(/\s+/g, " ")) : "";
+          if (key && isNumber(v)) sums.set(key, (sums.get(key) ?? 0) + v);
         }
         const limits = new Map<string, number>();
         if (block.limits) {
@@ -379,15 +402,31 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0));
         return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined };
       }
+      case "top": {
+        const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
+        const counts = new Map<string, { label: string; count: number }>();
+        for (const r of await list(block.collection, block.range)) {
+          const raw = r.data[block.field];
+          if (typeof raw !== "string" || !raw.trim()) continue;
+          const key = raw.trim().toLowerCase();
+          const entry = counts.get(key) ?? { label: field.optionLabels?.[raw] ? text(field.optionLabels[raw]) : raw.trim(), count: 0 };
+          entry.count++;
+          counts.set(key, entry);
+        }
+        const rows = [...counts.entries()].map(([value, e]) => ({ value, ...e })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, block.limit ?? 8);
+        return { type: "top", label: text(block.label), rows, empty: block.empty ? text(block.empty) : undefined };
+      }
       case "mail": {
         const mail = context.manifest.mail!;
         const senders = await context.records.list(mail.senders.collection, { limit: 200 });
         const state = context.install.settings.mail ?? {};
-        return { type: "mail", label: text(block.label), senders: senders.length, lastCheckedAt: state.lastCheckedAt ?? null, imported: state.imported ?? 0, error: state.error ?? null };
+        return { type: "mail", label: text(block.label), senders: senders.length, lastCheckedAt: state.lastCheckedAt ?? null, imported: state.imported ?? 0, error: state.error ?? null,
+          locked: (state.locked ?? []).filter((l) => l.messages.length).map((l) => ({ sender: l.sender, count: l.messages.length })), passwords: Object.keys(state.pdfPasswords ?? {}) };
       }
+      case "import": return { type: "import", label: text(block.label) };
       case "prompts": return { type: "prompts", label: block.label ? text(block.label) : undefined, items: block.items.map((i) => ({ label: text(i.label), ask: text(i.ask) })) };
     }
   };
   const blocks = (await Promise.all(view.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b));
-  return { view: view.id, today: context.today, blocks, missing: [...new Map(missing.map((m) => [m.tool, m])).values()] };
+  return { view: view.id, today: context.today, period: view.periods ? context.period ?? 7 : undefined, blocks, missing: [...new Map(missing.map((m) => [m.tool, m])).values()] };
 }

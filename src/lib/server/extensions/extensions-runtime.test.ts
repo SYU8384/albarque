@@ -7,7 +7,7 @@ import { addDays } from "@/lib/extensions/records";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { compute, resolveView, type ExtensionContext } from "./runtime";
-import { mailJsonSchema, mailPrompt, parseMailRecords, redactNumbers } from "./mail-matcher";
+import { findDuplicate, pdfText, mailJsonSchema, mailPrompt, matchText, parseMailRecords, redactNumbers, splitStatementFile } from "./mail-matcher";
 import type { StoredRecord } from "./store";
 
 const TODAY = "2026-12-09";
@@ -124,5 +124,80 @@ describe("mail matching", () => {
   it("drops fields outside the schema and null values", () => {
     expect(parseMailRecords(expensesExtension, JSON.stringify({ records: [{ amount: 12, merchant: "Café", category: null, password: "x" }] }))).toEqual([{ amount: 12, merchant: "Café" }]);
     expect(parseMailRecords(expensesExtension, "not json")).toBeUndefined();
+  });
+});
+
+describe("nutrition ranges and reports", () => {
+  const day = (offset: number, kcal: number, protein_g: number, extra: RecordData = {}) => ({ date: addDays(TODAY, offset), item: "Meal", kcal, protein_g, ...extra });
+
+  it("draws calories, carbs and fat as ranges, protein and fibre as floors and salt as a ceiling", async () => {
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], food_entries: [day(0, 1500, 50, { salt_g: 6.2, fibre_g: 10 })] }), "today", "en");
+    const rings = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).filter((b) => b.type === "ring");
+    const by = (label: string) => rings.find((r) => r.type === "ring" && r.label === label);
+    expect(by("Calories")).toMatchObject({ goal: "range", value: 1500, low: 1440, high: 1760 });
+    expect(by("Protein")).toMatchObject({ goal: "min" });
+    expect(by("Fat")).toMatchObject({ goal: "range" });
+    expect(by("Salt")).toMatchObject({ goal: "max", target: 5, value: 6.2 });
+    expect(by("Fibre")).toMatchObject({ goal: "min", value: 10 });
+  });
+
+  it("compares this week with the one before and counts the days inside each target", async () => {
+    const food = [day(-1, 1500, 120, { fibre_g: 30 }), day(-2, 2400, 60, { salt_g: 7 }), day(-3, 1600, 110), day(-8, 2000, 80), day(-9, 2000, 80), day(0, 9999, 0)];
+    const body = [{ date: addDays(TODAY, -10), weight_kg: 67 }, { date: addDays(TODAY, -1), weight_kg: 66 }];
+    const ctx = { ...context(nutritionExtension, { profile: [profile], food_entries: food, body_stats: body }), period: 7 as const };
+    const report = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "report") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const result = await compute(ctx, report);
+    if (!result.ok) throw new Error("missing inputs");
+    // Today is left out; the average is over the days that have logs.
+    expect(result.outputs).toMatchObject({ logged: 3, avg_kcal: 1833, kcal_change: -167, kcal_ok: 2, salt_over: 1, fibre_ok: 1, weight_change: -1 });
+    const week = await resolveView(ctx, "week", "en");
+    expect(week.period).toBe(7);
+    expect(week.blocks.find((b) => b.type === "top")).toMatchObject({ rows: [expect.objectContaining({ label: "Meal" })] });
+  });
+});
+
+describe("statements and card files", () => {
+  const keep = (data: RecordData, sourceId = "mail:a") => ({ data, source: { sourceId } });
+
+  it("matches the same charge from another source, once, and never two alerts", () => {
+    const alert = keep({ date: "2026-12-02", amount: 12.5, merchant: "Café Nero", source: "email" });
+    const line = { date: "2026-12-04", amount: 12.5, merchant: "CAFE NERO LONDON", source: "statement" };
+    expect(findDuplicate(expensesExtension, line, [alert], "mail:b")).toBe(0);
+    expect(findDuplicate(expensesExtension, line, [alert], "mail:b", new Set([0]))).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, source: "email" }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, amount: 12.49 }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, date: "2026-12-09" }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, merchant: "Bakery" }, [alert], "mail:b")).toBe(-1);
+    expect(matchText("ＡＭＡＺＯＮ．ＣＯ．ＪＰ")).toBe(matchText("Amazon.co.jp"));
+  });
+
+  it("splits a CSV into a header and rows, keeping quoted line breaks", () => {
+    const file = "\uFEFFdate,amount,shop\r\n2026/12/01,100,\"A\nB\"\r\n\r\n2026/12/02,200,C\n";
+    expect(splitStatementFile(file)).toEqual({ header: "date,amount,shop", rows: ["2026/12/01,100,\"A\nB\"", "2026/12/02,200,C"], truncated: false });
+  });
+
+  it("totals the month by card", async () => {
+    const expenses: RecordData[] = [
+      { date: "2026-12-01", amount: 30, merchant: "A", category: "groceries", card: "Visa ··4821" },
+      { date: "2026-12-02", amount: 20, merchant: "B", category: "dining", card: " Visa  ··4821 " },
+      { date: "2026-12-03", amount: 5, merchant: "C", category: "dining", card: "Amex" },
+      { date: "2026-12-03", amount: 7, merchant: "D", category: "dining" },
+    ];
+    const view = await resolveView(context(expensesExtension, { expenses }), "month", "en");
+    const cards = view.blocks.find((b) => b.type === "breakdown" && b.label === "By card");
+    if (cards?.type !== "breakdown") throw new Error("no card breakdown");
+    expect(cards.rows.map((r) => [r.label, r.value])).toEqual([["Visa ··4821", 50], ["Amex", 5]]);
+  });
+});
+
+describe("PDF statements", () => {
+  // A one-page statement saved with the open password "19900101" (AES-128).
+  const LOCKED = "JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgMyAwIFIgXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbIDAgMCA2MTIgNzkyIF0KL0NvbnRlbnRzIDQgMCBSCi9SZXNvdXJjZXMgPDwKL0ZvbnQgPDwKL0YxIDUgMCBSCj4+Cj4+Cj4+CmVuZG9iago0IDAgb2JqCjw8Ci9MZW5ndGggOTYKPj4Kc3RyZWFtCs6Z2As83ypAqTa75zgdHtOeFlczlNs7ToI7WvHtkbLH59hwkA7amWyw8g/Q4P2ja116eLOuaAXvOXJ+S12K2L+4MTJGaDOeTT3VTNfoDxWpWDXLyxhYWTLmW+80F/gmOwplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwKL1R5cGUgL0ZvbnQKL1N1YnR5cGUgL1R5cGUxCi9CYXNlRm9udCAvSGVsdmV0aWNhCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9WIDQKL1IgNAovTGVuZ3RoIDEyOAovUCA0Mjk0OTY3MjkyCi9GaWx0ZXIgL1N0YW5kYXJkCi9PIDw0ZmU5ZGYxZDkwNzc3ZGU3ODE4NDkwNDc2YjUwMGEwM2IwMWE5MTdhMTc2NGQyYzliOGE2NGI4ZTZlMTFmMTBmPgovVSA8YjAyOGUyYTQ4MDVkZjc5NDNlMGE2YzBjNTgwODk3NzUyOGJmNGU1ZTRlNzU4YTQxNjQwMDRlNTZmZmZhMDEwOD4KL0NGIDw8Ci9TdGRDRiA8PAovQXV0aEV2ZW50IC9Eb2NPcGVuCi9DRk0gL0FFU1YyCi9MZW5ndGggMTYKPj4KPj4KL1N0bUYgL1N0ZENGCi9TdHJGIC9TdGRDRgo+PgplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMyAwMDAwMCBuIAowMDAwMDAwMjUxIDAwMDAwIG4gCjAwMDAwMDAzOTcgMDAwMDAgbiAKMDAwMDAwMDQ2NyAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKL0lEIFsgPDYzMzUzNDM1Mzc2MTM5MzYzMjY1MzkzMjYzMzgzNjM2MzYzNTMzMzE2NDYxMzIzNTY2NjMzNTY1NjIzODY0MzA+IDw2MzM1MzQzNTM3NjEzOTM2MzI2NTM5MzI2MzM4MzYzNjM2MzUzMzMxNjQ2MTMyMzU2NjYzMzU2NTYyMzg2NDMwPiBdCi9FbmNyeXB0IDYgMCBSCj4+CnN0YXJ0eHJlZgo3NzQKJSVFT0YK";
+  const bytes = () => new Uint8Array(Buffer.from(LOCKED, "base64"));
+
+  it("reports a locked PDF and opens it with the right password", async () => {
+    expect(await pdfText(bytes())).toBe("locked");
+    expect(await pdfText(bytes(), "wrong")).toBe("locked");
+    expect(await pdfText(bytes(), "19900101")).toContain("CAFE NERO 12.50");
   });
 });

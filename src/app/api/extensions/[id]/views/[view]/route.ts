@@ -15,7 +15,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
   try {
     const extension = await openExtension(user.id, id, { timeZone: cleanTimeZone(params.get("tz")) });
     const locale = ["en", "zh-CN", "ja"].includes(params.get("locale") ?? "") ? params.get("locale")! : "en";
-    return NextResponse.json(await resolveView(extension, view, locale), noStore);
+    const period = params.get("period") === "30" ? 30 : 7;
+    return NextResponse.json(await resolveView({ ...extension, period }, view, locale), noStore);
   } catch (error) {
     return extensionErrorResponse(error);
   }

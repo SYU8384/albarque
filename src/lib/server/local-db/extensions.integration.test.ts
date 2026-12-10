@@ -7,7 +7,9 @@ import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { openExtension } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, uninstallExtension, updateInstall } from "../extensions/store";
-import { backfillExtensionMail, estimateBackfill, matchNewMail } from "../extensions/mail-matcher";
+import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
+import { listing } from "../extensions/api";
+import { decryptSecret } from "../secret-crypto";
 
 const user = "00000000-0000-4000-8000-0000000000e1";
 const other = "00000000-0000-4000-8000-0000000000e2";
@@ -113,5 +115,57 @@ describe("mail matching", () => {
     expect(result).toMatchObject({ read: 0, error: "ai_unavailable" });
     const retry = await matchNewMail(await openExtension(user, expensesExtension.id, {}, db as never), { extract, db: db as never });
     expect(retry).toMatchObject({ read: 1, imported: 1 });
+  }, 60_000);
+});
+
+describe("statements, files and passwords", () => {
+  it("splits a statement into charges and skips ones already logged from alerts, one for one", async () => {
+    await mail("alerts@examplebank.com", "Your December statement", "2026-12-05T08:00:00Z");
+    const statement = async () => [
+      { date: "2026-12-02", amount: 12.5, merchant: "CAFE", category: "dining", source: "statement" },
+      { date: "2026-12-02", amount: 12.5, merchant: "Café", category: "dining", source: "statement" },
+      { date: "2026-12-03", amount: 40, merchant: "Book shop", category: "shopping", source: "statement" },
+    ];
+    const context = await openExtension(user, expensesExtension.id, {}, db as never);
+    expect(await matchNewMail(context, { extract: statement, db: db as never })).toMatchObject({ read: 1, imported: 2 });
+    const twelves = (await context.records.list("expenses")).filter((r) => r.data.amount === 12.5);
+    // The alert absorbed one statement line; the second identical coffee is a real second purchase.
+    expect(twelves.map((r) => r.data.source).sort()).toEqual(["email", "statement"]);
+  }, 60_000);
+
+  it("keeps two identical alerts: they are two purchases", async () => {
+    await mail("alerts@examplebank.com", "Purchase 3.20", "2026-12-06T08:00:00Z");
+    await mail("alerts@examplebank.com", "Purchase 3.20", "2026-12-06T09:00:00Z");
+    const context = await openExtension(user, expensesExtension.id, {}, db as never);
+    const extract = async (_c: unknown, row: { subject: string }) => /3\.20/.test(row.subject) ? [{ amount: 3.2, merchant: "Kiosk", category: "groceries", source: "email" }] : [];
+    expect(await matchNewMail(context, { extract, db: db as never })).toMatchObject({ read: 2, imported: 2 });
+  }, 60_000);
+
+  it("imports a card-website file once, skipping charges it already has", async () => {
+    const context = await openExtension(user, expensesExtension.id, {}, db as never);
+    const file = "利用日,金額,利用店名\n2026/12/04,5.00,Cafe\n2026/12/07,18.00,Pharmacy\n2026/12/07,18.00,Pharmacy\n";
+    const extract = async (_c: unknown, prompt: string) => [...prompt.matchAll(/^(\d{4})\/(\d\d)\/(\d\d),([\d.]+),(.+)$/gm)]
+      .map((m) => ({ date: `${m[1]}-${m[2]}-${m[3]}`, amount: Number(m[4]), merchant: m[5], category: "other", source: "email" }));
+    const first = await importStatementFile(context, "meisai.csv", file, { extract });
+    expect(first).toMatchObject({ rows: 3, imported: 2, skipped: 1, truncated: false });
+    const again = await importStatementFile(context, "meisai (1).csv", file, { extract });
+    expect(again.imported + again.skipped).toBe(3);
+    const pharmacy = (await context.records.list("expenses")).filter((r) => r.data.merchant === "Pharmacy");
+    expect(pharmacy).toHaveLength(2);
+    expect(pharmacy.every((r) => r.data.source === "import")).toBe(true);
+  }, 60_000);
+
+  it("keeps a statement password encrypted and out of the page's data", async () => {
+    process.env.ALBARQUE_ENCRYPTION_KEY ??= "a".repeat(64);
+    let context = await openExtension(user, expensesExtension.id, {}, db as never);
+    await expect(setStatementPassword(context, "stranger@example.com", "x", { db: db as never })).rejects.toMatchObject({ code: "invalid" });
+    expect(await setStatementPassword(context, "Alerts@ExampleBank.com", "19900101", { db: db as never })).toMatchObject({ unlocked: true });
+    const install = (await getInstall(user, expensesExtension.id, db as never))!;
+    const sealed = install.settings.mail?.pdfPasswords?.["alerts@examplebank.com"];
+    expect(sealed && sealed !== "19900101" && decryptSecret(sealed)).toBe("19900101");
+    expect(JSON.stringify(listing(expensesExtension, install))).not.toContain("pdfPasswords");
+    context = await openExtension(user, expensesExtension.id, {}, db as never);
+    await setStatementPassword(context, "alerts@examplebank.com", "", { db: db as never });
+    expect((await getInstall(user, expensesExtension.id, db as never))!.settings.mail?.pdfPasswords).toEqual({});
   }, 60_000);
 });

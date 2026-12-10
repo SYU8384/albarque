@@ -53,6 +53,17 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "quick": return <Quick block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
+    case "import": return <ImportPanel block={block} ctx={ctx} />;
+    case "top": return (
+      <section className={styles.panel}>
+        <h3 className={styles.panelTitle}>{block.label}</h3>
+        {block.rows.length ? (
+          <ol className={styles.top}>
+            {block.rows.map((r) => <li key={r.value}><span>{r.label}</span><span className={styles.muted}>{ctx.copy(`${r.count}×`, `${r.count} 次`, `${r.count} 回`)}</span></li>)}
+          </ol>
+        ) : <p className={styles.empty}>{block.empty ?? ctx.copy("Nothing in this period yet.", "这段时间还没有记录。", "この期間の記録はまだありません。")}</p>}
+      </section>
+    );
   }
 }
 
@@ -60,7 +71,7 @@ function Stat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "stat" }>;
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{block.label}</span>
-      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
+      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
       {block.caption ? <span className={styles.statCaption}>{block.caption}</span> : null}
     </div>
   );
@@ -68,26 +79,49 @@ function Stat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "stat" }>;
 
 function Ring({ block, ctx }: { block: Extract<ResolvedBlock, { type: "ring" }>; ctx: Ctx }) {
   const value = block.value ?? 0;
-  const target = block.target;
-  const share = target ? Math.min(value / target, 1.5) : 0;
-  const over = target ? value > target * 1.05 : false;
-  const r = 34, c = 2 * Math.PI * r;
-  const left = target ? Math.round(target - value) : null;
+  const { target, goal } = block;
+  const low = goal === "range" ? block.low ?? null : null, high = goal === "range" ? block.high ?? null : null;
+  // The circle is the target; a range draws its band on the outside of the track.
+  const scale = target || 0;
+  const share = scale ? value / scale : 0;
+  const n = (v: number) => formatNumber(v, ctx.locale, block.decimals);
   const unit = block.unit ? ` ${block.unit}` : "";
+  const state: "none" | "under" | "good" | "over" = !target ? "none"
+    : goal === "range" && low !== null && high !== null ? (value < low ? "under" : value > high ? "over" : "good")
+    : goal === "min" ? (value >= target ? "good" : "under")
+    : goal === "max" ? (value > target ? "over" : "under")
+    : value > target * 1.05 ? "over" : "under";
+  const r = 34, c = 2 * Math.PI * r, band = 41;
+  const arc = (from: number, to: number) => {
+    const a = (t: number) => (Math.min(t, 0.999) * 2 * Math.PI) - Math.PI / 2;
+    const [x1, y1, x2, y2] = [42 + band * Math.cos(a(from)), 42 + band * Math.sin(a(from)), 42 + band * Math.cos(a(to)), 42 + band * Math.sin(a(to))];
+    return `M ${x1} ${y1} A ${band} ${band} 0 ${to - from > 0.5 ? 1 : 0} 1 ${x2} ${y2}`;
+  };
+  const numbers = !target ? n(value)
+    : goal === "range" && low !== null && high !== null ? `${n(value)} / ${n(low)}–${n(high)}`
+    : goal === "min" ? `${n(value)} / ${ctx.copy("at least", "至少", "最低")} ${n(target)}`
+    : goal === "max" ? `${n(value)} / ${ctx.copy("at most", "最多", "最大")} ${n(target)}`
+    : `${n(value)} / ${n(target)}`;
+  const gap = (v: number) => `${n(Math.abs(v))}${unit}`;
+  const status = !target ? ctx.copy("Set up your profile for a target", "完善资料后显示目标", "目標を出すにはプロフィールを設定")
+    : goal === "range" && low !== null && high !== null
+      ? (state === "good" ? ctx.copy("In range", "在范围内", "範囲内") : state === "over" ? ctx.copy(`${gap(value - high)} over`, `超出 ${gap(value - high)}`, `${gap(value - high)} 超過`) : ctx.copy(`${gap(low - value)} to go`, `还差 ${gap(low - value)}`, `あと ${gap(low - value)}`))
+    : goal === "min" ? (state === "good" ? ctx.copy("Reached", "已达标", "達成") : ctx.copy(`${gap(target - value)} to go`, `还差 ${gap(target - value)}`, `あと ${gap(target - value)}`))
+    : goal === "max" ? (state === "over" ? ctx.copy(`${gap(value - target)} over the limit`, `超出上限 ${gap(value - target)}`, `上限を ${gap(value - target)} 超過`) : ctx.copy(`${gap(target - value)} left`, `还剩 ${gap(target - value)}`, `残り ${gap(target - value)}`))
+    : value <= target ? ctx.copy(`${gap(target - value)} left`, `还剩 ${gap(target - value)}`, `残り ${gap(target - value)}`) : ctx.copy(`${gap(value - target)} over`, `超出 ${gap(value - target)}`, `${gap(value - target)} 超過`);
   return (
-    <div className={styles.ring}>
-      <svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label={`${block.label}: ${formatNumber(value, ctx.locale)}${target ? ` / ${formatNumber(target, ctx.locale)}` : ""}${unit}`}>
+    <div className={styles.ring} data-state={state}>
+      <svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label={`${block.label}: ${numbers}${unit}. ${status}`}>
         <circle cx="42" cy="42" r={r} className={styles.ringTrack} />
-        {target ? <circle cx="42" cy="42" r={r} className={over ? styles.ringOver : styles.ringFill} strokeDasharray={`${Math.min(share, 1) * c} ${c}`} transform="rotate(-90 42 42)" /> : null}
-        <text x="42" y="46" textAnchor="middle" className={styles.ringText}>{target ? `${Math.round(share * 100)}%` : "—"}</text>
+        {scale && low !== null && high !== null ? <path d={arc(low / scale, high / scale)} className={styles.ringBand} /> : null}
+        {scale && goal === "max" ? <path d={arc(0.985, 1)} className={styles.ringLimit} /> : null}
+        {scale ? <circle cx="42" cy="42" r={r} className={state === "over" ? styles.ringOver : state === "good" ? styles.ringGood : styles.ringFill} strokeDasharray={`${Math.min(share, 1) * c} ${c}`} transform="rotate(-90 42 42)" /> : null}
+        <text x="42" y="46" textAnchor="middle" className={styles.ringText}>{scale ? `${Math.round(share * 100)}%` : "—"}</text>
       </svg>
       <div className={styles.ringCaption}>
         <span className={styles.statLabel}>{block.label}</span>
-        <span className={styles.ringNumbers}>{formatNumber(value, ctx.locale)}{target ? ` / ${formatNumber(target, ctx.locale)}` : ""}{unit}</span>
-        {left !== null ? <span className={over ? styles.over : styles.muted}>{left >= 0
-          ? ctx.copy(`${formatNumber(left, ctx.locale)}${unit} left`, `还剩 ${formatNumber(left, ctx.locale)}${unit}`, `残り ${formatNumber(left, ctx.locale)}${unit}`)
-          : ctx.copy(`${formatNumber(-left, ctx.locale)}${unit} over`, `超出 ${formatNumber(-left, ctx.locale)}${unit}`, `${formatNumber(-left, ctx.locale)}${unit} 超過`)}</span>
-          : <span className={styles.muted}>{ctx.copy("Set up your profile for a target", "完善资料后显示目标", "目標を出すにはプロフィールを設定")}</span>}
+        <span className={styles.ringNumbers}>{numbers}{unit}</span>
+        <span className={state === "over" ? styles.over : state === "good" ? styles.good : styles.muted}>{status}</span>
       </div>
     </div>
   );
@@ -390,6 +424,88 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
   );
 }
 
+/** Card websites export CSV in UTF-8, or in Shift_JIS in Japan; try UTF-8 first. */
+export function decodeStatementFile(bytes: ArrayBuffer) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* not UTF-8 */ }
+  try { return new TextDecoder("shift_jis").decode(bytes); } catch { /* decoder missing */ }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+function ImportPanel({ block, ctx }: { block: Extract<ResolvedBlock, { type: "import" }>; ctx: Ctx }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const choose = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 1_000_000) { setMessage(ctx.copy("That file is too big. Export a shorter period (up to a few months).", "文件太大，请导出较短的时间段（几个月以内）。", "ファイルが大きすぎます。短い期間（数か月まで）で書き出してください。")); return; }
+    setBusy(true); setMessage(null);
+    try {
+      const result = await extensionsApi.importFile(ctx.manifest.id, file.name, decodeStatementFile(await file.arrayBuffer()));
+      if (result.error === "ai_unavailable") setMessage(ctx.copy("Connect an AI provider in Settings to read files.", "请先在设置中连接 AI 服务，才能读取文件。", "ファイルを読むには、設定で AI プロバイダーを接続してください。"));
+      else {
+        const parts = [
+          ctx.copy(`Added ${result.imported} from ${result.rows} rows.`, `从 ${result.rows} 行中添加了 ${result.imported} 笔。`, `${result.rows} 行から ${result.imported} 件を追加しました。`),
+          result.skipped ? ctx.copy(`${result.skipped} were already here and were skipped.`, `${result.skipped} 笔已存在，已跳过。`, `${result.skipped} 件はすでにあったので省きました。`) : "",
+          result.truncated ? ctx.copy("Only the first 2,000 rows were read.", "只读取了前 2000 行。", "最初の 2,000 行だけを読みました。") : "",
+          result.error ? ctx.copy("Part of the file couldn't be read; import it again to retry.", "文件有一部分读取失败，再导入一次即可重试。", "一部を読めませんでした。もう一度取り込むと再試行します。") : "",
+        ];
+        setMessage(parts.filter(Boolean).join(" "));
+      }
+      ctx.reload();
+    } catch { setMessage(ctx.copy("Couldn't read that file. Use a CSV export.", "无法读取这个文件，请使用 CSV 导出文件。", "このファイルを読めませんでした。CSV で書き出したファイルを使ってください。")); }
+    setBusy(false);
+  };
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label}</h3>
+      <p className={styles.muted}>{ctx.copy(
+        "Most card websites can download your recent charges as a CSV file (look for Download or Export on the statement page). Choose it here and each row becomes an expense. Importing the same file again adds nothing new, and charges already logged are skipped. The file is read by your AI provider, with long numbers cut to their last four digits.",
+        "大多数信用卡网站都能把近期消费下载成 CSV 文件（在账单页面找“下载”或“导出”）。在这里选择它，每一行都会变成一条支出。再次导入同一个文件不会重复添加，已有的消费会被跳过。文件由你的 AI 服务读取，长数字只保留后四位。",
+        "多くのカード会社のサイトでは、最近の利用を CSV ファイルでダウンロードできます（明細ページの「ダウンロード」や「CSV」を探してください）。ここで選ぶと各行が支出になります。同じファイルをもう一度取り込んでも重複せず、記録済みの利用は省かれます。ファイルは AI プロバイダーが読み、長い数字は下4桁に切り詰められます。")}</p>
+      <label className={`om-button om-button-secondary ${styles.fileButton}`} aria-disabled={busy}>
+        <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose} disabled={busy} />
+        {busy ? ctx.copy("Reading…", "读取中…", "読み取り中…") : ctx.copy("Choose a CSV file", "选择 CSV 文件", "CSV ファイルを選ぶ")}
+      </label>
+      {message ? <p className={styles.muted} role="status">{message}</p> : null}
+    </section>
+  );
+}
+
+/** Asks once for the password that opens one sender's PDF statements. */
+function StatementPassword({ sender, count, ctx }: { sender: string; count: number; ctx: Ctx }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!password) return;
+    setBusy(true); setMessage(null);
+    try {
+      const result = await extensionsApi.mailRun(ctx.manifest.id, { action: "password", sender, password });
+      setPassword("");
+      if (result.unlocked) { ctx.reload(); return; }
+      setMessage(result.error === "ai_unavailable"
+        ? ctx.copy("Saved. Connect an AI provider in Settings to read the statements.", "已保存。请在设置中连接 AI 服务以读取账单。", "保存しました。明細を読むには設定で AI プロバイダーを接続してください。")
+        : ctx.copy("That password didn't open the statement. Check it and try again.", "这个密码打不开账单，请检查后重试。", "このパスワードでは明細を開けませんでした。確認してもう一度お試しください。"));
+    } catch { setMessage(ctx.copy("Couldn't save the password.", "无法保存密码。", "パスワードを保存できませんでした。")); }
+    setBusy(false);
+  };
+  return (
+    <form className={styles.callout} data-tone="warn" onSubmit={save}>
+      <p>{ctx.copy(
+        `${count} ${count === 1 ? "statement" : "statements"} from ${sender} ${count === 1 ? "is" : "are"} a locked PDF. Card companies often use your birth date or the last digits of your phone number; the email usually says which. Albarque keeps the password encrypted on this computer and uses it only to open these statements.`,
+        `来自 ${sender} 的 ${count} 份账单是加密的 PDF。发卡机构常用你的生日或手机号后几位作为密码，邮件里通常会写明。Albarque 会把密码加密保存在这台电脑上，只用来打开这些账单。`,
+        `${sender} からの明細 ${count} 件はパスワード付きの PDF です。カード会社は生年月日や電話番号の下桁を使うことが多く、メールに書かれています。Albarque はパスワードをこのコンピューターに暗号化して保存し、これらの明細を開くためだけに使います。`)}</p>
+      <div className={styles.formActions}>
+        <input type="password" autoComplete="off" className={styles.passwordInput} value={password} onChange={(e) => setPassword(e.target.value)} aria-label={ctx.copy("Statement password", "账单密码", "明細のパスワード")} placeholder={ctx.copy("Statement password", "账单密码", "明細のパスワード")} disabled={busy} />
+        <button type="submit" className="om-button om-button-primary" disabled={busy || !password}>{ctx.copy("Unlock", "解锁", "開く")}</button>
+      </div>
+      {message ? <p role="status">{message}</p> : null}
+    </form>
+  );
+}
+
 function MailPanel({ block, ctx }: { block: Extract<ResolvedBlock, { type: "mail" }>; ctx: Ctx }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -443,6 +559,22 @@ function MailPanel({ block, ctx }: { block: Extract<ResolvedBlock, { type: "mail
           `正在关注 ${block.senders} 个发件人，已从邮件添加 ${block.imported} 笔支出。${last ? `上次检查：${last}。` : ""}`,
           `${block.senders} 件の送信元を確認中です。これまでにメールから ${block.imported} 件の支出を追加しました。${last ? `最終確認：${last}。` : ""}`)}</p>
       {block.error ? <p className={styles.callout} data-tone="warn">{failure(block.error === "ai_unavailable" ? "ai_unavailable" : "failed")}</p> : null}
+      {block.locked.map((l) => <StatementPassword key={l.sender} sender={l.sender} count={l.count} ctx={ctx} />)}
+      {block.passwords.length ? (
+        <p className={styles.muted}>
+          {ctx.copy("Statement passwords saved for: ", "已保存账单密码：", "明細のパスワードを保存済み：")}
+          {block.passwords.map((sender) => (
+            <span key={sender} className={styles.savedPassword}>
+              {sender}
+              <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={async () => {
+                setBusy(true);
+                try { await extensionsApi.mailRun(ctx.manifest.id, { action: "password", sender, password: "" }); } catch { /* shown on reload */ }
+                setBusy(false); ctx.reload();
+              }}>{ctx.copy("Forget", "删除", "削除")}</button>
+            </span>
+          ))}
+        </p>
+      ) : null}
       {block.senders > 0 ? (
         <div className={styles.backfill}>
           <span className={styles.muted}>{ctx.copy("Import older emails:", "导入更早的邮件：", "過去のメールを取り込む：")}</span>

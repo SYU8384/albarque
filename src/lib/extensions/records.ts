@@ -112,9 +112,14 @@ export function addDays(date: string, days: number) {
   return parsed.toISOString().slice(0, 10);
 }
 
+/** Days in a view's report period ("period" and "prev_period" ranges). */
+export type Period = 7 | 30;
+
 /** The first local date a range covers, or undefined for "all". */
-export function rangeStart(range: DateRange, today: string) {
+export function rangeStart(range: DateRange, today: string, period: Period = 7) {
   switch (range) {
+    case "period": return addDays(today, -(period - 1));
+    case "prev_period": return addDays(today, -(2 * period - 1));
     case "today": return today;
     case "7d": return addDays(today, -6);
     case "30d": return addDays(today, -29);
@@ -122,6 +127,11 @@ export function rangeStart(range: DateRange, today: string) {
     case "month": return `${today.slice(0, 8)}01`;
     case "all": return undefined;
   }
+}
+
+/** The last local date a range covers when it ends before today. */
+export function rangeEnd(range: DateRange, today: string, period: Period = 7) {
+  return range === "prev_period" ? addDays(today, -period) : undefined;
 }
 
 /** A valid IANA time zone name, or undefined. */

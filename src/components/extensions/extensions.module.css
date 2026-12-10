@@ -139,6 +139,10 @@
 .ringTrack { fill: none; stroke: var(--panel-soft); stroke-width: 9; }
 .ringFill { fill: none; stroke: var(--green); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray var(--duration-slow) var(--ease-out); }
 .ringOver { fill: none; stroke: var(--red); stroke-width: 9; stroke-linecap: round; }
+.ringGood { fill: none; stroke: var(--ext-good); stroke-width: 9; stroke-linecap: round; }
+.ringBand { fill: none; stroke: var(--ext-good); stroke-width: 3; stroke-linecap: round; opacity: 0.55; }
+.ringLimit { fill: none; stroke: var(--red); stroke-width: 4; }
+.good { color: var(--ext-good); font-size: var(--text-sm); font-weight: 600; }
 .ringText { fill: var(--ink); font-size: 15px; font-weight: 700; font-family: var(--font-body); }
 .ringCaption { display: grid; gap: 2px; min-inline-size: 0; }
 .ringNumbers { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -235,3 +239,19 @@
   .breakdownTrack { grid-column: 1 / -1; grid-row: 2; }
 }
 .quickItem[aria-pressed="true"] { border-color: var(--green); background: var(--green-soft); }
+
+.periodSwitch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.periodSwitch button { padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.periodSwitch button[aria-pressed="true"] { border-color: var(--green); background: var(--green-soft); }
+.top { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--space-1) var(--space-4); counter-reset: top; }
+.top li { display: flex; justify-content: space-between; gap: var(--space-2); padding: 6px 0; border-block-end: 1px solid var(--line); counter-increment: top; }
+.top li > span:first-child::before { content: counter(top) ". "; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.fileButton { position: relative; justify-self: start; cursor: pointer; }
+.fileButton input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.fileButton[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+.fileButton:focus-within { outline: 2px solid var(--focus-ring, var(--blue)); outline-offset: 2px; }
+form.callout { display: grid; gap: var(--space-3); }
+form.callout p { margin: 0; }
+.passwordInput { min-width: 0; flex: 1 1 200px; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; }
+.savedPassword { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-end: var(--space-3); }

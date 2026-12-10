@@ -93,9 +93,10 @@ Safety
         category(true),
         { name: "card", type: "string", maxLength: 40, label: { en: "Paid with", "zh-CN": "支付方式", ja: "支払い方法" }, description: "Card or account name with at most the last four digits, such as \"Visa ··4821\"." },
         { name: "note", type: "string", maxLength: 200, label: { en: "Note", "zh-CN": "备注", ja: "メモ" } },
-        { name: "source", type: "enum", options: ["email", "receipt", "chat", "manual"], label: { en: "From", "zh-CN": "来源", ja: "記録元" },
+        { name: "source", type: "enum", options: ["email", "statement", "import", "receipt", "chat", "manual"], label: { en: "From", "zh-CN": "来源", ja: "記録元" },
           optionLabels: {
-            email: { en: "Email", "zh-CN": "邮件", ja: "メール" }, receipt: { en: "Receipt", "zh-CN": "小票", ja: "レシート" },
+            email: { en: "Email", "zh-CN": "邮件", ja: "メール" }, statement: { en: "Statement", "zh-CN": "账单", ja: "明細" },
+            import: { en: "File import", "zh-CN": "文件导入", ja: "ファイル取り込み" }, receipt: { en: "Receipt", "zh-CN": "小票", ja: "レシート" },
             chat: { en: "Chat", "zh-CN": "聊天", ja: "チャット" }, manual: { en: "Typed in", "zh-CN": "手动输入", ja: "手入力" },
           } },
       ],
@@ -130,7 +131,8 @@ Safety
     senders: { collection: "mail_senders", field: "address" },
     into: "expenses",
     fields: ["date", "amount", "merchant", "category", "card", "note", "source"],
-    instructions: "Extract each completed card or account transaction the email reports: purchases, payments, withdrawals, transfers out, fees, and refunds (as negative amounts). Skip authorisation holds that say they are pending, declined payments, balance or statement summaries, and payment reminders. date is the transaction date (or the received date if none). amount is in the email's currency; if it differs from the usual one, keep the number and put the currency code in note. merchant is the shop or payee in plain words. card is the card or account name with at most its last four digits. source is always \"email\".",
+    instructions: "Extract each completed card or account transaction the email reports: purchases, payments, withdrawals, transfers out, fees, and refunds (as negative amounts). A monthly statement or bill email (in its body or an attached PDF) lists many charges: return one record per charge line, and skip the statement total, the minimum payment, the previous balance, interest summaries and lines that record your payment to the card. Skip authorisation holds that say they are pending, declined payments, and payment reminders. date is the transaction date (or the received date if none). amount is in the email's currency; if it differs from the usual one, keep the number and put the currency code in note. merchant is the shop or payee in plain words. card is the card or account name with at most its last four digits. source is \"statement\" for lines from a statement or bill and \"email\" for a single-payment alert.",
+    dedupe: { amount: "amount", text: "merchant", days: 3, kind: "source" },
   },
   tools: [
     { kind: "insert", name: "add_expense", collection: "expenses", description: "Log one expense (negative amount for a refund)." },
@@ -197,6 +199,8 @@ Safety
         { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "month", unit: "=settings.currency",
           limits: { collection: "budgets", key: "category", field: "monthly" },
           empty: { en: "Nothing spent yet this month.", "zh-CN": "本月还没有支出。", ja: "今月の支出はまだありません。" } },
+        { type: "breakdown", label: { en: "By card", "zh-CN": "按卡", ja: "カード別" }, collection: "expenses", field: "amount", by: "card", range: "month", unit: "=settings.currency",
+          empty: { en: "No card named on this month's expenses yet.", "zh-CN": "本月的支出还没有标明是哪张卡。", ja: "今月の支出にはまだカード名がありません。" } },
         {
           type: "prompts",
           items: [
@@ -242,18 +246,19 @@ Safety
     },
     {
       id: "mail",
-      label: { en: "Mail", "zh-CN": "邮件", ja: "メール" },
+      label: { en: "Mail & files", "zh-CN": "邮件与文件", ja: "メールとファイル" },
       blocks: [
         { type: "mail", label: { en: "Card and bank emails", "zh-CN": "刷卡与银行邮件", ja: "カード・銀行のメール" } },
         { type: "list", label: { en: "Senders", "zh-CN": "发件人", ja: "送信元" }, collection: "mail_senders", range: "all", columns: ["label", "address"],
-          empty: { en: "No senders yet. Add the address your card or bank sends purchase alerts from.", "zh-CN": "还没有发件人。添加信用卡或银行发送消费提醒的地址。", ja: "送信元はまだありません。カードや銀行が利用通知を送ってくるアドレスを追加してください。" } },
+          empty: { en: "No senders yet. Add the address your card or bank sends purchase alerts or monthly statements from.", "zh-CN": "还没有发件人。添加信用卡或银行发送消费提醒或月度账单的地址。", ja: "送信元はまだありません。カードや銀行が利用通知や月次明細を送ってくるアドレスを追加してください。" } },
         { type: "form", label: { en: "Add a sender", "zh-CN": "添加发件人", ja: "送信元を追加" }, collection: "mail_senders", fields: ["label", "address"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
+        { type: "import", label: { en: "Import a file from your card website", "zh-CN": "导入信用卡网站的账单文件", ja: "カード会社のサイトのファイルを取り込む" } },
         {
           type: "markdown",
           text: {
-            en: "Only mail from these senders is read, and only after you add them. Before the AI sees an email, any long number such as a card or account number is cut to its last four digits. Each email is read once; deleting an expense it made won't bring it back. Turn the extension off or remove a sender to stop.",
-            "zh-CN": "只会读取这些发件人的邮件，且只在你添加之后。AI 看到邮件前，卡号、账号等长数字只保留后四位。每封邮件只读取一次；删除由它生成的支出后不会再出现。关闭扩展或移除发件人即可停止。",
-            ja: "読むのはここにある送信元のメールだけで、追加した後に届いたものからです。AI がメールを見る前に、カード番号や口座番号などの長い数字は下4桁に切り詰められます。各メールは一度だけ読まれ、そこから作られた支出を削除しても復活しません。止めるには拡張機能をオフにするか、送信元を削除してください。",
+            en: "Only mail from these senders is read, and only after you add them. Monthly statements are split into one expense per charge, including PDF statements attached to the email. A charge you already have from a purchase alert, a file or by hand is not added twice. Before the AI sees an email, any long number such as a card or account number is cut to its last four digits. Each email is read once; deleting an expense it made won't bring it back. Turn the extension off or remove a sender to stop.",
+            "zh-CN": "只会读取这些发件人的邮件，且只在你添加之后。月度账单（包括邮件附带的 PDF 账单）会拆成每笔消费一条记录；已经从消费提醒、文件或手动记录过的消费不会重复添加。AI 看到邮件前，卡号、账号等长数字只保留后四位。每封邮件只读取一次；删除由它生成的支出后不会再出现。关闭扩展或移除发件人即可停止。",
+            ja: "読むのはここにある送信元のメールだけで、追加した後に届いたものからです。月次明細（メールに添付された PDF の明細も含む）は利用ごとに1件の支出に分けられます。利用通知やファイル、手入力ですでにある利用は二重に追加されません。AI がメールを見る前に、カード番号や口座番号などの長い数字は下4桁に切り詰められます。各メールは一度だけ読まれ、そこから作られた支出を削除しても復活しません。止めるには拡張機能をオフにするか、送信元を削除してください。",
           },
         },
       ],

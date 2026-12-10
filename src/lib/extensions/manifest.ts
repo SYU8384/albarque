@@ -51,8 +51,8 @@ export type ExtensionCollection = {
   dateField?: string;
 };
 
-/** "month" is the calendar month so far. */
-export type DateRange = "today" | "7d" | "30d" | "90d" | "month" | "all";
+/** "month" is the calendar month so far; "period" is the view's report period (7 or 30 days) and "prev_period" the one before it. */
+export type DateRange = "today" | "7d" | "30d" | "90d" | "month" | "period" | "prev_period" | "all";
 
 export type ExtensionTool =
   | { kind: "insert"; name: string; description: string; collection: string; fields?: string[] }
@@ -86,7 +86,11 @@ export type ExtensionTool =
  * days: days with entries. span_days: days from the first entry to the last.
  * latest: the newest value. Ranges can leave today out, as an unfinished day.
  */
-export type Aggregate = { collection: string; op: "sum" | "count" | "daily_avg" | "trend_per_week" | "days" | "span_days" | "latest"; field?: string; range: DateRange; excludeToday?: boolean };
+/** `days_within` counts days whose total of `field` is between `low` and `high`, taken from another compute tool. */
+export type Aggregate = {
+  collection: string; op: "sum" | "count" | "daily_avg" | "trend_per_week" | "days" | "span_days" | "latest" | "days_within"; field?: string; range: DateRange; excludeToday?: boolean;
+  low?: { compute: string; output: string }; high?: { compute: string; output: string };
+};
 
 export type Binding =
   | { collection: string; op: "sum" | "avg" | "count" | "latest" | "min" | "max" | "daily_avg"; field?: string; range?: DateRange; excludeToday?: boolean }
@@ -95,8 +99,12 @@ export type Binding =
 /** A block `unit` is literal text, or "=collection.field" to read it from a single-record collection, such as "=settings.currency". */
 export type ViewBlock =
   | { type: "row"; blocks: ViewBlock[] }
-  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding }
-  | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string }
+  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding; of?: Binding }
+  /**
+   * Progress toward a daily number. `goal` says what kind: "target" (aim for it), "range" (stay between
+   * `low` and `high`; `target` is the middle), "min" (at least) or "max" (at most).
+   */
+  | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string; decimals?: number; goal?: "target" | "range" | "min" | "max"; low?: Binding; high?: Binding }
   | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized } }
   | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized }
   | { type: "form"; label: Localized; collection: string; fields: string[]; submit?: Localized }
@@ -108,8 +116,11 @@ export type ViewBlock =
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
   | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized }
+  /** The most frequent values of a text field over a range, with counts. */
+  | { type: "top"; label: Localized; collection: string; field: string; range: DateRange; limit?: number; empty?: Localized }
   /** The mail-matching panel: chosen senders, last check, and "check now". Needs the manifest's `mail` section. */
-  | { type: "mail"; label: Localized };
+  | { type: "mail"; label: Localized }
+  | { type: "import"; label: Localized };
 
 /**
  * Turns mail from senders the user chose into records (needs mail.match and ai).
@@ -121,9 +132,20 @@ export type ExtensionMail = {
   into: string;
   fields: string[];
   instructions: string;
+  /**
+   * Skip a new record when one from another source already has the same `amount` within `days`
+   * days and a similar `text` (alerts and the monthly statement list the same charge).
+   */
+  /**
+   * Skip a new record that repeats one kept from another source: same amount, dates within
+   * `days`, similar text. With `kind`, records whose kind field is equal never match each other
+   * (two card alerts for two identical coffees are two purchases). Each kept record absorbs one new one.
+   */
+  dedupe?: { amount: string; text: string; days: number; kind?: string };
 };
 
-export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[] };
+/** `periods` adds a 7 / 30 day switch; blocks read it through the "period" and "prev_period" ranges. */
+export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[]; periods?: boolean };
 
 export type ExtensionManifest = {
   id: string;
@@ -173,7 +195,7 @@ const NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const PREFIX = /^[a-z][a-z0-9]{1,15}$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const ICONS = new Set(["apple", "wallet", "footprints", "repeat", "book", "dumbbell", "heart", "puzzle"]);
-const RANGES = new Set<DateRange>(["today", "7d", "30d", "90d", "month", "all"]);
+const RANGES = new Set<DateRange>(["today", "7d", "30d", "90d", "month", "period", "prev_period", "all"]);
 /** Numbers every compute tool can use without declaring them. */
 export const COMPUTE_BUILTINS = ["day_of_month", "days_in_month"] as const;
 const FIELD_TYPES = new Set<FieldType>(["number", "integer", "string", "text", "boolean", "date", "datetime", "enum"]);
@@ -278,7 +300,16 @@ export function validateManifest(input: unknown): ExtensionManifest {
         for (const [name, aggregate] of Object.entries(t.aggregates ?? {})) {
           const where = `compute tool ${t.name} aggregate ${name}`;
           if (!need(NAME.test(name) && aggregate && collections.has(aggregate.collection), `${where} names an unknown collection`)) continue;
-          need(["sum", "count", "daily_avg", "trend_per_week", "days", "span_days", "latest"].includes(aggregate.op), `${where} has an unknown op`);
+          need(["sum", "count", "daily_avg", "trend_per_week", "days", "span_days", "latest", "days_within"].includes(aggregate.op), `${where} has an unknown op`);
+          if (aggregate.op === "days_within") {
+            for (const bound of [aggregate.low, aggregate.high]) {
+              if (!bound) continue;
+              const other = tools.get(bound.compute);
+              need(other?.kind === "compute" && other.name !== t.name && other.formulas.some(([n]) => n === bound.output) && !Object.values(other.aggregates ?? {}).some((a) => a.op === "days_within"),
+                `${where} bounds must be outputs of another compute tool declared earlier, without days_within`);
+            }
+            need(Boolean(aggregate.low || aggregate.high), `${where} needs a low or a high bound`);
+          }
           need(hasDate(aggregate.collection) && RANGES.has(aggregate.range), `${where} needs a dated collection and a range`);
           if (!["days", "span_days", "count"].includes(aggregate.op)) need(["number", "integer"].includes(fieldOf(aggregate.collection, aggregate.field ?? "")?.type ?? ""), `${where} needs a number field`);
           known.add(name);
@@ -317,6 +348,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(mail.into) && !collections.get(mail.into)?.single, "mail.into must be a dated list collection");
     need(Array.isArray(mail.fields) && mail.fields.length > 0 && mail.fields.every((f) => fieldOf(mail.into, f)), "mail.fields must name fields of mail.into");
     need(typeof mail.instructions === "string" && mail.instructions.length > 0 && mail.instructions.length <= 3000, "mail.instructions must be under 3000 characters");
+    if (mail.dedupe) need(["number", "integer"].includes(fieldOf(mail.into, mail.dedupe.amount)?.type ?? "") && ["string", "text"].includes(fieldOf(mail.into, mail.dedupe.text)?.type ?? "") && Number.isInteger(mail.dedupe.days) && mail.dedupe.days >= 0 && mail.dedupe.days <= 7 && (!mail.dedupe.kind || ["string", "enum"].includes(fieldOf(mail.into, mail.dedupe.kind)?.type ?? "")), "mail.dedupe needs a number field, a text field, 0-7 days and an optional kind field");
   }
 
   const checkBinding = (b: Binding | undefined, where: string) => {
@@ -346,8 +378,12 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "row":
         need(depth === 0 && Array.isArray(block.blocks) && block.blocks.length <= 6, `${where} rows hold up to 6 blocks and cannot nest`);
         return 1 + (Array.isArray(block.blocks) ? block.blocks.reduce((n, b, i) => n + checkBlock(b, `${where}.${i}`, depth + 1), 0) : 0);
-      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); return 1;
-      case "ring": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); checkBinding(block.target, `${where} target`); return 1;
+      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); if (block.of) checkBinding(block.of, `${where} of`); return 1;
+      case "ring":
+        need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); checkBinding(block.target, `${where} target`);
+        need(block.goal === undefined || ["target", "range", "min", "max"].includes(block.goal), `${where} has an unknown goal`);
+        if (block.goal === "range") { checkBinding(block.low, `${where} low`); checkBinding(block.high, `${where} high`); }
+        return 1;
       case "chart":
         need(localized(block.label), `${where} needs a label`);
         need(["line", "bar"].includes(block.chart) && RANGES.has(block.range) && block.range !== "today", `${where} needs line or bar over 7d, 30d, 90d or all`);
@@ -387,14 +423,21 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(hasDate(block.collection) && RANGES.has(block.range), `${where} needs a dated collection and a range`);
         need(["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} sums a number field`);
         const by = fieldOf(block.collection, block.by);
-        need(by?.type === "enum", `${where} groups by an enum field`);
+        need(by?.type === "enum" || by?.type === "string", `${where} groups by an enum or text field`);
         if (block.limits) {
+          need(by?.type === "enum", `${where} can only show limits when grouping by an enum field`);
           const key = fieldOf(block.limits.collection, block.limits.key);
           need(key?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
         }
         return 1;
       }
+      case "top":
+        need(localized(block.label) && hasDate(block.collection) && RANGES.has(block.range) && ["string", "enum"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} counts a text field of a dated collection`);
+        return 1;
       case "mail":
+        need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
+        return 1;
+      case "import":
         need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
         return 1;
       case "prompts":

@@ -40,16 +40,19 @@ export const extensionsApi = {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
   }).then((r) => json<{ extension: ExtensionListing }>(r)),
   uninstall: (id: string, deleteData: boolean) => fetch(`/api/extensions/${encodeURIComponent(id)}${deleteData ? "?deleteData=1" : ""}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
-  view: <T,>(id: string, view: string, locale: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}?locale=${encodeURIComponent(locale)}&tz=${encodeURIComponent(deviceTimeZone() ?? "")}`, { cache: "no-store" }).then((r) => json<T>(r)),
+  view: <T,>(id: string, view: string, locale: string, period: 7 | 30 = 7) => fetch(`/api/extensions/${encodeURIComponent(id)}/views/${encodeURIComponent(view)}?locale=${encodeURIComponent(locale)}&period=${period}&tz=${encodeURIComponent(deviceTimeZone() ?? "")}`, { cache: "no-store" }).then((r) => json<T>(r)),
   addRecord: (id: string, collection: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data, timeZone: deviceTimeZone() }),
   }).then((r) => json<{ record: unknown }>(r)),
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
   mailEstimate: (id: string, days: number) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}`, { cache: "no-store" })
     .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number } }>(r)),
-  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then((r) => json<{ read: number; imported: number; next?: string; error?: "ai_unavailable" | "failed" }>(r)),
+  }).then((r) => json<{ read: number; imported: number; next?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" }>(r)),
+  importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename, text }),
+  }).then((r) => json<{ rows: number; imported: number; skipped: number; truncated: boolean; error?: "ai_unavailable" | "failed" }>(r)),
   exportHref: (id: string) => `/api/extensions/${encodeURIComponent(id)}/export`,
 };
 

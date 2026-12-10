@@ -12,6 +12,12 @@ import styles from "./extensions.module.css";
 
 type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[] };
 
+function p_note(period: 7 | 30, lang: "en" | "zh" | "ja") {
+  if (lang === "zh") return `不含今天，与之前 ${period} 天对比`;
+  if (lang === "ja") return `今日を除き、その前の${period}日と比較`;
+  return `Complete days, compared with the ${period} before`;
+}
+
 /** One installed extension: its views as tabs, drawn with the view kit. */
 export function ExtensionPage({ slug }: { slug: string }) {
   const locale = useLocale();
@@ -21,6 +27,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const [viewId, setViewId] = useState<string | null>(null);
   const [view, setView] = useState<ResolvedView | null>(null);
   const [failed, setFailed] = useState(false);
+  const [period, setPeriod] = useState<7 | 30>(7);
 
   useEffect(() => {
     let active = true;
@@ -42,8 +49,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const load = useCallback(() => {
     if (!viewId || !id || listing?.state !== "ready") return;
     setFailed(false);
-    extensionsApi.view<ResolvedView>(id, viewId, locale).then(setView).catch(() => setFailed(true));
-  }, [id, viewId, locale, listing?.state]);
+    extensionsApi.view<ResolvedView>(id, viewId, locale, period).then(setView).catch(() => setFailed(true));
+  }, [id, viewId, locale, listing?.state, period]);
   useEffect(load, [load]);
 
   if (listing === undefined) return <div className={styles.page}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
@@ -104,6 +111,16 @@ export function ExtensionPage({ slug }: { slug: string }) {
               </div>
             );
           }) : null}
+          {manifest.views.find((v) => v.id === viewId)?.periods ? (
+            <div className={styles.periodSwitch} role="group" aria-label={copy("Period", "时间段", "期間")}>
+              {([7, 30] as const).map((p) => (
+                <button key={p} type="button" aria-pressed={period === p} onClick={() => { if (period !== p) { setPeriod(p); setView(null); } }}>
+                  {p === 7 ? copy("Last 7 days", "近 7 天", "過去7日") : copy("Last 30 days", "近 30 天", "過去30日")}
+                </button>
+              ))}
+              <span className={styles.muted}>{copy(p_note(period, "en"), p_note(period, "zh"), p_note(period, "ja"))}</span>
+            </div>
+          ) : null}
           {failed ? <p className={styles.error}>{copy("This view could not load. Try again in a moment.", "视图加载失败，请稍后再试。", "表示を読み込めませんでした。しばらくしてからもう一度お試しください。")}</p> : null}
           {view && view.view === viewId ? <div className={styles.blocks}><Blocks blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load }} /></div>
             : !failed ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p> : null}

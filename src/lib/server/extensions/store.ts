@@ -22,7 +22,7 @@ export type ExtensionInstall = {
 };
 
 /** What the mail matcher keeps between runs: when it started watching (`since`), how far it has read, and what happened last. */
-export type ExtensionMailState = { since?: string; cursor?: string; lastCheckedAt?: string; imported?: number; error?: string | null };
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
 
 export type StoredRecord = { id: string; collection: string; data: RecordData; source: Record<string, unknown> | null; createdAt: string; updatedAt: string };
 
