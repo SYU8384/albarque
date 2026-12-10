@@ -49,4 +49,3 @@ export function MentionChips({ ctx, mentions }: { ctx: { manifest: { id: string 
     </div>
   );
 }
-

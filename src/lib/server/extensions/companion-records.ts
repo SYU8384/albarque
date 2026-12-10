@@ -13,4 +13,3 @@ export async function mentionsOf(context: ExtensionContext, entryIds: string[], 
   const wanted = new Set(entryIds);
   return (await context.records.list(companion.mentions, { from, to })).filter((m) => wanted.has(String(m.data.entry)));
 }
-

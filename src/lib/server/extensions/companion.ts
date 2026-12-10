@@ -572,4 +572,3 @@ export async function drainExtensionCompanion(signal?: AbortSignal, options: { d
   }
   return { processed };
 }
-
