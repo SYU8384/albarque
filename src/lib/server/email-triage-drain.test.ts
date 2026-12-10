@@ -8,6 +8,8 @@ vi.mock("./email-triage-pipeline", () => ({ runGmailInboundPipeline: m.gmail }))
 vi.mock("./email-triage-runtime-settings", () => ({ getEmailTriageRuntimeSettings: m.settings, getEnabledEmailTriageWorkerProfiles: m.profiles }));
 vi.mock("./email-work-store", () => ({ processEmailWorkExtractionJobs: m.work }));
 vi.mock("./email-triage-worker-pools", () => ({ processConfiguredEmailTriageWorkers: m.workers }));
+const localAi = vi.hoisted(() => ({ sync: vi.fn() }));
+vi.mock("./local-ai", () => ({ syncLocalTriageWorker: localAi.sync }));
 const stale = vi.hoisted(() => ({ close: vi.fn(), settle: vi.fn() }));
 const lapse = vi.hoisted(() => ({ supersede: vi.fn(), rows: [] as Array<{ user_id: string }> }));
 vi.mock("./review-store", () => ({ supersedeLapsedReviewPackets: lapse.supersede }));
@@ -90,6 +92,24 @@ describe("drainEmailTriage", () => {
     expect(order).toEqual(["gmail", "workers"]);
     expect(m.rules).toHaveBeenCalledExactlyOnceWith(5);
     expect(lines).toEqual([]);
+  });
+  it("on the desktop, points triage at the saved provider before the workers claim, and never fails on it", async () => {
+    vi.stubEnv("ALBARQUE_DESKTOP", "1");
+    try {
+      const order: string[] = [];
+      localAi.sync.mockImplementation(async () => { order.push("sync"); return { changed: true, moved: 70 }; });
+      m.workers.mockImplementation(async () => { order.push("workers"); return []; });
+      const lines: string[] = [];
+      await drainEmailTriage((line) => lines.push(line));
+      expect(order).toEqual(["sync", "workers"]);
+      expect(lines).toEqual(["[background-drain] queue=email-triage local_worker_jobs_moved=70"]);
+      localAi.sync.mockRejectedValue(new Error("private"));
+      lines.length = 0;
+      await drainEmailTriage((line) => lines.push(line));
+      expect(lines).toEqual(["[background-drain] queue=email-triage local_worker_sync_failed"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it("logs health warnings without failing the run", async () => {
     m.health.mockResolvedValue({ pending: 0, failed: 0, deadLettered: 633, recentDeadLettered: 1 });

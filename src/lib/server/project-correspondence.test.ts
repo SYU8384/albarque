@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { foldLinkedConversationReplies, getProjectCorrespondence, linkedReplyFoldState, readProjectRecap, searchProjectEmail } from "./project-correspondence";
+import { foldLinkedConversationReplies, getProjectCorrespondence, linkedReplyFoldState, readProjectRecap, saveCorrespondenceProject, searchProjectEmail } from "./project-correspondence";
 
 const mocks = vi.hoisted(() => ({
   db: vi.fn(),
@@ -323,5 +323,52 @@ describe("linked replies in an account whose AI is off", () => {
     await getProjectCorrespondence("model-owner", "paper", true);
     expect(rpc).toHaveBeenCalledWith("om_updates_email_rows", expect.objectContaining({ p_automatic: true }));
     expect(lookup).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving a project's emails without AI", () => {
+  function database(previous: unknown = null) {
+    const pool = [source("first"), { ...source("second"), subject: "Venue booking" }];
+    const rpc = vi.fn((name: string, args: { p_ids?: string[] }) => name === "om_save_project_correspondence"
+      ? { data: "saved", error: null }
+      : { data: pool.filter(row => args.p_ids?.includes(row.id)), error: null });
+    const row = previous ? { title: "Papers", summary: "Transit equity papers", updated_at: "t1", correspondence: previous } : null;
+    const from = (table: string) => table === "workspace_plans"
+      ? { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: () => ({ data: row, error: null }) }) }) }) }
+      : attachments();
+    mocks.db.mockReturnValue({ rpc, from });
+    return rpc;
+  }
+  const saved = (rpc: ReturnType<typeof database>) =>
+    (rpc.mock.calls.find(([name]) => name === "om_save_project_correspondence")![1] as unknown as { p_history: { messages: unknown[]; milestones: unknown[]; handoff: unknown } }).p_history;
+
+  it("adds the emails with their subjects instead of failing, and asks no model", async () => {
+    mocks.ai.mockResolvedValue({ available: false });
+    const rpc = database();
+    await saveCorrespondenceProject("owner", { id: "p1", title: "Papers", description: "Transit equity papers", ids: ["first", "second"], locale: "en" });
+    expect(mocks.model).not.toHaveBeenCalled();
+    expect(saved(rpc)).toEqual({ milestones: [], handoff: null, messages: [
+      { id: "first", version: "v1", accountRevision: null, summary: "Research", plain: true },
+      { id: "second", version: "v1", accountRevision: null, summary: "Venue booking", plain: true },
+    ] });
+  });
+
+  it("rewrites those plain lines once AI is connected", async () => {
+    mocks.ai.mockResolvedValue({ available: true });
+    mocks.model
+      .mockResolvedValueOnce({ reply: JSON.stringify({ summaries: [
+        { id: "first", summary: "Hale sent paper revision notes." }, { id: "second", summary: "Hale asked about the venue booking." },
+      ] }) })
+      .mockResolvedValueOnce({ reply: JSON.stringify({ milestones: [{ title: "Revisions sent", summary: "Hale sent the notes.", sourceId: "first" }],
+        handoff: { state: "needs_review", status: "Check the notes.", nextStep: null, sourceIds: ["first"] } }) });
+    const rpc = database({ messages: [
+      { id: "first", version: "v1", accountRevision: null, summary: "Research", plain: true },
+    ], milestones: [], handoff: null });
+    await saveCorrespondenceProject("owner", { id: "p1", ids: ["second"], locale: "en", expectedUpdatedAt: "t1" });
+    expect(saved(rpc).messages).toEqual([
+      { id: "first", version: "v1", accountRevision: null, summary: "Hale sent paper revision notes." },
+      { id: "second", version: "v1", accountRevision: null, summary: "Hale asked about the venue booking." },
+    ]);
+    expect(saved(rpc).milestones).toHaveLength(1);
   });
 });

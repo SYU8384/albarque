@@ -297,6 +297,7 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
     { connection_id: connection.id, encrypted_config: encryptSecret(JSON.stringify(config)), updated_at: now },
     { onConflict: "connection_id" },
   ));
+  await syncLocalTriageWorker(db);
   return readLocalAiStatus(db);
 }
 
@@ -312,6 +313,93 @@ export async function removeLocalAiProvider(db: DB = createSupabaseAdmin()) {
     // A deleted connection keeps its usage history; the runtime_ref is freed for a new one.
     await checked(db.from("llm_connections").update({ enabled: false, deleted_at: new Date().toISOString(), runtime_ref: `removed:${existing.id}` }).eq("id", existing.id));
   }
+  await syncLocalTriageWorker(db);
+}
+
+/** The mail triage worker that runs on the provider saved in the desktop app. */
+export const LOCAL_TRIAGE_WORKER_ID = "local-ai";
+const LOCAL_TRIAGE_BATCH = 10;
+const LOCAL_TRIAGE_CONCURRENCY = 2;
+
+type WorkerRow = { id: string; enabled: boolean; traffic_share: number; llm_model_id: string | null; provider: string; model: string; batch_size: number; concurrency: number };
+
+/**
+ * Mail triage does not follow the workflow routes: a job runs only on an
+ * enabled triage worker tied to a verified model (email_triage_worker_profiles).
+ * The rows copied from the hosted service point at its own MiniMax and DeepSeek
+ * accounts, which no desktop install has, so without this no email was ever
+ * read by AI. This points one worker at the model that the triage route uses,
+ * turns the hosted ones off, and hands it every waiting job. With no provider,
+ * the worker is turned off and mail keeps its no-AI placement.
+ *
+ * Runs when the provider is saved or removed, and before each triage pass, which
+ * repairs installs saved before this existed. It writes only when something differs.
+ */
+export async function syncLocalTriageWorker(db: DB = createSupabaseAdmin()): Promise<{ changed: boolean; moved: number }> {
+  if (process.env.ALBARQUE_DESKTOP !== "1") return { changed: false, moved: 0 };
+  const [connection, route, workers] = await Promise.all([
+    checked<{ id: string; provider: string; enabled: boolean } | null>(
+      db.from("llm_connections").select("id,provider,enabled").eq("runtime_ref", LOCAL_AI_RUNTIME_REF).is("deleted_at", null).maybeSingle(),
+    ),
+    checked<{ model_ids: string[] | null } | null>(
+      db.from("llm_workflow_routes").select("model_ids").eq("workflow", "triage_email_event").maybeSingle(),
+    ),
+    checked<WorkerRow[]>(db.from("email_triage_worker_profiles").select("id,enabled,traffic_share,llm_model_id,provider,model,batch_size,concurrency")),
+  ]);
+  const modelId = connection?.enabled ? route?.model_ids?.[0] : undefined;
+  const model = modelId
+    ? await checked<{ id: string; model_key: string; connection_id: string; enabled: boolean } | null>(
+      db.from("llm_models").select("id,model_key,connection_id,enabled").eq("id", modelId).maybeSingle(),
+    )
+    : null;
+  const usable = connection && model && model.enabled && model.connection_id === connection.id ? model : null;
+  const now = new Date().toISOString();
+  let changed = false;
+  const current = workers.find((worker) => worker.id === LOCAL_TRIAGE_WORKER_ID);
+
+  if (!usable) {
+    if (current?.enabled) {
+      await checked(db.from("email_triage_worker_profiles").update({ enabled: false, updated_at: now }).eq("id", LOCAL_TRIAGE_WORKER_ID));
+      changed = true;
+    }
+    return { changed, moved: 0 };
+  }
+
+  const desired = {
+    display_name: "Your AI provider",
+    provider: connection!.provider,
+    model: `${connection!.provider}/${usable.model_key}`,
+    rate_limit_scope: "local",
+    llm_model_id: usable.id,
+    enabled: true,
+    batch_size: LOCAL_TRIAGE_BATCH,
+    concurrency: LOCAL_TRIAGE_CONCURRENCY,
+    traffic_share: 100,
+  };
+  const same = current && current.enabled && current.traffic_share === 100 && current.llm_model_id === usable.id &&
+    current.provider === desired.provider && current.model === desired.model;
+  if (!same) {
+    await checked(db.from("email_triage_worker_profiles").upsert({ id: LOCAL_TRIAGE_WORKER_ID, ...desired, updated_at: now }, { onConflict: "id" }));
+    changed = true;
+  }
+  // The hosted service's workers stay as rows (job history refers to them), switched off.
+  for (const worker of workers) {
+    if (worker.id === LOCAL_TRIAGE_WORKER_ID || (!worker.enabled && worker.traffic_share === 0)) continue;
+    await checked(db.from("email_triage_worker_profiles").update({ enabled: false, traffic_share: 0, updated_at: now }).eq("id", worker.id));
+    changed = true;
+  }
+
+  // Waiting jobs that no worker owns, or that an old worker owns, move to this one.
+  const handOver = { worker_profile_id: LOCAL_TRIAGE_WORKER_ID, worker_assigned_at: now, worker_assignment_reason: "local_provider",
+    last_error: null, run_after: now, updated_at: now };
+  const unowned = await checked<Array<{ id: string }>>(
+    db.from("email_triage_jobs").update(handOver).eq("status", "pending").is("worker_profile_id", null).select("id"),
+  );
+  const elsewhere = await checked<Array<{ id: string }>>(
+    db.from("email_triage_jobs").update(handOver).eq("status", "pending").neq("worker_profile_id", LOCAL_TRIAGE_WORKER_ID).select("id"),
+  );
+  const moved = (unowned?.length ?? 0) + (elsewhere?.length ?? 0);
+  return { changed: changed || moved > 0, moved };
 }
 
 export async function readLocalAiStatus(db: DB = createSupabaseAdmin()): Promise<LocalAiStatus> {
