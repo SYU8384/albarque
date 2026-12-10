@@ -81,9 +81,10 @@ function Ring({ block, ctx }: { block: Extract<ResolvedBlock, { type: "ring" }>;
   const value = block.value ?? 0;
   const { target, goal } = block;
   const low = goal === "range" ? block.low ?? null : null, high = goal === "range" ? block.high ?? null : null;
-  // The circle is the target; a range draws its band on the outside of the track.
-  const scale = target || 0;
+  // The circle is the target, or for a range its top, so the band is the last stretch before full.
+  const scale = (goal === "range" && high !== null && high > 0 ? high : target) || 0;
   const share = scale ? value / scale : 0;
+  const percent = target ? Math.round((value / target) * 100) : null;
   const n = (v: number) => formatNumber(v, ctx.locale, block.decimals);
   const unit = block.unit ? ` ${block.unit}` : "";
   const state: "none" | "under" | "good" | "over" = !target ? "none"
@@ -95,13 +96,13 @@ function Ring({ block, ctx }: { block: Extract<ResolvedBlock, { type: "ring" }>;
   const arc = (from: number, to: number) => {
     const a = (t: number) => (Math.min(t, 0.999) * 2 * Math.PI) - Math.PI / 2;
     const [x1, y1, x2, y2] = [42 + band * Math.cos(a(from)), 42 + band * Math.sin(a(from)), 42 + band * Math.cos(a(to)), 42 + band * Math.sin(a(to))];
-    return `M ${x1} ${y1} A ${band} ${band} 0 ${to - from > 0.5 ? 1 : 0} 1 ${x2} ${y2}`;
+    return `M ${x1} ${y1} A ${band} ${band} 0 ${Math.min(to, 0.999) - from > 0.5 ? 1 : 0} 1 ${x2} ${y2}`;
   };
-  const numbers = !target ? n(value)
-    : goal === "range" && low !== null && high !== null ? `${n(value)} / ${n(low)}–${n(high)}`
-    : goal === "min" ? `${n(value)} / ${ctx.copy("at least", "至少", "最低")} ${n(target)}`
-    : goal === "max" ? `${n(value)} / ${ctx.copy("at most", "最多", "最大")} ${n(target)}`
-    : `${n(value)} / ${n(target)}`;
+  const aim = !target ? ""
+    : goal === "range" && low !== null && high !== null ? ctx.copy(`Aim ${n(low)}–${n(high)}`, `目标 ${n(low)}–${n(high)}`, `目安 ${n(low)}–${n(high)}`)
+    : goal === "min" ? ctx.copy(`At least ${n(target)}`, `至少 ${n(target)}`, `${n(target)} 以上`)
+    : goal === "max" ? ctx.copy(`At most ${n(target)}`, `最多 ${n(target)}`, `${n(target)} まで`)
+    : ctx.copy(`Target ${n(target)}`, `目标 ${n(target)}`, `目標 ${n(target)}`);
   const gap = (v: number) => `${n(Math.abs(v))}${unit}`;
   const status = !target ? ctx.copy("Set up your profile for a target", "完善资料后显示目标", "目標を出すにはプロフィールを設定")
     : goal === "range" && low !== null && high !== null
@@ -111,17 +112,18 @@ function Ring({ block, ctx }: { block: Extract<ResolvedBlock, { type: "ring" }>;
     : value <= target ? ctx.copy(`${gap(target - value)} left`, `还剩 ${gap(target - value)}`, `残り ${gap(target - value)}`) : ctx.copy(`${gap(value - target)} over`, `超出 ${gap(value - target)}`, `${gap(value - target)} 超過`);
   return (
     <div className={styles.ring} data-state={state}>
-      <svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label={`${block.label}: ${numbers}${unit}. ${status}`}>
+      <svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label={`${block.label}: ${n(value)}${unit}. ${aim ? `${aim}. ` : ""}${status}`}>
         <circle cx="42" cy="42" r={r} className={styles.ringTrack} />
         {scale && low !== null && high !== null ? <path d={arc(low / scale, high / scale)} className={styles.ringBand} /> : null}
         {scale && goal === "max" ? <path d={arc(0.985, 1)} className={styles.ringLimit} /> : null}
         {scale ? <circle cx="42" cy="42" r={r} className={state === "over" ? styles.ringOver : state === "good" ? styles.ringGood : styles.ringFill} strokeDasharray={`${Math.min(share, 1) * c} ${c}`} transform="rotate(-90 42 42)" /> : null}
-        <text x="42" y="46" textAnchor="middle" className={styles.ringText}>{scale ? `${Math.round(share * 100)}%` : "—"}</text>
+        <text x="42" y="46" textAnchor="middle" className={styles.ringText}>{percent !== null ? `${percent}%` : "—"}</text>
       </svg>
       <div className={styles.ringCaption}>
         <span className={styles.statLabel}>{block.label}</span>
-        <span className={styles.ringNumbers}>{numbers}{unit}</span>
-        <span className={state === "over" ? styles.over : state === "good" ? styles.good : styles.muted}>{status}</span>
+        <span className={styles.ringNumbers}>{n(value)}{unit ? <small>{unit}</small> : null}</span>
+        {aim ? <span className={styles.ringAim}>{aim}</span> : null}
+        <span className={`${styles.ringStatus} ${state === "over" ? styles.over : state === "good" ? styles.good : styles.muted}`}>{status}</span>
       </div>
     </div>
   );

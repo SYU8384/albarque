@@ -145,7 +145,10 @@
 .good { color: var(--ext-good); font-size: var(--text-sm); font-weight: 600; }
 .ringText { fill: var(--ink); font-size: 15px; font-weight: 700; font-family: var(--font-body); }
 .ringCaption { display: grid; gap: 2px; min-inline-size: 0; }
-.ringNumbers { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ringNumbers { color: var(--ink); font-size: var(--text-lg, 1.125rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ringNumbers small { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+.ringAim { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.ringStatus { font-size: var(--text-sm); font-weight: 600; }
 .chart { inline-size: 100%; block-size: auto; overflow: visible; }
 .gridLine { stroke: var(--line); stroke-width: 1; }
 .axis { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }

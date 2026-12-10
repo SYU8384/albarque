@@ -105,7 +105,7 @@ export type ViewBlock =
    * `low` and `high`; `target` is the middle), "min" (at least) or "max" (at most).
    */
   | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string; decimals?: number; goal?: "target" | "range" | "min" | "max"; low?: Binding; high?: Binding }
-  | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized } }
+  | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized }; excludeToday?: boolean }
   | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized }
   | { type: "form"; label: Localized; collection: string; fields: string[]; submit?: Localized }
   | { type: "markdown"; text: Localized }

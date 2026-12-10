@@ -350,10 +350,11 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit, decimals: block.decimals, goal, ...range };
       }
       case "chart": {
-        const records = await list(block.collection, block.range);
+        const records = await list(block.collection, block.range, block.excludeToday);
         const points = perDay(context, block.collection, records, block.field, block.perDay ?? "latest").map(([date, v]) => ({ date, value: round(v) }));
-        const from = rangeStart(block.range, context.today, context.period) ?? points[0]?.date ?? context.today;
-        const to = rangeEnd(block.range, context.today, context.period) ?? context.today;
+        const base = block.excludeToday ? addDays(context.today, -1) : context.today;
+        const from = rangeStart(block.range, base, context.period) ?? points[0]?.date ?? base;
+        const to = rangeEnd(block.range, base, context.period) ?? base;
         const reference = block.reference ? await value(block.reference.value) : null;
         return { type: "chart", label: text(block.label), chart: block.chart, unit, from, to, points,
           ...(reference ? { reference: { value: reference, label: text(block.reference!.label) } } : {}) };

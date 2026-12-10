@@ -339,7 +339,7 @@ Safety
             { type: "stat", label: { en: "Days over the salt limit", "zh-CN": "盐超标天数", ja: "塩分が上限を超えた日" }, value: { compute: "report", output: "salt_over" }, of: { compute: "report", output: "logged" } },
           ],
         },
-        { type: "chart", chart: "bar", label: { en: "Calories per day", "zh-CN": "每日热量", ja: "1日あたりのカロリー" }, collection: "food_entries", field: "kcal", range: "period", perDay: "sum", unit: "kcal",
+        { type: "chart", chart: "bar", label: { en: "Calories per day", "zh-CN": "每日热量", ja: "1日あたりのカロリー" }, collection: "food_entries", field: "kcal", range: "period", excludeToday: true, perDay: "sum", unit: "kcal",
           reference: { label: { en: "Target", "zh-CN": "目标", ja: "目標" }, value: { compute: "targets", output: "kcal" } } },
         { type: "top", label: { en: "Most logged foods", "zh-CN": "记录最多的食物", ja: "よく記録した食品" }, collection: "food_entries", field: "item", range: "period" },
         { type: "prompts", items: [
