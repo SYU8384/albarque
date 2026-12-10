@@ -439,10 +439,13 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const locked: Locked = new Map();
   // These messages are already being sent to the AI again, so the extension's extras (bill
   // suggestions) are read too, even for a statement that a confirmed older-mail scan found.
-  const result = await readRows(context, await rowsFor(ids), extract, db, senders, locked, { replace: true, history: true });
+  // Both lists are fetched before anything is saved, so a failed fetch cannot leave
+  // expenses written with the queues unsettled.
+  const [rows, extraRows] = [await rowsFor(ids), await rowsFor(extraIds)];
+  const result = await readRows(context, rows, extract, db, senders, locked, { replace: true, history: true });
   // Statements from an extras-only scan: extras only, never records.
   const extrasLocked: Locked = new Map();
-  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] } : await readRows(context, await rowsFor(extraIds), extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
+  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] } : await readRows(context, extraRows, extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
   const still = locked.get(clean);
   // After a failure part way, only statements not yet read stay queued with those still locked:
   // reading a finished one again would overwrite edits made to its records since.
