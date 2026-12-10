@@ -91,7 +91,8 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
     c.records.list("bills"), c.records.list("expenses", { from: addDays(c.today, -370), to: c.today }), c.records.single("settings"),
     billPreference(c, "mail"), billPreference(c, "desktop"), billPreference(c, "online"), c.records.list("bill_activity"),
   ]);
-  const currency = String(settings?.data.currency || "");
+  // The settings form stores what was typed, such as "eur"; bills use ISO codes.
+  const currency = String(settings?.data.currency || "").trim().toUpperCase();
   const added = findPatterns ? await suggestRepeating(c, expenses, initial, currency) : 0;
   const bills = (added ? await c.records.list("bills") : initial).filter(r => r.data.status !== "dismissed");
   const tracked = bills.filter(r => r.data.status === "active");
@@ -131,17 +132,26 @@ export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
   const notify = desktop ? (await import("../updates-notifications")).desktopNotifier() : undefined;
   if (notify) {
     const fresh: { row: BillRow; deadline: NonNullable<ReturnType<typeof billDeadline>> }[] = [];
+    if (signal?.aborted) return;
+    // A claim is saved before its alert goes out, so concurrent ticks alert once. Once a
+    // claim is saved, nothing may stop the alert: stop claiming instead, and still notify.
     for (const row of view.rows) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) break;
       if (row.data.status !== "active" || typeof row.data.remind_days !== "number") continue;
       const deadline = billDeadline(row.data, row.due, c.today);
       if (!deadline || deadline.date < c.today || addDays(deadline.date, -row.data.remind_days) > c.today) continue;
       const key = `bill-reminder:${row.id}:${deadline.kind}:${deadline.date}`;
-      if (await c.records.insertOnce("bill_activity", { date: c.today }, key)) fresh.push({ row, deadline });
+      try {
+        if (await c.records.insertOnce("bill_activity", { date: c.today }, key)) fresh.push({ row, deadline });
+      } catch (error) {
+        if (!fresh.length) throw error;
+        break;
+      }
     }
     if (fresh.length) {
       const { localizedCopy, resolveLocale, isLocalePreference } = await import("@/lib/preferences");
-      const { data } = await c.records.db.from("workspace_settings").select("locale_preference").eq("user_id", c.records.userId).maybeSingle();
+      const { data } = await c.records.db.from("workspace_settings").select("locale_preference").eq("user_id", c.records.userId).maybeSingle()
+        .then((result) => result, () => ({ data: null }));
       const locale = resolveLocale(isLocalePreference(data?.locale_preference) ? data.locale_preference : "auto");
       const { row, deadline } = fresh[0];
       const label = deadline.kind === "cancel" ? localizedCopy(locale, "Cancel by", "取消截止", "解約期限") : deadline.kind === "trial"

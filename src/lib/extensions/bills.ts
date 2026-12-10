@@ -99,9 +99,12 @@ export function billProblems(collection: string, data: RecordData): string[] {
   return problems;
 }
 
-/** A payment links to one active bill, and a linked payment stays with its bill. */
-export function paymentLinkProblem(expense: RecordData, billId: string, bill: { id: string; data: RecordData } | undefined): string | undefined {
-  if (!(Number(expense.amount) > 0) || bill?.data.status !== "active" || (expense.bill_id && expense.bill_id !== billId)) {
+/**
+ * A payment links to one active bill, and a linked payment stays with its bill.
+ * `expense` is the record as it will be saved; `previousBill` is its link before the change.
+ */
+export function paymentLinkProblem(expense: RecordData, previousBill: unknown, bill: { id: string; data: RecordData } | undefined): string | undefined {
+  if (!(Number(expense.amount) > 0) || bill?.data.status !== "active" || (previousBill && previousBill !== bill.id)) {
     return "Link a positive payment to one active bill.";
   }
 }
@@ -118,14 +121,14 @@ export function missedDate(data: RecordData, lastPayment: { date: string; period
   const weekAgo = addDays(today, -7);
   const recent = nextBillDate(data.anchor, data.cycle, weekAgo);
   if (data.remind_days != null && recent && recent < today && (!lastPayment || lastPayment.period < recent)) return recent;
-  const cutoff = typeof data.cancel_by === "string" ? data.cancel_by : typeof data.trial_end === "string" ? data.trial_end : "";
-  if (cutoff && cutoff < today && cutoff >= weekAgo && !(lastPayment && lastPayment.date >= cutoff)) return cutoff;
+  for (const cutoff of [data.cancel_by, data.trial_end]) {
+    if (typeof cutoff === "string" && cutoff < today && cutoff >= weekAgo && !(lastPayment && lastPayment.date >= cutoff)) return cutoff;
+  }
 }
 
-/** The next deadline a reminder is about: cancel-by, then trial end, then payment. */
+/** The next deadline a reminder is about: an upcoming cancel-by date, then trial end, then payment. */
 export function billDeadline(data: RecordData, due: string | null, today: string): { date: string; kind: "cancel" | "trial" | "payment" } | null {
-  const first = String(data.anchor ?? "");
-  if (typeof data.cancel_by === "string" && (data.cancel_by >= today || today <= first)) return { date: data.cancel_by, kind: "cancel" };
-  if (typeof data.trial_end === "string" && (data.trial_end >= today || today <= first)) return { date: data.trial_end, kind: "trial" };
+  if (typeof data.cancel_by === "string" && data.cancel_by >= today) return { date: data.cancel_by, kind: "cancel" };
+  if (typeof data.trial_end === "string" && data.trial_end >= today) return { date: data.trial_end, kind: "trial" };
   return due ? { date: due, kind: "payment" } : null;
 }

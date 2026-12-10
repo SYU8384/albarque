@@ -168,6 +168,11 @@ export async function extractWithModel(context: ExtensionContext, prompt: string
   return result === "unavailable" ? result : result.records;
 }
 
+/** A reply without the extras array must count as a failure, or the cache would replay it. */
+function hasExtras(reply: string, key: string) {
+  try { return Array.isArray((JSON.parse(reply) as Record<string, unknown>)[key]); } catch { return false; }
+}
+
 async function extractMessage(context: ExtensionContext, prompt: string, key: string, extra?: MailExtra): Promise<MailExtraction | "unavailable"> {
   const [{ resolveAgentInvocation }, { recordAgentUsageEvent }] = await Promise.all([import("@/lib/server/agent-invocation"), import("@/lib/server/agent-usage")]);
   const userId = context.records.userId;
@@ -176,7 +181,7 @@ async function extractMessage(context: ExtensionContext, prompt: string, key: st
   const answer = await invocation.run({ mode: "chat", userMessage: "Extract the records." }, {
     backgroundPrompt: prompt, disableTools: true, maxInferenceAttempts: 2, timeoutMs: 90_000, reasoningEffort: "low",
     jsonSchema: mailJsonSchema(context.manifest, extra), idempotencyKey: `extension-extract:${key}`,
-    automaticInference: { source: "extension_mail", key }, validateResponse: (result) => Boolean(parseMailRecords(context.manifest, result.reply)),
+    automaticInference: { source: "extension_mail", key }, validateResponse: (result) => Boolean(parseMailRecords(context.manifest, result.reply)) && (!extra || hasExtras(result.reply, extra.key)),
   });
   await recordAgentUsageEvent({ userId, mode: "chat", source: "email_work", response: answer }).catch(() => undefined);
   if (answer.setupRequired) return "unavailable";
@@ -188,7 +193,7 @@ async function extractMessage(context: ExtensionContext, prompt: string, key: st
 }
 
 const modelExtract: Extract = (context, row, attachments, withExtras) => {
-  const key = createHash("sha256").update(JSON.stringify(["extension-mail:v3", context.manifest.id, context.manifest.version, row.id, withExtras, attachments.map((a) => a.filename)])).digest("hex");
+  const key = createHash("sha256").update(JSON.stringify(["extension-mail:v4", context.manifest.id, context.manifest.version, row.id, withExtras, attachments.map((a) => a.filename)])).digest("hex");
   const extra = withExtras ? extensionHooks(context.manifest.id)?.mail : undefined;
   return extractMessage(context, (extra ? `${extra.instruction}\n` : "") + mailPrompt(context.manifest, row, context.timeZone, attachments), key, extra);
 };
@@ -417,7 +422,9 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", ids).order("received_at").limit(LOCKED_MESSAGES);
   if (error) throw new ExtensionError("unavailable");
   const locked: Locked = new Map();
-  const result = await readRows(context, (data ?? []) as MailRow[], options.extract ?? modelExtract, db, senders, locked, { replace: true });
+  // These messages are already being sent to the AI again, so the extension's extras (bill
+  // suggestions) are read too, even for a statement that a confirmed older-mail scan found.
+  const result = await readRows(context, (data ?? []) as MailRow[], options.extract ?? modelExtract, db, senders, locked, { replace: true, history: true });
   const still = locked.get(clean);
   const rest = (state.locked ?? []).filter((l) => l.sender !== clean);
   await saveMailState(userId, context.manifest.id, {

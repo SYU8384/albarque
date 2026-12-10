@@ -19,8 +19,14 @@ const rules: Record<string, RecordRules> = {
   [EXPENSE_BOOK]: {
     check: billProblems,
     async checkPatch(collection, current, patch, get) {
-      if (collection !== "expenses" || typeof patch.bill_id !== "string") return [];
-      const problem = paymentLinkProblem(current, patch.bill_id, await get("bills", patch.bill_id));
+      if (collection !== "expenses") return [];
+      // Check the payment as it will be saved: a new link, or an amount change on a linked payment.
+      const next = { ...current, ...patch };
+      if (typeof patch.bill_id !== "string") {
+        // An amount edit on a linked payment (whose bill may have ended since) only has to stay a payment.
+        return current.bill_id && "amount" in patch && !(Number(next.amount) > 0) ? ["A linked payment must stay positive."] : [];
+      }
+      const problem = paymentLinkProblem(next, current.bill_id, await get("bills", patch.bill_id));
       return problem ? [problem] : [];
     },
   },

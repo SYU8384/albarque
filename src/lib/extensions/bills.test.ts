@@ -20,6 +20,8 @@ describe("missedDate", () => {
     expect(missedDate(trial, { date: "2026-11-01", period: "2026-11-01" }, "2026-11-03")).toBeUndefined();
     // Kept the subscription and kept paying: no flag a month later.
     expect(missedDate(trial, undefined, "2026-12-10")).toBeUndefined();
+    // An older cancel-by date doesn't hide a recent trial end.
+    expect(missedDate({ ...trial, cancel_by: "2026-12-01", trial_end: "2026-12-08" }, undefined, "2026-12-10")).toBe("2026-12-08");
   });
 
   it("flags a scheduled payment with no linked charge only when reminders are on", () => {
@@ -37,6 +39,9 @@ describe("billDeadline", () => {
     expect(billDeadline(data, "2026-12-20", "2026-12-10")).toEqual({ date: "2026-12-18", kind: "cancel" });
     expect(billDeadline({ ...data, cancel_by: null }, "2026-12-20", "2026-12-10")).toEqual({ date: "2026-12-19", kind: "trial" });
     expect(billDeadline({ anchor: "2026-01-20", cancel_by: "2026-01-18" }, "2027-01-20", "2026-12-10")).toEqual({ date: "2027-01-20", kind: "payment" });
+    // A passed cancel-by date doesn't hide the trial end or the first payment after it.
+    expect(billDeadline(data, "2026-12-20", "2026-12-19")).toEqual({ date: "2026-12-19", kind: "trial" });
+    expect(billDeadline(data, "2026-12-20", "2026-12-20")).toEqual({ date: "2026-12-20", kind: "payment" });
   });
 });
 
@@ -46,14 +51,20 @@ describe("record rules", () => {
     expect(billProblems("bills", { status: "review", currency: "usd" })).toHaveLength(1);
     expect(billProblems("bills", { status: "review", domain: "localhost" })).toHaveLength(1);
     expect(billProblems("expenses", { status: "active" })).toEqual([]);
-    expect(paymentLinkProblem({ amount: 5 }, "b1", { id: "b1", data: { status: "active" } })).toBeUndefined();
-    expect(paymentLinkProblem({ amount: -5 }, "b1", { id: "b1", data: { status: "active" } })).toBeDefined();
-    expect(paymentLinkProblem({ amount: 5, bill_id: "b2" }, "b1", { id: "b1", data: { status: "active" } })).toBeDefined();
+    expect(paymentLinkProblem({ amount: 5 }, undefined, { id: "b1", data: { status: "active" } })).toBeUndefined();
+    expect(paymentLinkProblem({ amount: -5 }, undefined, { id: "b1", data: { status: "active" } })).toBeDefined();
+    expect(paymentLinkProblem({ amount: 5 }, "b2", { id: "b1", data: { status: "active" } })).toBeDefined();
 
     const rules = recordRules("org.albarque.expenses")!;
     const get = async (_: string, id: string) => (id === "b1" ? { id, data: { status: "review" } } : undefined);
     await expect(rules.checkPatch!("expenses", { amount: 5 }, { bill_id: "b1" }, get)).resolves.toHaveLength(1);
     await expect(rules.checkPatch!("expenses", { amount: 5 }, { note: "x" }, get)).resolves.toEqual([]);
+    const active = async (_: string, id: string) => ({ id, data: { status: "active" } });
+    // The amount checked is the one being saved, and amount edits on a linked payment are checked too.
+    await expect(rules.checkPatch!("expenses", { amount: -5 }, { amount: 5, bill_id: "b1" }, active)).resolves.toEqual([]);
+    await expect(rules.checkPatch!("expenses", { amount: 5 }, { amount: -5, bill_id: "b1" }, active)).resolves.toHaveLength(1);
+    await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: -5 }, active)).resolves.toHaveLength(1);
+    await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: 6 }, active)).resolves.toEqual([]);
     expect(recordRules("org.albarque.nutrition")).toBeUndefined();
     expect(recordRules("constructor")).toBeUndefined();
   });
