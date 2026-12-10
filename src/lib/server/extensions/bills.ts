@@ -122,6 +122,28 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
   return { today: c.today, currency, rows, charges: charges.slice(0, 150), preferences: { mail: Boolean(mail), online: !!online, desktop: !!desktop } };
 }
 
+/** A claim older than this that was never marked sent was lost (the app quit mid-send) and is retried. */
+export const REMINDER_RETRY_MS = 10 * 60_000;
+const REMINDER_ATTEMPTS = 3;
+
+/**
+ * Claims one reminder for this tick. Each attempt is a first-writer-wins record, so two
+ * ticks never both send; an attempt that was never marked sent may be taken over by the
+ * next attempt once it is stale. Returns false when it was sent, is being sent, or ran out of attempts.
+ */
+export async function claimReminder(c: ExtensionContext, key: string, now = Date.now()) {
+  // A claim under the bare key comes from before claims were marked sent; its alert went out.
+  if (await c.records.get("bill_activity", c.records.keyedId(key))) return false;
+  if (await c.records.get("bill_activity", c.records.keyedId(`${key}:sent`))) return false;
+  for (let attempt = 0; attempt < REMINDER_ATTEMPTS; attempt++) {
+    const attemptKey = `${key}:attempt${attempt}`;
+    const claim = await c.records.get("bill_activity", c.records.keyedId(attemptKey));
+    if (!claim) return Boolean(await c.records.insertOnce("bill_activity", { date: c.today }, attemptKey));
+    if (now - Date.parse(claim.createdAt) < REMINDER_RETRY_MS) return false;
+  }
+  return false;
+}
+
 /** Runs on the desktop's existing extension tick even when there is no new
  * mail. Skip expired alerts on wake; the bill still shows its deadline. */
 export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
@@ -131,10 +153,11 @@ export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
   const view = await billOverview(c);
   const notify = desktop ? (await import("../updates-notifications")).desktopNotifier() : undefined;
   if (notify) {
-    const fresh: { row: BillRow; deadline: NonNullable<ReturnType<typeof billDeadline>> }[] = [];
+    const fresh: { row: BillRow; deadline: NonNullable<ReturnType<typeof billDeadline>>; key: string }[] = [];
     if (signal?.aborted) return;
     // A claim is saved before its alert goes out, so concurrent ticks alert once. Once a
     // claim is saved, nothing may stop the alert: stop claiming instead, and still notify.
+    // If the app is killed in between, the claim is never marked sent and a later tick retries.
     for (const row of view.rows) {
       if (signal?.aborted) break;
       if (row.data.status !== "active" || typeof row.data.remind_days !== "number") continue;
@@ -142,7 +165,7 @@ export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
       if (!deadline || deadline.date < c.today || addDays(deadline.date, -row.data.remind_days) > c.today) continue;
       const key = `bill-reminder:${row.id}:${deadline.kind}:${deadline.date}`;
       try {
-        if (await c.records.insertOnce("bill_activity", { date: c.today }, key)) fresh.push({ row, deadline });
+        if (await claimReminder(c, key)) fresh.push({ row, deadline, key });
       } catch (error) {
         if (!fresh.length) throw error;
         break;
@@ -160,6 +183,7 @@ export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
         `${row.data.service} · ${label} ${deadline.date}`;
       notify({ title: localizedCopy(locale, "Recurring bills", "固定账单", "定期支払い"), body,
         url: `/extensions/expenses?view=bills${fresh.length === 1 ? `&bill=${encodeURIComponent(row.id)}` : ""}` });
+      for (const claim of fresh) await c.records.insertOnce("bill_activity", { date: c.today }, `${claim.key}:sent`).catch(() => undefined);
     }
   }
   if (!online) return;

@@ -65,6 +65,10 @@ describe("record rules", () => {
     await expect(rules.checkPatch!("expenses", { amount: 5 }, { amount: -5, bill_id: "b1" }, active)).resolves.toHaveLength(1);
     await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: -5 }, active)).resolves.toHaveLength(1);
     await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: 6 }, active)).resolves.toEqual([]);
+    // An unlinked payment is stored without bill_id, so version 0.1.7 can still edit it.
+    expect(rules.prepare!("expenses", { amount: 5, bill_id: null })).toEqual({ amount: 5 });
+    expect(rules.prepare!("expenses", { amount: 5, bill_id: "b1" })).toEqual({ amount: 5, bill_id: "b1" });
+    expect(rules.prepare!("bills", { service: "x", domain: null })).toEqual({ service: "x", domain: null });
     expect(recordRules("org.albarque.nutrition")).toBeUndefined();
     expect(recordRules("constructor")).toBeUndefined();
   });
