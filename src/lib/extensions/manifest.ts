@@ -8,6 +8,7 @@
  * See the design doc "Albarque Extensions" for the full model.
  */
 import { checkFormula } from "./formula";
+import { EXPENSE_BOOK } from "./bills";
 
 export const EXTENSION_LOCALES = ["en", "zh-CN", "ja"] as const;
 export type ExtensionLocale = (typeof EXTENSION_LOCALES)[number];
@@ -536,7 +537,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
     if (!block || typeof block !== "object") { need(false, `${where} is not a block`); return 1; }
     if ("unit" in block) checkUnit(block.unit, where);
     switch (block.type) {
-      case "bills": need(m.id === "org.albarque.expenses" && collections.has("bills"), `${where} needs Expense book`); return 1;
+      case "bills": need(m.id === EXPENSE_BOOK && collections.has("bills"), `${where} needs Expense book`); return 1;
       case "row":
         need(depth === 0 && Array.isArray(block.blocks) && block.blocks.length <= 6, `${where} rows hold up to 6 blocks and cannot nest`);
         return 1 + (Array.isArray(block.blocks) ? block.blocks.reduce((n, b, i) => n + checkBlock(b, `${where}.${i}`, depth + 1), 0) : 0);

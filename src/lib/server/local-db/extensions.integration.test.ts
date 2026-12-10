@@ -252,7 +252,7 @@ describe("recurring bills", () => {
     await mail("unapproved@example.com", "Trial renewal", at(0.02).toISOString(), trial, other);
     const extract = async (_: unknown, row: { subject: string }, __: unknown, detect: boolean) => row.subject === "Paid internet"
       ? [{ merchant: "Harbor Fiber", amount: 64, category: "utilities", date: next, source: "email" }]
-      : { records: [], bills: detect ? [{ service: "Daylight Plus", biller: "Apple", amount: 12, currency: "USD", cycle: "monthly", anchor: next, cancel_by: cutoff, quote: trial }] : [] };
+      : { records: [], extras: detect ? [{ service: "Daylight Plus", biller: "Apple", amount: 12, currency: "USD", cycle: "monthly", anchor: next, cancel_by: cutoff, quote: trial }] : [] };
     const initial = await matchNewMail(context, { db: db as never, extract, now: at(2) });
     expect(initial).toMatchObject({ imported: 1 });
     const replay = await matchNewMail(context, { db: db as never, extract, now: at(2) });
@@ -262,6 +262,12 @@ describe("recurring bills", () => {
     expect(overview.rows.find(b => b.data.service === "Home internet")).toMatchObject({ lastPayment: { amount: 64, date: next } });
     const suggestions = overview.rows.filter(b => b.data.status === "review");
     expect(suggestions).toHaveLength(1);
+    // Asking Alba is read-only: it lists bills but never saves a suggestion.
+    const before = (await afterPayment.records.list("bills")).length;
+    const answer = await runExtensionTool(afterPayment, expensesExtension.tools.find(t => t.name === "list_bills")!, {}, "list-bills") as { bills: unknown[]; candidates: unknown[] };
+    expect(answer.bills).toHaveLength(overview.rows.length);
+    expect(Array.isArray(answer.candidates)).toBe(true);
+    expect(await afterPayment.records.list("bills")).toHaveLength(before);
     expect(suggestions[0].cancellation).toEqual(knownCancellationPage("Apple"));
     const id = suggestions[0].id;
     await context.records.update("bills", id, { status: "active", remind_days: 1 });

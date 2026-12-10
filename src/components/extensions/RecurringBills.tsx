@@ -37,6 +37,8 @@ function BillForm({ bill, accept, view, locale, copy: t, busy, save, back }: Pro
   const data = bill?.data ?? {};
   const label = (name: string) => text(billCollection.fields.find(f => f.name === name)?.label, locale);
   const value = (name: string, fallback = "") => String(data[name] ?? fallback);
+  // Only a bill being tracked needs a schedule; a suggestion can be corrected without one.
+  const tracking = accept || (data.status ?? "active") === "active";
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -55,8 +57,8 @@ function BillForm({ bill, accept, view, locale, copy: t, busy, save, back }: Pro
       <label>{label("biller")}<input name="biller" maxLength={100} defaultValue={value("biller")} /></label>
       <label>{label("amount")}<input type="number" name="amount" step=".001" min="0" max="10000000" defaultValue={value("amount")} /></label>
       <label>{label("currency")}<input name="currency" pattern="[A-Za-z]{3}" maxLength={3} defaultValue={value("currency", view.currency)} /></label>
-      <label>{label("cycle")}<select name="cycle" defaultValue={value("cycle", bill ? "" : "monthly")} required><option value="">—</option>{cycles.map(c => <option value={c} key={c}>{text(cycleLabels[c], locale)}</option>)}</select></label>
-      <label>{label("anchor")}<input type="date" name="anchor" required defaultValue={value("anchor")} /></label>
+      <label>{label("cycle")}<select name="cycle" defaultValue={value("cycle", bill ? "" : "monthly")} required={tracking}><option value="">—</option>{cycles.map(c => <option value={c} key={c}>{text(cycleLabels[c], locale)}</option>)}</select></label>
+      <label>{label("anchor")}<input type="date" name="anchor" required={tracking} defaultValue={value("anchor")} /></label>
       <label>{label("trial_end")}<input type="date" name="trial_end" defaultValue={value("trial_end")} /></label>
       <label>{label("cancel_by")}<input type="date" name="cancel_by" defaultValue={value("cancel_by")} /></label>
       <label>{label("domain")}<input name="domain" placeholder="example.com" maxLength={150} defaultValue={value("domain")} /></label>

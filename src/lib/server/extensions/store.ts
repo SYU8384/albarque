@@ -12,7 +12,7 @@ import { effectiveManifest, optionCollections, optionKey } from "@/lib/extension
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
-import { billingDomain, EXPENSE_BOOK } from "@/lib/extensions/bills";
+import { recordRules } from "@/lib/extensions/record-rules";
 
 export type ExtensionInstall = {
   extensionId: string;
@@ -244,11 +244,15 @@ export class ExtensionRecords {
     return this.insertInternal(collectionId, input, { key, source, ignoreDuplicate: true });
   }
 
-  private checkBill(collection: string, data: RecordData) {
-    if (this.manifest.id !== EXPENSE_BOOK || collection !== "bills") return;
-    if (data.status === "active" && (!data.anchor || !data.cycle)) throw new ExtensionError("invalid", ["A tracked bill needs a first payment date and billing cycle."]);
-    if (data.currency && !/^[A-Z]{3}$/.test(String(data.currency))) throw new ExtensionError("invalid", ["Use a three-letter currency code."]);
-    if (data.domain && !billingDomain(data.domain)) throw new ExtensionError("invalid", ["Enter a billing domain, such as example.com."]);
+  /** Extra rules an Official extension adds to its records (see record-rules.ts). */
+  private checkRules(collection: string, data: RecordData) {
+    const problems = recordRules(this.manifest.id)?.check?.(collection, data) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
+  }
+
+  private async checkPatchRules(collection: string, current: RecordData, patch: RecordData) {
+    const problems = await recordRules(this.manifest.id)?.checkPatch?.(collection, current, patch, (c, id) => this.get(c, id)) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
   }
 
   /**
@@ -284,6 +288,7 @@ export class ExtensionRecords {
       if (!address) throw new ExtensionError("invalid", [`${senders.field} must be an email address, or @domain for a whole domain`]);
       checked.value[senders.field] = address;
     }
+    await this.checkPatchRules(collectionId, checked.value, checked.value);
     if (collection.single) {
       const current = await this.single(collectionId);
       if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
@@ -305,7 +310,7 @@ export class ExtensionRecords {
   }
 
   private async writeOnce(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>) {
-    this.checkBill(collection.id, value);
+    this.checkRules(collection.id, value);
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id,
       data: value, record_date: this.dateOf(collection, value), source: source ?? null,
@@ -332,7 +337,7 @@ export class ExtensionRecords {
   }
 
   private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
-    this.checkBill(collection.id, value);
+    this.checkRules(collection.id, value);
     const now = new Date().toISOString();
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id, data: value,
@@ -354,12 +359,7 @@ export class ExtensionRecords {
     if (!current) throw new ExtensionError("not_found");
     const checkedPatch = checkRecord(collection, patch, { partial: true });
     if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
-    if (this.manifest.id === EXPENSE_BOOK && collectionId === "expenses" && typeof checkedPatch.value.bill_id === "string") {
-      const bill = await this.get("bills", checkedPatch.value.bill_id);
-      if (!(Number(current.data.amount) > 0) || bill?.data.status !== "active" || (current.data.bill_id && current.data.bill_id !== bill.id)) {
-        throw new ExtensionError("invalid", ["Link a positive payment to one active bill."]);
-      }
-    }
+    await this.checkPatchRules(collectionId, current.data, checkedPatch.value);
     const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
     if (!merged.ok) throw new ExtensionError("invalid", merged.problems);
     const saved = await this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);

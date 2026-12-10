@@ -1,4 +1,5 @@
-import { EXPENSE_BOOK, knownCancellationPage, nextBillDate, type BillOverview, type BillRow } from "@/lib/extensions/bills";
+import { billCollection, billDeadline, EXPENSE_BOOK, knownCancellationPage, missedDate, nextBillDate, type BillOverview, type BillRow } from "@/lib/extensions/bills";
+import type { ExtensionTool } from "@/lib/extensions/manifest";
 import { addDays, matchText, type RecordData } from "@/lib/extensions/records";
 import type { ExtensionContext } from "./runtime";
 import { ExtensionError, type StoredRecord } from "./store";
@@ -16,18 +17,25 @@ export async function setBillPreference(c: ExtensionContext, key: Preference, en
   await c.records.insert("bill_preferences", data, { key: preferenceKey(c, key) });
 }
 
+/** Any bill for this service, whatever its status, so a dismissed one isn't suggested again. */
+function knownBill(bills: StoredRecord[], service: unknown, biller: unknown) {
+  const name = matchText(service);
+  return bills.some(r => matchText(r.data.service) === name && (!biller || !r.data.biller || matchText(r.data.biller) === matchText(biller)));
+}
+
 const billIdentity = (service: unknown, biller: unknown) => `bill:${matchText(service)}:${matchText(biller)}`;
 export async function suggestBill(c: ExtensionContext, data: RecordData, evidence: Record<string, unknown>, existing?: StoredRecord[]) {
   const service = matchText(data.service);
   if (!service) return;
-  const rows = existing ?? await c.records.list("bills");
-  if (rows.some(r => matchText(r.data.service) === service && (!data.biller || !r.data.biller || matchText(r.data.biller) === matchText(data.biller)))) return;
+  if (knownBill(existing ?? await c.records.list("bills"), data.service, data.biller)) return;
   return c.records.insertOnce("bills", { ...data, status: "review" }, billIdentity(data.service, data.biller), evidence);
 }
 
+type Candidate = { data: RecordData; evidence: Record<string, unknown> };
+
 // Three consecutive months, once a month at roughly the same day and price.
-// Three visits to a shop within one month do not qualify.
-export async function suggestRepeating(c: ExtensionContext, expenses: StoredRecord[], bills: StoredRecord[], currency: string) {
+// Three visits to a shop within one month do not qualify. `expenses` is newest first.
+export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecord[], currency: string): Candidate[] {
   const groups = new Map<string, StoredRecord[]>();
   for (const r of expenses) {
     const merchant = matchText(r.data.merchant);
@@ -36,7 +44,7 @@ export async function suggestRepeating(c: ExtensionContext, expenses: StoredReco
     group.push(r);
     groups.set(merchant, group);
   }
-  let created = 0;
+  const found: Candidate[] = [];
   for (const group of groups.values()) {
     if (group.length < 3) continue;
     const last = group.slice(0, 3);
@@ -46,9 +54,19 @@ export async function suggestRepeating(c: ExtensionContext, expenses: StoredReco
     const [amount, ...rest] = last.map(r => Number(r.data.amount));
     if (rest.some(value => Math.abs(value - amount) > amount * .15)) continue;
     const merchant = last[0].data.merchant;
+    if (knownBill(bills, merchant, null)) continue;
     // A statement merchant doesn't establish who manages a subscription.
-    if (await suggestBill(c, { service: merchant, amount, currency: currency || null, anchor: nextBillDate(a, "monthly", addDays(a, 1)), cycle: "monthly", estimated: true },
-      { kind: "pattern", quote: last.map(r => `${r.data.date}: ${r.data.amount}`).join(" · ") }, bills)) created++;
+    found.push({ data: { service: merchant, amount, currency: currency || null, anchor: nextBillDate(a, "monthly", addDays(a, 1)), cycle: "monthly", estimated: true },
+      evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${r.data.amount}`).join(" · ") } });
+  }
+  return found;
+}
+
+/** Saves repeating charges as suggestions. Only on an explicit request ("Find repeating charges"). */
+export async function suggestRepeating(c: ExtensionContext, expenses: StoredRecord[], bills: StoredRecord[], currency: string) {
+  let created = 0;
+  for (const { data, evidence } of repeatingCandidates(expenses, bills, currency)) {
+    if (await suggestBill(c, data, evidence, bills)) created++;
   }
   return created;
 }
@@ -66,17 +84,6 @@ function matchesMerchant(bill: RecordData, merchant: unknown) {
   const provider = matchText(bill.biller);
   // App-store and processor charges don't identify which service was paid for.
   return provider === name && !["apple", "appstore", "appleappstore", "applecombill", "googleplay", "paypal", "stripe", "paddle"].includes(provider);
-}
-
-function deadlineFor(bill: BillRow, today: string) {
-  const first = String(bill.data.anchor ?? "");
-  if (typeof bill.data.cancel_by === "string" && (bill.data.cancel_by >= today || today <= first)) {
-    return { date: bill.data.cancel_by, kind: "cancel" };
-  }
-  if (typeof bill.data.trial_end === "string" && (bill.data.trial_end >= today || today <= first)) {
-    return { date: bill.data.trial_end, kind: "trial" };
-  }
-  return bill.due ? { date: bill.due, kind: "payment" } : null;
 }
 
 export async function billOverview(c: ExtensionContext, findPatterns = false): Promise<BillOverview> {
@@ -106,13 +113,10 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
     const lastPayment = links.get(b.id);
     const after = lastPayment ? addDays(lastPayment.period, 1) : "";
     const due = nextBillDate(b.data.anchor, b.data.cycle, after > c.today ? after : c.today);
-    const cutoff = String(b.data.cancel_by ?? b.data.trial_end ?? "");
-    const recent = nextBillDate(b.data.anchor, b.data.cycle, addDays(c.today, -7));
-    const missedPayment = b.data.remind_days != null && recent && recent < c.today && (!lastPayment || lastPayment.period < recent) ? recent : undefined;
     return { id: b.id, data: b.data, due, lastPayment, cancellation: cancellationFor(b, cache, c),
       evidence: typeof b.source?.quote === "string" ? b.source.quote : undefined,
       messageId: typeof b.source?.messageId === "string" ? b.source.messageId : undefined,
-      missed: b.data.status === "active" ? missedPayment ?? (cutoff && cutoff < c.today ? cutoff : undefined) : undefined };
+      missed: missedDate(b.data, lastPayment, c.today) };
   }).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
   return { today: c.today, currency, rows, charges: charges.slice(0, 150), preferences: { mail: Boolean(mail), online: !!online, desktop: !!desktop } };
 }
@@ -122,14 +126,15 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
 export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
   const [mail, desktop, online] = await Promise.all([billPreference(c, "mail"), billPreference(c, "desktop"), billPreference(c, "online")]);
   if (!mail && !desktop && !online) return;
-  const view = await billOverview(c, Boolean(mail));
+  // Suggestions from stored charges are made only when the user asks (Find repeating charges).
+  const view = await billOverview(c);
   const notify = desktop ? (await import("../updates-notifications")).desktopNotifier() : undefined;
   if (notify) {
-    const fresh: { row: BillRow; deadline: NonNullable<ReturnType<typeof deadlineFor>> }[] = [];
+    const fresh: { row: BillRow; deadline: NonNullable<ReturnType<typeof billDeadline>> }[] = [];
     for (const row of view.rows) {
       if (signal?.aborted) return;
       if (row.data.status !== "active" || typeof row.data.remind_days !== "number") continue;
-      const deadline = deadlineFor(row, c.today);
+      const deadline = billDeadline(row.data, row.due, c.today);
       if (!deadline || deadline.date < c.today || addDays(deadline.date, -row.data.remind_days) > c.today) continue;
       const key = `bill-reminder:${row.id}:${deadline.kind}:${deadline.date}`;
       if (await c.records.insertOnce("bill_activity", { date: c.today }, key)) fresh.push({ row, deadline });
@@ -163,4 +168,33 @@ export async function maintainBills(c: ExtensionContext, signal?: AbortSignal) {
     await c.records.insert("bill_activity", { date: c.today, url: url ?? null }, { key });
     break; // Bound public lookups per tick.
   }
+}
+
+/** Alba's list_bills tool. Read-only: repeating charges come back as candidates and are never saved here. */
+export async function billsQuery(c: ExtensionContext) {
+  const overview = await billOverview(c);
+  const [bills, expenses] = await Promise.all([c.records.list("bills"), c.records.list("expenses", { from: addDays(c.today, -370), to: c.today })]);
+  const candidates = repeatingCandidates(expenses, bills, overview.currency).map(({ data, evidence }) => ({ ...data, evidence: evidence.quote }));
+  return { today: overview.today, currency: overview.currency, bills: overview.rows, candidates, href: "/extensions/expenses?view=bills" };
+}
+
+/** Fields the mail model fills for a bill; each item also carries a verbatim quote. */
+export const billMailFields = billCollection.fields.filter(f => ["service", "biller", "amount", "currency", "anchor", "cycle", "trial_end", "cancel_by"].includes(f.name));
+export const billMailInstruction = "Also return a separate bills array for explicit recurring service charges, trial or renewal notices. A future payment or trial alone NEVER goes into records. A paid receipt with a renewal may yield both. service is the subscription; biller is who manages billing (Apple, Google Play, or the direct provider), null if unclear. anchor is the next stated payment date. Only use stated values; missing cadence, currency, deadline or amount is null. quote is a short verbatim passage proving recurrence. Marketing offers, newsletters and cancellation confirmations are not new bills. Return empty arrays when appropriate.";
+
+export async function billMailSince(c: ExtensionContext) {
+  const since = await billPreference(c, "mail");
+  return typeof since === "string" ? since : null;
+}
+
+export async function saveMailBill(c: ExtensionContext, item: RecordData, evidence: Record<string, unknown>) {
+  try {
+    await suggestBill(c, Object.fromEntries(billMailFields.map(f => [f.name, item[f.name] ?? null])), evidence);
+  } catch (cause) {
+    if (!(cause instanceof ExtensionError && cause.code === "invalid")) throw cause;
+  }
+}
+
+export function isBillsQuery(tool: ExtensionTool) {
+  return tool.kind === "query" && tool.collection === "bills";
 }

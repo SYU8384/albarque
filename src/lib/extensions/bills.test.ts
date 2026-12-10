@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { billDeadline, billProblems, missedDate, nextBillDate, paymentLinkProblem } from "./bills";
+import { recordRules } from "./record-rules";
+
+describe("nextBillDate", () => {
+  it("keeps the anchor day across short months and steps weekly from the anchor", () => {
+    expect(nextBillDate("2027-01-15", "monthly", "2027-02-20")).toBe("2027-03-15");
+    expect(nextBillDate("2027-01-31", "quarterly", "2027-02-01")).toBe("2027-04-30");
+    expect(nextBillDate("2027-01-04", "weekly", "2027-01-12")).toBe("2027-01-18");
+    expect(nextBillDate("2027-03-01", "monthly", "2027-01-01")).toBe("2027-03-01");
+    expect(nextBillDate("2027-03-01", "fortnightly", "2027-01-01")).toBeNull();
+  });
+});
+
+describe("missedDate", () => {
+  const trial = { status: "active", anchor: "2026-11-01", cycle: "monthly", trial_end: "2026-11-01" };
+
+  it("flags a trial end only in the week after it and before a payment follows", () => {
+    expect(missedDate(trial, undefined, "2026-11-03")).toBe("2026-11-01");
+    expect(missedDate(trial, { date: "2026-11-01", period: "2026-11-01" }, "2026-11-03")).toBeUndefined();
+    // Kept the subscription and kept paying: no flag a month later.
+    expect(missedDate(trial, undefined, "2026-12-10")).toBeUndefined();
+  });
+
+  it("flags a scheduled payment with no linked charge only when reminders are on", () => {
+    const bill = { status: "active", anchor: "2026-10-05", cycle: "monthly" };
+    expect(missedDate(bill, undefined, "2026-12-08")).toBeUndefined();
+    expect(missedDate({ ...bill, remind_days: 2 }, undefined, "2026-12-08")).toBe("2026-12-05");
+    expect(missedDate({ ...bill, remind_days: 2 }, { date: "2026-12-05", period: "2026-12-05" }, "2026-12-08")).toBeUndefined();
+    expect(missedDate({ ...bill, remind_days: 2, status: "ended" }, undefined, "2026-12-08")).toBeUndefined();
+  });
+});
+
+describe("billDeadline", () => {
+  it("prefers an upcoming cancel-by date, then the trial end, then the payment", () => {
+    const data = { anchor: "2026-12-20", cancel_by: "2026-12-18", trial_end: "2026-12-19" };
+    expect(billDeadline(data, "2026-12-20", "2026-12-10")).toEqual({ date: "2026-12-18", kind: "cancel" });
+    expect(billDeadline({ ...data, cancel_by: null }, "2026-12-20", "2026-12-10")).toEqual({ date: "2026-12-19", kind: "trial" });
+    expect(billDeadline({ anchor: "2026-01-20", cancel_by: "2026-01-18" }, "2027-01-20", "2026-12-10")).toEqual({ date: "2027-01-20", kind: "payment" });
+  });
+});
+
+describe("record rules", () => {
+  it("checks bills and payment links for Expense book only", async () => {
+    expect(billProblems("bills", { status: "active" })).toHaveLength(1);
+    expect(billProblems("bills", { status: "review", currency: "usd" })).toHaveLength(1);
+    expect(billProblems("bills", { status: "review", domain: "localhost" })).toHaveLength(1);
+    expect(billProblems("expenses", { status: "active" })).toEqual([]);
+    expect(paymentLinkProblem({ amount: 5 }, "b1", { id: "b1", data: { status: "active" } })).toBeUndefined();
+    expect(paymentLinkProblem({ amount: -5 }, "b1", { id: "b1", data: { status: "active" } })).toBeDefined();
+    expect(paymentLinkProblem({ amount: 5, bill_id: "b2" }, "b1", { id: "b1", data: { status: "active" } })).toBeDefined();
+
+    const rules = recordRules("org.albarque.expenses")!;
+    const get = async (_: string, id: string) => (id === "b1" ? { id, data: { status: "review" } } : undefined);
+    await expect(rules.checkPatch!("expenses", { amount: 5 }, { bill_id: "b1" }, get)).resolves.toHaveLength(1);
+    await expect(rules.checkPatch!("expenses", { amount: 5 }, { note: "x" }, get)).resolves.toEqual([]);
+    expect(recordRules("org.albarque.nutrition")).toBeUndefined();
+    expect(recordRules("constructor")).toBeUndefined();
+  });
+});

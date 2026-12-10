@@ -15,8 +15,9 @@ import { isPendingAlba, mentionsOf, PROPOSAL_LOOKBACK, proposalDay } from "./com
 import { pinsOf, placeKey, waitingPlaces, type PlacePin } from "./places";
 import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
 import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from "./trends";
-import { EXPENSE_BOOK, type BillOverview } from "@/lib/extensions/bills";
+import type { BillOverview } from "@/lib/extensions/bills";
 import { billOverview } from "./bills";
+import { extensionHooks } from "./hooks";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -237,10 +238,8 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
       return { deleted: args.id };
     }
     case "query": {
-      if (context.manifest.id === EXPENSE_BOOK && tool.collection === "bills") {
-        const { rows, today, currency } = await billOverview(context, true);
-        return { today, currency, bills: rows, href: "/extensions/expenses?view=bills" };
-      }
+      const answer = extensionHooks(context.manifest.id)?.query?.(context, tool);
+      if (answer) return await answer;
       const collection = context.records.collection(tool.collection);
       if (collection.single) {
         const record = await context.records.single(tool.collection);
