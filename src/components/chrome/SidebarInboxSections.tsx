@@ -67,7 +67,10 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     // A double-click's first click already saved the category; the picks before it are the ones to keep.
     // A menu pick starts from the Inbox's saved picks; a double-click from those before its first click.
     const saved = (doubleClick ? recentPicksBeforeClick() : null) ?? readInboxChipSelections(userId, "");
-    setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] } });
+    // The sidebar opens the Inbox on all accounts, so only picks from that scope carry over.
+    const current = getInboxOnlyView();
+    const kept = current?.accountKey === "" ? current.before : null;
+    setInboxOnlyView({ category, before: kept ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] }, accountKey: "" });
     open([], [category]);
   }
 
@@ -75,7 +78,7 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     const view = getInboxOnlyView();
     if (!view) return;
     setInboxOnlyView(null);
-    open(view.before.statuses, view.before.categories);
+    if (view.accountKey === "") open(view.before.statuses, view.before.categories);
   }
 
   function openFolder(folderId: string | null) {
@@ -102,7 +105,7 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     onIntent={() => undefined}
     onManage={() => manage()}
     onCreate={() => manage("new")}
-    onlyCategory={onlyView?.category ?? null}
+    onlyCategory={onlyView?.accountKey === "" ? onlyView.category : null}
     onOnly={showOnly}
     onBack={back}
   />

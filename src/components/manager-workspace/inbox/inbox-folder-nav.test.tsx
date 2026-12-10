@@ -149,7 +149,7 @@ describe("InboxFolderNav", () => {
 
   it("keeps the rows of the picks from before only this, so nothing moves", () => {
     const labels = [label(1, { isPinned: true }), label(2), label(3)];
-    setInboxOnlyView({ category: "cat-1", before: { statuses: [], categories: ["cat-3"] } });
+    setInboxOnlyView({ category: "cat-1", before: { statuses: [], categories: ["cat-3"] }, accountKey: "" });
     renderNav(labels, { categories: ["cat-1"], onlyCategory: "cat-1" });
     expect(screen.getByRole("button", { name: "Category 3" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();

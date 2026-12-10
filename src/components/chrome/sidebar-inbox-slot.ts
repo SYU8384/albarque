@@ -251,7 +251,12 @@ export function setCategoryHidden(slug: string, hidden: boolean) {
  * "Only this": one category shown by itself, with the picks it replaced, so Back can restore them.
  * Kept for this session only.
  */
-export type InboxOnlyView = { category: string; before: { statuses: string[]; categories: string[] } };
+export type InboxOnlyView = {
+  category: string;
+  before: { statuses: string[]; categories: string[] };
+  /** The Inbox account scope the picks belong to ("" for all accounts); Back applies only there. */
+  accountKey: string;
+};
 let onlyView: InboxOnlyView | null = null;
 const onlyViewListeners = new Set<() => void>();
 

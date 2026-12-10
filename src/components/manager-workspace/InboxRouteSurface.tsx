@@ -269,24 +269,27 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     saveInboxChipSelections(manager.userId, accountKey, statuses, categories);
   }
   // "Only this": one category by itself; Back restores the picks from before it.
-  const onlyView = useInboxOnlyView();
+  // The picks Back restores belong to the account scope they were made in; another scope drops them.
+  const storedOnlyView = useInboxOnlyView();
+  const onlyView = storedOnlyView?.accountKey === mailAccountFilterKey ? storedOnlyView : null;
+  useEffect(() => {
+    if (storedOnlyView && storedOnlyView.accountKey !== mailAccountFilterKey) setInboxOnlyView(null);
+  }, [storedOnlyView, mailAccountFilterKey]);
   const showOnlyCategory = (category: string, before: { statuses: string[]; categories: string[] }) => {
     // Switching from one "only this" to another keeps the picks from before the first.
-    setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? before });
+    const current = getInboxOnlyView();
+    const kept = current?.accountKey === mailAccountFilterKey ? current.before : null;
+    setInboxOnlyView({ category, before: kept ?? before, accountKey: mailAccountFilterKey });
     updateChipSelections([], [category]);
   };
+  const onlyViewAccountKey = useRef(mailAccountFilterKey);
+  onlyViewAccountKey.current = mailAccountFilterKey;
   const backFromOnlyCategory = useCallback(() => {
     const view = getInboxOnlyView();
     if (!view) return;
     setInboxOnlyView(null);
-    updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
+    if (view.accountKey === onlyViewAccountKey.current) updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
   }, []);
-  // The picks Back restores belong to the account scope they were made in.
-  const onlyViewAccountKey = useRef(mailAccountFilterKey);
-  useEffect(() => {
-    if (onlyViewAccountKey.current !== mailAccountFilterKey) setInboxOnlyView(null);
-    onlyViewAccountKey.current = mailAccountFilterKey;
-  }, [mailAccountFilterKey]);
   const mailboxSwitchRevision = useRef(0);
   const showReceivingAccount = mailAccounts.accounts.length > 1 && mailAccountFilter.length !== 1;
   // "Search all of <address>": runs only on click, under the local search results.
