@@ -5,57 +5,33 @@
       "version": "0.1.8",
       "date": null,
       "title": {
-        "en": "Diary",
-        "zh-CN": "日记",
-        "ja": "日記"
+        "en": "Recurring bills",
+        "zh-CN": "定期账单",
+        "ja": "定期的な支払い"
       },
       "highlights": [
         {
           "kind": "feature",
           "text": {
-            "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
-            "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
-            "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
+            "en": "Expense book: Recurring bills keeps your subscriptions and regular payments with their next date and can remind you before one is due. It suggests trials and renewals from the senders you chose and links to the official cancellation page for known services. Expected payments stay out of your spending totals.",
+            "zh-CN": "记账本：新增“定期账单”，记录订阅和固定付款及其下次日期，并可在到期前提醒你。它会根据你选择的发件人提示试用和续订，并为常见服务附上官方取消页面。预计付款不计入支出合计。",
+            "ja": "家計簿：「定期的な支払い」でサブスクや毎月の支払いと次回の日付を管理し、期日前に通知できます。選んだ送信者のメールから無料体験や更新を提案し、主なサービスは公式の解約ページを案内します。予定の支払いは支出の合計に含まれません。"
           }
         },
         {
           "kind": "feature",
           "text": {
-            "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
-            "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
-            "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
+            "en": "Right-click a category to hide it from the Inbox; it moves to a Hidden group in the sidebar. Double-click a category to see only its mail, and Back returns to what you had picked.",
+            "zh-CN": "右键点击分类可将其从收件箱隐藏，它会移到侧边栏的“已隐藏”分组。双击分类可只看该分类的邮件，点“返回”回到之前的选择。",
+            "ja": "カテゴリを右クリックすると受信トレイから非表示にでき、サイドバーの「非表示」グループに移ります。カテゴリをダブルクリックするとそのメールだけを表示し、「戻る」で前の選択に戻ります。"
           }
         },
         {
           "kind": "feature",
           "text": {
-            "en": "Add photos to an entry from Google Photos, by pasting or by dragging them in, and lock the diary with a PIN.",
-            "zh-CN": "可以从 Google 相册、粘贴或拖入的方式给日记添加照片，并用 PIN 给日记上锁。",
-            "ja": "Google フォトから、または貼り付けやドラッグで写真を追加でき、日記を PIN でロックできます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: a Trends view with mood and energy by week and weekday, written on your computer, and optional weekly and yearly recaps from Alba with a few of your photos.",
-            "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
-            "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
-            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
-            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. A Map tab pins the places in your entries on OpenStreetMap.",
-            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
-            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
+            "en": "Alba can look up your Relationships, organizations included, when you mention someone in chat, even indirectly, such as \"my supervisor\".",
+            "zh-CN": "在聊天中提到某人时（哪怕是间接的，比如“我的导师”），Alba 会查阅你的人际关系，包括机构。",
+            "ja": "チャットで誰かに触れると（「指導教員」のような間接的な言い方でも）、Alba が組織を含む人間関係を参照します。"
           }
         },
         {
@@ -75,11 +51,35 @@
           }
         },
         {
+          "kind": "change",
+          "text": {
+            "en": "When the same person or organization is suggested both for Memory and for Relationships, answering one settles the other.",
+            "zh-CN": "同一个人或机构同时被建议加入记忆和人际关系时，处理其中一个，另一个也会一并处理。",
+            "ja": "同じ人や組織がメモリと人間関係の両方に提案されたとき、片方に答えればもう片方も片付きます。"
+          }
+        },
+        {
           "kind": "fix",
           "text": {
-            "en": "The email editor's buttons, labels and signature fields now follow your language, and the Inbox picker no longer wraps onto three lines on a phone in Chinese or Japanese.",
-            "zh-CN": "写邮件窗口的按钮、标签和签名栏现在会跟随你的语言；在手机上使用中文或日文时，收件箱的邮箱选择器也不会再挤成三行。",
-            "ja": "メール作成画面のボタン、ラベル、署名欄が表示言語に合わせて表示されるようになりました。また、スマートフォンで中国語や日本語を使うと受信トレイの切り替えボタンが3行に折り返される問題を修正しました。"
+            "en": "The Inbox and the email editor now show Chinese and Japanese throughout, and the Inbox mailbox picker no longer wraps onto three lines on a phone.",
+            "zh-CN": "收件箱和写邮件窗口现已全部显示中文或日文；在手机上，收件箱的邮箱选择器也不会再挤成三行。",
+            "ja": "受信トレイとメール作成画面がすべて中国語・日本語で表示されるようになり、スマートフォンで受信トレイの切り替えボタンが3行に折り返される問題も直りました。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Memory suggestions from your notes run in the desktop app again, pictures no longer log cache errors, and leftover features from the hosted version that never worked on the desktop were removed.",
+            "zh-CN": "根据笔记生成的记忆建议在桌面版中重新运行；显示图片时不再记录缓存错误；并移除了托管版遗留、在桌面版从未生效的功能。",
+            "ja": "ノートからのメモリ提案がデスクトップ版で再び動くようになり、画像表示時のキャッシュエラーも出なくなりました。ホスト版の名残でデスクトップでは動かなかった機能は削除しました。"
+          }
+        },
+        {
+          "kind": "security",
+          "text": {
+            "en": "Encrypted secrets and content are only accepted with a full-length authentication tag.",
+            "zh-CN": "加密的密钥和内容只接受完整长度的认证标签。",
+            "ja": "暗号化された秘密情報とコンテンツは、完全な長さの認証タグがある場合のみ受け付けます。"
           }
         }
       ]
