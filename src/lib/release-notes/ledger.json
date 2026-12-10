@@ -2,6 +2,81 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.1.8",
+      "date": null,
+      "title": {
+        "en": "Diary",
+        "zh-CN": "日记",
+        "ja": "日記"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
+            "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
+            "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
+            "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
+            "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Add photos to an entry from Google Photos, by pasting or by dragging them in, and lock the diary with a PIN.",
+            "zh-CN": "可以从 Google 相册、粘贴或拖入的方式给日记添加照片，并用 PIN 给日记上锁。",
+            "ja": "Google フォトから、または貼り付けやドラッグで写真を追加でき、日記を PIN でロックできます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: a Trends view with mood and energy by week and weekday, written on your computer, and optional weekly and yearly recaps from Alba with a few of your photos.",
+            "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
+            "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
+            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
+            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. A Map tab pins the places in your entries on OpenStreetMap.",
+            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
+            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "When an update has downloaded, a notice at the top of Albarque says so, with a Restart now button. Otherwise it still installs the next time you quit.",
+            "zh-CN": "更新下载完成后，Albarque 顶部会显示提示，并提供“立即重启”按钮。如果不重启，更新仍会在下次退出时安装。",
+            "ja": "アップデートのダウンロードが終わると、Albarque の上部にお知らせと「今すぐ再起動」ボタンが表示されます。再起動しなくても、次に終了したときにインストールされます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "A small window shows while Albarque starts and while it installs an update, so it no longer looks like nothing is happening.",
+            "zh-CN": "Albarque 启动时和安装更新时会显示一个小窗口，不会再看起来毫无反应。",
+            "ja": "Albarque の起動中とアップデートのインストール中に小さなウィンドウが表示され、何も起きていないように見えなくなりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "0.1.7",
       "date": "2026-12-10",
       "title": {

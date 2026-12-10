@@ -3998,6 +3998,7 @@
       "packageManager": "请用系统的软件包管理器更新 Albarque。",
       "checkError": "无法检查更新。",
       "installError": "无法安装更新。",
+      "notice": {"title":"Albarque {version} 已可安装。","body":"现在重启即可安装，或在下次退出 Albarque 时自动安装。","failed":"无法重启。请重试，或退出 Albarque 来安装。","restart":"立即重启","restarting":"正在重启…","later":"稍后"},
       "testBuild": "这是测试版本，不会自动更新。请下载更新的版本，或回到已安装的 Albarque。",
       "channelChoice": {
         "title": "更新渠道",
