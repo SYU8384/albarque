@@ -65,12 +65,12 @@ export const DraftRecipientEditor = forwardRef<DraftRecipientEditorHandle, {
       <button type="button" className={mode === "reply_all" ? "active" : ""} disabled={disabled || (!source && !draft.replyRecipients)} onClick={() => reset("reply_all")}>{lc("Reply all", "回复全部", "全員に返信")}</button>
       <button type="button" className={mode === "sender_only" ? "active" : ""} disabled={disabled} onClick={() => reset("sender_only")}>{lc("Sender only", "仅发件人", "差出人のみ")}</button>
     </div> : null}
-    <RecipientInput key={`to-${resetEpoch}`} label={lc("To", "收件人", "宛先")} recipients={to} onChange={next => change(setTo, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={toFlush} placeholder={lc("Email address", "邮箱地址", "メールアドレス")} />
+    <RecipientInput locale={locale} key={`to-${resetEpoch}`} label={lc("To", "收件人", "宛先")} recipients={to} onChange={next => change(setTo, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={toFlush} placeholder={lc("Email address", "邮箱地址", "メールアドレス")} />
     <div className="email-draft-recipient-toggles">
       {!ccVisible ? <button type="button" onClick={() => setCcVisible(true)}>Cc</button> : null}
       {!bccVisible ? <button type="button" onClick={() => setBccVisible(true)}>Bcc</button> : null}
     </div>
-    {ccVisible ? <RecipientInput key={`cc-${resetEpoch}`} label="Cc" recipients={cc} onChange={next => change(setCc, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={ccFlush} /> : null}
-    {bccVisible ? <RecipientInput key={`bcc-${resetEpoch}`} label="Bcc" recipients={bcc} onChange={next => change(setBcc, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={bccFlush} /> : null}
+    {ccVisible ? <RecipientInput locale={locale} key={`cc-${resetEpoch}`} label="Cc" recipients={cc} onChange={next => change(setCc, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={ccFlush} /> : null}
+    {bccVisible ? <RecipientInput locale={locale} key={`bcc-${resetEpoch}`} label="Bcc" recipients={bcc} onChange={next => change(setBcc, next)} suggestions={suggestions} onSearch={onSearch} disabled={disabled} flushRef={bccFlush} /> : null}
   </fieldset>;
 });

@@ -2134,7 +2134,7 @@ export function EmailMessageCard({
             </div>
             {replyAccountId && senderOptions?.warning ? <p role="status">{senderWarning} <button type="button" onClick={() => retryReplySenders(value => value + 1)}>{lc("Retry", "重试", "再試行")}</button></p> : null}
             <div className="om-forward-recipient-row">
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label={lc("Forward to", "转发给", "転送先")}
                 visibleLabel={toLabel}
                 disabled={Boolean(forwardSaving)}
@@ -2169,7 +2169,7 @@ export function EmailMessageCard({
               </div>
             </div>
             {forwardCcVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Cc"
                 disabled={Boolean(forwardSaving)}
                 flushRef={forwardCcFlushRef}
@@ -2180,7 +2180,7 @@ export function EmailMessageCard({
               />
             ) : null}
             {forwardBccVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Bcc"
                 disabled={Boolean(forwardSaving)}
                 flushRef={forwardBccFlushRef}
@@ -2325,7 +2325,7 @@ export function EmailMessageCard({
               </div>
             ) : null}
             <div className="om-reply-recipient-row">
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label={toLabel}
                 disabled={manualSaving}
                 flushRef={manualToFlushRef}
@@ -2358,7 +2358,7 @@ export function EmailMessageCard({
               </div>
             </div>
             {manualCcVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Cc"
                 disabled={manualSaving}
                 flushRef={manualCcFlushRef}
@@ -2373,7 +2373,7 @@ export function EmailMessageCard({
               />
             ) : null}
             {manualBccVisible ? (
-              <RecipientInput
+              <RecipientInput locale={interfaceLocale}
                 label="Bcc"
                 disabled={manualSaving}
                 flushRef={manualBccFlushRef}

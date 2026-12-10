@@ -85,6 +85,12 @@ export function V2InboxFilters({
   const lc = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
   const priorityLabel = (priority: EmailTriagePriority) => priority === "high" ? lc("High", "高", "高") : priority === "medium" ? lc("Medium", "中", "中") : priority === "low" ? lc("Low", "低", "低") : formatTriageLabel(priority);
   const flaggedLabel = lc("Flagged", "已加旗标", "フラグ付き");
+  const signalLabel = (flag: EmailTriageFlag) => flag === "risk" ? lc("Risk", "风险", "リスク")
+    : flag === "deadline" ? lc("Deadline", "截止日期", "期限")
+    : flag === "security" ? lc("Security", "安全", "セキュリティ")
+    : flag === "vip" ? "VIP"
+    : flag === "marketing" ? lc("Marketing", "营销", "マーケティング")
+    : formatTriageLabel(flag);
   const unreadLabel = lc("Unread", "未读", "未読");
   const onRefineCloseRef = useRef(onRefineClose);
   onRefineCloseRef.current = onRefineClose;
@@ -210,8 +216,8 @@ export function V2InboxFilters({
           </span>
         </span>
         {flagFilter !== "all" ? (
-          <button type="button" className="om-filter-chip active" aria-label={lc(`Clear signal filter: ${formatTriageLabel(flagFilter)}`, `清除信号筛选：${formatTriageLabel(flagFilter)}`, `シグナルフィルターを解除: ${formatTriageLabel(flagFilter)}`)} onClick={() => onFlag("all")}>
-            {formatTriageLabel(flagFilter)} <X size={13} />
+          <button type="button" className="om-filter-chip active" aria-label={lc(`Clear signal filter: ${signalLabel(flagFilter)}`, `清除信号筛选：${signalLabel(flagFilter)}`, `シグナルフィルターを解除: ${signalLabel(flagFilter)}`)} onClick={() => onFlag("all")}>
+            {signalLabel(flagFilter)} <X size={13} />
           </button>
         ) : null}
       </div>

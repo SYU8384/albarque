@@ -1805,8 +1805,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const gmailLastSuccessfulSyncLabel =
     gmailSyncHealth?.lastSuccessfulSyncAt &&
     Number.isFinite(Date.parse(gmailSyncHealth.lastSuccessfulSyncAt))
-      ? new Date(gmailSyncHealth.lastSuccessfulSyncAt).toLocaleString()
-      : "before Albarque could confirm a successful sync";
+      ? new Date(gmailSyncHealth.lastSuccessfulSyncAt).toLocaleString(mailLocale)
+      : lc("before Albarque could confirm a successful sync", "尚无（Albarque 还没有确认过成功同步）", "なし（Albarque はまだ同期の成功を確認していません）");
 
   let emptyTitle = tInbox("noForwarding.title");
   let emptyDescription = tInbox("noForwarding.description");

@@ -2,6 +2,7 @@
 import React, { useId, useRef, useState } from "react";
 import type { EmailRecipientSuggestion } from "@/lib/types";
 import { validateRecipientAddresses } from "@/lib/email-draft-recipients";
+import { localizedCopy } from "@/lib/preferences";
 
 export type ComposeRecipient = { email: string; displayName?: string };
 
@@ -48,6 +49,7 @@ export function RecipientInput({
   placeholder,
   disabled = false,
   flushRef,
+  locale,
 }: {
   label: string;
   visibleLabel?: string;
@@ -59,6 +61,8 @@ export function RecipientInput({
   placeholder?: string;
   disabled?: boolean;
   flushRef?: React.MutableRefObject<(() => ComposeRecipient[]) | null>;
+  /** Interface locale for validation messages; English when left out. */
+  locale?: string;
 }) {
   const [query, setQuery] = useState("");
   const queryRef = useRef("");
@@ -117,6 +121,7 @@ export function RecipientInput({
 
   function flush(): ComposeRecipient[] {
     if (!queryRef.current.trim()) return recipientsRef.current;
+    let tooMany = false;
     try {
       const values = splitTypedRecipients(queryRef.current);
       validateRecipientAddresses(values, label);
@@ -125,11 +130,14 @@ export function RecipientInput({
         displayName: displayNameFor(recipient),
       }));
       const next = mergeComposeRecipients(recipientsRef.current, typed);
-      if (maxRecipients !== undefined && next.length > maxRecipients) throw new Error(`Too many ${label} recipients.`);
+      if (maxRecipients !== undefined && next.length > maxRecipients) { tooMany = true; throw new Error(`Too many ${label} recipients.`); }
       commit(next);
       return next;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Invalid email address.");
+      const message = failure instanceof Error ? failure.message : "Invalid email address.";
+      setError(tooMany
+        ? localizedCopy(locale, message, `“${label}”的收件人太多。`, `「${label}」の宛先が多すぎます。`)
+        : localizedCopy(locale, message, `“${label}”中有无效的邮箱地址。`, `「${label}」に無効なメールアドレスがあります。`));
       throw failure;
     }
   }
