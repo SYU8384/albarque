@@ -21,6 +21,8 @@ export type FirstRunViewProps = {
   onUndo: (row: FirstRunRow) => void;
   onRetry: () => void;
   onDismiss: () => void;
+  /** Today: one slim status line instead of a card. Today lists the mail itself. */
+  compact?: boolean;
 };
 
 function follow(href: string) {
@@ -37,12 +39,33 @@ function follow(href: string) {
  * changed until they act. Copy is inline in the three languages, like the
  * Manager welcome beside it.
  */
-export function ManagerFirstRunOwedView({ status, count, rows, reading, settled, onDone, onUndo, onRetry, onDismiss }: FirstRunViewProps) {
+export function ManagerFirstRunOwedView({ status, count, rows, reading, settled, onDone, onUndo, onRetry, onDismiss, compact = false }: FirstRunViewProps) {
   const locale = useLocale();
   const l = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
   const days = FIRST_RUN_WINDOW_DAYS;
   const title = l(`What you owe, from the last ${days} days`, `过去 ${days} 天里你欠下的事`, `過去 ${days} 日間であなたが対応すべきこと`);
   const close = <button type="button" className={styles.close} onClick={onDismiss}>{l("Dismiss", "关闭", "閉じる")}</button>;
+  if (compact) {
+    const owedHeading = l(`${count} ${count === 1 ? "thing needs" : "things need"} you`, `有 ${count} 件事需要你处理`, `対応が必要なものが ${count} 件あります`);
+    const line = status === "syncing"
+      ? { heading: l("Reading your recent mail…", "正在读取你最近的邮件…", "最近のメールを読み込んでいます…"), note: l("The first sync can take a few minutes.", "首次同步可能需要几分钟。", "初回の同期には数分かかることがあります。"), role: "status" as const }
+      : status === "failed"
+        ? { heading: l("We couldn’t read your mail yet", "暂时无法读取你的邮件", "メールをまだ読み込めていません"), note: l("Nothing has been checked.", "邮件还没有被检查。", "まだ確認できていません。"), role: "alert" as const }
+        : status === "empty"
+          ? { heading: l("Nothing you owe in the mail we’ve read", "已读取的邮件中没有你欠下的事", "読み込んだメールに対応が必要なものはありません"), note: "", role: undefined }
+          : { heading: owedHeading, note: status === "reading" ? l(`Still reading ${reading} recent ${reading === 1 ? "email" : "emails"}. This list may grow.`, `仍在读取 ${reading} 封最近的邮件，这份清单可能会增加。`, `最近のメール ${reading} 件をまだ読み込み中です。リストは増える可能性があります。`) : "", role: status === "reading" ? "status" as const : undefined };
+    return <section className={styles.banner} aria-label={title} aria-busy={status === "syncing" || undefined}>
+      <strong className={styles.bannerHeading}>{line.heading}</strong>
+      {line.note ? <span className={styles.bannerNote} role={line.role}>{line.note}</span> : null}
+      <span className={styles.bannerActions}>
+        {status === "failed" ? <>
+          <button type="button" className={styles.bannerButton} onClick={onRetry}>{l("Try again", "重试", "再試行")}</button>
+          <Link href={"/settings/email" as never} className={styles.bannerButton} onClick={follow("/settings/email")}>{l("Mailbox settings", "邮箱设置", "メール設定")}</Link>
+        </> : null}
+        <button type="button" className={styles.bannerButton} onClick={onDismiss}>{l("Dismiss", "关闭", "閉じる")}</button>
+      </span>
+    </section>;
+  }
   const shell = (heading: string, body: ReactNode, busy = false) => <section className={styles.card} aria-label={title} aria-busy={busy || undefined}>
     <div className={styles.head}><h3 className={styles.heading}>{heading}</h3>{close}</div>
     {body}
