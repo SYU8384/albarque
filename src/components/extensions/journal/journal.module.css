@@ -399,8 +399,6 @@
 .printRoot[data-size="Letter"] { inline-size: 186mm; }
 
 @media print {
-  :global(html[data-book-printing]) body > *:not(.printRoot) { display: none !important; }
-  :global(html[data-book-printing]), :global(html[data-book-printing]) body { block-size: auto !important; min-block-size: 0 !important; overflow: visible !important; background: #fff !important; color-scheme: light; }
   .printRoot { position: static; inline-size: auto; visibility: visible; color: #2b2a27; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printRoot .bookCover { border: 0; background: none; break-after: page; }
   .printRoot .bookPages { display: block; }

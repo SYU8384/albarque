@@ -84,6 +84,9 @@ export function BookBlock({ block, ctx }: { block: Block; ctx: JournalCtx }) {
       await imagesReady(printRoot.current);
       if (!live) return;
       html.dataset.bookPrinting = "true";
+      // Pages print in their light look, whatever the app's theme; the app is hidden while printing.
+      const theme = html.dataset.theme;
+      if (theme === "dark") html.dataset.theme = "light";
       try {
         if (printing === "pdf") {
           const result = await desktop()?.savePdf?.({ fileName: cover, pageSize: size, pageNumbers: true });
@@ -92,6 +95,7 @@ export function BookBlock({ block, ctx }: { block: Block; ctx: JournalCtx }) {
           window.print();
         }
       } finally {
+        if (theme === "dark") html.dataset.theme = theme;
         delete html.dataset.bookPrinting;
         if (live) setPrinting(null);
       }
@@ -173,8 +177,13 @@ export function BookBlock({ block, ctx }: { block: Block; ctx: JournalCtx }) {
         </div>
       ) : null}
       {printing ? createPortal(
-        <div ref={printRoot} className={styles.printRoot} data-size={size}>
-          <style>{`@page { size: ${size}; margin: 15mm 14mm 17mm; }`}</style>
+        <div ref={printRoot} className={styles.printRoot} data-size={size} data-book-print="">
+          {/* Page-wide print rules live here, not in the CSS module, which allows only rules on its own classes. */}
+          <style>{`@page { size: ${size}; margin: 15mm 14mm 17mm; }
+@media print {
+  html[data-book-printing] body > *:not([data-book-print]) { display: none !important; }
+  html[data-book-printing], html[data-book-printing] body { block-size: auto !important; min-block-size: 0 !important; overflow: visible !important; background: #fff !important; color-scheme: light; }
+}`}</style>
           {book(true)}
         </div>, document.body) : null}
     </section>
