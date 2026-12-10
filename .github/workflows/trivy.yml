@@ -95,7 +95,8 @@ jobs:
         run: |
           mkdir -p .cache/trivy
           trivy() {
-            docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            # Run as the runner's user so the cache and reports aren't root-owned.
+            docker run --rm -u "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/repo" -w /repo \
               -e TRIVY_CACHE_DIR=/repo/.cache/trivy "$TRIVY_IMAGE" "$@"
           }
           # Everything from MEDIUM up goes to code scanning ...
