@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupDatabase, KEPT_BACKUPS, NewerDatabaseError, openLocalDatabase } from "./database";
+import { backupDatabase, KEPT_BACKUPS, KEPT_WEEKLY_BACKUPS, NewerDatabaseError, openLocalDatabase, weeklyBackup, weeklyBackupDue } from "./database";
 
 let root: string;
 const dataDir = () => path.join(root, "database");
@@ -74,5 +74,32 @@ describe("backupDatabase", () => {
     const kept = (await readdir(backupDir())).sort();
     expect(kept).toHaveLength(KEPT_BACKUPS);
     expect(kept[0]).toMatch(/^20261203T/);
+  });
+});
+
+describe("weekly backups", () => {
+  it("copies an existing database once a week, even with no migration due", async () => {
+    await open(2);
+    expect(existsSync(backupDir())).toBe(false);
+    await open(2);
+    const first = await readdir(backupDir());
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatch(/^\d{8}T\d{6}Z-weekly$/);
+    await open(2);
+    expect(await readdir(backupDir())).toEqual(first);
+  }, 60_000);
+
+  it(`is due after seven days and keeps the newest ${KEPT_WEEKLY_BACKUPS}`, async () => {
+    await mkdir(dataDir(), { recursive: true });
+    await writeFile(path.join(dataDir(), "PG_VERSION"), "17");
+    expect(await weeklyBackupDue(backupDir(), new Date(Date.UTC(2026, 11, 1)))).toBe(true);
+    for (const day of [1, 8, 15, 22]) await weeklyBackup(dataDir(), backupDir(), new Date(Date.UTC(2026, 11, day)));
+    // A migration copy is pruned separately and never counts as a weekly one.
+    await backupDatabase(dataDir(), backupDir(), "0009_step", new Date(Date.UTC(2026, 11, 23)));
+    expect(await weeklyBackupDue(backupDir(), new Date(Date.UTC(2026, 11, 28)))).toBe(false);
+    expect(await weeklyBackupDue(backupDir(), new Date(Date.UTC(2026, 11, 29)))).toBe(true);
+    const kept = (await readdir(backupDir())).sort();
+    expect(kept.filter((n) => n.endsWith("-weekly"))).toEqual(["20261215T000000Z-weekly", "20261222T000000Z-weekly"]);
+    expect(kept.filter((n) => n.includes("-before-"))).toHaveLength(1);
   });
 });

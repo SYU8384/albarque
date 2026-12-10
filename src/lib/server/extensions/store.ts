@@ -1,0 +1,239 @@
+/**
+ * The host's record actions. Every query is filtered by the owner and by the
+ * extension id passed in by the host, never by anything the extension or the
+ * model supplies, so one extension cannot read or change another's records.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
+import { checkRecord, cleanSender, rangeStart, type RecordData } from "@/lib/extensions/records";
+
+export type ExtensionInstall = {
+  extensionId: string;
+  version: string;
+  schemaVersion: number;
+  enabled: boolean;
+  pinned: boolean;
+  pinOrder: number;
+  grantedPermissions: string[];
+  settings: { timeZone?: string; mail?: ExtensionMailState };
+  installedAt: string;
+};
+
+/** What the mail matcher keeps between runs: when it started watching (`since`), how far it has read, and what happened last. */
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+
+export type StoredRecord = { id: string; collection: string; data: RecordData; source: Record<string, unknown> | null; createdAt: string; updatedAt: string };
+
+type InstallRow = {
+  extension_id: string; version: string; schema_version: number; enabled: boolean; pinned: boolean; pin_order: number;
+  granted_permissions: string[] | null; settings: Record<string, unknown> | null; installed_at: string;
+};
+type RecordRow = { id: string; collection: string; data: RecordData; source: Record<string, unknown> | null; created_at: string; updated_at: string };
+
+const INSTALL_COLUMNS = "extension_id,version,schema_version,enabled,pinned,pin_order,granted_permissions,settings,installed_at";
+const RECORD_COLUMNS = "id,collection,data,source,created_at,updated_at";
+/** The most records one read returns; charts and lists never need more. */
+export const RECORD_READ_LIMIT = 2000;
+/** Records one extension may keep for one user. */
+export const RECORD_LIMIT = 50_000;
+
+export class ExtensionError extends Error {
+  constructor(readonly code: "not_installed" | "needs_consent" | "disabled" | "invalid" | "not_found" | "limit" | "unavailable", readonly problems: string[] = []) {
+    super(code === "invalid" ? `EXTENSION_INVALID_INPUT: ${problems.join("; ")}` : `EXTENSION_${code.toUpperCase()}`);
+  }
+}
+
+function installFromRow(row: InstallRow): ExtensionInstall {
+  return {
+    extensionId: row.extension_id, version: row.version, schemaVersion: row.schema_version, enabled: row.enabled,
+    pinned: row.pinned, pinOrder: row.pin_order, grantedPermissions: row.granted_permissions ?? [],
+    settings: {
+      ...(typeof row.settings?.timeZone === "string" ? { timeZone: row.settings.timeZone } : {}),
+      ...(row.settings?.mail && typeof row.settings.mail === "object" ? { mail: row.settings.mail as ExtensionMailState } : {}),
+    },
+    installedAt: row.installed_at,
+  };
+}
+
+function recordFromRow(row: RecordRow): StoredRecord {
+  return { id: row.id, collection: row.collection, data: row.data, source: row.source, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+export async function listInstalls(userId: string, db: SupabaseClient = createSupabaseAdmin()): Promise<ExtensionInstall[]> {
+  const { data, error } = await db.from("extension_installs").select(INSTALL_COLUMNS).eq("user_id", userId).order("pin_order").order("installed_at");
+  if (error) throw new ExtensionError("unavailable");
+  return ((data ?? []) as InstallRow[]).map(installFromRow);
+}
+
+export async function getInstall(userId: string, extensionId: string, db: SupabaseClient = createSupabaseAdmin()) {
+  const { data, error } = await db.from("extension_installs").select(INSTALL_COLUMNS).eq("user_id", userId).eq("extension_id", extensionId).maybeSingle();
+  if (error) throw new ExtensionError("unavailable");
+  return data ? installFromRow(data as InstallRow) : undefined;
+}
+
+/** Install, or re-grant after an update: records the permissions the user agreed to. */
+export async function installExtension(userId: string, manifest: ExtensionManifest, options: { timeZone?: string; pin?: boolean }, db: SupabaseClient = createSupabaseAdmin()) {
+  const existing = await getInstall(userId, manifest.id, db);
+  const installs = existing ? [] : await listInstalls(userId, db);
+  const row = {
+    user_id: userId, extension_id: manifest.id, version: manifest.version, schema_version: manifest.schemaVersion,
+    granted_permissions: [...manifest.permissions], enabled: true, updated_at: new Date().toISOString(),
+    ...(existing ? {} : { pinned: options.pin ?? false, pin_order: installs.length }),
+    settings: { ...(existing?.settings ?? {}), ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
+  };
+  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id" }).select(INSTALL_COLUMNS).single();
+  if (error || !data) throw new ExtensionError("unavailable");
+  return installFromRow(data as InstallRow);
+}
+
+export async function updateInstall(userId: string, extensionId: string, patch: Partial<Pick<ExtensionInstall, "enabled" | "pinned" | "pinOrder">> & { timeZone?: string }, db: SupabaseClient = createSupabaseAdmin()) {
+  const existing = await getInstall(userId, extensionId, db);
+  if (!existing) throw new ExtensionError("not_installed");
+  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.enabled !== undefined) row.enabled = patch.enabled;
+  if (patch.pinned !== undefined) row.pinned = patch.pinned;
+  if (patch.pinOrder !== undefined) row.pin_order = patch.pinOrder;
+  if (patch.timeZone) row.settings = { ...existing.settings, timeZone: patch.timeZone };
+  const { data, error } = await db.from("extension_installs").update(row).eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+  if (error || !data) throw new ExtensionError("unavailable");
+  return installFromRow(data as InstallRow);
+}
+
+/** Save the mail matcher's progress for one install. */
+export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState, db: SupabaseClient = createSupabaseAdmin()) {
+  const existing = await getInstall(userId, extensionId, db);
+  if (!existing) throw new ExtensionError("not_installed");
+  const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...mail } }, updated_at: new Date().toISOString() })
+    .eq("user_id", userId).eq("extension_id", extensionId);
+  if (error) throw new ExtensionError("unavailable");
+}
+
+/** Remove the install. With deleteData, its records go too, at once. */
+export async function uninstallExtension(userId: string, extensionId: string, deleteData: boolean, db: SupabaseClient = createSupabaseAdmin()) {
+  if (deleteData) {
+    const { error } = await db.from("extension_records").delete().eq("user_id", userId).eq("extension_id", extensionId);
+    if (error) throw new ExtensionError("unavailable");
+  }
+  const { error } = await db.from("extension_installs").delete().eq("user_id", userId).eq("extension_id", extensionId);
+  if (error) throw new ExtensionError("unavailable");
+}
+
+/** Records of one extension: the scope every record action works inside. */
+export class ExtensionRecords {
+  constructor(
+    readonly userId: string,
+    readonly manifest: ExtensionManifest,
+    private readonly db: SupabaseClient = createSupabaseAdmin(),
+  ) {}
+
+  collection(id: string): ExtensionCollection {
+    const found = this.manifest.collections.find((c) => c.id === id);
+    if (!found) throw new ExtensionError("invalid", [`unknown collection ${id}`]);
+    return found;
+  }
+
+  private scoped() {
+    return this.db.from("extension_records");
+  }
+
+  private dateOf(collection: ExtensionCollection, data: RecordData) {
+    if (!collection.dateField) return null;
+    const value = data[collection.dateField];
+    return typeof value === "string" ? value.slice(0, 10) : null;
+  }
+
+  /**
+   * Add a record. A single-record collection keeps one row, which this replaces.
+   * `key` makes the write idempotent: the same key always writes the same row,
+   * so a retried chat turn does not log a meal twice.
+   */
+  async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
+    const collection = this.collection(collectionId);
+    const checked = checkRecord(collection, input, { defaults: options.defaults });
+    if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
+    const senders = this.manifest.mail?.senders;
+    if (senders?.collection === collectionId) {
+      const address = cleanSender(checked.value[senders.field]);
+      if (!address) throw new ExtensionError("invalid", [`${senders.field} must be an email address, or @domain for a whole domain`]);
+      checked.value[senders.field] = address;
+    }
+    if (collection.single) {
+      const current = await this.single(collectionId);
+      if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
+    }
+    const count = await this.scoped().select("id", { count: "exact", head: true }).eq("user_id", this.userId).eq("extension_id", this.manifest.id);
+    if ((count.count ?? 0) >= RECORD_LIMIT) throw new ExtensionError("limit");
+    const id = options.key
+      ? `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${options.key}`).digest("hex").slice(0, 24)}`
+      : `rec_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    return this.write(id, collection, checked.value, options.source);
+  }
+
+  private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
+    const now = new Date().toISOString();
+    const { data, error } = await this.scoped().upsert({
+      id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id, data: value,
+      record_date: this.dateOf(collection, value), source: source ?? null, updated_at: now, ...(createdAt ? { created_at: createdAt } : {}),
+    }, { onConflict: "id" }).select(RECORD_COLUMNS).single();
+    if (error || !data) throw new ExtensionError("unavailable");
+    return recordFromRow(data as RecordRow);
+  }
+
+  async get(collectionId: string, id: string) {
+    const { data, error } = await this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).eq("id", id).maybeSingle();
+    if (error) throw new ExtensionError("unavailable");
+    return data ? recordFromRow(data as RecordRow) : undefined;
+  }
+
+  async update(collectionId: string, id: string, patch: unknown) {
+    const collection = this.collection(collectionId);
+    const current = typeof id === "string" ? await this.get(collectionId, id) : undefined;
+    if (!current) throw new ExtensionError("not_found");
+    const checkedPatch = checkRecord(collection, patch, { partial: true });
+    if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
+    const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
+    if (!merged.ok) throw new ExtensionError("invalid", merged.problems);
+    return this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
+  }
+
+  async remove(collectionId: string, id: string) {
+    const { data, error } = await this.scoped().delete().eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).eq("id", id).select("id");
+    if (error) throw new ExtensionError("unavailable");
+    if (!data?.length) throw new ExtensionError("not_found");
+  }
+
+  async single(collectionId: string) {
+    const { data, error } = await this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).order("updated_at", { ascending: false }).limit(1);
+    if (error) throw new ExtensionError("unavailable");
+    const row = (data as RecordRow[] | null)?.[0];
+    return row ? recordFromRow(row) : undefined;
+  }
+
+  /** Records in a date range (by the collection's date field), newest first. */
+  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number } = {}) {
+    const collection = this.collection(collectionId);
+    let query = this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId);
+    const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
+    if (collection.dateField && from) query = query.gte("record_date", from);
+    if (collection.dateField && options.to) query = query.lte("record_date", options.to);
+    if (collection.dateField) query = query.order("record_date", { ascending: false });
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(Math.min(options.limit ?? RECORD_READ_LIMIT, RECORD_READ_LIMIT));
+    if (error) throw new ExtensionError("unavailable");
+    return ((data ?? []) as RecordRow[]).map(recordFromRow);
+  }
+
+  /** Every record, oldest first, for export. */
+  async all() {
+    const rows: StoredRecord[] = [];
+    for (let page = 0; page * 1000 < RECORD_LIMIT; page++) {
+      const { data, error } = await this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id)
+        .order("created_at").order("id").range(page * 1000, page * 1000 + 999);
+      if (error) throw new ExtensionError("unavailable");
+      rows.push(...((data ?? []) as RecordRow[]).map(recordFromRow));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return rows;
+  }
+}

@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useLocale } from "next-intl";
+import { ArrowDown, ArrowUp, BadgeCheck, Download, ExternalLink, HeartHandshake, Pin, PinOff, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import type { ExtensionManifest } from "@/lib/extensions/manifest";
+import { ExtensionIcon } from "./ExtensionIcon";
+import { announceExtensionsChanged, extensionsApi, replaceQuery, useGo, useInstalledExtensions, type ExtensionListing } from "./extensions-client";
+import { copyFor, permissionCopy, text, tierCopy, type Copy } from "./copy";
+import styles from "./extensions.module.css";
+
+type Tab = "store" | "installed";
+
+function initialTab(): Tab {
+  if (typeof window === "undefined") return "store";
+  return new URLSearchParams(window.location.search).get("tab") === "installed" ? "installed" : "store";
+}
+
+/** The Extensions page: the store, and what is installed. */
+export function ExtensionsPage() {
+  const locale = useLocale();
+  const copy = copyFor(locale);
+  const listings = useInstalledExtensions();
+  const [tab, setTab] = useState<Tab>("store");
+  const [query, setQuery] = useState("");
+  const [detail, setDetail] = useState<string | null>(null);
+  useEffect(() => setTab(initialTab()), []);
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    replaceQuery(next === "installed" ? "/extensions?tab=installed" : "/extensions");
+  };
+  const installed = (listings ?? []).filter((l) => l.install);
+  const selected = listings?.find((l) => l.manifest.id === detail);
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.pageHeader}>
+        <div>
+          <h1 className={styles.pageTitle}>{copy("Extensions", "扩展", "拡張機能")}</h1>
+          <p className={styles.pageLead}>{copy(
+            "Small apps that Alba runs for you, with your own AI provider. Your data stays on this computer.",
+            "由 Alba 为你运行的小应用，使用你自己的 AI 服务。数据保存在这台电脑上。",
+            "Alba があなたの AI プロバイダーで動かす小さなアプリです。データはこのコンピューターに保存されます。",
+          )}</p>
+        </div>
+        <div className={styles.tabs} role="tablist" aria-label={copy("Extensions", "扩展", "拡張機能")}>
+          <button type="button" role="tab" aria-selected={tab === "store"} className={styles.tab} onClick={() => switchTab("store")}>{copy("Store", "商店", "ストア")}</button>
+          <button type="button" role="tab" aria-selected={tab === "installed"} className={styles.tab} onClick={() => switchTab("installed")}>
+            {copy("Installed", "已安装", "インストール済み")}{installed.length ? <span className={styles.tabCount}>{installed.length}</span> : null}
+          </button>
+        </div>
+      </header>
+      {listings === null ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p>
+        : tab === "store" ? <Store listings={listings} query={query} onQuery={setQuery} onOpen={setDetail} copy={copy} locale={locale} />
+        : <Installed listings={installed} copy={copy} locale={locale} onOpen={setDetail} />}
+      {selected ? <ExtensionDetail listing={selected} installedCount={installed.length} onClose={() => setDetail(null)} copy={copy} locale={locale} /> : null}
+    </div>
+  );
+}
+
+function matches(manifest: ExtensionManifest, query: string, locale: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [text(manifest.name, locale), text(manifest.summary, locale), manifest.name.en, manifest.summary.en, ...(manifest.topics ?? [])].some((s) => s.toLowerCase().includes(q));
+}
+
+function Store({ listings, query, onQuery, onOpen, copy, locale }: { listings: ExtensionListing[]; query: string; onQuery: (q: string) => void; onOpen: (id: string) => void; copy: Copy; locale: string }) {
+  const shown = listings.filter((l) => matches(l.manifest, query, locale));
+  const section = (tier: "official" | "verified" | "community", lead: string, empty: string) => {
+    const items = shown.filter((l) => l.manifest.tier === tier);
+    return (
+      <section className={styles.section} aria-labelledby={`store-${tier}`}>
+        <div className={styles.sectionHead}>
+          <h2 id={`store-${tier}`} className={styles.sectionTitle}>{tierCopy(tier, copy)}</h2>
+          <p className={styles.sectionLead}>{lead}</p>
+        </div>
+        {items.length ? (
+          <div className={styles.grid}>{items.map((l) => <StoreCard key={l.manifest.id} listing={l} onOpen={onOpen} copy={copy} locale={locale} />)}</div>
+        ) : <p className={styles.empty}>{query ? copy("Nothing matches your search here.", "这里没有符合搜索的内容。", "ここには検索に一致するものがありません。") : empty}</p>}
+      </section>
+    );
+  };
+  return (
+    <>
+      <label className={styles.search}>
+        <Search size={16} aria-hidden="true" />
+        <input type="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={copy("Search extensions", "搜索扩展", "拡張機能を検索")} aria-label={copy("Search extensions", "搜索扩展", "拡張機能を検索")} />
+      </label>
+      {section("official", copy("Made and maintained by the Albarque project.", "由 Albarque 项目制作和维护。", "Albarque プロジェクトが作成・保守しています。"), copy("No official extensions match.", "没有匹配的官方扩展。", "一致する公式拡張機能はありません。"))}
+      {section("verified", copy("Built by the community and reviewed by Albarque.", "由社区制作，经 Albarque 审核。", "コミュニティが作成し、Albarque が審査しています。"), copy("Reviewed community extensions will appear here once the developer preview opens.", "开发者预览开放后，经审核的社区扩展会出现在这里。", "開発者プレビューの開始後、審査済みのコミュニティ拡張機能がここに表示されます。"))}
+      {section("community", copy("Checked automatically, not reviewed by Albarque.", "仅经过自动检查，未经 Albarque 审核。", "自動チェックのみで、Albarque は審査していません。"), copy("Community extensions open later, by invitation first.", "社区扩展稍后开放，先邀请制。", "コミュニティ拡張機能は後日、まず招待制で公開されます。"))}
+    </>
+  );
+}
+
+function PermissionIcons({ manifest, copy }: { manifest: ExtensionManifest; copy: Copy }) {
+  const tags = [
+    ...(manifest.permissions.includes("ai.vision") ? [copy("Photos", "照片", "写真")] : []),
+    ...((manifest.permissions as string[]).includes("mail.match") ? [copy("Chosen mail", "所选邮件", "選んだメール")] : []),
+    ...(manifest.dataTags?.includes("health") ? [copy("Health data", "健康数据", "健康データ")] : []),
+    ...(manifest.dataTags?.includes("money") ? [copy("Money data", "财务数据", "お金のデータ")] : []),
+  ];
+  return tags.length ? <ul className={styles.tags}>{tags.map((t) => <li key={t}>{t}</li>)}</ul> : null;
+}
+
+function StoreCard({ listing, onOpen, copy, locale }: { listing: ExtensionListing; onOpen: (id: string) => void; copy: Copy; locale: string }) {
+  const { manifest, install } = listing;
+  return (
+    <button type="button" className={styles.card} onClick={() => onOpen(manifest.id)}>
+      <span className={styles.cardIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={22} /></span>
+      <span className={styles.cardBody}>
+        <span className={styles.cardTitleRow}>
+          <span className={styles.cardTitle}>{text(manifest.name, locale)}</span>
+          {manifest.tier === "official" ? <span className={styles.badge}><BadgeCheck size={12} aria-hidden="true" />{tierCopy("official", copy)}</span> : null}
+        </span>
+        <span className={styles.cardSummary}>{text(manifest.summary, locale)}</span>
+        <span className={styles.cardMeta}>
+          {install ? <span className={styles.installedMark}>{copy("Installed", "已安装", "インストール済み")}</span> : <span>{copy("Free", "免费", "無料")}</span>}
+          <span aria-hidden="true">·</span><span>{manifest.author}</span>
+        </span>
+        <PermissionIcons manifest={manifest} copy={copy} />
+      </span>
+    </button>
+  );
+}
+
+function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { listing: ExtensionListing; installedCount: number; onClose: () => void; copy: Copy; locale: string }) {
+  const { manifest, install, state } = listing;
+  const go = useGo();
+  const [pin, setPin] = useState(installedCount < 3);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const install_ = async () => {
+    setBusy(true); setError(null);
+    try {
+      await extensionsApi.install(manifest.id, pin);
+      announceExtensionsChanged();
+      go(`/extensions/${manifest.toolPrefix}`);
+    } catch {
+      setError(copy("It could not be installed. Try again in a moment.", "安装失败，请稍后再试。", "インストールできませんでした。しばらくしてからもう一度お試しください。"));
+    } finally { setBusy(false); }
+  };
+  const sensitive = Boolean(manifest.dataTags?.length);
+  return (
+    <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="extension-detail-title">
+        <button type="button" className={styles.close} onClick={onClose} aria-label={copy("Close", "关闭", "閉じる")}><X size={18} /></button>
+        <div className={styles.detailHead}>
+          <span className={styles.detailIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={28} /></span>
+          <div>
+            <h2 id="extension-detail-title" className={styles.detailTitle}>{text(manifest.name, locale)}</h2>
+            <p className={styles.detailMeta}>
+              <span className={styles.badge}><BadgeCheck size={12} aria-hidden="true" />{tierCopy(manifest.tier, copy)}</span>
+              <span>{manifest.author}</span><span aria-hidden="true">·</span><span>{copy("Version", "版本", "バージョン")} {manifest.version}</span><span aria-hidden="true">·</span><span>{manifest.licence}</span>
+            </p>
+          </div>
+        </div>
+        <p className={styles.detailText}>{text(manifest.description ?? manifest.summary, locale)}</p>
+        <h3 className={styles.detailSubhead}><ShieldCheck size={16} aria-hidden="true" />{copy("What it can do", "它可以做什么", "できること")}</h3>
+        <ul className={styles.permissions}>
+          {manifest.permissions.map((p) => {
+            const c = permissionCopy(p, copy);
+            return <li key={p}><strong>{c.title}</strong><span>{c.detail}</span></li>;
+          })}
+          <li><strong>{copy("Keeps its own records on this computer", "在这台电脑上保存自己的记录", "このコンピューターに独自の記録を保存")}</strong><span>{copy("Only this extension can read them. You can export or delete them at any time.", "只有这个扩展能读取。你可以随时导出或删除。", "この拡張機能だけが読み取れます。いつでも書き出しや削除ができます。")}</span></li>
+        </ul>
+        <p className={styles.note}>{(manifest.permissions as string[]).includes("mail.match") ? copy(
+          "It can't read any other mail, your passwords or keys, other extensions' data, or anything on the internet.",
+          "它无法读取其他邮件、你的密码或密钥、其他扩展的数据，也无法访问互联网。",
+          "それ以外のメール、パスワードやキー、他の拡張機能のデータ、インターネット上の情報は読み取れません。",
+        ) : copy(
+          "It can't read your mail, passwords or keys, other extensions' data, or anything on the internet.",
+          "它无法读取你的邮件、密码或密钥、其他扩展的数据，也无法访问互联网。",
+          "メール、パスワードやキー、他の拡張機能のデータ、インターネット上の情報は読み取れません。",
+        )}</p>
+        {sensitive ? <p className={styles.note}>{copy(
+          "Entries, photos and matched emails go to your AI provider when Alba reads them. Albarque never receives them. The records aren't added to Alba's searchable memory; chats about them are kept like any other chat.",
+          "Alba 读取时，记录、照片和匹配的邮件会发送给你的 AI 服务。Albarque 永远不会收到它们。这些记录不会加入 Alba 的可搜索记忆；相关的聊天和其他聊天一样保存。",
+          "Alba が読み取るとき、記録・写真・対象のメールはあなたの AI プロバイダーに送られます。Albarque が受け取ることはありません。記録は Alba の検索できる記憶には追加されず、関連するチャットは他のチャットと同じように保存されます。",
+        )}</p> : null}
+        {manifest.funding ? (
+          <a className={styles.funding} href={manifest.funding.url} target="_blank" rel="noopener noreferrer">
+            <HeartHandshake size={14} aria-hidden="true" />{copy("Support the author", "支持作者", "作者を支援")}<ExternalLink size={12} aria-hidden="true" />
+          </a>
+        ) : null}
+        <div className={styles.detailActions}>
+          {install && state !== "needs_consent" ? (
+            <a className="om-button om-button-primary" href={`/extensions/${manifest.toolPrefix}`} onClick={(e) => { e.preventDefault(); go(`/extensions/${manifest.toolPrefix}`); }}>{copy("Open", "打开", "開く")}</a>
+          ) : (
+            <>
+              <label className={styles.check}><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />{copy("Pin to the top bar", "固定到顶部栏", "上部バーに固定")}</label>
+              <button type="button" className="om-button om-button-primary" disabled={busy} onClick={install_}>
+                {state === "needs_consent" ? copy("Agree and update", "同意并更新", "同意して更新") : copy("Agree and install", "同意并安装", "同意してインストール")}
+              </button>
+            </>
+          )}
+        </div>
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        <p className={styles.fine}>{copy("Extensions are always free. Albarque never charges for them.", "扩展永远免费，Albarque 从不收费。", "拡張機能はいつでも無料です。Albarque が料金を請求することはありません。")}</p>
+      </div>
+    </div>
+  );
+}
+
+function Installed({ listings, copy, locale, onOpen }: { listings: ExtensionListing[]; copy: Copy; locale: string; onOpen: (id: string) => void }) {
+  const go = useGo();
+  const [removing, setRemoving] = useState<string | null>(null);
+  const pinned = useMemo(() => listings.filter((l) => l.install?.pinned).sort((a, b) => (a.install!.pinOrder - b.install!.pinOrder)), [listings]);
+  if (!listings.length) {
+    return <p className={styles.empty}>{copy("Nothing installed yet. Pick one from the Store.", "还没有安装任何扩展。去商店挑一个吧。", "まだ何もインストールしていません。ストアから選んでください。")}</p>;
+  }
+  const update = async (id: string, patch: Parameters<typeof extensionsApi.update>[1]) => {
+    await extensionsApi.update(id, patch).catch(() => undefined);
+    announceExtensionsChanged();
+  };
+  const move = async (id: string, by: -1 | 1) => {
+    const order = pinned.map((l) => l.manifest.id);
+    const from = order.indexOf(id), to = from + by;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    await Promise.all(order.map((pid, index) => extensionsApi.update(pid, { pinOrder: index }).catch(() => undefined)));
+    announceExtensionsChanged();
+  };
+  return (
+    <ul className={styles.installedList}>
+      {listings.map(({ manifest, install, state }) => {
+        const pinIndex = pinned.findIndex((l) => l.manifest.id === manifest.id);
+        return (
+          <li key={manifest.id} className={styles.installedRow}>
+            <span className={styles.cardIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={20} /></span>
+            <div className={styles.installedMain}>
+              <button type="button" className={styles.linkButton} onClick={() => state === "ready" ? go(`/extensions/${manifest.toolPrefix}`) : onOpen(manifest.id)}>{text(manifest.name, locale)}</button>
+              <span className={styles.muted}>
+                {state === "needs_consent" ? copy("Needs your OK for new permissions", "新权限需要你的同意", "新しい権限に同意が必要です")
+                  : state === "disabled" ? copy("Turned off", "已关闭", "オフ")
+                  : `${tierCopy(manifest.tier, copy)} · ${copy("Version", "版本", "バージョン")} ${manifest.version}`}
+              </span>
+            </div>
+            <div className={styles.installedActions}>
+              <label className={styles.switch}>
+                <input type="checkbox" role="switch" checked={install!.enabled} onChange={(e) => update(manifest.id, { enabled: e.target.checked })} />
+                <span>{copy("On", "开启", "オン")}</span>
+              </label>
+              <button type="button" className="om-button om-button-quiet" aria-pressed={install!.pinned} onClick={() => update(manifest.id, { pinned: !install!.pinned, pinOrder: pinned.length })} title={install!.pinned ? copy("Unpin from the top bar", "从顶部栏取消固定", "上部バーから外す") : copy("Pin to the top bar", "固定到顶部栏", "上部バーに固定")}>
+                {install!.pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+                {install!.pinned ? copy("Unpin", "取消固定", "固定を解除") : copy("Pin", "固定", "固定")}
+              </button>
+              {install!.pinned ? (
+                <span className={styles.orderButtons}>
+                  <button type="button" className="om-button om-button-quiet" disabled={pinIndex <= 0} onClick={() => move(manifest.id, -1)} aria-label={copy("Move left in the top bar", "在顶部栏中左移", "上部バーで左へ")}><ArrowUp size={14} /></button>
+                  <button type="button" className="om-button om-button-quiet" disabled={pinIndex === pinned.length - 1} onClick={() => move(manifest.id, 1)} aria-label={copy("Move right in the top bar", "在顶部栏中右移", "上部バーで右へ")}><ArrowDown size={14} /></button>
+                </span>
+              ) : null}
+              <a className="om-button om-button-quiet" href={extensionsApi.exportHref(manifest.id)} download><Download size={14} aria-hidden="true" />{copy("Export", "导出", "書き出し")}</a>
+              <button type="button" className="om-button om-button-quiet" onClick={() => setRemoving(manifest.id)}><Trash2 size={14} aria-hidden="true" />{copy("Uninstall", "卸载", "アンインストール")}</button>
+            </div>
+            {removing === manifest.id ? (
+              <UninstallPrompt name={text(manifest.name, locale)} copy={copy} onCancel={() => setRemoving(null)} onConfirm={async (deleteData) => {
+                await extensionsApi.uninstall(manifest.id, deleteData).catch(() => undefined);
+                setRemoving(null);
+                announceExtensionsChanged();
+              }} />
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function UninstallPrompt({ name, copy, onCancel, onConfirm }: { name: string; copy: Copy; onCancel: () => void; onConfirm: (deleteData: boolean) => void }) {
+  const [deleteData, setDeleteData] = useState(false);
+  return (
+    <div className={styles.uninstall} role="group" aria-label={copy("Uninstall", "卸载", "アンインストール")}>
+      <p>{copy(`Uninstall ${name}?`, `卸载${name}？`, `${name}をアンインストールしますか？`)}</p>
+      <label className={styles.check}><input type="radio" name="uninstall-data" checked={!deleteData} onChange={() => setDeleteData(false)} />{copy("Keep my data, so a reinstall picks it up", "保留我的数据，重新安装后可继续使用", "データを残す（再インストールで引き継げます）")}</label>
+      <label className={styles.check}><input type="radio" name="uninstall-data" checked={deleteData} onChange={() => setDeleteData(true)} />{copy("Delete all its data now. This can't be undone.", "立即删除它的所有数据，无法撤销。", "今すぐすべてのデータを削除する（元に戻せません）")}</label>
+      <div className={styles.uninstallActions}>
+        <button type="button" className="om-button om-button-quiet" onClick={onCancel}>{copy("Cancel", "取消", "キャンセル")}</button>
+        <button type="button" className={deleteData ? "om-button om-button-danger" : "om-button om-button-primary"} onClick={() => onConfirm(deleteData)}>{copy("Uninstall", "卸载", "アンインストール")}</button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,150 @@
+/**
+ * Records in an extension's collections: checking values against the declared
+ * fields, the JSON Schemas the model sees for record tools, and date ranges.
+ * Shared by the server (tools, API) and the client (forms).
+ */
+import type { DateRange, ExtensionCollection, ExtensionField } from "./manifest";
+
+export type RecordData = Record<string, string | number | boolean | null>;
+export type RecordCheck = { ok: true; value: RecordData } | { ok: false; problems: string[] };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DEFAULT_MAX = { string: 500, text: 4000 };
+
+function validDate(text: string) {
+  if (!DATE.test(text)) return false;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text;
+}
+
+function checkField(field: ExtensionField, raw: unknown): { value?: string | number | boolean | null; problem?: string } {
+  if (raw === null || raw === undefined || raw === "") return { value: null };
+  switch (field.type) {
+    case "number":
+    case "integer": {
+      const value = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+      if (!Number.isFinite(value)) return { problem: `${field.name} must be a number` };
+      if (field.type === "integer" && !Number.isInteger(value)) return { problem: `${field.name} must be a whole number` };
+      if (field.min !== undefined && value < field.min) return { problem: `${field.name} must be at least ${field.min}` };
+      if (field.max !== undefined && value > field.max) return { problem: `${field.name} must be at most ${field.max}` };
+      return { value: Math.round(value * 1000) / 1000 };
+    }
+    case "boolean":
+      if (typeof raw === "boolean") return { value: raw };
+      if (raw === "true" || raw === "false") return { value: raw === "true" };
+      return { problem: `${field.name} must be true or false` };
+    case "date":
+      return typeof raw === "string" && validDate(raw) ? { value: raw } : { problem: `${field.name} must be a date like 2026-12-09` };
+    case "datetime":
+      return typeof raw === "string" && !Number.isNaN(Date.parse(raw)) && raw.length <= 40 ? { value: new Date(raw).toISOString() } : { problem: `${field.name} must be an ISO date and time` };
+    case "enum":
+      return typeof raw === "string" && field.options?.includes(raw) ? { value: raw } : { problem: `${field.name} must be one of ${field.options?.join(", ")}` };
+    case "string":
+    case "text": {
+      if (typeof raw !== "string" && typeof raw !== "number") return { problem: `${field.name} must be text` };
+      const text = String(raw).trim();
+      const max = field.maxLength ?? DEFAULT_MAX[field.type];
+      return text.length > max ? { problem: `${field.name} must be at most ${max} characters` } : { value: text };
+    }
+  }
+}
+
+/**
+ * Check a record against its collection. With `partial`, only the given fields
+ * are checked and required fields may be missing (an update). Unknown fields are
+ * refused, so a model typo is reported rather than silently dropped.
+ */
+export function checkRecord(collection: ExtensionCollection, input: unknown, options: { partial?: boolean; defaults?: RecordData } = {}): RecordCheck {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, problems: ["expected an object of field values"] };
+  const raw = { ...(options.defaults ?? {}), ...(input as Record<string, unknown>) };
+  const problems: string[] = [];
+  const value: RecordData = {};
+  const known = new Map(collection.fields.map((f) => [f.name, f]));
+  for (const key of Object.keys(raw)) if (!known.has(key)) problems.push(`unknown field ${key}`);
+  for (const field of collection.fields) {
+    if (options.partial && !(field.name in raw)) continue;
+    const checked = checkField(field, raw[field.name]);
+    if (checked.problem) problems.push(checked.problem);
+    else if (checked.value === null && field.required) problems.push(`${field.name} is required`);
+    else value[field.name] = checked.value ?? null;
+  }
+  return problems.length ? { ok: false, problems } : { ok: true, value };
+}
+
+function fieldSchema(field: ExtensionField): Record<string, unknown> {
+  const description = [field.description, field.unit ? `Unit: ${field.unit}.` : ""].filter(Boolean).join(" ") || undefined;
+  const base = description ? { description } : {};
+  switch (field.type) {
+    case "number": return { ...base, type: "number", ...(field.min !== undefined ? { minimum: field.min } : {}), ...(field.max !== undefined ? { maximum: field.max } : {}) };
+    case "integer": return { ...base, type: "integer", ...(field.min !== undefined ? { minimum: field.min } : {}), ...(field.max !== undefined ? { maximum: field.max } : {}) };
+    case "boolean": return { ...base, type: "boolean" };
+    case "date": return { ...base, type: "string", description: `${description ?? ""} Date as YYYY-MM-DD.`.trim() };
+    case "datetime": return { ...base, type: "string", description: `${description ?? ""} ISO 8601 date and time with offset.`.trim() };
+    case "enum": return { ...base, type: "string", enum: field.options };
+    case "string":
+    case "text": return { ...base, type: "string", maxLength: field.maxLength ?? DEFAULT_MAX[field.type] };
+  }
+}
+
+/** JSON Schema of a record, or of the fields listed, for a model tool. */
+export function recordSchema(collection: ExtensionCollection, fields?: string[], options: { partial?: boolean; optional?: string[] } = {}) {
+  const chosen = collection.fields.filter((f) => !fields || fields.includes(f.name));
+  return {
+    type: "object",
+    properties: Object.fromEntries(chosen.map((f) => [f.name, fieldSchema(f)])),
+    required: options.partial ? [] : chosen.filter((f) => f.required && !options.optional?.includes(f.name)).map((f) => f.name),
+    additionalProperties: false,
+  };
+}
+
+/** Today's date (YYYY-MM-DD) in a time zone; UTC when the zone is unknown. */
+export function localDate(timeZone: string | undefined, now = new Date()) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
+
+export function addDays(date: string, days: number) {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  parsed.setUTCDate(parsed.getUTCDate() + days);
+  return parsed.toISOString().slice(0, 10);
+}
+
+/** Days in a view's report period ("period" and "prev_period" ranges). */
+export type Period = 7 | 30;
+
+/** The first local date a range covers, or undefined for "all". */
+export function rangeStart(range: DateRange, today: string, period: Period = 7) {
+  switch (range) {
+    case "period": return addDays(today, -(period - 1));
+    case "prev_period": return addDays(today, -(2 * period - 1));
+    case "today": return today;
+    case "7d": return addDays(today, -6);
+    case "30d": return addDays(today, -29);
+    case "90d": return addDays(today, -89);
+    case "month": return `${today.slice(0, 8)}01`;
+    case "all": return undefined;
+  }
+}
+
+/** The last local date a range covers when it ends before today. */
+export function rangeEnd(range: DateRange, today: string, period: Period = 7) {
+  return range === "prev_period" ? addDays(today, -period) : undefined;
+}
+
+/** A valid IANA time zone name, or undefined. */
+export function cleanTimeZone(value: unknown) {
+  if (typeof value !== "string" || !value || value.length > 64) return undefined;
+  try { return new Intl.DateTimeFormat("en", { timeZone: value }).resolvedOptions().timeZone; } catch { return undefined; }
+}
+
+/** A mail sender entry: a full address or "@domain", lowercased; anything else is undefined. */
+export function cleanSender(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const v = value.trim().toLowerCase();
+  if (/^@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return v;
+  if (/^[^\s@<>",;]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return v;
+  return undefined;
+}

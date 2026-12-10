@@ -11,6 +11,7 @@ import {invokeProductWebTool} from "./product-web-tools";
 import type { ChatActivity } from "@/lib/manager-chat-runs";
 import { lookupChatCalendar } from "./chat-calendar-lookup";
 import { redactSensitiveTokens } from "@/lib/secret-redaction";
+import type { ExtensionChatToolset } from "./extensions/chat-tools";
 
 const PRIVATE_READ_TOOLS = new Set([
  "check_calendar_transport",
@@ -38,6 +39,8 @@ type Execution={
  calendarLookup?:boolean;
  managerActions?:boolean;
  reportActivity?:(activity:ChatActivity)=>Promise<void>;
+ /** The user's ready extensions; their tools join the list as Alba opens them. */
+ extensions?:ExtensionChatToolset;
 };
 export function agentProductTools(userId:string,execution?:Execution){
  const manager=execution?.managerActions&&!execution.opencode?createManagerActionTools(userId,execution.id):undefined;
@@ -60,9 +63,16 @@ export function agentProductTools(userId:string,execution?:Execution){
  });
  if(manager)definitions.push(...manager.definitions);
  let privateContextAccessed=execution?.privatePrompt === true;
- return {definitions,emailActions:manager?.emailActions,workspaceMutations:manager?.workspaceMutations,async execute(name:string,raw:string){
+ const extensions=execution?.extensions;
+ return {get definitions(){return extensions?[...definitions,...extensions.definitions]:definitions;},emailActions:manager?.emailActions,workspaceMutations:manager?.workspaceMutations,async execute(name:string,raw:string){
   const args=JSON.parse(raw);
   if(!args||typeof args!=="object"||Array.isArray(args))throw new Error("TOOL_INVALID_ARGUMENTS");
+  if(extensions?.handles(name)){
+   // Extension records are private: after reading them, public web tools need an explicit /search or /open.
+   privateContextAccessed=true;
+   await execution?.reportActivity?.("extension");
+   return extensions.execute(name,args);
+  }
   if(PRIVATE_READ_TOOLS.has(name))privateContextAccessed=true;
   if(name==="check_calendar_transport"){
    await execution?.reportActivity?.("webSearch");

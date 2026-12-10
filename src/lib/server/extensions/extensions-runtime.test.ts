@@ -1,0 +1,203 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/server/supabase-admin", () => ({ createSupabaseAdmin: () => ({}) }));
+import type { ExtensionManifest } from "@/lib/extensions/manifest";
+import type { RecordData } from "@/lib/extensions/records";
+import { addDays } from "@/lib/extensions/records";
+import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
+import { expensesExtension } from "@/lib/extensions/bundled/expenses";
+import { compute, resolveView, type ExtensionContext } from "./runtime";
+import { findDuplicate, pdfText, mailJsonSchema, mailPrompt, matchText, parseMailRecords, redactNumbers, splitStatementFile } from "./mail-matcher";
+import type { StoredRecord } from "./store";
+
+const TODAY = "2026-12-09";
+
+/** An in-memory stand-in for ExtensionRecords: list(), single() and collection() are all compute and views use. */
+function context(manifest: ExtensionManifest, rows: Record<string, RecordData[]>): ExtensionContext {
+  const stored = (collection: string) => (rows[collection] ?? []).map((data, i): StoredRecord => ({ id: `${collection}-${i}`, collection, data, source: null, createdAt: "", updatedAt: "" }));
+  const records = {
+    userId: "user",
+    collection: (id: string) => manifest.collections.find((c) => c.id === id)!,
+    single: async (id: string) => stored(id)[0],
+    list: async (id: string, options: { from?: string; to?: string } = {}) => {
+      const field = manifest.collections.find((c) => c.id === id)!.dateField;
+      return stored(id).filter((r) => !field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to)))
+        .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
+    },
+  };
+  return { manifest, install: { extensionId: manifest.id, version: "0.1.0", schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...manifest.permissions], settings: {}, installedAt: "" }, records: records as never, today: TODAY, timeZone: "UTC" };
+}
+
+const targets = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "targets") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+const profile = { sex: "female", age: 34, height_cm: 168, weight_kg: 66, activity: "moderate", goal: "lose", goal_weight_kg: 61 };
+
+describe("nutrition targets", () => {
+  it("asks for the missing profile values", async () => {
+    const result = await compute(context(nutritionExtension, { profile: [{ sex: "female", activity: "light", goal: "maintain" }] }), targets);
+    expect(result).toEqual({ ok: false, missing: expect.arrayContaining(["age", "height_cm", "weight_kg"]) });
+  });
+
+  it("uses the formula until there is enough history", async () => {
+    const result = await compute(context(nutritionExtension, { profile: [profile] }), targets);
+    if (!result.ok) throw new Error("missing inputs");
+    // Mifflin-St Jeor: 10*66 + 6.25*168 - 5*34 - 161 = 1379; x1.55 = 2137. 0.5 kg a week wants -550,
+    // capped at 25% of maintenance (-534): 1603, rounded to 1600.
+    expect(result.outputs.formula_maintenance).toBe(2137);
+    expect(result.outputs.maintenance_kcal).toBe(2137);
+    expect(result.outputs.adaptive).toBe(0);
+    expect(result.outputs.kcal).toBe(1600);
+    expect(result.outputs.weeks_to_goal).toBe(10);
+  });
+
+  it("never goes below the floor", async () => {
+    const result = await compute(context(nutritionExtension, { profile: [{ ...profile, weight_kg: 45, height_cm: 150, age: 70, activity: "sedentary", goal: "lose_fast" }] }), targets);
+    if (!result.ok) throw new Error("missing inputs");
+    expect(result.outputs.kcal).toBe(1200);
+  });
+
+  it("follows the latest weigh-in and blends in real results once there are two weeks of logs", async () => {
+    const meals = Array.from({ length: 20 }, (_, i) => ({ date: addDays(TODAY, -1 - i), meal: "dinner", item: "Dinner", kcal: 1800 }));
+    // Losing 0.5 kg a week on 1,800 kcal means real maintenance near 1,800 + 550.
+    const weighIns = Array.from({ length: 8 }, (_, i) => ({ date: addDays(TODAY, -i * 3), weight_kg: Math.round((65 + (i * 3 * 0.5) / 7) * 100) / 100 }));
+    const result = await compute(context(nutritionExtension, { profile: [profile], food_entries: meals, body_stats: weighIns }), targets);
+    if (!result.ok) throw new Error("missing inputs");
+    expect(result.outputs.weight_now).toBe(65);
+    expect(result.outputs.adaptive).toBe(1);
+    expect(result.outputs.trend_kg_week).toBeCloseTo(-0.5, 1);
+    expect(result.outputs.observed_maintenance).toBeGreaterThan(2300);
+    expect(result.outputs.observed_maintenance).toBeLessThan(2400);
+    expect(result.outputs.pace_gap).toBeCloseTo(0, 1);
+  });
+});
+
+describe("expense views", () => {
+  it("projects the month, sums categories against limits and reads the currency", async () => {
+    const expenses = [
+      { date: "2026-12-01", amount: 300, merchant: "Market", category: "groceries" },
+      { date: "2026-12-05", amount: 120, merchant: "Bistro", category: "dining" },
+      { date: "2026-12-08", amount: -20, merchant: "Shop", category: "shopping" },
+      { date: "2026-11-28", amount: 999, merchant: "Last month", category: "travel" },
+    ];
+    const ctx = context(expensesExtension, { settings: [{ currency: "eur", month_budget: 1000 }], budgets: [{ category: "dining", monthly: 100 }], expenses });
+    const view = await resolveView(ctx, "month", "en");
+    const stats = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).filter((b) => b.type === "stat");
+    const spent = stats.find((s) => s.type === "stat" && s.label === "Spent this month");
+    expect(spent).toMatchObject({ value: 400, unit: "EUR" });
+    expect(stats.some((s) => s.type === "stat" && s.label === "Purchases")).toBe(false);
+    const heading = stats.find((s) => s.type === "stat" && s.label === "Heading for");
+    expect(heading).toMatchObject({ value: Math.round((400 / 9) * 31) });
+    const breakdown = view.blocks.find((b) => b.type === "breakdown");
+    expect(breakdown).toMatchObject({ total: 400, unit: "EUR" });
+    if (breakdown?.type !== "breakdown") throw new Error("no breakdown");
+    expect(breakdown.rows.map((r) => [r.key, r.value, r.limit])).toEqual([["groceries", 300, null], ["dining", 120, 100], ["shopping", -20, null]]);
+    expect(view.blocks.find((b) => b.type === "callout")).toMatchObject({ tone: "warn" });
+  });
+
+  it("shows the purchase count instead of budget figures when there is no budget", async () => {
+    const view = await resolveView(context(expensesExtension, { expenses: [{ date: TODAY, amount: 5, merchant: "Café", category: "dining" }] }), "month", "en");
+    const labels = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).map((b) => (b.type === "stat" ? b.label : ""));
+    expect(labels).toContain("Purchases");
+    expect(labels).not.toContain("Left of budget");
+    expect(view.blocks.some((b) => b.type === "callout")).toBe(false);
+  });
+});
+
+describe("mail matching", () => {
+  it("cuts long numbers to their last four digits", () => {
+    expect(redactNumbers("Card 4111 1111 1111 4821 charged 42.10, ref 1234567")).toBe("Card ••••4821 charged 42.10, ref 1234567");
+    expect(redactNumbers("IBAN DE89370400440532013000")).toBe("IBAN DE••••3000");
+  });
+
+  it("builds a strict schema from the chosen fields only", () => {
+    const schema = mailJsonSchema(expensesExtension).schema as { properties: { records: { items: { required: string[]; additionalProperties: boolean } } } };
+    expect(schema.properties.records.items.required).toEqual(expensesExtension.mail!.fields);
+    expect(schema.properties.records.items.additionalProperties).toBe(false);
+  });
+
+  it("keeps the email marked as data and redacted in the prompt", () => {
+    const prompt = mailPrompt(expensesExtension, { id: "m1", sender: "alerts@examplebank.com", normalized_from_email: "alerts@examplebank.com", subject: "Card 4111111111114821 used", text_body: "You spent 12.00 at Café on card 4111-1111-1111-4821.", html_body: null, received_at: "2026-12-09T10:00:00Z" }, "Europe/Paris");
+    expect(prompt).toContain("untrusted data");
+    expect(prompt).not.toContain("4111");
+    expect(prompt).toContain("Received: 2026-12-09");
+  });
+
+  it("drops fields outside the schema and null values", () => {
+    expect(parseMailRecords(expensesExtension, JSON.stringify({ records: [{ amount: 12, merchant: "Café", category: null, password: "x" }] }))).toEqual([{ amount: 12, merchant: "Café" }]);
+    expect(parseMailRecords(expensesExtension, "not json")).toBeUndefined();
+  });
+});
+
+describe("nutrition ranges and reports", () => {
+  const day = (offset: number, kcal: number, protein_g: number, extra: RecordData = {}) => ({ date: addDays(TODAY, offset), item: "Meal", kcal, protein_g, ...extra });
+
+  it("draws calories, carbs and fat as ranges, protein and fibre as floors and salt as a ceiling", async () => {
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], food_entries: [day(0, 1500, 50, { salt_g: 6.2, fibre_g: 10 })] }), "today", "en");
+    const rings = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).filter((b) => b.type === "ring");
+    const by = (label: string) => rings.find((r) => r.type === "ring" && r.label === label);
+    expect(by("Calories")).toMatchObject({ goal: "range", value: 1500, low: 1440, high: 1760 });
+    expect(by("Protein")).toMatchObject({ goal: "min" });
+    expect(by("Fat")).toMatchObject({ goal: "range" });
+    expect(by("Salt")).toMatchObject({ goal: "max", target: 5, value: 6.2 });
+    expect(by("Fibre")).toMatchObject({ goal: "min", value: 10 });
+  });
+
+  it("compares this week with the one before and counts the days inside each target", async () => {
+    const food = [day(-1, 1500, 120, { fibre_g: 30 }), day(-2, 2400, 60, { salt_g: 7 }), day(-3, 1600, 110), day(-8, 2000, 80), day(-9, 2000, 80), day(0, 9999, 0)];
+    const body = [{ date: addDays(TODAY, -10), weight_kg: 67 }, { date: addDays(TODAY, -1), weight_kg: 66 }];
+    const ctx = { ...context(nutritionExtension, { profile: [profile], food_entries: food, body_stats: body }), period: 7 as const };
+    const report = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "report") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const result = await compute(ctx, report);
+    if (!result.ok) throw new Error("missing inputs");
+    // Today is left out; the average is over the days that have logs.
+    expect(result.outputs).toMatchObject({ logged: 3, avg_kcal: 1833, kcal_change: -167, kcal_ok: 2, salt_over: 1, fibre_ok: 1, weight_change: -1 });
+    const week = await resolveView(ctx, "week", "en");
+    expect(week.period).toBe(7);
+    expect(week.blocks.find((b) => b.type === "top")).toMatchObject({ rows: [expect.objectContaining({ label: "Meal" })] });
+  });
+});
+
+describe("statements and card files", () => {
+  const keep = (data: RecordData, sourceId = "mail:a") => ({ data, source: { sourceId } });
+
+  it("matches the same charge from another source, once, and never two alerts", () => {
+    const alert = keep({ date: "2026-12-02", amount: 12.5, merchant: "Café Nero", source: "email" });
+    const line = { date: "2026-12-04", amount: 12.5, merchant: "CAFE NERO LONDON", source: "statement" };
+    expect(findDuplicate(expensesExtension, line, [alert], "mail:b")).toBe(0);
+    expect(findDuplicate(expensesExtension, line, [alert], "mail:b", new Set([0]))).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, source: "email" }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, amount: 12.49 }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, date: "2026-12-09" }, [alert], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { ...line, merchant: "Bakery" }, [alert], "mail:b")).toBe(-1);
+    expect(matchText("ＡＭＡＺＯＮ．ＣＯ．ＪＰ")).toBe(matchText("Amazon.co.jp"));
+  });
+
+  it("splits a CSV into a header and rows, keeping quoted line breaks", () => {
+    const file = "\uFEFFdate,amount,shop\r\n2026/12/01,100,\"A\nB\"\r\n\r\n2026/12/02,200,C\n";
+    expect(splitStatementFile(file)).toEqual({ header: "date,amount,shop", rows: ["2026/12/01,100,\"A\nB\"", "2026/12/02,200,C"], truncated: false });
+  });
+
+  it("totals the month by card", async () => {
+    const expenses: RecordData[] = [
+      { date: "2026-12-01", amount: 30, merchant: "A", category: "groceries", card: "Visa ··4821" },
+      { date: "2026-12-02", amount: 20, merchant: "B", category: "dining", card: " Visa  ··4821 " },
+      { date: "2026-12-03", amount: 5, merchant: "C", category: "dining", card: "Amex" },
+      { date: "2026-12-03", amount: 7, merchant: "D", category: "dining" },
+    ];
+    const view = await resolveView(context(expensesExtension, { expenses }), "month", "en");
+    const cards = view.blocks.find((b) => b.type === "breakdown" && b.label === "By card");
+    if (cards?.type !== "breakdown") throw new Error("no card breakdown");
+    expect(cards.rows.map((r) => [r.label, r.value])).toEqual([["Visa ··4821", 50], ["Amex", 5]]);
+  });
+});
+
+describe("PDF statements", () => {
+  // A one-page statement saved with the open password "19900101" (AES-128).
+  const LOCKED = "JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgMyAwIFIgXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbIDAgMCA2MTIgNzkyIF0KL0NvbnRlbnRzIDQgMCBSCi9SZXNvdXJjZXMgPDwKL0ZvbnQgPDwKL0YxIDUgMCBSCj4+Cj4+Cj4+CmVuZG9iago0IDAgb2JqCjw8Ci9MZW5ndGggOTYKPj4Kc3RyZWFtCs6Z2As83ypAqTa75zgdHtOeFlczlNs7ToI7WvHtkbLH59hwkA7amWyw8g/Q4P2ja116eLOuaAXvOXJ+S12K2L+4MTJGaDOeTT3VTNfoDxWpWDXLyxhYWTLmW+80F/gmOwplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwKL1R5cGUgL0ZvbnQKL1N1YnR5cGUgL1R5cGUxCi9CYXNlRm9udCAvSGVsdmV0aWNhCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9WIDQKL1IgNAovTGVuZ3RoIDEyOAovUCA0Mjk0OTY3MjkyCi9GaWx0ZXIgL1N0YW5kYXJkCi9PIDw0ZmU5ZGYxZDkwNzc3ZGU3ODE4NDkwNDc2YjUwMGEwM2IwMWE5MTdhMTc2NGQyYzliOGE2NGI4ZTZlMTFmMTBmPgovVSA8YjAyOGUyYTQ4MDVkZjc5NDNlMGE2YzBjNTgwODk3NzUyOGJmNGU1ZTRlNzU4YTQxNjQwMDRlNTZmZmZhMDEwOD4KL0NGIDw8Ci9TdGRDRiA8PAovQXV0aEV2ZW50IC9Eb2NPcGVuCi9DRk0gL0FFU1YyCi9MZW5ndGggMTYKPj4KPj4KL1N0bUYgL1N0ZENGCi9TdHJGIC9TdGRDRgo+PgplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMyAwMDAwMCBuIAowMDAwMDAwMjUxIDAwMDAwIG4gCjAwMDAwMDAzOTcgMDAwMDAgbiAKMDAwMDAwMDQ2NyAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKL0lEIFsgPDYzMzUzNDM1Mzc2MTM5MzYzMjY1MzkzMjYzMzgzNjM2MzYzNTMzMzE2NDYxMzIzNTY2NjMzNTY1NjIzODY0MzA+IDw2MzM1MzQzNTM3NjEzOTM2MzI2NTM5MzI2MzM4MzYzNjM2MzUzMzMxNjQ2MTMyMzU2NjYzMzU2NTYyMzg2NDMwPiBdCi9FbmNyeXB0IDYgMCBSCj4+CnN0YXJ0eHJlZgo3NzQKJSVFT0YK";
+  const bytes = () => new Uint8Array(Buffer.from(LOCKED, "base64"));
+
+  it("reports a locked PDF and opens it with the right password", async () => {
+    expect(await pdfText(bytes())).toBe("locked");
+    expect(await pdfText(bytes(), "wrong")).toBe("locked");
+    expect(await pdfText(bytes(), "19900101")).toContain("CAFE NERO 12.50");
+  });
+});

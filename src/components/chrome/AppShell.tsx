@@ -28,6 +28,11 @@ import { personalMemorySections } from "@/lib/single-agents";
 import { WebUpdateBanner } from "./WebUpdateBanner";
 import { isPrimaryWorkspaceHref, navigateClient, useClientPathname } from "@/lib/client-navigation";
 import { prefetchPrimarySurface } from "../manager-workspace/primary-surface-loaders";
+import { useInstalledExtensions } from "../extensions/extensions-client";
+
+const PINS_CACHE = "albarque.extensions.pins";
+import type { PinnedExtension } from "./Sidebar";
+import { localize } from "@/lib/extensions/manifest";
 
 export type AppShellProps = {
   children: ReactNode;
@@ -46,6 +51,10 @@ const mapPathToNav = (path: string | null): string => {
   if (["work", "tasks", "plans", "opportunities"].includes(seg)) return "projects";
   if (seg === "people") return "relationships";
   if (seg === "notes" || seg === "memory") return "knowledge";
+  if (seg === "extensions") {
+    const id = path.split("/").filter(Boolean)[1];
+    return id ? `ext:${decodeURIComponent(id)}` : "extensions";
+  }
   return seg;
 };
 
@@ -57,6 +66,7 @@ function hrefForNavTarget(next: string) {
   if (next === "settings-email-categories") return "/settings/email/categories";
   if (next === "feedback") return "/feedback";
   if (next === "manager") return "/manager";
+  if (next.startsWith("ext:")) return `/extensions/${encodeURIComponent(next.slice(4))}`;
   return `/${next}`;
 }
 
@@ -136,6 +146,21 @@ export function AppShell({ children }: AppShellProps) {
     void desktop?.setUnreadBadge?.(desktopBadge)?.catch(() => {});
   }, [desktopBadge]);
   const active = useMemo(() => mapPathToNav(pathname), [pathname]);
+  const extensionListings = useInstalledExtensions(Boolean(managerUserId));
+  // The last pins seen on this device draw the top bar at once; the list replaces them when it loads.
+  const [cachedPins, setCachedPins] = useState<PinnedExtension[]>([]);
+  useEffect(() => {
+    try { const value = JSON.parse(window.localStorage.getItem(PINS_CACHE) ?? "[]"); if (Array.isArray(value)) setCachedPins(value.slice(0, 5)); } catch { /* no cache */ }
+  }, []);
+  const pins = useMemo<PinnedExtension[]>(() => extensionListings === null ? cachedPins : extensionListings
+    .filter(listing => listing.install?.pinned && listing.state === "ready")
+    .sort((a, b) => a.install!.pinOrder - b.install!.pinOrder)
+    .slice(0, 5)
+    .map(listing => ({ id: listing.manifest.toolPrefix, label: localize(listing.manifest.name, locale), icon: listing.manifest.icon })), [extensionListings, cachedPins, locale]);
+  useEffect(() => {
+    if (extensionListings === null) return;
+    try { window.localStorage.setItem(PINS_CACHE, JSON.stringify(pins)); } catch { /* storage full or off */ }
+  }, [extensionListings, pins]);
   const counts = useMemo(
     () => ({
       inbox: inboxActions?.owner === managerUserId ? inboxActions?.count : undefined,
@@ -280,7 +305,7 @@ export function AppShell({ children }: AppShellProps) {
       <TopBar plan={plan}
         menuLabel={tCommon("openMenu")}
         onMenuClick={handleMenuClick}
-        navigation={<TopNavigation active={active} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect} />}
+        navigation={<TopNavigation active={active} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect} pins={pins} />}
       />
       <Sidebar active={active} collapsed={sidebarCollapsed} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect}
         inboxSections={managerUserId ? <SidebarInboxSections userId={managerUserId}
@@ -301,7 +326,7 @@ export function AppShell({ children }: AppShellProps) {
         ) : null}
         {children}
       </main>
-<MobileDrawer plan={plan} open={drawerOpen} onClose={() => setDrawerOpen(false)} onPrefetch={prefetchNavTarget} active={active} counts={counts} onSelect={onSelect} />
+<MobileDrawer plan={plan} open={drawerOpen} onClose={() => setDrawerOpen(false)} onPrefetch={prefetchNavTarget} active={active} counts={counts} onSelect={onSelect} pins={pins} />
     </div>
   );
 }

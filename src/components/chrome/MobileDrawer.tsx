@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
-import { NavigationSections } from "./Sidebar";
+import { NavigationSections, type PinnedExtension } from "./Sidebar";
 
 export function MobileDrawer({
   plan,
@@ -16,7 +16,8 @@ export function MobileDrawer({
   onPrefetch,
   active,
   counts,
-  onSelect
+  onSelect,
+  pins
 }: {
   plan?: AccountPlan;
   open: boolean;
@@ -25,6 +26,7 @@ export function MobileDrawer({
   active: string;
   counts?: Partial<Record<string, number>>;
   onSelect: (id: string) => void;
+  pins?: PinnedExtension[];
 }) {
   const t = useTranslations("common");
   const tPlan = useTranslations("accountPlan");
@@ -99,7 +101,7 @@ export function MobileDrawer({
         </div>
         {plan?.tier === "free" ? <div className="om-drawer-subscribe"><Link href={"/settings/plan" as never} className="om-button om-button-primary" onClick={onClose}>{tPlan("subscribe")}</Link></div> : null}
         <div className="om-drawer-navigation">
-          <NavigationSections active={active} counts={counts} onPrefetch={onPrefetch} onSelect={onSelect} />
+          <NavigationSections active={active} counts={counts} onPrefetch={onPrefetch} onSelect={onSelect} pins={pins} />
         </div>
       </aside>
     </>

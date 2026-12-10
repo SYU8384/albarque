@@ -1,0 +1,44 @@
+import { localize, type ExtensionPermission, type Localized } from "@/lib/extensions/manifest";
+
+export type Copy = (en: string, zh: string, ja: string) => string;
+
+export function copyFor(locale: string): Copy {
+  return (en, zh, ja) => (locale === "zh-CN" ? zh : locale === "ja" ? ja : en);
+}
+
+export function text(value: Localized | undefined, locale: string) {
+  return localize(value, locale);
+}
+
+/** What each permission means, in the words the consent sheet uses. */
+export function permissionCopy(permission: ExtensionPermission | string, copy: Copy) {
+  switch (permission) {
+    case "ai": return {
+      title: copy("Uses your AI provider", "使用你的 AI 服务", "あなたの AI プロバイダーを使用"),
+      detail: copy("Alba runs it with the model you chose in Settings. The cost shows on the AI usage page.", "Alba 会用你在设置中选择的模型运行它，费用显示在 AI 用量页面。", "設定で選んだモデルで Alba が動かします。費用は AI 使用量ページに表示されます。"),
+    };
+    case "ai.vision": return {
+      title: copy("Sends photos you share to your AI provider", "把你分享的照片发送给你的 AI 服务", "共有した写真を AI プロバイダーに送信"),
+      detail: copy("Only photos you send in a chat while this extension is in use. It needs a model that can read images.", "仅限使用此扩展时你在对话中发送的照片。需要能识别图片的模型。", "この拡張機能を使うときにチャットで送った写真だけです。画像を読めるモデルが必要です。"),
+    };
+    case "chat.attachments": return {
+      title: copy("Reads what you attach in chat", "读取你在对话中附加的内容", "チャットの添付ファイルを読み取り"),
+      detail: copy("Images and files you send to Alba while this extension is open.", "此扩展打开时你发给 Alba 的图片和文件。", "この拡張機能を開いている間に Alba に送った画像やファイル。"),
+    };
+    case "notifications": return {
+      title: copy("Can show notifications", "可以显示通知", "通知を表示できます"),
+      detail: copy("You can turn these off in its settings.", "你可以在它的设置中关闭。", "設定でオフにできます。"),
+    };
+    case "mail.match": return {
+      title: copy("Reads only the mail you choose", "只读取你选择的邮件", "選んだメールだけを読み取り"),
+      detail: copy("Mail from the senders you pick, read-only. It never sees any other mail, and can't send, move or delete anything.", "只读取你挑选的发件人的邮件，且只读。它看不到其他邮件，也不能发送、移动或删除任何邮件。", "選んだ差出人からのメールだけを読み取り専用で扱います。他のメールは見えず、送信・移動・削除はできません。"),
+    };
+    default: return { title: permission, detail: "" };
+  }
+}
+
+export function tierCopy(tier: string, copy: Copy) {
+  if (tier === "official") return copy("Official", "官方", "公式");
+  if (tier === "verified") return copy("Verified", "已审核", "審査済み");
+  return copy("Community", "社区", "コミュニティ");
+}

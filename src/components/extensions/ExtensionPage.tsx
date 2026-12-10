@@ -1,0 +1,131 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useLocale } from "next-intl";
+import { MessageCircle, Settings2 } from "lucide-react";
+import type { ResolvedBlock, ViewMissingInputs } from "@/lib/server/extensions/runtime";
+import { ExtensionIcon } from "./ExtensionIcon";
+import { Blocks } from "./ExtensionView";
+import { askAlbaHref, extensionsApi, onExtensionsChanged, replaceQuery, useGo, type ExtensionListing } from "./extensions-client";
+import { copyFor, text, tierCopy } from "./copy";
+import styles from "./extensions.module.css";
+
+type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[] };
+
+function p_note(period: 7 | 30, lang: "en" | "zh" | "ja") {
+  if (lang === "zh") return `不含今天，与之前 ${period} 天对比`;
+  if (lang === "ja") return `今日を除き、その前の${period}日と比較`;
+  return `Complete days, compared with the ${period} before`;
+}
+
+/** One installed extension: its views as tabs, drawn with the view kit. */
+export function ExtensionPage({ slug }: { slug: string }) {
+  const locale = useLocale();
+  const copy = copyFor(locale);
+  const go = useGo();
+  const [listing, setListing] = useState<ExtensionListing | null | undefined>(undefined);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [view, setView] = useState<ResolvedView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [period, setPeriod] = useState<7 | 30>(7);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => extensionsApi.list().then((r) => {
+      if (active) setListing(r.extensions.find((l) => l.manifest.toolPrefix === slug) ?? null);
+    }).catch(() => { if (active) setListing(null); });
+    void load();
+    const stop = onExtensionsChanged(() => void load());
+    return () => { active = false; stop(); };
+  }, [slug]);
+
+  useEffect(() => {
+    if (!listing) return;
+    const requested = new URLSearchParams(window.location.search).get("view");
+    setViewId((current) => current ?? (listing.manifest.views.some((v) => v.id === requested) ? requested : listing.manifest.views[0].id));
+  }, [listing]);
+
+  const id = listing?.manifest.id;
+  const load = useCallback(() => {
+    if (!viewId || !id || listing?.state !== "ready") return;
+    setFailed(false);
+    extensionsApi.view<ResolvedView>(id, viewId, locale, period).then(setView).catch(() => setFailed(true));
+  }, [id, viewId, locale, listing?.state, period]);
+  useEffect(load, [load]);
+
+  if (listing === undefined) return <div className={styles.page}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
+  if (listing === null || !listing.install) {
+    return (
+      <div className={styles.page}>
+        <p className={styles.empty}>{copy("This extension isn't installed.", "这个扩展尚未安装。", "この拡張機能はインストールされていません。")}</p>
+        <button type="button" className="om-button" onClick={() => go("/extensions")}>{copy("Go to the Store", "前往商店", "ストアへ")}</button>
+      </div>
+    );
+  }
+  const { manifest, state } = listing;
+  const selectView = (next: string) => {
+    setViewId(next);
+    setView(null);
+    replaceQuery(`/extensions/${slug}?view=${encodeURIComponent(next)}`);
+  };
+  const formView = (collection: string) => manifest.views.find((v) => v.blocks.some((b) => b.type === "form" && b.collection === collection));
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.extensionHeader}>
+        <span className={styles.detailIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={24} /></span>
+        <div className={styles.extensionTitleBlock}>
+          <h1 className={styles.pageTitle}>{text(manifest.name, locale)}</h1>
+          <p className={styles.muted}>{tierCopy(manifest.tier, copy)} · {text(manifest.summary, locale)}</p>
+        </div>
+        <div className={styles.headerActions}>
+          <a className="om-button om-button-secondary" href={askAlbaHref("")} onClick={(e) => { e.preventDefault(); go(askAlbaHref(copy(`Open ${manifest.name.en}. `, `打开${text(manifest.name, locale)}。`, `${text(manifest.name, locale)}を開いて。`))); }}>
+            <MessageCircle size={14} aria-hidden="true" />{copy("Ask Alba", "问 Alba", "Alba に聞く")}
+          </a>
+          <button type="button" className="om-button om-button-quiet" onClick={() => go("/extensions?tab=installed")} title={copy("Manage extensions", "管理扩展", "拡張機能を管理")}>
+            <Settings2 size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Manage", "管理", "管理")}</span>
+          </button>
+        </div>
+      </header>
+      {state !== "ready" ? (
+        <div className={styles.banner}>
+          <p>{state === "disabled" ? copy("This extension is turned off.", "这个扩展已关闭。", "この拡張機能はオフになっています。") : copy("This update asks for new permissions. Review them in the Store to keep using it.", "此次更新需要新权限。请在商店中查看并同意后继续使用。", "この更新では新しい権限が必要です。引き続き使うにはストアで確認してください。")}</p>
+          <button type="button" className="om-button" onClick={() => go("/extensions?tab=installed")}>{copy("Manage", "管理", "管理")}</button>
+        </div>
+      ) : (
+        <>
+          <nav className={styles.viewTabs} aria-label={copy("Views", "视图", "ビュー")}>
+            {manifest.views.map((v) => (
+              <button key={v.id} type="button" className={styles.viewTab} aria-current={v.id === viewId ? "page" : undefined} onClick={() => selectView(v.id)}>{text(v.label, locale)}</button>
+            ))}
+          </nav>
+          {view?.missing.length ? view.missing.map((m) => {
+            const tool = manifest.tools.find((t) => t.name === m.tool);
+            const input = tool?.kind === "compute" ? tool.input : undefined;
+            const target = input ? formView(input) : undefined;
+            const fields = input ? m.fields.map((f) => text(manifest.collections.find((c) => c.id === input)?.fields.find((x) => x.name === f)?.label, locale) || f) : m.fields;
+            return (
+              <div key={m.tool} className={styles.banner}>
+                <p>{copy(`Targets need: ${fields.join(", ")}.`, `计算目标还需要：${fields.join("、")}。`, `目標の計算に必要な項目：${fields.join("、")}。`)}</p>
+                {target && target.id !== viewId ? <button type="button" className="om-button om-button-primary" onClick={() => selectView(target.id)}>{copy("Fill in your profile", "填写资料", "プロフィールを入力")}</button> : null}
+              </div>
+            );
+          }) : null}
+          {manifest.views.find((v) => v.id === viewId)?.periods ? (
+            <div className={styles.periodSwitch} role="group" aria-label={copy("Period", "时间段", "期間")}>
+              {([7, 30] as const).map((p) => (
+                <button key={p} type="button" aria-pressed={period === p} onClick={() => { if (period !== p) { setPeriod(p); setView(null); } }}>
+                  {p === 7 ? copy("Last 7 days", "近 7 天", "過去7日") : copy("Last 30 days", "近 30 天", "過去30日")}
+                </button>
+              ))}
+              <span className={styles.muted}>{copy(p_note(period, "en"), p_note(period, "zh"), p_note(period, "ja"))}</span>
+            </div>
+          ) : null}
+          {failed ? <p className={styles.error}>{copy("This view could not load. Try again in a moment.", "视图加载失败，请稍后再试。", "表示を読み込めませんでした。しばらくしてからもう一度お試しください。")}</p> : null}
+          {view && view.view === viewId ? <div className={styles.blocks}><Blocks blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load }} /></div>
+            : !failed ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p> : null}
+        </>
+      )}
+    </div>
+  );
+}
