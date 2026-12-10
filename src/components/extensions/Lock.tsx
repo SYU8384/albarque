@@ -5,6 +5,7 @@ import { Copy as CopyIcon, KeyRound, Lock } from "lucide-react";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import type { Copy } from "./copy";
 import { announceExtensionsChanged } from "./extensions-client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 import styles from "./journal/journal.module.css";
 
 /**
@@ -145,13 +146,14 @@ export function useLockKeeper(extensionId: string | undefined, enabled: boolean,
       last.current = Date.now();
       lockApi.touch(extensionId).then((s) => { if (!s.unlocked) locked.current(); }).catch(() => undefined);
     };
-    const check = window.setInterval(() => {
+    const check = () => {
       lockApi.status(extensionId).then((s) => { if (s.enabled && !s.unlocked) locked.current(); }).catch(() => undefined);
-    }, 30_000);
+    };
+    const stopChecking = startVisiblePolling(30_000, 30_000, check, check);
     window.addEventListener("pointerdown", touch);
     window.addEventListener("keydown", touch);
     touch();
-    return () => { window.clearInterval(check); window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", touch); };
+    return () => { stopChecking(); window.removeEventListener("pointerdown", touch); window.removeEventListener("keydown", touch); };
   }, [extensionId, enabled]);
 }
 
