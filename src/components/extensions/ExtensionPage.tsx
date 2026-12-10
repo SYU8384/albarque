@@ -65,10 +65,16 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const load = useCallback(() => {
     if (!viewId || !id || listing?.state !== "ready") return;
     setFailed(false);
-    extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => { setLocked(false); setView(next); setLoads((n) => n + 1); })
+    return extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => { setLocked(false); setView(next); setLoads((n) => n + 1); })
       .catch((error: { status?: number }) => { if (error.status === 423) { setLocked(true); setView(null); } else setFailed(true); });
   }, [id, viewId, locale, listing?.state, period, at]);
-  useEffect(load, [load]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (viewId !== "bills" || listing?.state !== "ready") return;
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [viewId, listing?.state, load]);
   const lockEnabled = Boolean(listing?.install?.settings.lockSummary?.enabled);
   useLockKeeper(id, lockEnabled && !locked && listing?.state === "ready", () => { setLocked(true); setView(null); });
 
@@ -155,7 +161,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
             </div>
           ) : null}
           {failed ? <p className={styles.error}>{copy("This view could not load. Try again in a moment.", "视图加载失败，请稍后再试。", "表示を読み込めませんでした。しばらくしてからもう一度お試しください。")}</p> : null}
-          {view && view.view === viewId ? <div className={styles.blocks}><Blocks key={loads} blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load, setAt }} /></div>
+          {view && view.view === viewId ? <div className={styles.blocks}><Blocks key={viewId === "bills" ? viewId : loads} blocks={view.blocks} ctx={{ manifest, locale, copy, reload: load, setAt }} /></div>
             : !failed ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p> : null}
         </>
       )}

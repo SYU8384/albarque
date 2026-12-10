@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withRouteAuth } from "@/lib/server/route-envelope";
-import { openExtension } from "@/lib/server/extensions/runtime";
+import { openForPage } from "@/lib/server/extensions/lock";
 import { extensionErrorResponse, noStore } from "@/lib/server/extensions/api";
 import { backfillExtensionMail, estimateBackfill, matchNewMail, setStatementPassword } from "@/lib/server/extensions/mail-matcher";
 import { ExtensionError } from "@/lib/server/extensions/store";
@@ -11,8 +11,8 @@ export const maxDuration = 300;
 type Context = { params: Promise<{ id: string }> };
 const DAYS = new Set([7, 30, 90]);
 
-async function mailExtension(userId: string, id: string) {
-  const extension = await openExtension(userId, id);
+async function mailExtension(request: NextRequest, userId: string, id: string) {
+  const extension = await openForPage(request, userId, id);
   if (!extension.manifest.mail) throw new ExtensionError("not_found");
   return extension;
 }
@@ -23,7 +23,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
   const days = Number(request.nextUrl.searchParams.get("days"));
   if (!DAYS.has(days)) return NextResponse.json({ error: "invalid" }, { status: 400 });
   try {
-    return NextResponse.json({ estimate: await estimateBackfill(await mailExtension(user.id, id), days) }, noStore);
+    const extension = await mailExtension(request, user.id, id);
+    return NextResponse.json({ estimate: await estimateBackfill(extension, days, { billsOnly: request.nextUrl.searchParams.get("bills") === "1" }) }, noStore);
   } catch (error) {
     return extensionErrorResponse(error);
   }
@@ -39,11 +40,11 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
   const { id } = await context.params;
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   try {
-    const extension = await mailExtension(user.id, id);
+    const extension = await mailExtension(request, user.id, id);
     if (body?.action === "check") return NextResponse.json(await matchNewMail(extension), noStore);
     if (body?.action === "backfill" && DAYS.has(Number(body.days))) {
       const after = typeof body.after === "string" && !Number.isNaN(Date.parse(body.after)) ? body.after : undefined;
-      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after }), noStore);
+      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after, billsOnly: body.billsOnly === true }), noStore);
     }
     if (body?.action === "password" && typeof body.sender === "string" && typeof body.password === "string") {
       return NextResponse.json(await setStatementPassword(extension, body.sender, body.password), noStore);

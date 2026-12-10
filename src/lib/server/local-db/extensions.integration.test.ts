@@ -5,11 +5,14 @@ import { createLocalSupabaseClient } from "./client";
 import { openLocalDatabase, type LocalDatabase } from "./database";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
-import { openExtension, resolveView, toolParameters } from "../extensions/runtime";
+import { openExtension, resolveView, runExtensionTool, toolParameters } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, uninstallExtension, updateInstall } from "../extensions/store";
 import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
 import { decryptSecret } from "../secret-crypto";
+import { billOverview, maintainBills, setBillPreference } from "../extensions/bills";
+import { knownCancellationPage, nextBillDate } from "@/lib/extensions/bills";
+import { officialHelp } from "../extensions/bill-discovery";
 
 const user = "00000000-0000-4000-8000-0000000000e1";
 const other = "00000000-0000-4000-8000-0000000000e2";
@@ -17,13 +20,13 @@ let database: LocalDatabase;
 let db: ReturnType<typeof createLocalSupabaseClient>;
 let mailCount = 0;
 
-async function mail(from: string, subject: string, receivedAt: string, body = "") {
+async function mail(from: string, subject: string, receivedAt: string, body = "", owner = user) {
   mailCount += 1;
   const id = `00000000-0000-4000-8000-${String(mailCount).padStart(12, "0")}`;
   await database.pg.query(
     `insert into public.email_messages(id, user_id, route_key, resend_email_id, sender, normalized_from_email, subject, text_body, message_id, received_at)
      values ($1::uuid, $2, 'route', $1, $3, lower($3), $4, $5, $6, $7)`,
-    [id, user, from, subject, body, `<m${mailCount}@example.com>`, receivedAt]);
+    [id, owner, from, subject, body, `<m${mailCount}@example.com>`, receivedAt]);
   return id;
 }
 
@@ -214,5 +217,68 @@ describe("categories the user owns", () => {
     expect(fromMail.data.category).toBe("social");
     const fromChat = await context.records.insert("expenses", { date: "2026-12-09", amount: 8, merchant: "Cafe Nero", category: "dining" }, { source: { kind: "chat" } });
     expect(fromChat.data.category).toBe("dining");
+  }, 60_000);
+});
+
+describe("recurring bills", () => {
+  it("preserves end-of-month and leap-day anchors and accepts only editorial links on the biller's domain", () => {
+    expect(nextBillDate("2027-01-31", "monthly", "2027-02-01")).toBe("2027-02-28");
+    expect(nextBillDate("2027-01-31", "monthly", "2027-03-01")).toBe("2027-03-31");
+    expect(nextBillDate("2028-02-29", "yearly", "2032-01-01")).toBe("2032-02-29");
+    expect(officialHelp("https://help.bills.com/article/how-to-cancel", "bills.com")).toBe(true);
+    expect(officialHelp("https://help.bills.com.evil.com/article/how-to-cancel", "bills.com")).toBe(false);
+    expect(officialHelp("https://help.bills.com/actions/cancel", "bills.com")).toBe(false);
+    expect(officialHelp("https://help.bills.com/article/cancel?token=abc", "bills.com")).toBe(false);
+  });
+
+  it("keeps estimates out of the ledger, preserves a dismissal on replay, and alerts once after acceptance", async () => {
+    await installExtension(other, expensesExtension, { timeZone: "UTC" }, db as never);
+    const prefs = await openExtension(other, expensesExtension.id, {}, db as never);
+    await prefs.records.insert("mail_senders", { address: "@shop.example" });
+    await setBillPreference(prefs, "mail", true);
+    await setBillPreference(prefs, "desktop", true);
+    const start = new Date();
+    const isoDay = (offset: number) => new Date(start.getTime() + offset * 86400000).toISOString().slice(0, 10);
+    const at = (offset: number) => new Date(start.getTime() + offset * 86400000);
+    const next = isoDay(2), cutoff = isoDay(1);
+    const create = expensesExtension.tools.find(t => t.name === "add_bill")!;
+    await matchNewMail(prefs, { db: db as never, now: at(0) });
+    const context = await openExtension(other, expensesExtension.id, { now: at(0) }, db as never);
+    await runExtensionTool(context, create, { service: "Home internet", biller: "Harbor Fiber", amount: 60, estimated: true, currency: "USD", cycle: "monthly", anchor: next, status: "active" }, "internet-bill");
+    const receipt = "Receipt for internet payment";
+    const trial = "Your trial renews soon. Billed by Apple.";
+    await mail("orders@shop.example", "Paid internet", at(2).toISOString(), receipt, other);
+    await mail("orders@shop.example", "Trial renewal", at(0.01).toISOString(), trial, other);
+    await mail("unapproved@example.com", "Trial renewal", at(0.02).toISOString(), trial, other);
+    const extract = async (_: unknown, row: { subject: string }, __: unknown, detect: boolean) => row.subject === "Paid internet"
+      ? [{ merchant: "Harbor Fiber", amount: 64, category: "utilities", date: next, source: "email" }]
+      : { records: [], bills: detect ? [{ service: "Daylight Plus", biller: "Apple", amount: 12, currency: "USD", cycle: "monthly", anchor: next, cancel_by: cutoff, quote: trial }] : [] };
+    const initial = await matchNewMail(context, { db: db as never, extract, now: at(2) });
+    expect(initial).toMatchObject({ imported: 1 });
+    const replay = await matchNewMail(context, { db: db as never, extract, now: at(2) });
+    expect(replay).toMatchObject({ imported: 0 });
+    const afterPayment = await openExtension(other, expensesExtension.id, { now: at(2) }, db as never);
+    const overview = await billOverview(afterPayment);
+    expect(overview.rows.find(b => b.data.service === "Home internet")).toMatchObject({ lastPayment: { amount: 64, date: next } });
+    const suggestions = overview.rows.filter(b => b.data.status === "review");
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0].cancellation).toEqual(knownCancellationPage("Apple"));
+    const id = suggestions[0].id;
+    await context.records.update("bills", id, { status: "active", remind_days: 1 });
+    const notifications: unknown[] = [];
+    const host = globalThis as typeof globalThis & { __albarqueDesktop?: { notify: (value: unknown) => void } };
+    const previous = host.__albarqueDesktop;
+    host.__albarqueDesktop = { notify: value => notifications.push(value) };
+    try {
+      await Promise.all([maintainBills(context), maintainBills(context)]);
+      expect(notifications).toEqual([expect.objectContaining({ url: `/extensions/expenses?view=bills&bill=${id}` })]);
+    } finally {
+      host.__albarqueDesktop = previous;
+    }
+    await context.records.update("bills", id, { status: "dismissed" });
+    await matchNewMail(context, { db: db as never, extract, now: at(2) });
+    expect((await billOverview(context)).rows.some(b => b.id === id)).toBe(false);
+    expect((await context.records.list("expenses")).filter(r => r.data.merchant === "Harbor Fiber")).toHaveLength(1);
+    expect((await context.records.list("expenses")).some(r => r.data.merchant === "Daylight Plus")).toBe(false);
   }, 60_000);
 });
