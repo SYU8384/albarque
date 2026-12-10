@@ -7,7 +7,7 @@ import { isRoutableLlm } from "@/lib/llm-canonical";
 import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
 import { createLocalSupabaseClient } from "./local-db/client";
 import { aiCatalogProvider } from "./ai-catalog";
-import { LocalAiError, localAiConfig, localAiTarget, readLocalAiStatus, refreshLocalAiHealth, removeLocalAiProvider, saveLocalAiProvider } from "./local-ai";
+import { LOCAL_TRIAGE_WORKER_ID, LocalAiError, localAiConfig, localAiTarget, readLocalAiStatus, refreshLocalAiHealth, removeLocalAiProvider, saveLocalAiProvider, syncLocalTriageWorker } from "./local-ai";
 import { resolveConnection } from "./model-call/connection";
 
 // A model call reads the saved provider through the server's own client: here, the test database.
@@ -213,4 +213,70 @@ it("needs no confirmation for a provider whose API terms rule training out, and 
   const { decryptSecret } = await import("./secret-crypto");
   const row = (await database.pg.query<{ encrypted_config: string }>("select encrypted_config from public.local_ai_credentials")).rows[0]!;
   expect(JSON.parse(decryptSecret(row.encrypted_config)).noTrainingConfirmed).toBeUndefined();
+});
+
+describe("mail triage on your own provider", () => {
+  const workers = async () => (await database.pg.query<{ id: string; enabled: boolean; traffic_share: number; llm_model_id: string | null; model: string }>(
+    "select id, enabled, traffic_share, llm_model_id, model from public.email_triage_worker_profiles order by id")).rows;
+  const triageModel = async () => (await database.pg.query<{ id: string; model_key: string }>(
+    "select m.id, m.model_key from public.llm_workflow_routes r join public.llm_models m on m.id = r.model_ids[1] where r.workflow = 'triage_email_event'")).rows[0];
+  // Jobs need a message and an account; only the queue matters here, so the rows go in without those checks.
+  async function waitingJob(owner: string | null) {
+    await database.pg.exec("set session_replication_role = replica");
+    try {
+      const { rows } = await database.pg.query<{ id: string }>(
+        "insert into public.email_triage_jobs (user_id, message_id, status, worker_profile_id, last_error) values (gen_random_uuid(), gen_random_uuid(), 'pending', $1, 'LLM_BLOCKED: no_compatible_model') returning id",
+        [owner]);
+      return rows[0].id;
+    } finally {
+      await database.pg.exec("set session_replication_role = origin");
+    }
+  }
+  // As a new install has them: the hosted service's rows, MiniMax switched on.
+  beforeEach(async () => {
+    await database.pg.exec(`set session_replication_role = replica;
+      delete from public.email_triage_job_worker_events; delete from public.email_triage_jobs;
+      delete from public.email_triage_worker_profiles where id = '${LOCAL_TRIAGE_WORKER_ID}';
+      update public.email_triage_worker_profiles set enabled = (id = 'minimax-primary'), traffic_share = case when id = 'minimax-primary' then 95 else 5 end;
+      set session_replication_role = origin;`);
+  });
+
+  it("gives triage a worker on the saved model, switches the hosted ones off and hands it the waiting mail", async () => {
+    expect((await workers()).filter((w) => w.enabled).map((w) => w.id)).toEqual(["minimax-primary"]);
+    const unowned = await waitingJob(null);
+    const hosted = await waitingJob("minimax-primary");
+
+    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-triage", model: "gpt-6-luna" }, db, passes);
+
+    const model = await triageModel();
+    expect(model.model_key).toBe("gpt-6-luna");
+    const rows = await workers();
+    expect(rows.filter((w) => w.enabled)).toEqual([
+      { id: LOCAL_TRIAGE_WORKER_ID, enabled: true, traffic_share: 100, llm_model_id: model.id, model: "openai/gpt-6-luna" },
+    ]);
+    expect(rows.filter((w) => w.id !== LOCAL_TRIAGE_WORKER_ID).every((w) => w.traffic_share === 0)).toBe(true);
+    const jobs = (await database.pg.query<{ id: string; worker_profile_id: string; last_error: string | null }>(
+      "select id, worker_profile_id, last_error from public.email_triage_jobs where id = any($1)", [[unowned, hosted]])).rows;
+    expect(jobs).toHaveLength(2);
+    expect(jobs.every((job) => job.worker_profile_id === LOCAL_TRIAGE_WORKER_ID && job.last_error === null)).toBe(true);
+
+    // The triage pass's own claim now finds work for this worker.
+    const { getEnabledEmailTriageWorkerProfiles } = await import("./email-triage-runtime-settings");
+    expect((await getEnabledEmailTriageWorkerProfiles(db)).map((w) => w.id)).toEqual([LOCAL_TRIAGE_WORKER_ID]);
+  });
+
+  it("follows a new model, repairs an install saved before it existed, and stops when the provider is removed", async () => {
+    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-triage", model: "gpt-6-luna" }, db, passes);
+    await saveLocalAiProvider({ provider: "openai", model: "gpt-other" }, db, passes);
+    expect((await workers()).find((w) => w.id === LOCAL_TRIAGE_WORKER_ID)).toMatchObject({ enabled: true, model: "openai/gpt-other" });
+
+    // An older install: the hosted worker is back on and owns new mail.
+    await database.pg.exec("update public.email_triage_worker_profiles set enabled = (id = 'minimax-primary'), traffic_share = case when id = 'minimax-primary' then 100 else 0 end");
+    await waitingJob("minimax-primary");
+    expect(await syncLocalTriageWorker(db)).toEqual({ changed: true, moved: 1 });
+    expect(await syncLocalTriageWorker(db)).toEqual({ changed: false, moved: 0 });
+
+    await removeLocalAiProvider(db);
+    expect((await workers()).filter((w) => w.enabled)).toEqual([]);
+  });
 });

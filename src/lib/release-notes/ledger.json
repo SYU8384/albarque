@@ -41,6 +41,22 @@
             "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
             "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
           }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "AI now reads and sorts your mail once a provider is connected. Before, every email was sorted by the built-in checks, so the conversation graph, the Relationships timeline and project summaries stayed empty. Mail that was waiting is read now.",
+            "zh-CN": "连接 AI 服务后，AI 现在会阅读并分拣你的邮件。此前所有邮件都只由内置检查分拣，所以邮件关系图、关系时间线和项目摘要一直是空的。之前等待中的邮件现在会被阅读。",
+            "ja": "AI プロバイダーを接続すると、AI がメールを読んで振り分けるようになりました。これまではすべて組み込みのチェックで振り分けられていたため、メールの関係図、関係者のタイムライン、プロジェクトの要約が空のままでした。待機中だったメールも読まれます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Without AI you can add emails to a project; each shows its subject, and AI summarizes them later if you connect it.",
+            "zh-CN": "没有 AI 也能把邮件加入项目，时间线中显示邮件主题；之后连接 AI 时会为它们写摘要。",
+            "ja": "AI がなくてもメールをプロジェクトに追加でき、件名が表示されます。あとで AI を接続すると要約されます。"
+          }
         }
       ]
     },
