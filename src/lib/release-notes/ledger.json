@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.1.6",
+      "date": "2026-12-10",
+      "title": {
+        "en": "A tidier page header",
+        "zh-CN": "更简洁的页面标题栏",
+        "ja": "すっきりしたページヘッダー"
+      },
+      "highlights": [
+        {
+          "kind": "change",
+          "text": {
+            "en": "Today, Alba, Projects, Calendar, Relationships and Knowledge share one compact header, with the page's tabs and buttons in the same row.",
+            "zh-CN": "“今天”“Alba”“项目”“日历”“关系”和“知识”页面现在使用同一个紧凑的标题栏，页面的标签和按钮都在同一行。",
+            "ja": "「今日」「Alba」「プロジェクト」「カレンダー」「関係者」「知識」の各ページで、同じコンパクトなヘッダーを使うようになりました。ページのタブとボタンも同じ行に並びます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Panels on Projects, Relationships and Knowledge fill the height of the window.",
+            "zh-CN": "“项目”“关系”和“知识”页面中的面板现在会填满窗口高度。",
+            "ja": "「プロジェクト」「関係者」「知識」のパネルがウィンドウの高さいっぱいに表示されるようになりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "0.1.5",
       "date": "2026-12-10",
       "title": {
