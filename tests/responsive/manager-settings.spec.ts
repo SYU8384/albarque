@@ -78,7 +78,7 @@ test("keeps Manager settings usable at phone and desktop widths", async ({ page 
     if (width === 390) {
       await expect(page.getByRole("combobox", { name: "Settings" })).toBeVisible();
     } else {
-      await expect(page.getByRole("link", { name: "Manager" })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "Alba" })).toHaveAttribute("aria-current", "page");
     }
 
     await expect(page.getByText("Setup and recovery", { exact: true })).toHaveCount(0);

@@ -19,14 +19,14 @@ describe("RestoreAgentNotesBackup", () => {
     renderWithIntl(<RestoreAgentNotesBackup onRestore={onRestore} />);
 
     expect(fetchMock).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Restore manager note" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore Alba’s note" }));
     await userEvent.click(await screen.findByRole("button", { name: /Backup from/ }));
     const confirm = screen.getByRole("dialog", { name: "Restore this version?" });
     expect(within(confirm).getByText(/A copy of the current version will be saved first/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await userEvent.click(within(confirm).getByRole("button", { name: "Restore" }));
 
-    expect(await screen.findByText(/Manager note restored/)).toBeInTheDocument();
+    expect(await screen.findByText(/Alba’s note restored/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenLastCalledWith("/api/workspace/canonical-note-backups/restore", expect.objectContaining({
       method: "POST", body: JSON.stringify({ backupPath })
     }));
@@ -37,8 +37,8 @@ describe("RestoreAgentNotesBackup", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ backups: [] })));
     renderWithIntl(<RestoreAgentNotesBackup onRestore={vi.fn()} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Restore manager note" }));
-    expect(await screen.findByText("No backups of the current manager note are available.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Restore Alba’s note" }));
+    expect(await screen.findByText("No backups of Alba’s current note are available.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restore" })).not.toBeInTheDocument();
   });
 });

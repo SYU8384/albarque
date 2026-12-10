@@ -40,7 +40,7 @@ export async function calendarConsistencyReview(userId:string,findingId:string,d
   if (!comparison && original.kind === "color") {
     return { comparison: { ...original, events }, revision: "", dismissed: true, resolution: "color_no_change" };
   }
-  if(!comparison||comparison.events.length!==original.events.length)throw new CalendarAnalysisError("The events changed. Ask your Manager to check them again.");
+  if(!comparison||comparison.events.length!==original.events.length)throw new CalendarAnalysisError("The events changed. Ask Alba to check them again.");
   if (comparison.kind === "color" && provider?.connected) {
     const event = comparison.events[0];
     const color = palette.find(option => option.id === comparison.suggestedColorId);

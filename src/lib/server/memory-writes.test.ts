@@ -288,7 +288,7 @@ describe("OpenClaw memory trust boundary", () => {
         bodyMd: "User prefers concise sponsor replies.",
         evidenceQuote: "concise sponsor replies",
         sourceType: "chat",
-        sourceLabel: "Manager chat",
+        sourceLabel: "Chat with Alba",
         capturedAt: now.toISOString()
       }
     ]);
@@ -351,12 +351,12 @@ describe("OpenClaw memory trust boundary", () => {
     expect(captures.canonicalInserts[0]).toMatchObject({
       status: "suggested",
       source_type: "chat",
-      source_label: "Manager chat",
+      source_label: "Chat with Alba",
       created_by: "agent"
     });
     expect(captures.events[0]).toMatchObject({
       event_type: "suggested",
-      source: "Manager chat"
+      source: "Chat with Alba"
     });
   });
 
@@ -369,7 +369,7 @@ describe("OpenClaw memory trust boundary", () => {
       [{ bodyMd: "User prefers concise sponsor replies.", evidenceQuote: "I prefer concise sponsor replies" }],
       now,
       makeStoreDb(captures, "safe"),
-      { sourceLabel: "Manager chat", sourceType: "chat" },
+      { sourceLabel: "Chat with Alba", sourceType: "chat" },
       { userMessage: "For future messages, I prefer concise sponsor replies." }
     );
 
@@ -397,7 +397,7 @@ describe("OpenClaw memory trust boundary", () => {
       [{ bodyMd: "Maybe the user prefers warmer replies.", evidenceQuote: "maybe I prefer warmer replies" }],
       now,
       makeStoreDb(uncertainCaptures, "safe"),
-      { sourceLabel: "Manager chat", sourceType: "chat" },
+      { sourceLabel: "Chat with Alba", sourceType: "chat" },
       { userMessage: "Maybe I prefer warmer replies." }
     );
 
@@ -415,7 +415,7 @@ describe("OpenClaw memory trust boundary", () => {
       [{ bodyMd: "User prefers concise replies.", evidenceQuote: "I prefer concise replies" }],
       new Date("2026-06-21T00:00:00.000Z"),
       makeStoreDb(captures, "off"),
-      { sourceLabel: "Manager chat", sourceType: "chat" },
+      { sourceLabel: "Chat with Alba", sourceType: "chat" },
       { userMessage: "I prefer concise replies." }
     );
 
@@ -431,7 +431,7 @@ describe("OpenClaw memory trust boundary", () => {
       [{ bodyMd: "User password is secret-value.", evidenceQuote: "my password is secret-value" }],
       new Date("2026-06-21T00:00:00.000Z"),
       makeStoreDb(captures, "safe"),
-      { sourceLabel: "Manager chat", sourceType: "chat" },
+      { sourceLabel: "Chat with Alba", sourceType: "chat" },
       { userMessage: "My password is secret-value." }
     );
 

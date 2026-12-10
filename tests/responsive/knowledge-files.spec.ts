@@ -52,7 +52,7 @@ test("selects a PDF, loads the original in Chromium's viewer and downloads ident
   expect(await readFile((await download.path())!)).toEqual(pdf);
   await expect(page.getByRole("alert")).toHaveText("Could not check extracted text.");
   await page.getByRole("button", {name:"Retry"}).click();
-  await expect(page.getByText("Manager can read this file.")).toBeVisible();
+  await expect(page.getByText("Alba can read this file.")).toBeVisible();
   await expect(page.getByRole("link", {name:"Download original"})).toBeVisible();
   expect(blocked).toEqual([]);
 });

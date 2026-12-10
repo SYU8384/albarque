@@ -40,7 +40,7 @@ export const initialWorkspace: Workspace = {
       id: "session-memory",
       kind: "memory_review",
       title: "Memory",
-      description: "Facts the manager wants to save before using them as trusted memory.",
+      description: "Facts Alba wants to save before using them as trusted memory.",
       status: "needs_review",
       updatedAt: now,
       items: []

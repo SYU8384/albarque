@@ -322,7 +322,7 @@ describe("UnifiedMemoryPanel", () => {
       await screen.findByRole("heading", { name: "Needs your input" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Suggested updates from your manager."),
+      screen.getByText("Suggested updates from Alba."),
     ).toBeInTheDocument();
   });
 

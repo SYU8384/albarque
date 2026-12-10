@@ -72,7 +72,7 @@ for (const width of [390, 1280]) {
     await page.addScriptTag({ content: script });
 
     const thread = page.locator(".manager-chat-modern .chat-thread:visible");
-    const composer = page.getByRole("textbox", { name: "Message your manager" });
+    const composer = page.getByRole("textbox", { name: "Message Alba" });
     const list = page.getByRole("region", { name: "What needs you" });
     const lastRequest = list.getByRole("button", { name: /Return the form/ });
     await expect(list.getByRole("heading", { name: "5 things need you" })).toBeAttached();
@@ -105,7 +105,7 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"]) test(`Me
     await page.getByRole("button", { name: "Open chats" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Research chat", exact: true }).click();
   } else await page.locator(".manager-conversation-rail").getByRole("button", { name: "Research chat", exact: true }).click();
-  const composer = page.getByRole("textbox", { name: "Message your manager" });
+  const composer = page.getByRole("textbox", { name: "Message Alba" });
   await composer.fill("what is logistic regression");
   await page.evaluate(() => { (window as any).slowNext = true; });
   await composer.press("Control+Enter");

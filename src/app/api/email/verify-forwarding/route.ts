@@ -72,7 +72,7 @@ function htmlSuccess() {
   <body>
     <main>
       <h1>Forwarding verified</h1>
-      <p>You're all set. Your manager is now watching your email and will start drafting replies for your approval.</p>
+      <p>You're all set. Alba is now watching your email and will start drafting replies for your approval.</p>
       <a href="/">Return to Albarque</a>
     </main>
   </body>

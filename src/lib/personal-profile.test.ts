@@ -30,7 +30,8 @@ describe("personal onboarding memory", () => {
     it("puts the chosen name and volunteered details in canonical memory in all supported languages", () => {
         for (const locale of ["en", "ja", "zh-CN"] as const) {
             const note = fallbackBootstrapMutations({ ...initialWorkspace, bootstrapAnswers: answers }, locale)[0];
-            expect(note.bodyMd).toContain("Sora");
+            expect(note.bodyMd).toContain("Alba");
+            expect(note.bodyMd).not.toContain("Sora");
             expect(note.bodyMd).toContain("Teacher who enjoys football");
             expect(note.bodyMd).toContain("Virgo");
             expect(note.bodyMd).toContain("INFJ");

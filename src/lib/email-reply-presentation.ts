@@ -64,7 +64,7 @@ export function separateReplySignature(text: string, names: string[], defaultSig
 
 export function prepareReplyPresentation(text: string, preferences: EmailDraftingPreferences, language: string, sender: string, fallbackGreeting: string, agentName?: string, previousSignature?: EmailDraftSignature, generated = false) {
   const style={...resolveReplyStyle(preferences, language, sender), ...(generated ? previousSignature ?? {} : {})};
-  const names=[style.signatureName, preferences.signatureName, agentName ?? "", "Albarque", "Mina", "Nova", "Ari", "Sora", previousSignature?.signatureName ?? "", ...Object.values(preferences.languageOverrides ?? {}).map(profile=>profile.signatureName ?? "")];
+  const names=[style.signatureName, preferences.signatureName, agentName ?? "", "Alba", "Albarque", "Mina", "Nova", "Ari", "Sora", previousSignature?.signatureName ?? "", ...Object.values(preferences.languageOverrides ?? {}).map(profile=>profile.signatureName ?? "")];
   const separated=separateReplySignature(text,names,style,style.language,!style.fixedClosing,generated);
   return { body: normalizeReplyGreeting(separated.body,fallbackGreeting,style.greeting), signature: separated.signature, ambiguousSignature: separated.ambiguousSignature };
 }

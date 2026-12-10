@@ -31,14 +31,14 @@ export function editProactiveMutation(mutation: ProposedWorkspaceMutation, field
     patch[key] = value.trim();
   }
   const data = { ...proactiveMutationData(mutation), ...patch };
-  if(kind==="knowledge"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String(proactiveMutationData(mutation).title)))throw new Error("Manager memory changes must use the dedicated Knowledge approval flow.");
+  if(kind==="knowledge"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String(proactiveMutationData(mutation).title)))throw new Error("Alba memory changes must use the dedicated Knowledge approval flow.");
   if ((kind === "contact" ? !String(data.label ?? "").trim() : !String(data.title ?? "").trim())) throw new Error("A title is required.");
   for (const key of ["startsAt", "endsAt", "dueAt"]) if (data[key] && !Number.isFinite(Date.parse(String(data[key])))) throw new Error("Invalid date.");
   if (kind === "calendar" && !data.allDay && (!data.startsAt || !data.endsAt || Date.parse(String(data.endsAt)) <= Date.parse(String(data.startsAt)))) throw new Error("Choose an end time after the start time.");
   if (patch.dueAt !== undefined && kind === "task") { const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(String(patch.dueAt));data.deadlineAt = dateOnly?undefined:patch.dueAt || undefined; data.deadlineDate = dateOnly?patch.dueAt:undefined;data.dueAt=dateOnly?undefined:patch.dueAt||undefined; }
   if(patch.projectId === "")data.projectId=undefined;
   if(patch.contactId === "")data.contactId=undefined;
-  if(kind==="knowledge"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String(data.title)))throw new Error("Manager memory changes must use the dedicated Knowledge approval flow.");
+  if(kind==="knowledge"&&/^(?:AGENTS|SOUL|IDENTITY|USER|TOOLS|MEMORY|HEARTBEAT|BOOTSTRAP)\.md$/i.test(String(data.title)))throw new Error("Alba memory changes must use the dedicated Knowledge approval flow.");
   switch (mutation.kind) {
     case "create_calendar_item": return { ...mutation, calendarItem: data as typeof mutation.calendarItem };
     case "create_task": return { ...mutation, task: data as typeof mutation.task };

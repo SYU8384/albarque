@@ -35,7 +35,7 @@ it("keeps the review open while inspecting a match and saves only checked emails
   render(<NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Tokyo"><ProjectsSurface active /></NextIntlClientProvider>);
 
   await userEvent.type(screen.getByLabelText("Project name"), "Research");
-  await userEvent.type(screen.getByLabelText("What should Manager look for?"), "Find the revised table.");
+  await userEvent.type(screen.getByLabelText("What should Alba look for?"), "Find the revised table.");
   await userEvent.click(screen.getByRole("button", { name: "Find email matches" }));
   expect(await screen.findByText("I’ll look for the revised table.")).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: /Fresh subject/ })).not.toBeChecked();
@@ -392,7 +392,7 @@ it("distinguishes an empty search page and displays sourced match evidence on th
   }));
   render(<NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Tokyo"><ProjectsSurface active /></NextIntlClientProvider>);
   await userEvent.type(screen.getByLabelText("Project name"), "Paper");
-  await userEvent.type(screen.getByLabelText("What should Manager look for?"), "Paper revisions");
+  await userEvent.type(screen.getByLabelText("What should Alba look for?"), "Paper revisions");
   await userEvent.click(screen.getByRole("button", { name: "Find email matches" }));
   expect(await screen.findByText("No strong matches on this page. You can check more results.")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: messages.projects.more }));

@@ -56,11 +56,11 @@ for(const width of [390,1280]) for(const theme of ["light","dark"]) test(`Manage
  const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
  await page.setViewportSize({width,height:900});await page.route("https://reply.test/**",route=>route.fulfill({contentType:"text/html",body:`<html data-theme="${theme}"><style>${css}</style><div id="root"></div></html>`}));await page.goto("https://reply.test/");await page.addScriptTag({content:script});
  const select=async(name:string)=>{
-  await page.getByRole("button",{name:"Manager",exact:true}).click();
+  await page.getByRole("button",{name:"Alba",exact:true}).click();
   if(width<600){await page.getByRole("button",{name:"Open chats"}).click();await page.getByRole("dialog").getByRole("button",{name,exact:true}).click();}
   else await page.locator(".manager-conversation-rail").getByRole("button",{name,exact:true}).click();
  };
- const composer=page.getByRole("textbox",{name:"Message your manager"});
+ const composer=page.getByRole("textbox",{name:"Message Alba"});
  await select("Research chat");await expect(page.getByText("The original answer",{exact:true})).toBeVisible();await composer.fill("Keep this draft");
  const answer=page.locator("article.message").filter({hasText:"The original answer"});
  await answer.click({button:"right",position:{x:20,y:20}});const bounds=await answer.boundingBox();const menuBounds=await page.getByRole("menu").boundingBox();expect(Math.abs(menuBounds!.x-(bounds!.x+20))).toBeLessThan(2);expect(Math.abs(menuBounds!.y-(bounds!.y+20))).toBeLessThan(2);
@@ -91,7 +91,7 @@ for(const width of [390,1280]) test(`background investigation stays with its cha
  const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
  await page.setViewportSize({width,height:900});await page.route("https://reply.test/**",route=>route.fulfill({contentType:"text/html",body:`<style>${css}</style><div id="root"></div>`}));await page.goto("https://reply.test/");await page.addScriptTag({content:script});
  const select=async(name:string)=>{if(width<600){await page.getByRole("button",{name:"Open chats"}).click();await page.getByRole("dialog").getByRole("button",{name,exact:true}).click();}else await page.locator(".manager-conversation-rail").getByRole("button",{name,exact:true}).click();};
- await select("Research chat");const composer=page.getByRole("textbox",{name:"Message your manager"});
+ await select("Research chat");const composer=page.getByRole("textbox",{name:"Message Alba"});
  await composer.fill("Investigate RA offer and contracted hours");await page.evaluate(()=>{(window as any).slowNext=true;});await composer.press("Control+Enter");const activity=page.locator(".chat-thread .chat-activity").filter({hasText:"Preparing a response…"});await expect(activity).toBeVisible();
  await page.evaluate(()=>{const fixture=window as any;fixture.runs=[{...fixture.runs[0],activity:"calendar",updatedAt:new Date().toISOString()}];window.dispatchEvent(new Event("focus"));});
  const calendarActivity=page.locator(".chat-thread .chat-activity").filter({hasText:"Checking your calendar…"});await expect(calendarActivity).toBeVisible();await expect(activity).toHaveCount(0);await expect(page.locator(".om-primary-surface:visible .agent-status")).toHaveCount(0);
@@ -102,7 +102,7 @@ for(const width of [390,1280]) test(`background investigation stays with its cha
  await page.evaluate(()=>{(window as any).remountChat();});await page.getByRole("button",{name:/^Briefing older/}).click();
  await expect(page.getByRole("dialog",{name:"Mina",exact:true}).getByRole("textbox",{name:"Message Mina",exact:true})).toHaveValue("Keep this Updates draft");
  await page.getByRole("dialog",{name:"Mina",exact:true}).getByRole("button",{name:"Close",exact:true}).click();
- await page.getByRole("button",{name:"Manager",exact:true}).click();await select("Research chat");await expect(page.getByText("RA investigation completed",{exact:true})).toBeVisible();await expect(calendarActivity).toHaveCount(0);
+ await page.getByRole("button",{name:"Alba",exact:true}).click();await select("Research chat");await expect(page.getByText("RA investigation completed",{exact:true})).toBeVisible();await expect(calendarActivity).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);expect(errors).toEqual([]);await page.screenshot({path:info.outputPath("background-chat.png"),fullPage:true});
 });
 for (const [locale, question, reply] of [

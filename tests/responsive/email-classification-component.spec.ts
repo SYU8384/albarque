@@ -37,7 +37,7 @@ for (const locale of ["en", "zh-CN"]) for (const width of [360, 393, 1280]) {
   await workflow.selectOption("suggestions");
   await expect(step).toHaveValue("needs_reply");
   await page.getByRole("button",{name:locale==="en"?"Reanalyze":"重新分析",exact:true}).click();
-  await expect(page.getByRole("status")).toHaveText(locale==="en"?"Reviewed by Manager":"Manager 已分析");
+  await expect(page.getByRole("status")).toHaveText(locale==="en"?"Reviewed by Alba":"Alba 已分析");
   for (const select of await page.getByRole("combobox").all()) {
    const box=await select.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width);
   }

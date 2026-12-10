@@ -321,7 +321,7 @@
 },
   "metadata": {
     "title": "Albarque",
-    "description": "AI manager desk for busy inboxes."
+    "description": "AI email desk for busy inboxes."
   },
   "nav": {
     "today": "Today",
@@ -330,7 +330,7 @@
     "workspace": "Workspace",
     "mailSection": "Mail",
     "settingsSection": "Settings",
-    "manager": "Manager",
+    "manager": "Alba",
     "inbox": "Inbox",
     "projects": "Projects",
     "review": "Approvals",
@@ -367,7 +367,7 @@
       "sections": {
         "updates": "Activity history",
         "account": "Profile",
-        "manager": "Manager",
+        "manager": "Alba",
         "email": "Mail accounts",
         "emailDrafting": "Drafting",
         "emailCategories": "Categories & Rules",
@@ -453,7 +453,7 @@
       },
       "saved": "Language preference saved.",
       "contentLanguageTitle": "Summary & Today item language",
-      "contentLanguageDescription": "Choose which language Manager uses for email summaries (Timeline and Graph views) and Today items.",
+      "contentLanguageDescription": "Choose which language Alba uses for email summaries (Timeline and Graph views) and Today items.",
       "contentLanguageProductTitle": "Use selected app language (Default)",
       "contentLanguageProductDesc": "Generate email summaries and Today items in your selected Albarque language, even when the original email is written in another language.",
       "contentLanguageSourceTitle": "Follow original email language",
@@ -462,8 +462,8 @@
       "contentLanguageError": "Could not save summary language preference."
     },
     "manager": {
-      "title": "Manager",
-      "description": "Name, voice, and standing instructions for the manager.",
+      "title": "Alba",
+      "description": "Voice and standing instructions for Alba.",
       "startPage": {
         "heading": "Start page",
         "saving": "Saving start page…",
@@ -473,7 +473,7 @@
         "options": {
           "today": "Today",
           "inbox": "Inbox",
-          "manager": "Manager chats",
+          "manager": "Chats with Alba",
           "updates": "Activity history"
         },
         "errors": {
@@ -483,11 +483,11 @@
     },
     "account": {
       "title": "Account",
-      "description": "Your sign-in email and display name. The display name is how the manager will refer to you in chat.",
+      "description": "Your sign-in email and display name. The display name is how Alba will refer to you in chat.",
       "emailLabel": "Email",
       "notAvailable": "not available",
       "displayNameLabel": "Display name",
-      "displayNamePlaceholder": "How should the manager refer to you?",
+      "displayNamePlaceholder": "How should Alba refer to you?",
       "savedToast": "Account settings saved.",
       "loadFailed": "Could not load account settings.",
       "saveFailed": "Could not save account settings.",
@@ -544,7 +544,7 @@
       "privacyPolicyLink": "View Privacy Policy",
       "contactSupportLink": "Contact support",
       "localTitle": "Profile",
-      "localDescription": "How the Manager addresses you. Albarque has no account: it runs on this computer for you alone.",
+      "localDescription": "How Alba addresses you. Albarque has no account: it runs on this computer for you alone.",
       "localPrivacyTitle": "Privacy",
       "localPrivacyDescription": "Your mail, notes and settings stay on this computer. Albarque sends mail only to your mail provider, and text for AI work only to the AI provider you chose in AI providers. Nothing goes to Albarque."
     },
@@ -573,7 +573,7 @@
       "without": "Without AI",
       "with": "With AI",
       "privacyTitle": "What AI sees",
-      "privacyBody": "Your mail and data stay on this computer. When AI is connected, Albarque sends the emails it is working on, and what you type to the Manager, to the AI provider you set up. Nothing is sent to an AI provider while AI is not connected.",
+      "privacyBody": "Your mail and data stay on this computer. When AI is connected, Albarque sends the emails it is working on, and what you type to Alba, to the AI provider you set up. Nothing is sent to an AI provider while AI is not connected.",
       "rows": [
         {
           "feature": "Mail status",
@@ -596,7 +596,7 @@
           "with": "Adds summaries, suggested actions and drafted replies."
         },
         {
-          "feature": "Manager",
+          "feature": "Alba",
           "without": "Not available.",
           "with": "Ask about your mail, calendar and projects, and have Albarque draft, schedule or file things for your approval."
         },
@@ -641,7 +641,7 @@
         "set": "set",
         "missing": "missing"
       },
-      "assistance": "Manager assistance",
+      "assistance": "Alba assistance",
       "checking": "Checking availability…",
       "upgradeRequired": "AI assistance is included with Pro.",
       "trialLimit": "Your trial has used its AI allowance. Manual features still work.",
@@ -799,7 +799,7 @@
       "priceNote": "Costs are estimates from the providers' list prices; your provider's bill is the final word. Models running on this computer cost nothing.",
       "truncated": "Only the most recent calls are counted.",
       "kinds": {
-        "chat_run": "Conversation with the Manager",
+        "chat_run": "Conversation with Alba",
         "agent_background_task": "Background task",
         "email_triage": "Sorting new mail",
         "email_work_extraction": "Finding tasks in mail",
@@ -922,7 +922,7 @@
       "title": "Your account",
       "emailLabel": "Email",
       "displayNameLabel": "Display name",
-      "displayNamePlaceholder": "How should the manager refer to you?",
+      "displayNamePlaceholder": "How should Alba refer to you?",
       "saveChanges": "Save changes",
       "signOut": "Sign out",
       "alphaNotice": "Your account is part of the closed alpha. Need to invite a teammate?",
@@ -1005,7 +1005,7 @@
         },
         "forwardingVerified": {
           "title": "No new mail",
-          "description": "Your manager is watching your mail. New messages appear here."
+          "description": "Alba is watching your mail. New messages appear here."
         },
         "confirmForwarding": {
           "title": "Confirm forwarding in Gmail",
@@ -1014,7 +1014,7 @@
         },
         "finishSetup": {
           "title": "Finish email setup",
-          "description": "Connect your Gmail/Outlook account, then add and turn on forwarding so your manager can read incoming mail.",
+          "description": "Connect your Gmail/Outlook account, then add and turn on forwarding so Alba can read incoming mail.",
           "action": "Continue setup"
         },
         "forwardingEnabled": "Albarque has received setup mail, but forwarding is not verified yet. Open email setup to finish turning Gmail forwarding on.",
@@ -1037,7 +1037,7 @@
       }
     },
     "knowledge": {
-      "files": {"title":"Files","upload":"Upload file","uploading":"Uploading…","choose":"Choose a file to preview, or upload a PDF or Word document.","download":"Download original","ready":"Manager can read this file.","partial":"Manager can read the first part of this file.","noText":"No readable text was extracted.","failure":"Could not open or save this file. Please retry.","formats":"Choose a PDF or DOCX file up to 4 MB."},
+      "files": {"title":"Files","upload":"Upload file","uploading":"Uploading…","choose":"Choose a file to preview, or upload a PDF or Word document.","download":"Download original","ready":"Alba can read this file.","partial":"Alba can read the first part of this file.","noText":"No readable text was extracted.","failure":"Could not open or save this file. Please retry.","formats":"Choose a PDF or DOCX file up to 4 MB."},
       "eyebrow": "Knowledge",
       "title": "Knowledge"
     },
@@ -1130,7 +1130,7 @@
         "roleHistory": "Role history",
         "writeEmail": "Write email",
         "scheduleFollowUp": "Remind me to follow up",
-        "askManager": "Ask Manager",
+        "askManager": "Ask Alba",
         "followUpDate": "Remind me on",
         "saveFollowUp": "Save reminder",
         "cancel": "Cancel",
@@ -1200,9 +1200,9 @@
         "triggerLabel": "Refine this category",
         "approvedNotice": "Category updated.",
         "composerLabel": "What should change?",
-        "composerPlaceholderSource": "Tell the manager how to treat this email differently. Be specific.",
-        "composerPlaceholder": "Tell the manager how to refine this category. Be specific.",
-        "composerHint": "The manager reads your note, then proposes new matching rules. You'll review before anything is applied.",
+        "composerPlaceholderSource": "Tell Alba how to treat this email differently. Be specific.",
+        "composerPlaceholder": "Tell Alba how to refine this category. Be specific.",
+        "composerHint": "Alba reads your note, then proposes new matching rules. You'll review before anything is applied.",
         "preparingButton": "Preparing...",
         "prepareButton": "Prepare refinement",
         "proposalAriaLabel": "Category refinement proposal",
@@ -1247,8 +1247,8 @@
         "saveFailed": "Could not save your triage feedback.",
         "updateFailed": "Could not update your triage feedback.",
         "trigger": "Triage feedback",
-        "hintIntro": "Tell the manager why this triage decision was wrong. The manager prepares a rule from your explanation.",
-        "reasonLabel": "What should the manager have done differently?",
+        "hintIntro": "Tell Alba why this triage decision was wrong. Alba prepares a rule from your explanation.",
+        "reasonLabel": "What should Alba have done differently?",
         "reasonPlaceholder": "Explain why the triage decision was wrong...",
         "submittingButton": "Submitting...",
         "submitButton": "Submit feedback",
@@ -1259,7 +1259,7 @@
         "dismissButton": "Dismiss",
         "approvedHint": "Rule applied. Future triage decisions will follow this rule.",
         "dismissedHint": "Feedback dismissed.",
-        "failedDefault": "The manager could not prepare a rule from this feedback."
+        "failedDefault": "Alba could not prepare a rule from this feedback."
       },
       "categoryManager": {
         "loadFailed": "Could not load your categories.",
@@ -1283,7 +1283,7 @@
         "archived": "Category archived.",
         "categoryDeleted": "Category deleted.",
         "categoryApproved": "Category approved.",
-        "confirmHint": "Your manager will read this description and propose matching rules. Review before activating.",
+        "confirmHint": "Alba will read this description and propose matching rules. Review before activating.",
         "confirmReplacementHint": "This will replace the active rules for this category.",
         "archiveConfirm": "Archive this category? Existing rules will be disabled.",
         "deleteConfirmation": "Delete this category permanently?",
@@ -1314,7 +1314,7 @@
         "name": "Name",
         "categoryDefinition": "Definition",
         "categoryDefinitionExample": "Describe what should land here. Be specific about who, what, and why.",
-        "categoryCreateHint": "The manager uses this definition to build matching rules. Be specific.",
+        "categoryCreateHint": "Alba uses this definition to build matching rules. Be specific.",
         "useAiMatching": "Use AI matching",
         "categoryConditions": "Add mail to this category when",
         "categoryConditionsHint": "Pick a sender, domain, mailing list or words to look for. Albarque sorts matching mail, new and recent, into this category. You can leave this empty and add emails by hand.",
@@ -1326,18 +1326,18 @@
         "createCategory": "Create category",
         "confirmTitle": "Confirm category policy",
         "confirmFallbackClarification": "We couldn't read {name} into a structured rule. Add more detail or pick a direct match below.",
-        "confirmClarification": "Help the manager understand this category:",
+        "confirmClarification": "Help Alba understand this category:",
         "confirmFallbackSenderOnly": "Only match if the email is from {name}",
         "confirmFallbackAnyMention": "Match anything mentioning {name}",
         "confirmPreviewRunning": "Preparing preview of recent emails...",
         "confirmPreviewRunningWithCount": "Preparing preview... {count} of {total} messages scanned.",
         "confirmCompiling": "Compiling policy...",
-        "confirmDelayed": "The manager is taking longer than usual. You can keep waiting or check again.",
+        "confirmDelayed": "Alba is taking longer than usual. You can keep waiting or check again.",
         "confirmKeepChecking": "Keep checking",
-        "confirmStalled": "The manager has not reported back. Try again, or add more detail to the definition.",
+        "confirmStalled": "Alba has not reported back. Try again, or add more detail to the definition.",
         "confirmFailure": "Could not build a policy from this definition. Add more detail and retry.",
         "directTitle": "Direct match",
-        "directHint": "Skip the manager and pick a direct condition that captures this category.",
+        "directHint": "Skip Alba and pick a direct condition that captures this category.",
         "directLooking": "Looking for direct matches...",
         "directSuggested": "{count, plural, one {# message matches this domain} other {# messages match this domain}}",
         "directUseDomain": "Use {domain}",
@@ -1350,20 +1350,20 @@
         "directPhraseLabel": "Phrase to match",
         "directSubmit": "Save direct match",
         "confirmAnswer": "Your answer",
-        "confirmAnswerHint": "Pick an option or write your own. The manager uses your answer to refine the rule.",
+        "confirmAnswerHint": "Pick an option or write your own. Alba uses your answer to refine the rule.",
         "confirmContinue": "Continue",
         "retryInterpretation": "Retry interpretation",
         "matchingFast": "Fast rules only",
         "matchingSmart": "Smart rules",
         "matchingAiFirst": "Smart + semantic evaluation",
         "matchingFastHint": "Only the explicit conditions run. No semantic evaluation.",
-        "matchingSmartHint": "Explicit conditions run first. The manager is only called when nothing else matches.",
+        "matchingSmartHint": "Explicit conditions run first. Alba is only called when nothing else matches.",
         "matchingAiFirstHint": "Each unmatched message costs one AI-first evaluation.",
         "matchingAiFirstEstimate": "About {count} evaluations will be used for the recent preview.",
         "confirmMatchWhen": "Match when",
         "confirmNeverMatch": "Never match",
         "confirmAlsoUnderstands": "Also understands",
-        "confirmSemanticsHint": "These are interpreted by the manager. They do not match exact senders, domains, or keywords.",
+        "confirmSemanticsHint": "These are interpreted by Alba. They do not match exact senders, domains, or keywords.",
         "confirmExplanation": "Notes",
         "confirmPreview": "Recent preview",
         "confirmPreviewEmpty": "No recent emails match this category.",
@@ -1446,7 +1446,7 @@
         "meaningInstead": "Match by meaning", "meaningHint": "Describe the topic or intent, including exceptions. You can also require a sender. Preview checks up to 30 recent emails before saving.", "meaningPreviewRequired": "Preview matching emails before saving a meaning rule.",
       "describeMatch": "Describe the messages to match",
         "describeMatchPlaceholder": "Emails from brands offering paid collaborations...",
-        "suggestHint": "The manager reads your description and proposes matching rules.",
+        "suggestHint": "Alba reads your description and proposes matching rules.",
         "suggestRule": "Suggest rule",
         "thinking": "Thinking...",
         "proposalTitle": "Proposed rule",
@@ -1515,7 +1515,7 @@
         "applyRecent": "Apply to recent",
         "deleteRule": "Delete rule",
         "changeRule": "Change the rule",
-        "changeRulePlaceholder": "Tell the manager what to refine about this rule...",
+        "changeRulePlaceholder": "Tell Alba what to refine about this rule...",
         "updateDraft": "Update draft",
         "destination": "Send to",
         "addToCategory": "Add to {category}",
@@ -1630,7 +1630,7 @@
       },
       "eyebrow": "Knowledge",
       "title": "Memory",
-      "description": "Rules, preferences, and context the manager learns over time.",
+      "description": "Rules, preferences, and context Alba learns over time.",
       "loading": "Loading memory…",
       "unavailable": "Memory is unavailable",
       "loadingSaved": "Loading your saved memory…",
@@ -1638,7 +1638,7 @@
       "autoMemoryLegend": "Automatic memory mode",
       "viewsAria": "Memory views",
       "composerAria": "Update memory",
-      "composerPlaceholder": "Tell the manager what to remember, change, or forget…",
+      "composerPlaceholder": "Tell Alba what to remember, change, or forget…",
       "composerHint": "Updates your saved knowledge. Use specific names, dates, and topics.",
       "viewChange": "View change",
       "undo": "Undo",
@@ -1658,7 +1658,7 @@
       },
       "emptyStates": {
         "nothingSavedTitle": "Nothing saved yet",
-        "nothingSavedDescription": "When the manager learns something important, it will show up here.",
+        "nothingSavedDescription": "When Alba learns something important, it will show up here.",
         "noReviewTitle": "Nothing waiting for review",
         "noReviewDescription": "Suggested memory updates will appear here before they're saved.",
         "noHistoryTitle": "No history yet",
@@ -1667,7 +1667,7 @@
       "document": {},
       "review": {
         "tabLabel": "Needs your input",
-        "description": "Suggested updates from your manager.",
+        "description": "Suggested updates from Alba.",
         "rememberThis": "Remember this",
         "defaultTitle": "Untitled memory",
         "reviseLabel": "Revised memory",
@@ -1722,7 +1722,7 @@
       },
       "documentFeedback": {
         "memoryUpdated": "Memory updated.",
-        "needMoreDetail": "Tell the manager a bit more about what to remember.",
+        "needMoreDetail": "Tell Alba a bit more about what to remember.",
         "memoryUndone": "Memory update undone.",
         "earlierMemoryRestored": "Earlier memory restored."
       },
@@ -1755,17 +1755,17 @@
     "notes": {
       "title": "Notes",
       "backupRestore": {
-        "title": "Restore manager note",
-        "description": "Choose an earlier backup of your manager’s standing instructions (AGENTS.md).",
+        "title": "Restore Alba’s note",
+        "description": "Choose an earlier backup of Alba’s standing instructions (AGENTS.md).",
         "loading": "Loading backups…",
         "errorLoad": "Could not load backups.",
         "errorRestore": "Could not restore this backup. Try again.",
-        "restoreSuccess": "Manager note restored. The previous version is available in backups.",
-        "empty": "No backups of the current manager note are available.",
+        "restoreSuccess": "Alba’s note restored. The previous version is available in backups.",
+        "empty": "No backups of Alba’s current note are available.",
         "select": "Backup from {date}",
         "undated": "Undated backup",
         "confirmTitle": "Restore this version?",
-        "confirmBody": "The manager note will be replaced with the backup from {date}. A copy of the current version will be saved first.",
+        "confirmBody": "Alba’s note will be replaced with the backup from {date}. A copy of the current version will be saved first.",
         "restoreButton": "Restore",
         "restoring": "Restoring…",
         "back": "Back",
@@ -1871,7 +1871,7 @@
       "priorityNormal": "Normal priority",
       "sourceCountPlural": "{count, plural, one {# source} other {# sources}}",
       "sourceCount": "{count, plural, one {# source} other {# sources}}",
-      "sourceManager": "From your manager",
+      "sourceManager": "From Alba",
       "sourceKnowledge": "From knowledge",
       "sourceManual": "Added manually",
       "sourceNote": "From a note",
@@ -1907,7 +1907,7 @@
       "requiredProposalUnavailable": "Required proposal unavailable",
       "reviewRequiredProposal": "Review required proposal",
       "reviewRequiredBeforeApproval": "Review the required proposals below before approving this change.",
-      "requiredProposalBlocked": "A required proposal is unavailable or was dismissed. Ask the manager to revise this suggestion.",
+      "requiredProposalBlocked": "A required proposal is unavailable or was dismissed. Ask Alba to revise this suggestion.",
       "dependencyStatuses": {"pending": "Pending review", "partially_approved": "Partially approved", "approved": "Approved", "rejected": "Dismissed", "superseded": "Replaced"},
       "requires": "Requires",
       "relatedTo": "Related to",
@@ -1969,7 +1969,7 @@
         "unchangedLines": "{count, plural, one {# unchanged line} other {# unchanged lines}}",
         "added": "Added",
         "removed": "Removed",
-        "changed": "This note was changed after the edit was suggested. Approving would overwrite your change, so it can't be approved. Ask the Manager to suggest the edit again.",
+        "changed": "This note was changed after the edit was suggested. Approving would overwrite your change, so it can't be approved. Ask Alba to suggest the edit again.",
         "unavailable": "This note is no longer available."
       },
       "calendarChange": {
@@ -2339,7 +2339,7 @@
       "low": "low priority"
     },
     "composer": {
-      "label": "Message your manager",
+      "label": "Message Alba",
       "placeholder": "Ask about emails, opportunities, notes, content metrics, or what needs action...",
       "send": "Send message"
     }
@@ -2363,7 +2363,7 @@
     "views": {
       "agent": {
         "title": "Talk to {name}",
-        "description": "Continuous, lossless conversation with your manager."
+        "description": "Continuous, lossless conversation with Alba."
       },
       "email_summaries": {
         "title": "Email summaries",
@@ -2375,7 +2375,7 @@
       },
       "approvals": {
         "title": "Approvals",
-        "description": "{count, plural, =0 {No manager proposals waiting.} one {# manager proposal waiting.} other {# manager proposals waiting.}}"
+        "description": "{count, plural, =0 {No proposals from Alba waiting.} one {# proposal from Alba waiting.} other {# proposals from Alba waiting.}}"
       },
       "people": {
         "title": "People",
@@ -2399,7 +2399,7 @@
       },
       "memory": {
         "title": "Memory",
-        "description": "Rules, preferences, and context the manager learns over time."
+        "description": "Rules, preferences, and context Alba learns over time."
       },
       "notebook": {
         "waiting": "Waiting to organize memories…",
@@ -2493,13 +2493,13 @@
       "creator": "About you",
       "goals": "Goals",
       "ai": "AI",
-      "personalization": "Your manager"
+      "personalization": "Alba"
     },
     "screen": {
-      "eyebrow": "Manager setup",
+      "eyebrow": "Set up Alba",
       "title": "Make yourself at home.",
-      "repairTitle": "Finish setting up your manager.",
-      "description": "Work, interests, little quirks. Give your manager a few things to remember.",
+      "repairTitle": "Finish setting up Alba.",
+      "description": "Work, interests, little quirks. Give Alba a few things to remember.",
       "progressAria": "Setup progress"
     },
     "creator": {
@@ -2521,7 +2521,7 @@
       }
     },
     "goals": {
-      "title": "Choose what your manager should help with first.",
+      "title": "Choose what Alba should help with first.",
       "groups": {
         "sales": "Sales",
         "audience": "Audience",
@@ -2568,7 +2568,7 @@
         }
       },
       "customGoal": {
-        "label": "What should your manager help with?",
+        "label": "What should Alba help with?",
         "placeholder": "Coordinate workshop leads, manage grant deadlines, prepare collector updates..."
       },
       "relationships": {
@@ -2581,19 +2581,12 @@
       }
     },
     "personalization": {
-      "title": "Personalize your manager",
-      "description": "Choose a name and tone for your manager in Chat and Activity history.",
+      "title": "Personalize Alba",
+      "description": "Choose how Alba talks to you in Chat and Activity history.",
       "userName": {
-        "label": "What should your manager call you?",
+        "label": "What should Alba call you?",
         "placeholder": "Your preferred name",
-        "helper": "Only used as how the manager addresses you. Editable anytime in Settings > Account."
-      },
-      "agentNames": {
-        "custom": "Custom"
-      },
-      "customName": {
-        "label": "Manager name",
-        "placeholder": "Choose any name"
+        "helper": "Only used as how Alba addresses you. Editable anytime in Settings > Account."
       },
       "voicePresets": {
         "strict_professional": {
@@ -2618,8 +2611,8 @@
         }
       },
       "standingInstruction": {
-        "helper": "Optional. This becomes a lasting rule your manager will follow in future chats and email drafts.",
-        "label": "Standing instruction for your manager",
+        "helper": "Optional. This becomes a lasting rule Alba will follow in future chats and email drafts.",
+        "label": "Standing instruction for Alba",
         "placeholder": "Example: Be warm with clients, but be direct with me about missed follow-ups."
       }
     },
@@ -2632,16 +2625,16 @@
     },
     "status": {
       "loadingWorkspace": "Loading workspace...",
-      "creatingInitial": "Creating your initial Manager files...",
-      "initialCreated": "Initial Manager files created.",
-      "creatingBasic": "Creating a basic Manager setup...",
-      "basicCreated": "Basic Manager setup created.",
+      "creatingInitial": "Creating your initial Alba files...",
+      "initialCreated": "Initial Alba files created.",
+      "creatingBasic": "Creating a basic Alba setup...",
+      "basicCreated": "Basic Alba setup created.",
       "setupRepairFailed": "Setup couldn’t finish. Try again or use basic setup.",
       "setupFailed": "Couldn’t save your details. Please try again."
     },
     "personal": {
       "title": "A little about you.",
-      "description": "Work, interests, little quirks. Give your manager a few things to remember.",
+      "description": "Work, interests, little quirks. Give Alba a few things to remember.",
       "name": "What should I call you?",
       "namePlaceholder": "Your preferred name",
       "about": "What do you do, and what do you enjoy?",
@@ -2725,7 +2718,7 @@
           "caption": "Start here. Your schedule, important developments and things waiting for you, together."
         },
         "manager": {
-          "name": "Manager",
+          "name": "Alba",
           "title": "Talk things through",
           "caption": "Ask a question, share an idea, or work through a decision. I can help across your workspace."
         },
@@ -2817,11 +2810,11 @@
     "noticeStructured": "Brief structured. Tweak any field, then start research.",
     "noticeStarted": "Research started. This panel will update as prospects come in.",
     "noticeShortlisted": "{name} added to your opportunities.",
-    "noticeResearch": "Asking the manager to research more about {name}.",
+    "noticeResearch": "Asking Alba to research more about {name}.",
     "noticeJurisdictionSaved": "Jurisdiction review saved.",
     "rejectReason": "Out of scope for current outreach goals",
     "sectionDealTitle": "Describe the deal",
-    "sectionDealHelp": "Tell the manager what kind of collaboration you are looking for.",
+    "sectionDealHelp": "Tell Alba what kind of collaboration you are looking for.",
     "describeLabel": "What kind of collaboration are you looking for?",
     "describePlaceholder": "Paid sponsorships with mid-tier beauty brands in Japan, 1-2 reels plus a story...",
     "preparingBriefButton": "Structuring brief...",
@@ -2851,7 +2844,7 @@
     "groupOutreachReadyTitle": "Ready to contact",
     "groupOutreachReadyDescription": "Prospects with public contact details and a confirmed jurisdiction.",
     "groupDiscoveriesTitle": "Needs more research",
-    "groupDiscoveriesDescription": "Prospects the manager needs to investigate further before reaching out.",
+    "groupDiscoveriesDescription": "Prospects Alba needs to investigate further before reaching out.",
     "groupEmpty": "No prospects here yet.",
     "whyLabel": "Why this fits:",
     "publicBusinessEmailLabel": "Public business email:",
@@ -2881,7 +2874,7 @@
     "eyebrow": "Email setup",
     "title": "Connect your email",
     "close": "Close",
-    "intro": "Connect your influencer or work email so your manager can read important messages and send replies on your behalf.",
+    "intro": "Connect your influencer or work email so Alba can read important messages and send replies on your behalf.",
     "detectedGmail": "We detected <email></email> uses Gmail.",
     "detectedOutlook": "We detected <email></email> uses Outlook.",
     "personalEmailWarning": "This looks like a personal email. We recommend using the email where you receive brand deals and partnerships.",
@@ -2913,7 +2906,7 @@
     "verifyingSmtpOutlook": "Verifying your Outlook SMTP connection...",
     "verifyFailedHint": "Double-check your app password and try again. You can paste the full Google app password; spaces are removed automatically.",
     "connectedTitle": "Connected!",
-    "connectedBody": "Your manager can now send emails on your behalf. Next, set up email forwarding so your manager can see incoming messages.",
+    "connectedBody": "Alba can now send emails on your behalf. Next, set up email forwarding so Alba can see incoming messages.",
     "cardSendingTitle": "Connect sending",
     "cardSendingBody": "SMTP is connected. Albarque can send approved replies and the final verification message.",
     "cardCopyAddressTitle": "Copy Albarque forwarding address",
@@ -2951,8 +2944,8 @@
     "diagnosticsEmptyWhileWaiting": "No Gmail confirmation received yet. If Gmail says it sent one, Resend may still be processing it.",
     "cardTurnForwardingTitleVerified": "Forwarding verified!",
     "cardTurnForwardingTitleUnverified": "Turn forwarding on and verify",
-    "verifiedHeadline": "Your manager is watching your email",
-    "verifiedDetail": "Every email you receive will now appear in your manager's inbox with a drafted reply for your approval.",
+    "verifiedHeadline": "Alba is watching your email",
+    "verifiedDetail": "Every email you receive will now appear in Alba's inbox with a drafted reply for your approval.",
     "turnForwardingIntro": "This is the easy-to-miss Gmail step. Confirmation is not enough: you must select the forwarding rule and save changes.",
     "turnForwardingSteps": {
       "0": "Select \"Forward a copy of incoming mail to\"",
@@ -3082,19 +3075,19 @@
         "initial": "Initial classification",
         "pending": "Initial classification · review pending",
         "delayed": "Review delayed",
-        "completed": "Reviewed by Manager",
+        "completed": "Reviewed by Alba",
         "rule": "Matched your rule",
         "organization_rule": "Matched an organization rule",
         "edited": "Edited by you",
         "paused": "Automatic review paused",
         "not_required": "Automatic review not required"
       },
-      "initialReason": "An initial classification keeps this email available while Manager review is incomplete.",
-      "delayedReason": "Manager could not complete the review. The current mail status remains available.",
+      "initialReason": "An initial classification keeps this email available while Alba’s review is incomplete.",
+      "delayedReason": "Alba could not complete the review. The current mail status remains available.",
       "reanalyze": "Reanalyze",
       "reanalyzing": "Reanalyzing…",
       "preserveEdits": "Your edits and rules are preserved.",
-      "trashGuarded": "Only you move mail to Trash, so Manager archived this message instead.",
+      "trashGuarded": "Only you move mail to Trash, so Alba archived this message instead.",
       "ruleExcluded": "Your rule keeps mail like this out of {from}, so it is in {to}.",
       "reviewFailed": "Review could not complete. Please try again later.",
       "saveFailed": "Could not save the mail status. Please try again.",
@@ -3201,7 +3194,7 @@
       "done": "done"
     },
     "detail": {
-      "triageReason": "Why Manager routed this",
+      "triageReason": "Why Alba routed this",
       "priority": "Priority",
       "recommendedAction": "Recommended action",
       "loading": "Loading message...",
@@ -3225,7 +3218,7 @@
     "button": "Help for {page}",
     "pages": {
       "manager": {
-        "title": "Manager",
+        "title": "Alba",
         "tips": [
           "<b>Conversations</b> can keep working while you switch chats. Return to the original conversation to check progress and read the result.",
           "<b>Reviewing changes</b>: check the details and sources before approving a proposal. Some verified Memory updates can save automatically when automatic Memory is enabled."
@@ -3241,7 +3234,7 @@
       "knowledge": {
         "title": "Knowledge",
         "tips": [
-          "<b>Notes</b> are documents you write and edit. <b>Memory</b> holds saved facts and preferences the Manager can recall across conversations.",
+          "<b>Notes</b> are documents you write and edit. <b>Memory</b> holds saved facts and preferences Alba can recall across conversations.",
           "<b>Sources and corrections</b>: check the evidence behind a memory and correct outdated or inaccurate facts. When automatic Memory is enabled, verified facts may save without individual approval.",
           "<b>Recall</b> gives less weight to older time-sensitive facts. Expired facts remain searchable as history; standing preferences retain their weight."
         ]
@@ -3263,7 +3256,7 @@
     }
   },
   "contextHelp": {
-    "account": "The display name is how the Manager can address you.",
+    "account": "The display name is how Alba can address you.",
     "affiliations": "An affiliation links this person to an organization. A person can have several affiliations.",
     "plan": "The AI-first allowance counts semantic evaluations. One evaluation can check several rules together.",
     "runtime": "AI assistance and starting background tasks have separate availability checks. Recheck refreshes the current status.",
@@ -3296,7 +3289,7 @@
   "landing": {
     "meta": {
       "title": "Albarque — AI personal secretary for email and work",
-      "description": "Summarize important email, connect people and work, prepare replies and follow-through, and ask an approval-first AI Manager about your workspace. Invite-only alpha."
+      "description": "Summarize important email, connect people and work, prepare replies and follow-through, and ask Alba, an approval-first AI assistant, about your workspace. Invite-only alpha."
     },
     "language": {
       "label": "Language"
@@ -3369,7 +3362,7 @@
         }
       },
       "manager": {
-        "label": "Ask your AI Manager",
+        "label": "Ask Alba",
         "question": "What needs my attention before Friday?",
         "answer": "Confirm Thursday’s time with Mia. A reply draft and calendar hold are ready to review."
       },
@@ -3390,9 +3383,9 @@
         },
         "ask": {
           "label": "Ask",
-          "status": "AI Manager ready",
+          "status": "Alba ready",
           "title": "Ask what needs attention without reopening every thread.",
-          "body": "The Manager can summarize connected email and work context, then prepare the next useful suggestion for your review.",
+          "body": "Alba can summarize connected email and work context, then prepare the next useful suggestion for your review.",
           "decision": "The answer is grounded in this fictional workspace context."
         },
         "approve": {
@@ -3429,7 +3422,7 @@
           "outcome": "Connected records, suggested tasks, calendar follow-through, and reviewable replies."
         },
         "ask": {
-          "title": "Ask your Manager",
+          "title": "Ask Alba",
           "body": "Ask about email and work in one place. Get a grounded summary, explanation, or suggested next step.",
           "label": "A useful question",
           "outcome": "What am I waiting on?"
@@ -3630,7 +3623,7 @@
       "processingIncomplete": "Activity history may be incomplete. Some items could not be assessed or published. You can still review your Inbox.", "processingPaused": "Activity monitoring paused after repeated errors. You can still review your Inbox.", "monitoringLabel": "Automatic activity monitoring",
       "newUpdates": "New updates",
       "errorMonitoring": "Could not save activity monitoring settings. Please try again.",
-      "actions": {"reviewCalendar":"Review calendar changes ({count})","chooseCalendar":"Choose which events to save to your Albarque calendar. Unselected suggestions stay available.","saveSelectedCalendar":"Save selected events ({count})","calendarChanged":"A calendar suggestion changed. Reopen the review to see the latest details.","calendarNeedsReview":"Open the event details to review missing information or conflicts.","previousCalendarTime":"Previous slot","calendarOverlaps":"Overlaps in Albarque","reviewTodos":"Review suggested to-dos ({count})","chooseTodos":"Choose the tasks you want to add. Unselected suggestions will stay available.","addSelectedTodos":"Add selected to-dos ({count})","todoAdded":"Added to your to-dos","todoNeedsReview":"Review related changes or conflicting details before adding this task.","reviewTodoDetails":"Review details","todosChanged":"A suggestion changed. Close and reopen this review before adding it.","timeZone":"Time zone:","saved":"Saved","savedReviewHint":"Saved details linked to this update.","savedRecord":"Saved in Albarque","folder":"Folder","updateContext":"Context from this update","details":{"calendar":"Event details","task":"To-do details","project":"Project details","contact":"Person details","affiliation":"Affiliation details","opportunity":"Opportunity details","knowledge":"Knowledge note","reply":"Reply details"},"reviewHint":{"calendar":"Review the event details and time before saving.","task":"Review the to-do and any related project or person.","project":"Review the project details and expected outcome.","contact":"Review the person and context from this update.","affiliation":"Review the role and department before saving.","opportunity":"Review the opportunity and supporting context.","knowledge":"Review the note title and content before saving.","reply":"Review the reply and recipients before taking action."},"fromUpdates":"From Activity history","cancel":"Cancel","waitingForModel":"Waiting for an available Manager model to prepare action suggestions.","relatedContact":"Related contact","noContact":"No related contact","suggestedDependency":"Suggested record — review required","possibleContact":"Possible existing contact — please verify","chooseContact":"Choose this person","updateProject":"Also replace the selected project summary and outcome with the reviewed values","reply":"Draft reply","viewReply":"View reply","viewDraft":"View draft","more":"More actions","close":"Close","loading":"Loading review…","drafting":"Preparing your reply draft…","error":"Could not load this action. Try again.","unavailable":"Some action suggestions could not be assessed. You can ask your manager for help.","saving":"Saving…","confirm":"Confirm changes","confirmLink":"Confirm address link","endRequired":"The email does not establish a meeting duration. Choose an end time before saving. Times use","syncFailed":"Saved in Albarque, but calendar sync failed. Open Calendar to retry sync.","project":"Project","noProject":"No project","suggestedProject":"Suggested project — review required","existingContact":"This is an existing person?","newContact":"Create a new contact","linkConfirmation":"Confirm that this email address belongs to the selected person. Their primary address and notes will be preserved.","existingProject":"Add the source to an existing project instead?","newProject":"Create a new project","dependencies":"Also required for this change","conflicts":"This proposal contains conflicting evidence. Resolve it in Approvals before saving.","evidence":"Source evidence","emails":"Email addresses","primary":"Primary","makePrimary":"Make primary","removeEmail":"Remove address","addEmail":"Add email address","add":{"calendar":"Add to calendar","task":"Add to-do","project":"Add to project","contact":"Add to Relationships","affiliation":"Add affiliation","opportunity":"Save opportunity","knowledge":"Save to Knowledge"},"update":{"calendar":"Update calendar event","task":"Update to-do","project":"Update project","contact":"Update relationship","affiliation":"Update affiliation","opportunity":"Update opportunity","knowledge":"Update Knowledge note"},"view":{"calendar":"View calendar event","task":"View task","project":"View project","contact":"View contact","affiliation":"View affiliation","opportunity":"View opportunity","knowledge":"View Knowledge note"},"fields":{"role":"Role","email":"Email","organization":"Affiliation","title":"Title","label":"Name","startsAt":"Start","endsAt":"End","dueAt":"Due date","location":"Location or meeting link","notes":"Notes","summary":"Summary","outcome":"Outcome","bodyMd":"Content","department":"Department"},"makeDraft":"Make draft","draftProgress":"Draft preparation","hideProgress":"Hide progress","progressDisconnected":"Progress could not be refreshed. Reconnecting…","queued":"Queued","draftReady":"Draft ready","draftFailed":"Could not prepare draft. Retry when the Manager is available.","retryDraft":"Retry","sourceChanged":"This email conversation has changed. Review the latest email before preparing a reply.","reviewLatest":"Review latest email","openLatest":"Open latest email","staleDraft":"This email conversation has changed. Review the latest email before sending this draft."},
+      "actions": {"reviewCalendar":"Review calendar changes ({count})","chooseCalendar":"Choose which events to save to your Albarque calendar. Unselected suggestions stay available.","saveSelectedCalendar":"Save selected events ({count})","calendarChanged":"A calendar suggestion changed. Reopen the review to see the latest details.","calendarNeedsReview":"Open the event details to review missing information or conflicts.","previousCalendarTime":"Previous slot","calendarOverlaps":"Overlaps in Albarque","reviewTodos":"Review suggested to-dos ({count})","chooseTodos":"Choose the tasks you want to add. Unselected suggestions will stay available.","addSelectedTodos":"Add selected to-dos ({count})","todoAdded":"Added to your to-dos","todoNeedsReview":"Review related changes or conflicting details before adding this task.","reviewTodoDetails":"Review details","todosChanged":"A suggestion changed. Close and reopen this review before adding it.","timeZone":"Time zone:","saved":"Saved","savedReviewHint":"Saved details linked to this update.","savedRecord":"Saved in Albarque","folder":"Folder","updateContext":"Context from this update","details":{"calendar":"Event details","task":"To-do details","project":"Project details","contact":"Person details","affiliation":"Affiliation details","opportunity":"Opportunity details","knowledge":"Knowledge note","reply":"Reply details"},"reviewHint":{"calendar":"Review the event details and time before saving.","task":"Review the to-do and any related project or person.","project":"Review the project details and expected outcome.","contact":"Review the person and context from this update.","affiliation":"Review the role and department before saving.","opportunity":"Review the opportunity and supporting context.","knowledge":"Review the note title and content before saving.","reply":"Review the reply and recipients before taking action."},"fromUpdates":"From Activity history","cancel":"Cancel","waitingForModel":"Waiting for an available Alba model to prepare action suggestions.","relatedContact":"Related contact","noContact":"No related contact","suggestedDependency":"Suggested record — review required","possibleContact":"Possible existing contact — please verify","chooseContact":"Choose this person","updateProject":"Also replace the selected project summary and outcome with the reviewed values","reply":"Draft reply","viewReply":"View reply","viewDraft":"View draft","more":"More actions","close":"Close","loading":"Loading review…","drafting":"Preparing your reply draft…","error":"Could not load this action. Try again.","unavailable":"Some action suggestions could not be assessed. You can ask Alba for help.","saving":"Saving…","confirm":"Confirm changes","confirmLink":"Confirm address link","endRequired":"The email does not establish a meeting duration. Choose an end time before saving. Times use","syncFailed":"Saved in Albarque, but calendar sync failed. Open Calendar to retry sync.","project":"Project","noProject":"No project","suggestedProject":"Suggested project — review required","existingContact":"This is an existing person?","newContact":"Create a new contact","linkConfirmation":"Confirm that this email address belongs to the selected person. Their primary address and notes will be preserved.","existingProject":"Add the source to an existing project instead?","newProject":"Create a new project","dependencies":"Also required for this change","conflicts":"This proposal contains conflicting evidence. Resolve it in Approvals before saving.","evidence":"Source evidence","emails":"Email addresses","primary":"Primary","makePrimary":"Make primary","removeEmail":"Remove address","addEmail":"Add email address","add":{"calendar":"Add to calendar","task":"Add to-do","project":"Add to project","contact":"Add to Relationships","affiliation":"Add affiliation","opportunity":"Save opportunity","knowledge":"Save to Knowledge"},"update":{"calendar":"Update calendar event","task":"Update to-do","project":"Update project","contact":"Update relationship","affiliation":"Update affiliation","opportunity":"Update opportunity","knowledge":"Update Knowledge note"},"view":{"calendar":"View calendar event","task":"View task","project":"View project","contact":"View contact","affiliation":"View affiliation","opportunity":"View opportunity","knowledge":"View Knowledge note"},"fields":{"role":"Role","email":"Email","organization":"Affiliation","title":"Title","label":"Name","startsAt":"Start","endsAt":"End","dueAt":"Due date","location":"Location or meeting link","notes":"Notes","summary":"Summary","outcome":"Outcome","bodyMd":"Content","department":"Department"},"makeDraft":"Make draft","draftProgress":"Draft preparation","hideProgress":"Hide progress","progressDisconnected":"Progress could not be refreshed. Reconnecting…","queued":"Queued","draftReady":"Draft ready","draftFailed":"Could not prepare draft. Retry when Alba is available.","retryDraft":"Retry","sourceChanged":"This email conversation has changed. Review the latest email before preparing a reply.","reviewLatest":"Review latest email","openLatest":"Open latest email","staleDraft":"This email conversation has changed. Review the latest email before sending this draft."},
       "details": "Details",
       "attention": "Needs attention",
       "development": "Personal update",
@@ -3666,7 +3659,7 @@
     "startChatHint": "Ask {name} anything to start a new conversation.",
     "thinking": "{name} is thinking…",
     "errorStartChat": "Could not start a new chat.",
-    "managerRequestFailed": "The manager request failed.",
+    "managerRequestFailed": "The request to Alba failed.",
     "errorUpdateConversation": "Could not update the conversation.",
     "renamePrompt": "Rename conversation",
     "deleteConfirm": "Delete \"{title}\"? This cannot be undone.",
@@ -3719,7 +3712,7 @@
       "editLede": "Update when and how this briefing runs.",
       "setupLede": "Choose a schedule and email scope. Your reports appear in Activity history.",
       "routineNameLabel": "Briefing name",
-      "whatShouldMinaDo": "What should your manager do?",
+      "whatShouldMinaDo": "What should Alba do?",
       "whenShouldItRun": "When should it run?",
       "cadence": "Cadence",
       "cadenceWeekdays": "Weekdays",
@@ -3744,7 +3737,7 @@
       "startPageLabel": "Make this my default start page",
       "updatedRoutine": "Updated briefing:",
       "readyToActivate": "Ready to activate:",
-      "briefingPreviewNote": "Your manager uses these settings to draft each briefing.",
+      "briefingPreviewNote": "Alba uses these settings to draft each briefing.",
       "cancel": "Cancel",
       "saving": "Saving…",
       "activating": "Activating…",
@@ -3838,7 +3831,7 @@
     "awaitingAnalysis": "Checking evidence for {count} suggestions. Changed or unverified suggestions stay hidden until checked.",
     "awaitingAnalysisAutoUpdate": "This list refreshes automatically.",
     "refresh": "Refresh",
-    "interpretation": "Manager’s interpretation is a suggestion. Check the quoted facts before acting.",
+    "interpretation": "Alba’s interpretation is a suggestion. Check the quoted facts before acting.",
     "suggestedAction": "Suggested action:",
     "reasonLabel": "Why:",
     "optionalAction": "Optional opportunity — you have not committed to it.",
@@ -4053,13 +4046,13 @@
     "retry": "Try again",
     "loading": "Loading projects…",
     "emptyTitle": "Keep a piece of work together",
-    "emptyBody": "Describe a project to Manager and review the email history that belongs with it.",
+    "emptyBody": "Describe a project to Alba and review the email history that belongs with it.",
     "back": "All projects",
-    "setupTitle": "Set up with Manager",
+    "setupTitle": "Set up with Alba",
     "managerPrompt": "Tell me what the work is about, who’s involved, and what I should look for. You can add email examples or mention an alternate address.",
     "projectName": "Project name",
     "nameExample": "Paper 1 revisions with Prof. Hale",
-    "description": "What should Manager look for?",
+    "description": "What should Alba look for?",
     "descriptionExample": "Find my emails with Prof. Hale about \"Table 11\" and \"Paper 1 revisions\". He also writes from his personal address.",
     "since": "Search from (optional)",
     "examples": "Example emails ({count})",
@@ -4109,7 +4102,7 @@
     "openEmail": "Open email",
     "more": "Load more matches",
     "selected": "{count} of {max} emails selected",
-    "saving": "Manager is building your project…",
+    "saving": "Alba is building your project…",
     "create": "Create project",
     "saveError": "Project could not be saved.",
     "noHistory": "This project has no reviewed email history yet.",
@@ -4318,15 +4311,15 @@
     "steps": {
       "0": {
         "title": "Start with Today",
-        "text": "Click Today in the sidebar. This is your daily briefing: important changes, your schedule, what to move forward, and decisions waiting for you. New accounts open here. After you connect your mailbox, Today and Manager list what you owe from the last 30 days, with the reason and one action each. Choose Sort my last 7 days when you connect to have the past week sorted first. Nothing is sent until you act."
+        "text": "Click Today in the sidebar. This is your daily briefing: important changes, your schedule, what to move forward, and decisions waiting for you. New accounts open here. After you connect your mailbox, Today and Alba list what you owe from the last 30 days, with the reason and one action each. Choose Sort my last 7 days when you connect to have the past week sorted first. Nothing is sent until you act."
       },
       "1": {
-        "title": "From your manager",
-        "text": "From your manager uses the name you chose. Substantive requests for your judgment or expertise can appear even without a deadline. Importance puts time-sensitive and higher-priority requests first. Switch to Newest to see recent items first. Open a summary to read the Manager’s original note and see the sources. If a request calls for an email, choose Compose email. Check the generated subject, To and Cc; write the message or choose Draft with AI. Use the buttons above the message for bold, italic, links and lists, and choose Preview to check how it looks; choose Saved replies to insert text you send often. Choose Attach files, paste a file or image, or drop files into the message box. Choose Back to item to return. For a project conflict, review the cited emails and choose Draft reply to prepare a message to the named correspondent."
+        "title": "From Alba",
+        "text": "Substantive requests for your judgment or expertise can appear even without a deadline. Importance puts time-sensitive and higher-priority requests first. Switch to Newest to see recent items first. Open a summary to read Alba’s original note and see the sources. If a request calls for an email, choose Compose email. Check the generated subject, To and Cc; write the message or choose Draft with AI. Use the buttons above the message for bold, italic, links and lists, and choose Preview to check how it looks; choose Saved replies to insert text you send often. Choose Attach files, paste a file or image, or drop files into the message box. Choose Back to item to return. For a project conflict, review the cited emails and choose Draft reply to prepare a message to the named correspondent."
       },
       "2": {
         "title": "Schedule: check what’s already booked",
-        "text": "Switch between Today and Tomorrow, or open an event for details. When an email names a date, your manager checks that date in Albarque and your connected primary Google Calendar. An event that’s already saved doesn’t need another proposal. If an email gives a date but no time, your manager can propose it as an all-day placeholder and ask what time it starts. Reply to your manager in the same window with the time, or choose Add as all-day placeholder and update the time once it’s confirmed. When an email carries a calendar invite, Inbox shows it as a card with the time and any overlapping events, and you can choose Accept, Maybe or Decline."
+        "text": "Switch between Today and Tomorrow, or open an event for details. When an email names a date, Alba checks that date in Albarque and your connected primary Google Calendar. An event that’s already saved doesn’t need another proposal. If an email gives a date but no time, Alba can propose it as an all-day placeholder and ask what time it starts. Reply to Alba in the same window with the time, or choose Add as all-day placeholder and update the time once it’s confirmed. When an email carries a calendar invite, Inbox shows it as a card with the time and any overlapping events, and you can choose Accept, Maybe or Decline."
       },
       "3": {
         "title": "One tab for each action",
@@ -4334,11 +4327,11 @@
       },
       "4": {
         "title": "Do next: move the right things forward",
-        "text": "Do next shows saved to-dos and project steps. Open an eligible request in From your manager and select Save to Do next to move it here. Open the to-do for its bullet summary, then select Read original message to see the Manager’s note. Marking a request Done or Dismissed also settles it in Inbox, and requests your manager closes from a confirmation email stay crossed out in From your manager for the rest of the day. Select View confirmation or Undo. Tomorrow, find them in Done. Other requests your manager closed are listed in Closed for you, where you can restore them."
+        "text": "Do next shows saved to-dos and project steps. Open an eligible request in From Alba and select Save to Do next to move it here. Open the to-do for its bullet summary, then select Read original message to see Alba’s note. Marking a request Done or Dismissed also settles it in Inbox, and requests Alba closes from a confirmation email stay crossed out in From Alba for the rest of the day. Select View confirmation or Undo. Tomorrow, find them in Done. Other requests Alba closed are listed in Closed for you, where you can restore them."
       },
       "5": {
-        "title": "Manager: think it through together",
-        "text": "Click Manager. Talk through your priorities, plan a busy day, ask about your projects, or share context you want remembered. You can have a conversation before deciding on an action. A new chat opens by telling you how many requests need you and the top few; pick one to start on it."
+        "title": "Alba: think it through together",
+        "text": "Click Alba. Talk through your priorities, plan a busy day, ask about your projects, or share context you want remembered. You can have a conversation before deciding on an action. A new chat opens by telling you how many requests need you and the top few; pick one to start on it."
       },
       "6": {
         "title": "Projects: give ongoing work a home",
@@ -4346,11 +4339,11 @@
       },
       "7": {
         "title": "Overview: keep the purpose and next step clear",
-        "text": "A project keeps its purpose, current situation and next step together. Your manager can help update the overview as the work develops."
+        "text": "A project keeps its purpose, current situation and next step together. Alba can help update the overview as the work develops."
       },
       "8": {
         "title": "Objectives: make progress visible",
-        "text": "Break the project into concrete outcomes, add deadlines when helpful, and see what is complete. You can set these yourself or discuss them with your manager."
+        "text": "Break the project into concrete outcomes, add deadlines when helpful, and see what is complete. You can set these yourself or discuss them with Alba."
       },
       "9": {
         "title": "Timeline: keep the story of the work",
@@ -4366,11 +4359,11 @@
       },
       "12": {
         "title": "Knowledge · Notes: your working material",
-        "text": "Use Search notes to find the workshop checklist by title or text. On a phone, open Browse notes to see the list. Your manager can turn useful context from your notes into knowledge and suggestions you can review. Right-click the note or open its actions menu to organize or export it."
+        "text": "Use Search notes to find the workshop checklist by title or text. On a phone, open Browse notes to see the list. Alba can turn useful context from your notes into knowledge and suggestions you can review. Right-click the note or open its actions menu to organize or export it."
       },
       "13": {
-        "title": "Knowledge · Memory: what your manager remembers",
-        "text": "Open Memory to review and correct the context your manager remembers."
+        "title": "Knowledge · Memory: what Alba remembers",
+        "text": "Open Memory to review and correct the context Alba remembers."
       },
       "14": {
         "title": "Review a recurring finding",
@@ -4530,7 +4523,7 @@
     "providerSaid": "{message} The provider said{status, select, none {} other { (HTTP {status})}}: “{said}”",
     "providerStatus": "{message} (HTTP {status})",
     "tasks": {
-      "manager": "Chat with the manager",
+      "manager": "Chat with Alba",
       "email_assistance": "Reply drafts and summaries",
       "inbox": "Sorting mail and categories",
       "work": "To-dos and updates from mail"
@@ -4541,19 +4534,19 @@
     "trainingPaidConsent": "My {provider} API key is on a paid plan. Free-tier requests may be used to train {provider}’s models.",
     "trainingTerms": "Data terms",
     "hostedAiPaused": "Hosted AI is paused. Review the provider’s data terms and save these settings to resume.",
-    "noToolCalls": "This model can't call tools, so the manager can't search your mail, save drafts or use other tools with it. Choose another model for the full set of features.",
+    "noToolCalls": "This model can't call tools, so Alba can't search your mail, save drafts or use other tools with it. Choose another model for the full set of features.",
     "catalogCredit": "Provider list from models.dev.",
     "catalogCreditDated": "Provider and model list from models.dev, updated {date, date, medium}. Albarque checks for a newer list once a day."
   },
   "webSearchSettings": {
     "title": "Web search",
-    "description": "The manager can search the web and read public pages, for example to check a fact or follow a link in an email. Page reading runs on this computer. Search uses your AI provider's own web search, or a search key you add here.",
+    "description": "Alba can search the web and read public pages, for example to check a fact or follow a link in an email. Page reading runs on this computer. Search uses your AI provider's own web search, or a search key you add here.",
     "usingProvider": {
       "openai": "Search uses OpenAI's web search, billed to your OpenAI account.",
       "anthropic": "Search uses Anthropic's web search, billed to your Anthropic account."
     },
     "usingKey": "Search uses {provider} with key {hint}.",
-    "unavailable": "Your AI provider has no web search of its own. Add a Brave Search or Tavily key to let the manager search.",
+    "unavailable": "Your AI provider has no web search of its own. Add a Brave Search or Tavily key to let Alba search.",
     "keyTitle": "Search key",
     "keyProvider": "Search service",
     "providers": {
@@ -4567,7 +4560,7 @@
     "remove": "Remove key",
     "loadError": "Could not load web search settings.",
     "saveError": "Could not save. Nothing was changed.",
-    "privacyNote": "Search queries go to the search service. The manager never reads a web page after reading your private records in the same reply.",
+    "privacyNote": "Search queries go to the search service. Alba never reads a web page after reading your private records in the same reply.",
     "errors": {
       "invalid_key": "Enter the key as the service gives it, with no spaces.",
       "authentication_failed": "The search service rejected this key.",

@@ -54,9 +54,9 @@ describe("ManagerSettingsPage", () => {
   it("keeps the interactive tour and personalization in Chinese", async () => {
     renderWithIntl(<ManagerSettingsPage />, { locale: "zh-CN" });
 
-    expect(screen.getByRole("heading", { name: "管家" })).toBeInTheDocument();
-    expect(screen.getByText("设置管家的名称、声音风格和长期指令。")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "个性化你的管家" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Alba" })).toBeInTheDocument();
+    expect(screen.getByText("设置 Alba 的语气和长期指令。")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "个性化 Alba" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^沉稳/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: /^亲切/ }));
     expect(mocks.updateAgentPersonalization.mock.calls).toEqual([["voicePreset", "warm_friend"]]);

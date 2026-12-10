@@ -61,7 +61,7 @@ describe("PageHelp", () => {
   });
   it("tracks client navigation and dismisses the previous guide", () => {
     render(<PageHelp />);
-    fireEvent.click(screen.getByRole("button", { name: "Help for Manager" }));
+    fireEvent.click(screen.getByRole("button", { name: "Help for Alba" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Reviewing changes");
     act(() => navigateClient("/ja/inbox?view=all"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

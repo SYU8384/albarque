@@ -16,7 +16,7 @@ export function UpdateCalendarComparison(props:Props){
 function UpdateCalendarMergeComparison({id,disabled,onAsk,assistantName,onComplete}:Props){
  const {calendarReview}=useProductTransport();
  const locale=useLocale(),l=useCallback((en:string,zh:string,ja:string)=>localizedCopy(locale,en,zh,ja),[locale]);
- const name=assistantName?.trim()||l("Your Manager","管家","マネージャー");
+ const name=assistantName?.trim()||"Alba";
  const [review,setReview]=useState<Review>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[outcome,setOutcome]=useState<string>(),[attempt,setAttempt]=useState(0);
  const mounted=useRef(true),lock=useRef(false);
  useEffect(()=>{mounted.current=true;const controller=new AbortController();setReview(undefined);setOutcome(undefined);setBusy(true);setError("");

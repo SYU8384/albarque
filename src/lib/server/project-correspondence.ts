@@ -133,7 +133,7 @@ async function rankProjectEmail(db: Db, userId: string, input: {
       return results;
     }, input.signal, {
       timeoutMs: 25_000,
-      unavailableMessage: "Manager could not verify which emails belong to this project. Try the search again."
+      unavailableMessage: "Alba could not verify which emails belong to this project. Try the search again."
     });
   return [...examples, ...[...ranked].map(([id, relevanceEvidence]) => ({ ...byId.get(id)!, relevanceEvidence }))];
 }
@@ -208,7 +208,7 @@ async function analyze<T>(userId: string, locale: Locale | null, task: string, e
   });
   const result = response.error ? null : parse(parseReply(response.reply));
   await recordAgentUsageEvent({ userId, mode: "chat", source: "email_summary", response, success: result !== null });
-  if (result === null) throw new ProjectInputError(options?.unavailableMessage ?? "Manager could not finish the project recap. Your selection is still available. Try again.", 503);
+  if (result === null) throw new ProjectInputError(options?.unavailableMessage ?? "Alba could not finish the project recap. Your selection is still available. Try again.", 503);
   return result;
 }
 

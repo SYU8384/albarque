@@ -72,7 +72,7 @@ export function useAgentWorkflow(core: WorkspaceCore) {
       !Array.isArray(payload.citations) ||
       !Array.isArray(payload.proposedMutations)
     ) {
-      throw new Error("The manager returned an invalid response. Please try again.");
+      throw new Error("Alba returned an invalid response. Please try again.");
     }
 
     return payload;
