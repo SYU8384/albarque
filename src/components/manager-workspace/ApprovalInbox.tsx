@@ -729,7 +729,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     <span className="quiet">
                       {item.source_label}
                       {item.snoozed_until && view === "later"
-                        ? lc(` · Returns ${new Date(item.snoozed_until).toLocaleString(locale)}`, ` · ${new Date(item.snoozed_until).toLocaleString(locale)} 回来`, ` · ${new Date(item.snoozed_until).toLocaleString(locale)} に戻ります`)
+                        ? lc(` · Returns ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)}`, ` · ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)} 回来`, ` · ${new Date(item.snoozed_until).toLocaleString(locale === "en" ? undefined : locale)} に戻ります`)
                         : ""}
                       {view === "history"
                         ? ` · ${item.status} · ${item.dismissal_reason ?? ""}`
