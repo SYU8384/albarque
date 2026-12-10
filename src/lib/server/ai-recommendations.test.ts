@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiCatalogProvider } from "./ai-catalog";
 import {
-  BUNDLED_AI_RECOMMENDATIONS, ensureAiRecommendations, parseRecommendations, recommendedModel,
+  BUNDLED_AI_RECOMMENDATIONS, ensureAiRecommendations, parseRecommendations, parseTrainingPolicies, recommendedModel, trainingPolicy,
   RECOMMENDATIONS_URL, REFRESH_INTERVAL_MS, resetAiRecommendations, RETRY_AFTER_MS,
 } from "./ai-recommendations";
 
@@ -39,6 +39,28 @@ describe("parseRecommendations", () => {
   });
 });
 
+describe("training policies", () => {
+  it("rules training out only for providers whose API terms say so, with a link to the terms", () => {
+    for (const id of ["openai", "anthropic", "xai", "groq"]) expect(trainingPolicy(id).policy, id).toBe("none");
+    expect(trainingPolicy("google").policy).toBe("paid");
+    expect(trainingPolicy("deepseek").policy).toBe("ask");
+    expect(trainingPolicy("compatible")).toEqual({ policy: "ask" });
+    expect(trainingPolicy("nobody")).toEqual({ policy: "ask" });
+    for (const id of ["openai", "google", "deepseek"]) expect(trainingPolicy(id).url, id).toMatch(/^https:\/\//);
+    // Every listed provider is one the catalog knows.
+    for (const id of ["openai", "anthropic", "xai", "groq", "togetherai", "alibaba", "google", "deepseek", "mistral", "openrouter", "zai"]) expect(aiCatalogProvider(id), id).toBeDefined();
+  });
+
+  it("keeps well-formed entries and only https links", () => {
+    expect(parseTrainingPolicies({ training: {
+      good: { policy: "none", url: "https://good.example/terms" },
+      plain: { policy: "paid", url: "http://plain.example/terms" },
+      odd: { policy: "maybe" }, "Bad Id": { policy: "none" }, list: ["none"],
+    } })).toEqual({ good: { policy: "none", url: "https://good.example/terms" }, plain: { policy: "paid" } });
+    expect(parseTrainingPolicies({})).toEqual({});
+  });
+});
+
 describe("recommendedModel", () => {
   it("takes the first pick the catalog lists with tool calls", () => {
     expect(recommendedModel("google", [model("gemini-flash-lite-latest"), model("other")])).toBe("gemini-flash-lite-latest");
@@ -63,6 +85,18 @@ describe("ensureAiRecommendations", () => {
     // Fresh for a day.
     expect(await ensureAiRecommendations({ dataDir, fetchImpl, enabled: true, now: () => START + REFRESH_INTERVAL_MS - 1 })).toBe(false);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the downloaded list change a provider's training policy", async () => {
+    const fetchImpl = vi.fn(async () => answer({ providers: { openai: ["gpt-6-luna"] }, training: { openai: { policy: "ask" }, deepseek: { policy: "none" } } }));
+    expect(await ensureAiRecommendations({ dataDir, fetchImpl, enabled: true, now: () => START })).toBe(true);
+    expect(trainingPolicy("openai")).toEqual({ policy: "ask" });
+    expect(trainingPolicy("deepseek")).toEqual({ policy: "none" });
+    expect(trainingPolicy("anthropic").policy).toBe("none");
+    resetAiRecommendations();
+    // The saved copy keeps them too.
+    expect(await ensureAiRecommendations({ dataDir, fetchImpl, enabled: true, now: () => START + 1 })).toBe(false);
+    expect(trainingPolicy("deepseek")).toEqual({ policy: "none" });
   });
 
   it("uses the saved copy at start and keeps it when the download fails, retrying after an hour", async () => {

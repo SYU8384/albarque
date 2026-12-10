@@ -37,7 +37,7 @@
   <li><strong>Your mail provider</strong>, such as Google or Microsoft, receives what is needed to fetch, organise and send your mail.</li>
   <li><strong>The AI provider you choose, if any.</strong> AI is optional and off until you connect a provider. When you use AI features with a hosted provider, that provider receives the text needed for each task, which can include email content and what you type to Alba, the AI assistant. Its own terms and privacy policy apply. With a model running on your computer, that text stays there.</li>
   <li><strong>Services you choose to connect</strong>, such as a calendar or a web search service, receive what is needed for the feature you asked for.</li>
-  <li><strong>Update and model lists.</strong> The app contacts GitHub to check for and download updates, models.dev to download a public list of AI models and prices, and albarque.com to download the list of models the settings recommend for each AI provider. These requests carry none of your mail. Each of these services can see your IP address, as any website can.</li>
+  <li><strong>Update and model lists.</strong> The app contacts GitHub to check for and download updates, models.dev to download a public list of AI models and prices, and albarque.com to download the list of models the settings recommend for each AI provider, with what each provider’s terms say about training. These requests carry none of your mail. Each of these services can see your IP address, as any website can.</li>
 </ul>
 <p>Albarque has no analytics, advertising or tracking, and does not send usage data or crash reports anywhere. Feedback you send from the app goes through your own mail app or GitHub, and only contains what you write.</p>
 
@@ -58,7 +58,7 @@
   <li>To show your calendar and tasks next to your mail, and to add or change events and tasks you create or approve.</li>
   <li>If you have connected an AI provider, to provide the AI features you use, such as sorting, summaries and drafted replies.</li>
 </ul>
-<p>Albarque does not use Google user data for advertising, sale, profiling or training general-purpose models. Before enabling hosted AI, you must confirm that your provider and account settings exclude mail and workspace content from model training. The provider controls its own retention and processing. Choose a local model if you cannot confirm these terms.</p>
+<p>Albarque does not use Google user data for advertising, sale, profiling or training general-purpose models. Albarque sends it to a hosted AI provider only if that provider’s API terms say it does not train its models on what it is sent, or if you confirm that your provider and account settings exclude mail and workspace content from model training. Where a provider trains on its free tier only, you confirm that your key is on a paid plan. The provider controls its own retention and processing. Choose a local model if you cannot confirm these terms.</p>
 
 <h3>Where it is stored</h3>
 <p>Albarque keeps its copy of Google user data in the app’s data folder on your computer. Sign-in tokens are encrypted using the key protection described above. Albarque has no server, so the data is never stored by the people who make Albarque, and no person at Albarque can read it.</p>

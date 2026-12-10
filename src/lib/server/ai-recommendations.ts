@@ -15,6 +15,11 @@ import type { CatalogModel } from "./ai-catalog";
  * can't send requests anywhere new. Of a provider's picks, the first one its
  * catalog entry still lists wins; the built-in picks come after the
  * downloaded ones.
+ *
+ * The same file says, under "training", what each provider's API terms say
+ * about training on what it is sent (trainingPolicy below), so the settings
+ * can skip the "not used for training" confirmation where the terms already
+ * promise it. A provider the file doesn't name needs the confirmation.
  */
 
 export const RECOMMENDATIONS_URL = "https://albarque.com/ai-recommendations.json";
@@ -25,7 +30,16 @@ const MAX_BYTES = 256 * 1024;
 const CACHE_FILE = "ai-recommendations.json";
 
 export type AiRecommendations = Record<string, string[]>;
-type Cached = { fetchedAt: string; providers: AiRecommendations };
+/**
+ * "none": the provider's API terms say it doesn't train on API data by default.
+ * "paid": only on its paid tier (Gemini), so the user confirms their key is paid.
+ * "ask": unknown or allowed, so the user confirms they checked their account.
+ */
+export type TrainingPolicyKind = "none" | "paid" | "ask";
+export type TrainingPolicy = { policy: TrainingPolicyKind; url?: string };
+export type TrainingPolicies = Record<string, TrainingPolicy>;
+type Cached = { fetchedAt: string; providers: AiRecommendations; training?: TrainingPolicies };
+type Downloaded = { providers: AiRecommendations; training: TrainingPolicies };
 
 const PROVIDER_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -42,16 +56,52 @@ export function parseRecommendations(value: unknown): AiRecommendations | null {
   return Object.keys(result).length ? result : null;
 }
 
+/** The providers' training policies from a downloaded file; entries that don't parse are left out. */
+export function parseTrainingPolicies(value: unknown): TrainingPolicies {
+  const training = (value as { training?: unknown } | null)?.training;
+  const result: TrainingPolicies = {};
+  if (!training || typeof training !== "object" || Array.isArray(training)) return result;
+  for (const [id, entry] of Object.entries(training).slice(0, 1000)) {
+    if (!PROVIDER_ID.test(id) || !entry || typeof entry !== "object") continue;
+    const { policy, url } = entry as { policy?: unknown; url?: unknown };
+    if (policy !== "none" && policy !== "paid" && policy !== "ask") continue;
+    const link = policyUrl(url);
+    result[id] = { policy, ...(link ? { url: link } : {}) };
+  }
+  return result;
+}
+
+function policyUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 500) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const BUNDLED_AI_RECOMMENDATIONS: AiRecommendations = parseRecommendations(bundled) ?? {};
-let downloaded: AiRecommendations = {};
+export const BUNDLED_TRAINING_POLICIES: TrainingPolicies = parseTrainingPolicies(bundled);
+let downloaded: Downloaded = { providers: {}, training: {} };
 
 /**
  * The suggested model for a provider, from its catalog models: the first pick
  * the catalog lists and that can call tools. Undefined when there is none.
  */
 export function recommendedModel(providerId: string, models: readonly CatalogModel[]): string | undefined {
-  const picks = [...(downloaded[providerId] ?? []), ...(BUNDLED_AI_RECOMMENDATIONS[providerId] ?? [])];
+  const picks = [...(downloaded.providers[providerId] ?? []), ...(BUNDLED_AI_RECOMMENDATIONS[providerId] ?? [])];
   return picks.find((id) => models.some((model) => model.id === id && model.toolCall));
+}
+
+/**
+ * What a provider's API terms say about training on what it is sent. The
+ * downloaded list wins over the built-in one, so a provider whose terms change
+ * can be moved without a release. Anything not listed, including an address
+ * the user typed ("compatible"), is "ask".
+ */
+export function trainingPolicy(providerId: string): TrainingPolicy {
+  return downloaded.training[providerId] ?? BUNDLED_TRAINING_POLICIES[providerId] ?? { policy: "ask" };
 }
 
 function cachePath(dataDir: string) {
@@ -62,7 +112,7 @@ function readCached(dataDir: string): Cached | null {
   try {
     const parsed = JSON.parse(readFileSync(cachePath(dataDir), "utf8")) as Cached;
     const providers = parseRecommendations(parsed);
-    return typeof parsed.fetchedAt === "string" && providers ? { fetchedAt: parsed.fetchedAt, providers } : null;
+    return typeof parsed.fetchedAt === "string" && providers ? { fetchedAt: parsed.fetchedAt, providers, training: parseTrainingPolicies(parsed) } : null;
   } catch {
     return null;
   }
@@ -77,14 +127,15 @@ function writeCached(dataDir: string, cached: Cached) {
 }
 
 /** Downloads the list from the website. Throws on any failure. */
-export async function fetchRecommendations(fetchImpl: typeof fetch = fetch): Promise<AiRecommendations> {
+export async function fetchRecommendations(fetchImpl: typeof fetch = fetch): Promise<Downloaded> {
   const response = await fetchImpl(RECOMMENDATIONS_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`the website answered ${response.status}`);
   const text = await response.text();
   if (text.length > MAX_BYTES) throw new Error("the list is too large");
-  const providers = parseRecommendations(JSON.parse(text));
+  const parsed: unknown = JSON.parse(text);
+  const providers = parseRecommendations(parsed);
   if (!providers) throw new Error("the list is empty");
-  return providers;
+  return { providers, training: parseTrainingPolicies(parsed) };
 }
 
 type State = { loaded: boolean; fetchedAt: number; lastAttempt: number; inflight: Promise<boolean> | null };
@@ -93,7 +144,7 @@ const state: State = { loaded: false, fetchedAt: 0, lastAttempt: 0, inflight: nu
 /** For tests: forget the downloaded list. */
 export function resetAiRecommendations() {
   Object.assign(state, { loaded: false, fetchedAt: 0, lastAttempt: 0, inflight: null });
-  downloaded = {};
+  downloaded = { providers: {}, training: {} };
 }
 
 type Options = { dataDir?: string; fetchImpl?: typeof fetch; now?: () => number; enabled?: boolean };
@@ -112,7 +163,7 @@ export function ensureAiRecommendations(options: Options = {}): Promise<boolean>
     state.loaded = true;
     const cached = readCached(dataDir);
     if (cached) {
-      downloaded = cached.providers;
+      downloaded = { providers: cached.providers, training: cached.training ?? {} };
       state.fetchedAt = Date.parse(cached.fetchedAt) || 0;
     }
   }
@@ -121,11 +172,11 @@ export function ensureAiRecommendations(options: Options = {}): Promise<boolean>
   if (now - state.lastAttempt < RETRY_AFTER_MS) return Promise.resolve(false);
   state.lastAttempt = now;
   state.inflight = fetchRecommendations(options.fetchImpl)
-    .then((providers) => {
-      downloaded = providers;
+    .then((list) => {
+      downloaded = list;
       state.fetchedAt = now;
       try {
-        writeCached(dataDir, { fetchedAt: new Date(now).toISOString(), providers });
+        writeCached(dataDir, { fetchedAt: new Date(now).toISOString(), ...list });
       } catch {
         // In use for this session; downloaded again next start.
       }

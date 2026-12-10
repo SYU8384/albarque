@@ -15468,6 +15468,18 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .om-ai-task { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); align-items: start; gap: var(--space-1) var(--space-3); }
 .om-ai-task > .om-label { padding-top: 10px; }
 .om-ai-task-control { display: grid; gap: 4px; min-width: 0; }
+.om-ai-training {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+  font-size: var(--text-sm); line-height: 1.45; color: var(--muted);
+}
+.om-ai-training-icon { flex: none; margin-top: 2px; color: var(--green); }
+.om-ai-training-confirm {
+  padding: var(--space-3); color: var(--ink); cursor: pointer;
+  background: var(--panel-soft); border: 1px solid var(--line); border-radius: var(--radius-md);
+}
+.om-ai-training-confirm input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--green); }
+.om-ai-training a { white-space: nowrap; }
 .om-ai-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .om-ai-notes { display: grid; gap: var(--space-1); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .om-ai-notes p { margin: 0; font-size: var(--text-xs); color: var(--muted); }

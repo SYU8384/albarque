@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, ShieldCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { AiProviderPicker } from "./AiProviderPicker";
 
@@ -16,7 +16,9 @@ type CatalogModel = { id: string; name: string; toolCall: boolean; context?: num
 const TASKS = ["manager", "email_assistance", "inbox", "work"] as const;
 type Task = (typeof TASKS)[number];
 type TaskModels = Partial<Record<Task, string>>;
-type ProviderModels = { provider: string; list: CatalogModel[]; recommended?: string };
+/** What the provider's API terms say about training on what it is sent (trainingPolicy in ai-recommendations.ts). */
+type Training = { policy: "none" | "paid" | "ask"; url?: string };
+type ProviderModels = { provider: string; list: CatalogModel[]; recommended?: string; training?: Training };
 
 const ENDPOINT = "/api/workspace/ai-provider";
 /** Sent on the window after the provider is saved or removed. */
@@ -34,8 +36,11 @@ const ERROR_CODES = new Set([
  * OpenAI-compatible server. One model serves every AI feature unless a task
  * has its own under Advanced (TASK_MODEL_GROUPS in local-ai.ts). Choosing a
  * provider fills in its recommended model (ai-recommendations.ts), and the
- * model list shows prices, cheapest first. Renders nothing outside the
- * desktop app, where the routes answer 404.
+ * model list shows prices, cheapest first. Hosted providers whose API terms
+ * say they don't train on what they are sent get a note; any other hosted
+ * provider or address needs a "not used for training" confirmation, which
+ * the server checks too (local-ai.ts). Renders nothing outside the desktop
+ * app, where the routes answer 404.
  */
 export function AiProviderSettings() {
   const t = useTranslations("aiProviderSettings");
@@ -94,8 +99,8 @@ export function AiProviderSettings() {
     fetch(`${ENDPOINT}/catalog?provider=${encodeURIComponent(provider)}`)
       .then(async (response) => {
         if (!active || !response.ok) return;
-        const body = (await response.json()) as { models?: CatalogModel[]; recommended?: string };
-        setModels({ provider, list: body.models ?? [], recommended: body.recommended });
+        const body = (await response.json()) as { models?: CatalogModel[]; recommended?: string; training?: Training };
+        setModels({ provider, list: body.models ?? [], recommended: body.recommended, training: body.training });
         // A provider just chosen starts on its recommended model; a saved or typed one stays.
         if (body.recommended) setModel((current) => current || body.recommended!);
       })
@@ -185,6 +190,9 @@ export function AiProviderSettings() {
     && (!custom || status.baseUrl === baseUrl.trim().replace(/\/$/, ""));
   const unhealthy = status?.configured && (status.health === "authentication_failed" || status.health === "insufficient_balance");
   const savedNoTools = status?.configured && status.toolCall === false;
+  // An address the user typed may train on anything; a catalog provider's terms come with its models.
+  const training: Training | undefined = custom ? { policy: "ask" } : models?.provider === provider ? models.training ?? { policy: "ask" } : undefined;
+  const termsLink = training?.url ? <> <a href={training.url} target="_blank" rel="noreferrer">{t("trainingTerms")}</a></> : null;
 
   return (
     <section className="om-card" aria-labelledby="ai-provider-title" style={{ marginTop: "var(--space-4)" }}>
@@ -230,7 +238,7 @@ export function AiProviderSettings() {
           <span className="om-label">{t("model")}</span>
           <input className="om-input" required value={model} disabled={Boolean(busy)} list={modelList.length ? "ai-provider-models" : undefined}
             placeholder={modelList.length ? t("modelPlaceholder") : ""}
-            onChange={(event) => { setModel(event.target.value); setNoTrainingConfirmed(false); }} />
+            onChange={(event) => setModel(event.target.value)} />
           <span className="om-hint">{t("modelHint")}</span>
           {modelEntry && modelEntry !== recommendedEntry && priceOf(modelEntry) ? (
             <span className="om-ai-price">{priceOf(modelEntry)}</span>
@@ -241,9 +249,19 @@ export function AiProviderSettings() {
             {modelList.map((entry) => <option key={entry.id} value={entry.id}>{optionLabel(entry)}</option>)}
           </datalist>
         ) : null}
-        {!localServer ? <label className="om-field">
-          <span><input type="checkbox" required checked={noTrainingConfirmed} onChange={event => setNoTrainingConfirmed(event.target.checked)} /> {t("noTrainingConsent")}</span>
-        </label> : null}
+        {!localServer && training ? (
+          training.policy === "none" ? (
+            <p className="om-ai-training" role="note">
+              <ShieldCheck size={16} aria-hidden="true" className="om-ai-training-icon" />
+              <span>{t("trainingNone", { provider: chosen?.name ?? provider })}{termsLink}</span>
+            </p>
+          ) : (
+            <label className="om-ai-training om-ai-training-confirm">
+              <input type="checkbox" required checked={noTrainingConfirmed} disabled={Boolean(busy)} onChange={(event) => setNoTrainingConfirmed(event.target.checked)} />
+              <span>{training.policy === "paid" ? t("trainingPaidConsent", { provider: chosen?.name ?? provider }) : t("noTrainingConsent")}{termsLink}</span>
+            </label>
+          )
+        ) : null}
         {status?.configured && status.noTrainingConfirmed === false ? <p role="status">{t("hostedAiPaused")}</p> : null}
         {modelEntry && !modelEntry.toolCall ? <p className="om-hint" role="note">{t("noToolCalls")}</p> : null}
         {recommendedEntry ? (

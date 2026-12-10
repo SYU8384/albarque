@@ -1,6 +1,7 @@
 import { LLM_WORKFLOWS, type LlmWorkflow } from "@/lib/llm-admin";
 import { groupOperations, LLM_WORKFLOW_GROUPS } from "@/lib/llm-workflow-groups";
 import { aiCatalogProvider, isLoopbackAddress, resolveCatalogModel } from "./ai-catalog";
+import { trainingPolicy } from "./ai-recommendations";
 import { callConnection, LlmCallFailure, type ModelProtocol } from "./model-call";
 import { LOCAL_AI_RUNTIME_REF } from "./model-call/connection";
 import { decryptSecret, encryptSecret, maskSecret } from "./secret-crypto";
@@ -193,10 +194,25 @@ async function readStored(db: DB): Promise<{ connection: ConnectionRow; config: 
   }
 }
 
+/**
+ * Mail goes to a hosted provider only when its API terms say it doesn't train
+ * on API data by default (trainingPolicy, from website/ai-recommendations.json)
+ * or the user confirmed they checked their provider and account. Google's
+ * Limited Use rules forbid passing Gmail data on to train AI models.
+ * A model on this computer needs neither.
+ */
+function noTrainingByTerms(config: Pick<StoredConfig, "provider">) {
+  return config.provider !== "compatible" && trainingPolicy(config.provider).policy === "none";
+}
+
+function trainingCleared(config: StoredConfig) {
+  return isLoopbackAddress(config.baseUrl) || noTrainingByTerms(config) || config.noTrainingConfirmed === true;
+}
+
 /** The saved provider's connection and model, for features that call it directly (web search). */
 export async function localAiTarget(db: DB = createSupabaseAdmin()): Promise<{ provider: LocalAiProvider; connection: ReturnType<typeof connectionOf>; model: string; connectionId: string; catalogProvider: string } | null> {
   const stored = await readStored(db);
-  if (stored && !isLoopbackAddress(stored.config.baseUrl) && !stored.config.noTrainingConfirmed) return null;
+  if (stored && !trainingCleared(stored.config)) return null;
   return stored ? { provider: stored.config.provider, connection: connectionOf(stored.config), model: stored.config.model,
     connectionId: stored.connection.id, catalogProvider: stored.connection.provider } : null;
 }
@@ -209,7 +225,7 @@ export async function saveLocalAiProvider(input: LocalAiInput, db: DB = createSu
   requireDesktop();
   const stored = await readStored(db);
   const config = localAiConfig(input, stored?.config);
-  if (!isLoopbackAddress(config.baseUrl)) {
+  if (!isLoopbackAddress(config.baseUrl) && !noTrainingByTerms(config)) {
     const sameDestination = stored?.config.provider === config.provider && stored.config.baseUrl === config.baseUrl;
     if (input.noTrainingConfirmed !== true && !(sameDestination && stored?.config.noTrainingConfirmed === true)) {
       throw new LocalAiError("privacy_confirmation");
@@ -306,7 +322,7 @@ export async function readLocalAiStatus(db: DB = createSupabaseAdmin()): Promise
   const catalogProvider = config.provider === "compatible" ? undefined : aiCatalogProvider(config.provider);
   return {
     configured: true,
-    ...(!isLoopbackAddress(config.baseUrl) ? {noTrainingConfirmed: config.noTrainingConfirmed === true} : {}),
+    ...(!isLoopbackAddress(config.baseUrl) ? {noTrainingConfirmed: trainingCleared(config)} : {}),
     provider: config.provider,
     providerName: catalogProvider?.name ?? null,
     baseUrl: config.baseUrl,
