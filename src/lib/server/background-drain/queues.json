@@ -378,5 +378,22 @@
       "ALBARQUE_AGENT_RUNTIME",
       "ALBARQUE_DIRECT_CONNECTIONS"
     ]
+  },
+  "extension-companion": {
+    "everyMs": 300000,
+    "maxRunMs": 900000,
+    "secrets": [
+      "SUPABASE_URL",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "ALBARQUE_RUNTIME_URL",
+      "ALBARQUE_RUNTIME_TOKEN",
+      "ALBARQUE_ENCRYPTION_KEY",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET"
+    ],
+    "flags": [
+      "ALBARQUE_AGENT_RUNTIME",
+      "ALBARQUE_DIRECT_CONNECTIONS"
+    ]
   }
 }

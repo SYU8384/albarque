@@ -3,7 +3,8 @@ import { withRouteAuth } from "@/lib/server/route-envelope";
 import { noStore } from "@/lib/server/extensions/api";
 import { openExtension } from "@/lib/server/extensions/runtime";
 import { extensionErrorResponse } from "@/lib/server/extensions/api";
-import { cleanTimeZone } from "@/lib/extensions/records";
+import { cleanTimeZone, type RecordData } from "@/lib/extensions/records";
+import { companionSettings } from "@/lib/extensions/companion";
 
 export const runtime = "nodejs";
 
@@ -35,8 +36,17 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
   try {
     const extension = await openExtension(user.id, id, { timeZone: cleanTimeZone(body.timeZone) });
     const collection = extension.records.collection(body.collection);
-    const defaults = collection.dateField ? { [collection.dateField]: extension.today } : undefined;
-    const record = await extension.records.insert(collection.id, body.data, { source: { kind: "form" }, defaults });
+    const defaults: RecordData | undefined = collection.dateField ? { [collection.dateField]: extension.today } : undefined;
+    let data = body.data as RecordData;
+    const companion = extension.manifest.companion;
+    if (companion?.collection === collection.id) {
+      // The page writes only the user's own entries; a new one starts private when the user asked for that.
+      const { [companion.fields.status]: _status, ...rest } = data;
+      void _status;
+      data = { ...rest, [companion.fields.author]: "you" };
+      if (defaults) defaults[companion.fields.private] = companionSettings(extension.install.settings.companion).defaultPrivate;
+    }
+    const record = await extension.records.insert(collection.id, data, { source: { kind: "form" }, defaults });
     return NextResponse.json({ record }, { status: 201 });
   } catch (error) {
     return extensionErrorResponse(error);

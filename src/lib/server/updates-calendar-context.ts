@@ -19,6 +19,7 @@ type GoogleOccurrence = {
   end?: { date?: string; dateTime?: string };
   location?: string;
   status?: string;
+  visibility?: string;
   eventType?: string;
   recurringEventId?: string;
   organizer?: { email?: string; displayName?: string; self?: boolean };
@@ -46,8 +47,8 @@ async function readPrimaryCalendarOccurrences(token: string, from: number, to: n
     singleEvents: "true",
     maxResults: "250",
     fields: options.includePeople
-      ? "nextPageToken,items(id,iCalUID,summary,start,end,location,status,eventType,recurringEventId,organizer(email,displayName,self),attendees(displayName,self,responseStatus),transparency,extendedProperties/private)"
-      : "nextPageToken,items(id,iCalUID,summary,start,end,location,status,eventType,recurringEventId,organizer(email,self),attendees(self,responseStatus),transparency,extendedProperties/private)",
+      ? "nextPageToken,items(id,iCalUID,summary,start,end,location,status,eventType,recurringEventId,organizer(email,displayName,self),attendees(displayName,self,responseStatus),transparency,visibility,extendedProperties/private)"
+      : "nextPageToken,items(id,iCalUID,summary,start,end,location,status,eventType,recurringEventId,organizer(email,self),attendees(self,responseStatus),transparency,visibility,extendedProperties/private)",
   }).toString();
   const events = await readGoogleCalendarPages<GoogleOccurrence>(url, { authorization: "Bearer " + token }, signal);
   return events.flatMap(event => {
@@ -58,6 +59,7 @@ async function readPrimaryCalendarOccurrences(token: string, from: number, to: n
       location: event.location, eventType: event.eventType, seriesId: event.recurringEventId, organizer: event.organizer?.email, ...(event.organizer?.self ? {organizerSelf:true} : {}),
       declined: event.attendees?.some(attendee => attendee.self && attendee.responseStatus === "declined"),
       transparent: event.transparency === "transparent", allDay:  Boolean(event.start?.date), readOnly: true,
+      ...(event.visibility === "private" || event.visibility === "confidential" ? { private: true as const } : {}),
       ...(options.includePeople ? { participants: [...new Set([
         ...(!event.organizer?.self && event.organizer?.displayName ? [event.organizer.displayName] : []),
         ...(event.attendees ?? []).flatMap(attendee => !attendee.self && attendee.responseStatus !== "declined" && attendee.displayName ? [attendee.displayName] : []),

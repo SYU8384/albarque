@@ -23,7 +23,7 @@ export type ExtensionTier = "official" | "verified" | "community";
  * as files in Albarque's data folder. The rest of the design's list (files.import,
  * workspace.*, network) comes later.
  */
-export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match", "media"] as const;
+export const EXTENSION_PERMISSIONS = ["ai", "ai.vision", "chat.attachments", "notifications", "mail.match", "media", "workspace.propose"] as const;
 export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
 
 /**
@@ -79,7 +79,22 @@ export const PHOTO_LAYOUTS = ["single", "pair", "grid", "scatter"] as const;
  * `mark` an enum with optionIcons (a mood), `media` a media field; `energy` an integer, `template` a
  * string holding a template id and `layout` an enum of PHOTO_LAYOUTS.
  */
-export type JournalFields = { text: string; mark?: string; energy?: string; media?: string; template?: string; layout?: string };
+export type JournalFields = { text: string; mark?: string; energy?: string; media?: string; template?: string; layout?: string; author?: string; private?: string; status?: string };
+
+/**
+ * Alba as a companion to a journal (needs ai and workspace.propose, and the user
+ * turns it on). Albarque, not the extension, reads the records the user did not
+ * mark private: it writes at most one entry a day of its own (author "alba",
+ * status "proposed" until kept), asks one evening question (`prompts`), and turns
+ * what it reads into chips and proposals the user approves (`mentions`).
+ */
+export type ExtensionCompanion = {
+  collection: string;
+  fields: JournalFields & { author: string; private: string; status: string };
+  mentions: string;
+  prompts: string;
+};
+export const MENTION_KINDS = ["person", "place", "todo", "promise", "fact"] as const;
 
 /** "month" is the calendar month so far; "period" is the view's report period (7 or 30 days) and "prev_period" the one before it. */
 export type DateRange = "today" | "7d" | "30d" | "90d" | "month" | "period" | "prev_period" | "all";
@@ -160,7 +175,11 @@ export type ViewBlock =
   /** Every record as a feed, newest first, with search and filters. */
   | { type: "timeline"; label: Localized; collection: string; fields: JournalFields }
   /** Records from this day in earlier years. */
-  | { type: "onthisday"; label: Localized; collection: string; fields: JournalFields; empty?: Localized };
+  | { type: "onthisday"; label: Localized; collection: string; fields: JournalFields; empty?: Localized }
+  /** Alba's cards for today: the first-run question, the evening question and Alba's proposed entries. Needs `companion`. */
+  | { type: "companion"; label: Localized }
+  /** Settings for Alba's part: on or off, private by default, Propose or Auto-write, evening time. Needs `companion`. */
+  | { type: "companionSettings"; label: Localized };
 
 /**
  * Turns mail from senders the user chose into records (needs mail.match and ai).
@@ -221,6 +240,7 @@ export type ExtensionManifest = {
   templates?: ExtensionTemplate[];
   /** Show a dated collection on Albarque's Calendar, as a layer the user turns on. */
   calendarLayer?: { collection: string; label: Localized; fields: JournalFields };
+  companion?: ExtensionCompanion;
 };
 
 export const FUNDING_PLATFORMS = {
@@ -453,6 +473,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(m.calendarLayer && localized(m.calendarLayer.label), "calendarLayer needs a label");
     checkJournal(m.calendarLayer?.collection, m.calendarLayer?.fields, "calendarLayer");
   }
+  if (m.companion !== undefined) checkCompanion(m, collections, need);
   const checkBlock = (block: ViewBlock, where: string, depth: number): number => {
     if (!block || typeof block !== "object") { need(false, `${where} is not a block`); return 1; }
     if ("unit" in block) checkUnit(block.unit, where);
@@ -492,6 +513,10 @@ export function validateManifest(input: unknown): ExtensionManifest {
         if (block.type === "composer") need(m.permissions?.includes("media") || !block.fields?.media, `${where} needs the media permission to keep photos`);
         if (block.type === "pixels" || block.type === "month") need(Boolean(block.fields?.mark), `${where} needs a mark field`);
         if (block.type === "onthisday" && block.empty !== undefined) need(localized(block.empty), `${where} empty needs English text`);
+        return 1;
+      case "companion":
+      case "companionSettings":
+        need(localized(block.label) && m.companion, `${where} needs a label and the manifest's companion section`);
         return 1;
       case "markdown": need(localized(block.text), `${where} needs text`); return 1;
       case "callout":
@@ -555,6 +580,32 @@ export function validateManifest(input: unknown): ExtensionManifest {
   }
   if (problems.length) throw new ManifestError(problems);
   return m;
+}
+
+type Need = (ok: unknown, problem: string) => boolean;
+
+function checkCompanion(m: ExtensionManifest, collections: Map<string, ExtensionCollection>, need: Need) {
+  const c = m.companion!;
+  need(m.permissions?.includes("ai") && m.permissions.includes("workspace.propose"), "companion needs the ai and workspace.propose permissions");
+  const field = (collection: string | undefined, name: string | undefined) => (collection && name ? collections.get(collection)?.fields.find((f) => f.name === name) : undefined);
+  const entries = collections.get(c?.collection);
+  if (!need(c && entries && !entries.single && entries.dateField && c.fields && typeof c.fields === "object", "companion needs a dated list collection and its fields")) return;
+  need(field(c.collection, c.fields.text)?.type === "richtext", "companion text must be a richtext field");
+  const author = field(c.collection, c.fields.author);
+  need(author?.type === "enum" && author.options?.includes("you") && author.options.includes("alba"), "companion author must be an enum with you and alba");
+  need(field(c.collection, c.fields.private)?.type === "boolean", "companion private must be a boolean field");
+  const status = field(c.collection, c.fields.status);
+  need(status?.type === "enum" && status.options?.includes("proposed") && status.options.includes("kept"), "companion status must be an enum with proposed and kept");
+  const mentions = collections.get(c.mentions);
+  const types = (collection: string, wanted: Record<string, string>) => Object.entries(wanted).every(([name, type]) => field(collection, name)?.type === type);
+  if (need(mentions && !mentions.single && mentions.dateField, "companion mentions must be a dated list collection")) {
+    need(types(c.mentions, { entry: "string", kind: "enum", label: "string", ref: "string", state: "enum" }), "companion mentions need entry, label and ref text fields and kind and state enums");
+    need(field(c.mentions, "kind")?.options?.every((o) => (MENTION_KINDS as readonly string[]).includes(o)), `companion mention kinds must be among ${MENTION_KINDS.join(", ")}`);
+  }
+  const prompts = collections.get(c.prompts);
+  if (need(prompts && !prompts.single && prompts.dateField, "companion prompts must be a dated list collection")) {
+    need(types(c.prompts, { question: "text", answer: "text", state: "enum" }), "companion prompts need question and answer text fields and a state enum");
+  }
 }
 
 function checkFunding(funding: ExtensionManifest["funding"], problems: string[]) {

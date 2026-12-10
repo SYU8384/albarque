@@ -3,6 +3,7 @@
 import type { RecordData } from "@/lib/extensions/records";
 import type { ExtensionManifest, ExtensionTemplate, JournalFields } from "@/lib/extensions/manifest";
 import type { StoredRecord } from "@/lib/server/extensions/store";
+import type { CompanionSettings } from "@/lib/extensions/companion";
 import { deviceTimeZone } from "../extensions-client";
 
 export type JournalConfig = { manifest: ExtensionManifest; collection: string; fields: JournalFields };
@@ -27,8 +28,19 @@ export const journalApi = {
   update: (extensionId: string, collection: string, recordId: string, data: RecordData) => fetch(`${base(extensionId)}/records/${encodeURIComponent(recordId)}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data }),
   }).then((r) => json<{ record: StoredRecord }>(r)).then((r) => r.record),
-  remove: (extensionId: string, collection: string, recordId: string) => fetch(`${base(extensionId)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" })
+  remove: (extensionId: string, collection: string, recordId: string, forget = false) => fetch(`${base(extensionId)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}${forget ? "&forget=1" : ""}`, { method: "DELETE" })
     .then((r) => json<{ ok: true }>(r)),
+};
+
+const post = (url: string, body: unknown, method = "POST") => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/** Alba's part in a journal (the manifest's companion). */
+export const companionApi = {
+  settings: (extensionId: string, patch: Partial<CompanionSettings>) => post(`${base(extensionId)}/companion`, patch, "PATCH")
+    .then((r) => json<{ settings: CompanionSettings }>(r)).then((r) => r.settings),
+  decide: (extensionId: string, recordId: string, decision: "keep" | "discard" | "always") => post(`${base(extensionId)}/companion/entries/${encodeURIComponent(recordId)}`, { decision }).then((r) => json<{ ok: true }>(r)),
+  answer: (extensionId: string, recordId: string, answer: string | null) => post(`${base(extensionId)}/companion/prompts/${encodeURIComponent(recordId)}`, { answer }).then((r) => json<{ ok: true }>(r)),
+  removeMention: (extensionId: string, mentionId: string) => fetch(`${base(extensionId)}/companion/mentions/${encodeURIComponent(mentionId)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
 };
 
 /** The options of the mark field (a mood), best first, with their icons and labels. */

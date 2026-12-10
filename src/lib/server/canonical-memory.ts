@@ -781,7 +781,7 @@ async function repairLegacyTopicTitles(userId: string, db: SupabaseLike) {
   }
 }
 
-async function listCanonicalMemoryEntries(
+export async function listCanonicalMemoryEntries(
   userId: string,
   db: SupabaseLike = createSupabaseAdmin(),
 ) {
