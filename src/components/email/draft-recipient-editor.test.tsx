@@ -4,6 +4,7 @@ import en from "@/messages/en.json";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, afterEach } from "vitest";
+vi.mock(import("next-intl"), async (importOriginal) => ({ ...(await importOriginal()), useLocale: () => "en" }));
 import { DraftRecipientEditor, type DraftRecipientEditorHandle } from "./draft-recipient-editor";
 import { EmailDraftCard } from "@/components/manager-desk/email-draft-card";
 import type { PendingEmailDraft } from "@/lib/types";

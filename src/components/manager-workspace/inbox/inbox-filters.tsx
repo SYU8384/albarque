@@ -82,6 +82,10 @@ export function V2InboxFilters({
   const tq = useTranslations("inbox.queues");
   const locale = useLocale();
   const advancedSearchLabel = locale === "ja" ? "詳細検索" : locale === "zh-CN" ? "高级搜索" : "Advanced search";
+  const lc = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
+  const priorityLabel = (priority: EmailTriagePriority) => priority === "high" ? lc("High", "高", "高") : priority === "medium" ? lc("Medium", "中", "中") : priority === "low" ? lc("Low", "低", "低") : formatTriageLabel(priority);
+  const flaggedLabel = lc("Flagged", "已加旗标", "フラグ付き");
+  const unreadLabel = lc("Unread", "未读", "未読");
   const onRefineCloseRef = useRef(onRefineClose);
   onRefineCloseRef.current = onRefineClose;
   const refineTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -156,7 +160,7 @@ export function V2InboxFilters({
   if (trackingOnly) return <div className="om-inbox-controls"><div className="om-inbox-toolbar-actions">{heading}{actions}</div></div>;
   const quickFilters = (
     // Drafts and Sent have no flags or unread state: the toggles stay in place, disabled.
-    <div className="om-inbox-quick-filters" aria-label="Quick Inbox filters">
+    <div className="om-inbox-quick-filters" aria-label={lc("Quick Inbox filters", "收件箱快捷筛选", "受信トレイのクイックフィルター")}>
         <span className="om-inbox-quick-filter">
           <button
             type="button"
@@ -165,7 +169,7 @@ export function V2InboxFilters({
                 ? "om-inbox-quick-filter-toggle active"
                 : "om-inbox-quick-filter-toggle"
             }
-            aria-label="Flagged"
+            aria-label={flaggedLabel}
             aria-describedby="inbox-flagged-filter-tooltip"
             aria-pressed={flaggedOnly}
             disabled={Boolean(mailboxFilters)}
@@ -178,7 +182,7 @@ export function V2InboxFilters({
             className="om-inbox-quick-filter-tooltip"
             role="tooltip"
           >
-            Flagged
+            {flaggedLabel}
           </span>
         </span>
         <span className="om-inbox-quick-filter">
@@ -189,7 +193,7 @@ export function V2InboxFilters({
                 ? "om-inbox-quick-filter-toggle active"
                 : "om-inbox-quick-filter-toggle"
             }
-            aria-label="Unread"
+            aria-label={unreadLabel}
             aria-describedby="inbox-unread-filter-tooltip"
             aria-pressed={unreadOnly}
             disabled={Boolean(mailboxFilters)}
@@ -202,18 +206,18 @@ export function V2InboxFilters({
             className="om-inbox-quick-filter-tooltip"
             role="tooltip"
           >
-            Unread
+            {unreadLabel}
           </span>
         </span>
         {flagFilter !== "all" ? (
-          <button type="button" className="om-filter-chip active" aria-label={`Clear signal filter: ${formatTriageLabel(flagFilter)}`} onClick={() => onFlag("all")}>
+          <button type="button" className="om-filter-chip active" aria-label={lc(`Clear signal filter: ${formatTriageLabel(flagFilter)}`, `清除信号筛选：${formatTriageLabel(flagFilter)}`, `シグナルフィルターを解除: ${formatTriageLabel(flagFilter)}`)} onClick={() => onFlag("all")}>
             {formatTriageLabel(flagFilter)} <X size={13} />
           </button>
         ) : null}
       </div>
   );
   const refineControl = (
-    <div ref={refineShellRef} className={`om-inbox-refine-control${mailboxFilters ? " is-mailbox-refine" : ""}`} aria-label={!directAdvancedSearch && !mailboxFilters && secondaryFilterCount ? "Active filters" : undefined}>
+    <div ref={refineShellRef} className={`om-inbox-refine-control${mailboxFilters ? " is-mailbox-refine" : ""}`} aria-label={!directAdvancedSearch && !mailboxFilters && secondaryFilterCount ? lc("Active filters", "已启用的筛选", "有効なフィルター") : undefined}>
         <button
           ref={refineTriggerRef}
           type="button"
@@ -249,7 +253,7 @@ export function V2InboxFilters({
             <div className="om-inbox-refine-header">
               <div>
                 <span>{mailboxLabel}</span>
-                <h2 id="inbox-refine-title">{mailboxFilters ? `Filter ${mailboxLabel.toLowerCase()}` : directAdvancedSearch ? advancedSearchLabel : tq("filters")}</h2>
+                <h2 id="inbox-refine-title">{mailboxFilters ? lc(`Filter ${mailboxLabel.toLowerCase()}`, `筛选${mailboxLabel}`, `${mailboxLabel}を絞り込む`) : directAdvancedSearch ? advancedSearchLabel : tq("filters")}</h2>
               </div>
               <NestedBackButton
                 destination="inboxRefine"
@@ -263,22 +267,22 @@ export function V2InboxFilters({
             {mailboxFilters ?? (!directAdvancedSearch && <div className="om-inbox-utility-row">
               <div
                 className="om-inbox-filter-controls"
-                aria-label="Inbox filters"
+                aria-label={lc("Inbox filters", "收件箱筛选", "受信トレイのフィルター")}
               >
                 <label>
-                  <span>Sort</span>
+                  <span>{lc("Sort", "排序", "並べ替え")}</span>
                   <select
                     value={sortOrder}
                     onChange={(event) =>
                       onSort(event.target.value as InboxSort)
                     }
                   >
-                    <option value="newest">Newest first</option>
-                    <option value="priority">Priority first</option>
+                    <option value="newest">{lc("Newest first", "最新优先", "新しい順")}</option>
+                    <option value="priority">{lc("Priority first", "优先级顺序", "優先度順")}</option>
                   </select>
                 </label>
                 <label>
-                  <span>Priority</span>
+                  <span>{lc("Priority", "优先级", "優先度")}</span>
                   <select
                     value={priorityFilter}
                     onChange={(event) =>
@@ -287,10 +291,10 @@ export function V2InboxFilters({
                       )
                     }
                   >
-                    <option value="all">All</option>
+                    <option value="all">{lc("All", "全部", "すべて")}</option>
                     {emailTriagePriorities.map((priority) => (
                       <option key={priority} value={priority}>
-                        {formatTriageLabel(priority)}
+                        {priorityLabel(priority)}
                       </option>
                     ))}
                   </select>
@@ -301,7 +305,7 @@ export function V2InboxFilters({
                     className="om-button om-button-secondary om-email-card-action"
                     onClick={onClear}
                   >
-                    Clear
+                    {lc("Clear", "清除", "クリア")}
                   </button>
                 ) : null}
               </div>
@@ -341,21 +345,21 @@ export function V2InboxFilters({
   return (
     <div className="om-inbox-controls" id="inbox-phone-filters"
       data-phone-filters={directAdvancedSearch ? (phoneFiltersOpen ? "open" : "closed") : undefined}>
-      {liveUpdateNotice ? <span className="om-inbox-live-update" role="status">Inbox updated.</span> : null}
-      <div className={`${styles.toolbar} om-inbox-control-toolbar${directAdvancedSearch ? " om-inbox-control-toolbar-compact" : ""}`} role="group" aria-label="Inbox toolbar">
+      {liveUpdateNotice ? <span className="om-inbox-live-update" role="status">{lc("Inbox updated.", "收件箱已更新。", "受信トレイを更新しました。")}</span> : null}
+      <div className={`${styles.toolbar} om-inbox-control-toolbar${directAdvancedSearch ? " om-inbox-control-toolbar-compact" : ""}`} role="group" aria-label={lc("Inbox toolbar", "收件箱工具栏", "受信トレイのツールバー")}>
         {heading ? <div className={directAdvancedSearch ? "om-sr-only" : "om-inbox-toolbar-heading"}>{heading}</div> : null}
         <div className="om-inbox-toolbar-filters">
           {!searchControls && <div className="om-inbox-search">
             <label className="om-inbox-search-field">
               <input
-                aria-label="Search mail"
+                aria-label={lc("Search mail", "搜索邮件", "メールを検索")}
                 type="search"
                 value={searchInput}
                 onChange={(event) => onSearchInput(event.target.value)}
-                placeholder="Sender, subject, body, or attachment"
+                placeholder={lc("Sender, subject, body, or attachment", "发件人、主题、正文或附件", "差出人、件名、本文、添付ファイル")}
               />
               {searchInput ? (
-                <button type="button" className="om-inbox-search-clear" aria-label="Clear search" onClick={onSearchClear}>
+                <button type="button" className="om-inbox-search-clear" aria-label={lc("Clear search", "清除搜索", "検索をクリア")} onClick={onSearchClear}>
                   <X size={14} />
                 </button>
               ) : null}
@@ -370,7 +374,7 @@ export function V2InboxFilters({
           {searchControls}
           {refineControl}
         </div> : null}
-        {actions ? <div className="om-inbox-toolbar-actions" role="group" aria-label="Mailbox actions">{actions}</div> : null}
+        {actions ? <div className="om-inbox-toolbar-actions" role="group" aria-label={lc("Mailbox actions", "邮箱操作", "メールボックスの操作")}>{actions}</div> : null}
       </div>
       {!directAdvancedSearch && searchControls}
       {selectionControls}
