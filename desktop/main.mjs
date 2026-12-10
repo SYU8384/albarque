@@ -85,6 +85,8 @@ let updater = null;
 let restartAfterUpdate = false;
 /** The small "Starting Albarque…" or "Updating Albarque…" window (desktop/status-window.mjs). @type {BrowserWindow | null} */
 let statusWindow = null;
+/** Counts status windows asked for, so a closed one that was still being made is not shown. */
+let statusGeneration = 0;
 let appWindowCreated = false;
 
 // The lock belongs to the data folder, so it also keeps a stable, a preview
@@ -126,7 +128,9 @@ function showWindow(url) {
  */
 async function showStatusWindow(status) {
   closeStatusWindow();
+  const generation = statusGeneration;
   const preferences = await readDesktopPreferences(dataDir).catch(() => null);
+  if (generation !== statusGeneration) return;
   const locale = statusLocale(preferences?.locale, app.getPreferredSystemLanguages());
   let icon = "";
   try { icon = nativeImage.createFromPath(path.join(ICONS_DIR, "albarque-256.png")).resize({ width: 80, height: 80 }).toDataURL(); } catch { /* no logo then */ }
@@ -152,6 +156,7 @@ async function showStatusWindow(status) {
 }
 
 function closeStatusWindow() {
+  statusGeneration++;
   const window = statusWindow;
   statusWindow = null;
   if (window && !window.isDestroyed()) window.destroy();

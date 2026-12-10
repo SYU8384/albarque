@@ -49,8 +49,11 @@ export function DesktopUpdateNotice() {
   };
   const restart = async () => {
     setRestarting(true); setFailed(false);
-    try { await desktopBridge()?.installUpdate?.(); }
-    catch { setFailed(true); setRestarting(false); }
+    try {
+      // The app quits when it accepts; it declines when the update is no longer ready.
+      const settings = await desktopBridge()?.installUpdate?.();
+      if (settings?.update?.status !== "ready") setRestarting(false);
+    } catch { setFailed(true); setRestarting(false); }
   };
 
   return (

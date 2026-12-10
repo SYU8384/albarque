@@ -316,7 +316,23 @@ function isLocaleTag(value) {
  * @param {string} dataDir
  * @param {Partial<DesktopPreferences>} patch
  */
-export async function writeDesktopPreferences(dataDir, patch) {
+export function writeDesktopPreferences(dataDir, patch) {
+  // One write at a time per folder, so two settings saved together both stay.
+  const previous = preferenceWrites.get(dataDir) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() => mergeDesktopPreferences(dataDir, patch));
+  preferenceWrites.set(dataDir, next);
+  void next.catch(() => undefined).then(() => { if (preferenceWrites.get(dataDir) === next) preferenceWrites.delete(dataDir); });
+  return next;
+}
+
+/** @type {Map<string, Promise<void>>} */
+const preferenceWrites = new Map();
+
+/**
+ * @param {string} dataDir
+ * @param {Partial<DesktopPreferences>} patch
+ */
+async function mergeDesktopPreferences(dataDir, patch) {
   const saved = await readDesktopFile(dataDir);
   /** @type {Record<string, unknown>} */
   const next = { ...saved, ...patch };

@@ -198,6 +198,13 @@ describe("desktop preferences", () => {
     expect(JSON.parse(await readFile(path.join(dir, "desktop.json"), "utf8")).previewUpdates).toBe(false);
   });
 
+  it("keeps both of two settings saved at the same time", async () => {
+    const dir = await tempDir();
+    await Promise.all([writeDesktopPreferences(dir, { locale: "ja" }), writeDesktopPreferences(dir, { lastVersion: "0.1.8" })]);
+    const saved = await readDesktopPreferences(dir);
+    expect([saved.locale, saved.lastVersion]).toEqual(["ja", "0.1.8"]);
+  });
+
   it("reads the update channel from 0.1.3's preview setting", async () => {
     const dir = await tempDir();
     await writeFile(path.join(dir, "desktop.json"), JSON.stringify({ previewUpdates: true }));
