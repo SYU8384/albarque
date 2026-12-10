@@ -174,7 +174,7 @@ export function RecipientInput({
               <span>{displayName ?? recipient.email}</span>
               <button
                 type="button"
-                aria-label={`Remove ${displayName ?? recipient.email}`}
+                aria-label={localizedCopy(locale, `Remove ${displayName ?? recipient.email}`, `移除 ${displayName ?? recipient.email}`, `${displayName ?? recipient.email} を削除`)}
                 disabled={disabled}
                 onClick={() =>
                   onChange(
@@ -274,7 +274,7 @@ export function RecipientInput({
             id={listId}
             className="om-recipient-suggestions"
             role="listbox"
-            aria-label={`${label} suggestions`}
+            aria-label={localizedCopy(locale, `${label} suggestions`, `${label}建议`, `${label}の候補`)}
           >
             {available.map((suggestion, index) => (
               <button
