@@ -57,7 +57,7 @@ describe("local database baseline", () => {
              (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public')::int as functions,
              (select count(*) from storage.buckets)::int as buckets,
              (select count(*) from albarque_meta.migrations)::int as migrations`);
-    expect(rows[0]).toEqual({ tables: 247, functions: 465, buckets: 5, migrations: 30 });
+    expect(rows[0]).toEqual({ tables: 247, functions: 468, buckets: 5, migrations: 30 });
   });
 
   it("keeps contacts up to date: the hosted pause switch is on", async () => {

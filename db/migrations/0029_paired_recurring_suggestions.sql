@@ -13,14 +13,50 @@
 -- om_finish_recurring_context treats it as an owner decision and never
 -- re-suggests it.
 
+-- Memory reconciliation (om_apply_memory_reconciliation) replaces a suggestion's
+-- reconciliation, which drops recurringContext, and archives the suggestions it
+-- merged. The pairing must survive that, so a reconciled suggestion keeps the
+-- identities in reconciliation.recurringIdentities, and the merged siblings are
+-- found through supersededIds.
+
+create or replace function public.om_recurring_identity_list(r jsonb) returns text[]
+  language sql immutable set search_path to 'public' as $$
+  select array_remove(array[r->'recurringContext'->>'identity'],null)||coalesce(array(
+    select jsonb_array_elements_text(case when jsonb_typeof(r->'recurringIdentities')='array' then r->'recurringIdentities' else '[]'::jsonb end)),'{}')
+$$;
+
+create or replace function public.om_recurring_identities(p_user_id uuid, r jsonb) returns text[]
+  language sql stable security definer set search_path to 'public' as $$
+  select coalesce(array(select distinct x from unnest(public.om_recurring_identity_list(r)||coalesce((
+    select array_agg(i) from canonical_memory_entries e, unnest(public.om_recurring_identity_list(e.reconciliation)) i
+    where e.user_id=p_user_id and jsonb_typeof(r->'supersededIds')='array'
+      and e.id::text in (select jsonb_array_elements_text(r->'supersededIds'))),'{}')) x where x is not null),'{}')
+$$;
+
+create or replace function public.om_keep_recurring_identities() returns trigger
+  language plpgsql set search_path to 'public' as $$
+declare kept text[] := public.om_recurring_identities(old.user_id, old.reconciliation);
+begin
+  if cardinality(kept)=0 or new.reconciliation->'recurringContext' is not null then return new; end if;
+  new.reconciliation := coalesce(new.reconciliation,'{}'::jsonb)||jsonb_build_object('recurringIdentities',
+    to_jsonb(array(select distinct x from unnest(kept||public.om_recurring_identity_list(new.reconciliation)) x)));
+  return new;
+end $$;
+
+drop trigger if exists recurring_memory_keeps_identities on public.canonical_memory_entries;
+create trigger recurring_memory_keeps_identities
+  before update of reconciliation on public.canonical_memory_entries
+  for each row when (old.reconciliation is distinct from new.reconciliation)
+  execute function public.om_keep_recurring_identities();
+
 create or replace function public.om_settle_paired_relationship_suggestion() returns trigger
   language plpgsql security definer set search_path to 'public' as $$
-declare identity text := new.reconciliation->'recurringContext'->>'identity';
+declare identities text[] := public.om_recurring_identities(new.user_id, new.reconciliation);
 begin
-  if identity is null or old.status <> 'suggested' or new.status not in ('active','deleted') then return new; end if;
+  if cardinality(identities)=0 or old.status <> 'suggested' or new.status not in ('active','deleted') then return new; end if;
   update workspace_proposal_batches b set status='superseded',resolved_at=now(),updated_at=now(),
     reason=case when new.status='active' then 'Kept in Memory instead.' else 'Not saved from Memory.' end
-  where b.user_id=new.user_id and b.canonical_identity_key=identity and b.status in ('pending','partially_approved')
+  where b.user_id=new.user_id and b.canonical_identity_key=any(identities) and b.status in ('pending','partially_approved')
     and coalesce(cardinality(b.user_edited_fields),0)=0
     and not exists(select 1 from pending_workspace_mutations m where m.user_id=new.user_id
       and m.proposal_batch_id=b.id and coalesce(cardinality(m.user_edited_fields),0)>0);
@@ -39,11 +75,12 @@ declare kept boolean := new.status in ('approved','partially_approved'); entry p
 begin
   if new.canonical_identity_key is null or new.canonical_identity_key not like 'recurring:%' then return new; end if;
   for entry in select * from canonical_memory_entries e where e.user_id=new.user_id and e.status='suggested'
-    and e.reconciliation->'recurringContext'->>'identity'=new.canonical_identity_key for update loop
+    and new.canonical_identity_key=any(public.om_recurring_identities(e.user_id,e.reconciliation)) for update loop
     update canonical_memory_entries e set status=case when kept then 'archived' else 'deleted' end,
       revision=e.revision+1,last_reviewed_at=now(),updated_at=now(),
-      reconciliation=jsonb_set(e.reconciliation,'{recurringContext}',e.reconciliation->'recurringContext'||
-        jsonb_build_object('settledBy','relationship'))
+      reconciliation=case when e.reconciliation ? 'recurringContext'
+        then jsonb_set(e.reconciliation,'{recurringContext}',e.reconciliation->'recurringContext'||jsonb_build_object('settledBy','relationship'))
+        else e.reconciliation||jsonb_build_object('settledBy','relationship') end
     where e.id=entry.id;
     insert into canonical_memory_entry_events(user_id,entry_id,event_type,reason,source,before_json,after_json)
     values(new.user_id,entry.id,case when kept then 'archived' else 'deleted' end,

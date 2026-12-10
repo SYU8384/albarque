@@ -96,4 +96,38 @@ describe("paired recurring-context suggestions", () => {
     expect(await proposalStatus(other.proposalId)).toBe("pending");
     expect((await memory(other.memoryId)).status).toBe("suggested");
   });
+
+  /** What om_apply_memory_reconciliation does to a merge: the keeper's reconciliation is replaced, the rest archived. */
+  async function reconcile(keeperId: string, mergedIds: string[]) {
+    await database.pg.query("update canonical_memory_entries set reconciliation=$2::jsonb where id=$1",
+      [keeperId, JSON.stringify({ kind: "merge", reason: "Same person.", targets: [], sources: [], supersededIds: mergedIds })]);
+    for (const id of mergedIds) await database.pg.query("update canonical_memory_entries set status='archived' where id=$1", [id]);
+  }
+
+  it("keeps the pairing when Memory reconciliation rewrites a suggestion", async () => {
+    const { rejectMemorySuggestion } = await import("./canonical-memory");
+    const { memoryId, proposalId } = await pair("Ito");
+    await database.pg.query("update canonical_memory_entries set reconciliation=$2::jsonb where id=$1",
+      [memoryId, JSON.stringify({ kind: "update", reason: "Newer wording.", targets: [], sources: [], supersededIds: [] })]);
+    await rejectMemorySuggestion(LOCAL_USER_ID, memoryId);
+    expect(await proposalStatus(proposalId)).toBe("superseded");
+  });
+
+  it("settles every Relationship suggestion a merged memory suggestion stands for, in both directions", async () => {
+    const { approveMemorySuggestion } = await import("./canonical-memory");
+    const keeper = await pair("Kato");
+    const merged = await pair("Kato Ken");
+    await reconcile(keeper.memoryId, [merged.memoryId]);
+    await approveMemorySuggestion(LOCAL_USER_ID, keeper.memoryId);
+    expect(await proposalStatus(keeper.proposalId)).toBe("superseded");
+    expect(await proposalStatus(merged.proposalId)).toBe("superseded");
+
+    const second = await pair("Abe");
+    const secondMerged = await pair("Abe Mai");
+    await reconcile(second.memoryId, [secondMerged.memoryId]);
+    await decideProposal(secondMerged.proposalId, "approved");
+    const row = await memory(second.memoryId);
+    expect(row.status).toBe("archived");
+  });
 });
+
