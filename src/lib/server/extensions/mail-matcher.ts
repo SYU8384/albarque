@@ -357,6 +357,7 @@ export async function matchNewMail(context: ExtensionContext, options: { extract
 async function readRows(context: ExtensionContext, rows: MailRow[], extract: Extract, db: SupabaseClient, senders: string[], locked: Locked,
   options: { history?: boolean; extrasOnly?: boolean; replace?: boolean } = {}) {
   let read = 0, imported = 0, lastDone: string | undefined;
+  const done: string[] = [];
   let error: MailRunResult["error"];
   const extra = extensionHooks(context.manifest.id)?.mail;
   const since = rows.length && extra ? await extra.since(context) : null;
@@ -381,8 +382,9 @@ async function readRows(context: ExtensionContext, rows: MailRow[], extract: Ext
     }
     read++;
     lastDone = row.received_at;
+    done.push(row.id);
   }
-  return { read, imported, lastDone, error };
+  return { read, imported, lastDone, error, done };
 }
 
 const LOCKED_MESSAGES = 24;
@@ -440,11 +442,15 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const result = await readRows(context, await rowsFor(ids), extract, db, senders, locked, { replace: true, history: true });
   // Statements from an extras-only scan: extras only, never records.
   const extrasLocked: Locked = new Map();
-  const extras = result.error ? { read: 0, error: undefined } : await readRows(context, await rowsFor(extraIds), extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
+  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] } : await readRows(context, await rowsFor(extraIds), extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
   const still = locked.get(clean);
-  const stillExtras = result.error ? new Set(extraIds) : extras.error ? new Set(extraIds) : extrasLocked.get(clean);
+  // After a failure part way, only statements not yet read stay queued with those still locked:
+  // reading a finished one again would overwrite edits made to its records since.
+  const unfinished = (list: string[], pass: { error?: unknown; done: string[] }, locked?: Set<string>) =>
+    pass.error ? new Set([...list.filter((id) => !pass.done.includes(id)), ...(locked ?? [])]) : locked;
+  const stillExtras = unfinished(extraIds, extras, extrasLocked.get(clean));
   // A statement in both queues was read by the regular pass; it stays queued only if that failed.
-  const keptExtras = new Set([...(stillExtras ?? []), ...queuedExtras.filter((id) => ids.includes(id) && (result.error || still?.has(id)))]);
+  const keptExtras = new Set([...(stillExtras ?? []), ...queuedExtras.filter((id) => ids.includes(id) && unfinished(ids, result, still)?.has(id))]);
   // Re-read the state: a scan in another window may have queued statements meanwhile.
   // Only the ids tried here are settled; anything added since is kept.
   const latest = (await getInstall(userId, context.manifest.id, db))?.settings.mail ?? state;
@@ -453,8 +459,7 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
     .concat(list?.some((l) => l.sender === clean) ? [] : kept?.size ? [{ sender: clean, messages: [...kept] }] : [])
     .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
-    // A failed pass may stop part way: keep every id queued (records are keyed by message, so a re-read is safe).
-    locked: settle(latest.locked, ids, result.error ? new Set(ids) : still),
+    locked: settle(latest.locked, ids, unfinished(ids, result, still)),
     extrasLocked: settle(latest.extrasLocked, queuedExtras, keptExtras),
     imported: (latest.imported ?? 0) + result.imported,
   }, db);

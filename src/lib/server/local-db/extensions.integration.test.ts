@@ -342,5 +342,16 @@ describe("recurring bills", () => {
     const settled = (await getInstall(other, expensesExtension.id, db as never))!.settings.mail;
     expect(settled?.locked).toEqual([]);
     expect(settled?.extrasLocked).toEqual([]);
+    // When the AI stops part way, only the statements not yet read stay queued, so a
+    // finished one is not read again over later edits.
+    const first = await mail("billing@shop.example", "Fourth statement", new Date(Date.now() - 37 * 86400000).toISOString(), notice, other);
+    const second = await mail("billing@shop.example", "Fifth statement", new Date(Date.now() - 36 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { locked: [{ sender: "@shop.example", messages: [first, second] }], extrasLocked: [{ sender: "@shop.example", messages: [second] }] }, db as never);
+    calls = 0;
+    const flaky = async (...args: Parameters<typeof extract>) => (++calls === 1 ? extract(...args) : "unavailable" as const);
+    expect(await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: flaky as never })).toMatchObject({ unlocked: false, error: "ai_unavailable" });
+    const partial = (await getInstall(other, expensesExtension.id, db as never))!.settings.mail;
+    expect(partial?.locked).toEqual([{ sender: "@shop.example", messages: [second] }]);
+    expect(partial?.extrasLocked).toEqual([{ sender: "@shop.example", messages: [second] }]);
   }, 60_000);
 });
