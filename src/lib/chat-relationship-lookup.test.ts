@@ -41,4 +41,15 @@ describe("matchRelationships", () => {
       affiliations: [{ id: "b", personId: "mo", organizationId: "waseda", status: "former", isPrimary: true, updatedAt: "2026-11-01T00:00:00Z" }] });
     expect(matchRelationships("Waseda University", [waseda, tang, linked, former]).matches[0].members).toEqual(["Tang", "Li"]);
   });
+  it("keeps a member whose newer role is former when another role is current", () => {
+    const dean = card({ id: "wu", label: "Wu", affiliations: [
+      { id: "c", personId: "wu", organizationId: "waseda", title: "Professor", status: "former", isPrimary: false, updatedAt: "2026-11-02T00:00:00Z" },
+      { id: "d", personId: "wu", organizationId: "waseda", title: "Dean", status: "current", isPrimary: true, updatedAt: "2026-11-01T00:00:00Z" }] });
+    expect(matchRelationships("Waseda University", [waseda, dean]).matches[0].members).toEqual(["Wu"]);
+  });
+  it("redacts a private key before cutting long notes", () => {
+    const key = `-----BEGIN PRIVATE KEY-----\n${"A".repeat(2990)}\n-----END PRIVATE KEY-----`;
+    const notes = matchRelationships("Tang", [card({ ...tang, notes: key })]).matches[0].notes ?? "";
+    expect(notes).not.toContain("AAAA");
+  });
 });

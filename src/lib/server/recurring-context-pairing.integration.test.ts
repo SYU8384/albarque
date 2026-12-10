@@ -38,11 +38,11 @@ async function pair(label: string) {
        'Recurring calendar and chat context','Repeated dated observations','system',
        jsonb_build_object('recurringContext',jsonb_build_object('identity',$3::text,'sourceIds','[]'::jsonb,'generatedRevision',1,'withdrawn',false)))
      returning id`, [LOCAL_USER_ID, label, identity]);
-  const reservation = await database.pg.query<{ r: { proposalId: string } }>(
+  const reservation = await database.pg.query<{ r: { proposalId: string; mutationId: string } }>(
     `select om_reserve_suggestion($1,$2,'system',$3,'Add relationship: '||$4,
        jsonb_build_object('kind','create_contact','contact',jsonb_build_object('label',$4::text,'entityType','person'))) as r`,
     [LOCAL_USER_ID, identity, memory.rows[0].id, label]);
-  return { memoryId: memory.rows[0].id, proposalId: reservation.rows[0].r.proposalId };
+  return { memoryId: memory.rows[0].id, proposalId: reservation.rows[0].r.proposalId, mutationId: reservation.rows[0].r.mutationId };
 }
 async function proposalStatus(id: string) {
   return (await database.pg.query<{ status: string }>("select status from workspace_proposal_batches where id=$1", [id])).rows[0].status;
@@ -118,6 +118,7 @@ describe("paired recurring-context suggestions", () => {
     const keeper = await pair("Kato");
     const merged = await pair("Kato Ken");
     await reconcile(keeper.memoryId, [merged.memoryId]);
+    expect(await proposalStatus(merged.proposalId)).toBe("pending");
     await approveMemorySuggestion(LOCAL_USER_ID, keeper.memoryId);
     expect(await proposalStatus(keeper.proposalId)).toBe("superseded");
     expect(await proposalStatus(merged.proposalId)).toBe("superseded");
@@ -128,5 +129,30 @@ describe("paired recurring-context suggestions", () => {
     await decideProposal(secondMerged.proposalId, "approved");
     const row = await memory(second.memoryId);
     expect(row.status).toBe("archived");
+  });
+
+  it("closes the Relationship suggestion when the memory is approved into an existing memory", async () => {
+    const { approveMemorySuggestion } = await import("./canonical-memory");
+    const { memoryId, proposalId } = await pair("Ueda");
+    const target = await database.pg.query<{ id: string; revision: number }>(
+      `insert into canonical_memory_entries(user_id,section,topic_title,topic_key,body_md,normalized_key,status,confidence,sensitivity,
+         source_type,source_label,reason,created_by)
+       values($1,'durable_memory','Ueda','ueda-'||gen_random_uuid(),'Ueda is a colleague.','ueda:'||gen_random_uuid(),'active','medium','normal',
+         'manual','Note','Owner note','user') returning id,revision`, [LOCAL_USER_ID]);
+    const updated = await database.pg.query<{ revision: number }>("update canonical_memory_entries set reconciliation=reconciliation||$2::jsonb where id=$1 returning revision",
+      [memoryId, JSON.stringify({ kind: "update", targets: [{ id: target.rows[0].id, revision: target.rows[0].revision }] })]);
+    await approveMemorySuggestion(LOCAL_USER_ID, memoryId, undefined, updated.rows[0].revision);
+    expect((await memory(memoryId)).status).toBe("archived");
+    expect(await proposalStatus(proposalId)).toBe("superseded");
+  });
+
+  it("refuses to approve a Relationship change from a suggestion that was already settled", async () => {
+    const { approveMemorySuggestion } = await import("./canonical-memory");
+    const { applyWorkspaceMutationAction } = await import("./workspace-mutation-store");
+    const { memoryId, mutationId } = await pair("Noda");
+    await approveMemorySuggestion(LOCAL_USER_ID, memoryId);
+    await expect(applyWorkspaceMutationAction(LOCAL_USER_ID, { action: "approve", mutationId })).rejects.toThrow("already settled");
+    const contacts = await database.pg.query("select 1 from workspace_contacts where user_id=$1 and label='Noda'", [LOCAL_USER_ID]);
+    expect(contacts.rows).toHaveLength(0);
   });
 });

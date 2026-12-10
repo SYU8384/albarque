@@ -30,8 +30,8 @@ export function matchRelationships(query: string, contacts: readonly WorkspaceCo
   // A saved primary organization link counts as current membership when no explicit affiliation says otherwise.
   const members = (organization: WorkspaceContact) => live.filter(person => {
     if (person.entityType === "organization") return false;
-    const explicit = person.affiliations?.find(affiliation => affiliation.organizationId === organization.id);
-    return explicit ? explicit.status === "current" : person.organizationContactId === organization.id;
+    const explicit = (person.affiliations ?? []).filter(affiliation => affiliation.organizationId === organization.id);
+    return explicit.length ? explicit.some(affiliation => affiliation.status === "current") : person.organizationContactId === organization.id;
   });
   const scored = live.flatMap(contact => {
     const names = fold(nameFields(contact).join("\n"));
@@ -54,8 +54,8 @@ export function matchRelationships(query: string, contacts: readonly WorkspaceCo
       relationshipToUser: contact.relationshipToUser ?? undefined,
       organization: contact.organization || undefined,
       email: contact.email || undefined,
-      relationshipSummary: contact.relationshipSummary ? redactSensitiveTokens(contact.relationshipSummary.slice(0, 1500)) : undefined,
-      notes: contact.notes ? redactSensitiveTokens(contact.notes.slice(0, 3000)) : undefined,
+      relationshipSummary: contact.relationshipSummary ? redactSensitiveTokens(contact.relationshipSummary).slice(0, 1500) : undefined,
+      notes: contact.notes ? redactSensitiveTokens(contact.notes).slice(0, 3000) : undefined,
       roles: organization ? undefined : roles(contact),
       members: organization ? members(contact).slice(0, 20).map(person => person.label) : undefined,
       lastInteractionAt: contact.lastInteractionAt,
