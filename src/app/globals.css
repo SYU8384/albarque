@@ -5443,6 +5443,12 @@ h3 {
 /* A section's Show all button keeps its place while hidden, so the buttons beside it never move. */
 .om-inbox-folder-action[data-reserve][hidden] { display: inline-flex; visibility: hidden; }
 .om-inbox-sorting-hidden .om-inbox-folder-name { color: var(--muted); }
+.om-inbox-sorting-hidden .om-inbox-folder.is-included .om-inbox-folder-name { color: inherit; }
+/* "Only this": the one category shown by itself carries a bar on its edge; the row keeps its size. */
+.om-inbox-sorting-row.is-only .om-inbox-folder { box-shadow: inset 3px 0 0 var(--green); }
+/* Back to the picks from before "only this", in the place of Show all. */
+.om-inbox-folder-back { color: var(--green); }
+.om-inbox-folder-back:hover { background: var(--green-soft); color: var(--green); }
 @media (pointer: coarse) {
   .om-inbox-folder-check { opacity: 1; }
   .om-inbox-sorting-row .om-inbox-folder-mark { visibility: hidden; }
@@ -14554,7 +14560,7 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 .om-inbox-control-toolbar-compact .om-mail-account-picker > .om-button > svg:first-child,
 .om-inbox-control-toolbar-compact .om-inbox-refine-trigger > svg { display: none; }
 @media (min-width: 901px) {
-  .om-inbox-control-toolbar-compact .om-inbox-mailbox-picker { width: 88px; }
+  .om-inbox-control-toolbar-compact .om-inbox-mailbox-picker { width: auto; min-width: 88px; }
   .om-inbox-control-toolbar-compact .om-inbox-quick-filter-toggle { width: 32px; }
   .om-inbox-control-toolbar.om-inbox-control-toolbar-compact .om-button { padding-inline: 6px; }
 }
@@ -14853,8 +14859,8 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 
 @media (max-width: 600px) {
   .om-inbox-controls[data-phone-filters] .om-inbox-mailbox-picker {
-    width: clamp(76px, 23vw, 104px);
-    min-width: 0;
+    width: auto;
+    min-width: clamp(76px, 23vw, 104px);
   }
 
   .om-inbox-controls[data-phone-filters] .om-inbox-control-toolbar {
@@ -14891,7 +14897,8 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 }
 
 .om-inbox-mailbox-control { position: relative; flex: 0 0 auto; }
-.om-inbox-mailbox-picker { width: 104px; justify-content: space-between; }
+.om-inbox-mailbox-picker { width: auto; min-width: 104px; max-width: 136px; justify-content: space-between; white-space: nowrap; }
+.om-inbox-mailbox-picker > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .om-inbox-mailbox-picker > svg { flex: none; }
 .om-inbox-mailbox-popover {
   position: absolute;
