@@ -611,6 +611,21 @@
           "with": "Adds summaries, suggested actions and drafted replies."
         },
         {
+          "feature": "Conversation graph",
+          "without": "Shows who wrote to whom and when. The What happened notes quote each email's own words.",
+          "with": "The What happened notes sum up each step of the conversation in a line."
+        },
+        {
+          "feature": "Relationships timeline",
+          "without": "Lists the emails you exchanged with each person and organization.",
+          "with": "Adds a one-line summary of each conversation with them."
+        },
+        {
+          "feature": "Project timeline",
+          "without": "Add emails to a project yourself. Each shows its subject in the timeline.",
+          "with": "Summarizes each email, picks out key updates and says who acts next."
+        },
+        {
           "feature": "Alba",
           "without": "Not available.",
           "with": "Ask about your mail, calendar and projects, and have Albarque draft, schedule or file things for your approval."

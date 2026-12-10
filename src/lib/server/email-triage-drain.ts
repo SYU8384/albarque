@@ -175,6 +175,16 @@ export async function drainEmailTriage(log: (line: string) => void = (line) => c
     await runGmailInboundStep();
     lastGmailInboundAt = Date.now();
   }
+  // The desktop's own provider must own a triage worker, or no job is ever claimed.
+  if (process.env.ALBARQUE_DESKTOP === "1") {
+    try {
+      const { syncLocalTriageWorker } = await import("./local-ai");
+      const { moved } = await syncLocalTriageWorker();
+      if (moved) log(`[background-drain] queue=email-triage local_worker_jobs_moved=${moved}`);
+    } catch {
+      log("[background-drain] queue=email-triage local_worker_sync_failed");
+    }
+  }
   try { await probeDueTriageRoute(); }
   catch { log("[background-drain] queue=email-triage recovery_check_deferred"); }
   let { workerRuns, ruleResults } = await runTriageWorkersStep(SCHEDULED_RULE_JOB_LIMIT);
