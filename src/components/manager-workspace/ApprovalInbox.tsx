@@ -74,6 +74,10 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
   const { proposals } = useProductTransport();
   const locale = useLocale();
   const zh = locale.startsWith("zh"), ja = locale.startsWith("ja");
+  const urgencyLabel = (urgency: string) => urgency === "Overdue" ? lc("Overdue", "已逾期", "期限切れ")
+    : urgency === "Due soon" ? lc("Due soon", "即将到期", "期限間近")
+    : urgency === "High priority" ? lc("High priority", "高优先级", "優先度: 高")
+    : urgency;
   const lc = useCallback((en: string, zhText: string, jaText: string) => localizedCopy(locale, en, zhText, jaText), [locale]);
   const pathname = useClientPathname(usePathname());
   const params = useClientSearchParams(useSearchParams());
@@ -374,7 +378,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
     if (!items.length) return;
     const until = snoozeChoiceTime(snooze, customTime);
     if (action === "snooze" && !until) {
-      setError("Choose a future time.");
+      setError(lc("Choose a future time.", "请选择一个将来的时间。", "未来の日時を選んでください。"));
       return;
     }
     setBusy(true);
@@ -725,7 +729,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     <span className="quiet">
                       {item.source_label}
                       {item.snoozed_until && view === "later"
-                        ? ` · Returns ${new Date(item.snoozed_until).toLocaleString()}`
+                        ? lc(` · Returns ${new Date(item.snoozed_until).toLocaleString(locale)}`, ` · ${new Date(item.snoozed_until).toLocaleString(locale)} 回来`, ` · ${new Date(item.snoozed_until).toLocaleString(locale)} に戻ります`)
                         : ""}
                       {view === "history"
                         ? ` · ${item.status} · ${item.dismissal_reason ?? ""}`
@@ -736,7 +740,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
                     {sending ? <span role="status">{tSend("cardSending")}</span> : null}
                     {approvalUrgency(item) && view !== "history" && (
                       <span className="approval-urgency">
-                        {approvalUrgency(item)}
+                        {urgencyLabel(approvalUrgency(item))}
                       </span>
                     )}
                     {item.due_at && (
