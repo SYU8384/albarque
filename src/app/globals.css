@@ -15417,7 +15417,9 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 }
 
 /* Feedback in a local install (LocalFeedback.tsx). */
-.om-feedback-local { display: grid; gap: var(--space-3); justify-items: start; max-inline-size: 40rem; margin: var(--space-6, 48px) auto; padding: 0 var(--space-4); }
+.om-feedback-local-scroll { display: flex; flex-direction: column; }
+.om-feedback-local { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.om-feedback-local > * { max-inline-size: 44rem; }
 .om-feedback-local .om-hint { margin: 0; }
 
 .om-feedback-local-actions {
@@ -15623,3 +15625,24 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .om-knowledge-scroll .om-notes-grid > .om-notes-sidebar { max-height: none; }
 .om-memory-header-actions .om-suggestions-entry { margin: 0; }
 .om-memory-header-actions { align-items: center; gap: var(--space-2); }
+
+/* Header view tabs that mark the open view with aria-current (extension views). */
+.om-main-header-tabs .om-workspace-tabs > button[aria-current="page"] { background: var(--green-soft); color: var(--green); }
+/* A long subtitle shortens with an ellipsis instead of pushing the actions. */
+.om-main-header-heading { flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; }
+.om-main-header .om-main-header-description { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .om-main-header-heading { flex-wrap: wrap; overflow: visible; }
+}
+/* Tabs and actions keep one line on desktop; the subtitle gives way first. */
+.om-main-header-tabs { flex-shrink: 0; }
+.om-main-header-tabs :is(.om-workspace-tabs > button, .manager-view-tabs > a) { white-space: nowrap; }
+.om-main-header-actions :is(.om-button, a.om-button) { white-space: nowrap; }
+@media (min-width: 761px) {
+  .om-main-header-actions { flex-wrap: nowrap; flex-shrink: 0; }
+}
+/* Settings menu: compact rows on desktop, like the sidebar. */
+@media (min-width: 761px) {
+  .om-settings-nav-link { min-block-size: 34px; padding-block: 6px; font-size: var(--text-md); }
+  .om-settings-nav-group + .om-settings-nav-group { margin-top: var(--space-2); }
+}

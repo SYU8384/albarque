@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { PageHelp } from "@/components/primitives/PageHelp";
+import { WorkspacePageHeader } from "@/components/manager-workspace/page-header";
 import { settingsGroups } from "@/components/settings/settings-sections";
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {
@@ -23,14 +23,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <div className="om-main-header">
-        <div>
-          <div className="om-main-header-eyebrow">{t("eyebrow")}</div>
-          <h1 className="om-main-header-title">{t("title")}</h1>
-        </div>
-        <div className="om-main-header-spacer" />
-        <div className="om-main-header-actions"><PageHelp /></div>
-      </div>
+      <WorkspacePageHeader eyebrow={t("eyebrow")} title={t("title")} />
       <div className="om-main-scroll" tabIndex={0} aria-label={t("title")}>
         <div className="om-settings-layout">
           <label className="om-settings-section-picker">{t("eyebrow")}
