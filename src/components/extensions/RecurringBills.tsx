@@ -37,6 +37,8 @@ function BillForm({ bill, accept, view, locale, copy: t, busy, save, back }: Pro
   const data = bill?.data ?? {};
   const label = (name: string) => text(billCollection.fields.find(f => f.name === name)?.label, locale);
   const value = (name: string, fallback = "") => String(data[name] ?? fallback);
+  // Only a bill being tracked needs a schedule; a suggestion can be corrected without one.
+  const tracking = accept || (data.status ?? "active") === "active";
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -55,8 +57,8 @@ function BillForm({ bill, accept, view, locale, copy: t, busy, save, back }: Pro
       <label>{label("biller")}<input name="biller" maxLength={100} defaultValue={value("biller")} /></label>
       <label>{label("amount")}<input type="number" name="amount" step=".001" min="0" max="10000000" defaultValue={value("amount")} /></label>
       <label>{label("currency")}<input name="currency" pattern="[A-Za-z]{3}" maxLength={3} defaultValue={value("currency", view.currency)} /></label>
-      <label>{label("cycle")}<select name="cycle" defaultValue={value("cycle", bill ? "" : "monthly")} required><option value="">—</option>{cycles.map(c => <option value={c} key={c}>{text(cycleLabels[c], locale)}</option>)}</select></label>
-      <label>{label("anchor")}<input type="date" name="anchor" required defaultValue={value("anchor")} /></label>
+      <label>{label("cycle")}<select name="cycle" defaultValue={value("cycle", bill ? "" : "monthly")} required={tracking}><option value="">—</option>{cycles.map(c => <option value={c} key={c}>{text(cycleLabels[c], locale)}</option>)}</select></label>
+      <label>{label("anchor")}<input type="date" name="anchor" required={tracking} defaultValue={value("anchor")} /></label>
       <label>{label("trial_end")}<input type="date" name="trial_end" defaultValue={value("trial_end")} /></label>
       <label>{label("cancel_by")}<input type="date" name="cancel_by" defaultValue={value("cancel_by")} /></label>
       <label>{label("domain")}<input name="domain" placeholder="example.com" maxLength={150} defaultValue={value("domain")} /></label>
@@ -134,7 +136,10 @@ export function RecurringBills(props: Props) {
           {detail.cancellation ? <>
             {detail.cancellation.kind === "manage" && <p className={styles.muted}>{t("Sign in with the account that pays for this service, then choose the subscription to manage it.", "使用支付此服务的账号登录，再选择要管理的订阅。", "支払いに使っているアカウントでログインし、該当するサブスクリプションを選んでください。")}</p>}
             <a className="om-button om-button-secondary" href={detail.cancellation.url} target="_blank" rel="noopener noreferrer">{detail.cancellation.kind === "manage" ? t("Open subscription settings", "打开订阅管理", "サブスクリプション管理を開く") : t("Cancellation instructions", "取消说明", "解約手順")} <ExternalLink size={14} aria-hidden="true" /></a>
-            <p className={styles.fine}>{new URL(detail.cancellation.url).hostname} · <a href={detail.cancellation.source} target="_blank" rel="noopener noreferrer">{t("Official source", "官方来源", "公式情報")}</a></p></>
+            {detail.cancellation.kind === "manage"
+              ? <p className={styles.fine}>{new URL(detail.cancellation.url).hostname} · <a href={detail.cancellation.source} target="_blank" rel="noopener noreferrer">{t("Official source", "官方来源", "公式情報")}</a></p>
+              // A page found online is only known to be on the billing domain, not to belong to your provider.
+              : <p className={styles.fine}>{t(`Found online on ${new URL(detail.cancellation.url).hostname}. Check that this is the company that bills you.`, `在线查找于 ${new URL(detail.cancellation.url).hostname}。请确认这是向你收费的公司。`, `${new URL(detail.cancellation.url).hostname} でオンライン検索で見つかりました。請求元の会社か確認してください。`)}</p>}</>
           : <p className={styles.muted}>{t("No verified page yet. Check who bills you and add their official domain in Edit bill for online discovery.", "暂无已验证的页面。请确认收款方，在编辑账单中添加官方域名以供在线查找。", "確認済みのページはありません。請求元を確認し、編集画面で公式ドメインを入力すると検索に利用できます。")}</p>}
         </section>
         <p className={styles.muted}><Bell size={14} /> {detail.data.remind_days != null ? t(`${detail.data.remind_days} day(s) before deadline`, `截止前 ${detail.data.remind_days} 天`, `期限の ${detail.data.remind_days} 日前`) : t("Reminders off", "提醒已关闭", "通知オフ")}</p>

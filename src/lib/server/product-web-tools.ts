@@ -1,5 +1,4 @@
 import { updateLinkCanFetch } from "@/lib/updates-related-links";
-import { isPublicHttpUrl } from "@/lib/opportunity-scout";
 
 export type ProductWebTool = "web_search" | "web_fetch";
 
@@ -152,4 +151,14 @@ export function isAllowedPublicFetchUrl(value: string) {
   }
   if (/^(?:fc|fd|fe8|fe9|fea|feb)/i.test(hostname)) return false;
   return true;
+}
+
+function isPublicHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 }

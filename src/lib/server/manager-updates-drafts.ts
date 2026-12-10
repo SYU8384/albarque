@@ -6,7 +6,7 @@ import { getReplyDraftForMessage, generateDraftForEmailMessage } from "./email-d
 import { proactiveReplyFreshness } from "./manager-updates-actions";
 import { processJobQueue } from "./job-queue";
 import type { ProactiveDraftJob, ProactiveDraftResult } from "@/lib/proactive-draft-jobs";
-import { requireAiAccess, canRunAiJob } from "./ai-capabilities";
+import { requireAiAccess, canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 type DB = ReturnType<typeof createSupabaseAdmin>;
 type Row = { email_messages?:{subject:string};id:string;user_id:string;event_id:string;message_id:string;status:ProactiveDraftJob["status"];draft_id:string|null;error:string|null;created_at:string;updated_at:string;lease_token:string;lease_expires_at:string;source_version:string };
 async function checked<T>(query:PromiseLike<{data:T|null;error:{message:string}|null}>) {const {data,error}=await query;if(error)throw new Error(error.message);return data;}
@@ -33,6 +33,8 @@ export async function listProactiveDraftJobs(userId:string,eventId?:string,db:DB
  return [...latest.values()].map(row=>row.status==="running"&&Date.parse(row.lease_expires_at)<=Date.now()?view({...row,status:"failed",error:"interrupted"}):view(row));
 }
 export async function processProactiveDraftJobs(jobId?:string,db:DB=createSupabaseAdmin()) {
+ // Scheduled drafts wait out a provider pause; a draft someone just asked for answers now.
+ if(!jobId&&await aiTemporarilyUnavailable())return [];
  return processJobQueue<Row>({name:"updates-drafts",batchSize:{max:1},
  claim:async()=>await checked<Row[]>(db.rpc("om_claim_proactive_draft",{p_job_id:jobId??null}))??[],
  process:async job=>{

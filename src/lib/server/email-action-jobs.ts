@@ -61,7 +61,7 @@ function emailActionJobFromRow(row: EmailActionJobRow): EmailActionJob {
   };
 }
 
-import { requireAiAccess, canRunAiJob } from "./ai-capabilities";
+import { requireAiAccess, canRunAiJob, aiTemporarilyUnavailable } from "./ai-capabilities";
 
 export async function dispatchEmailActionJobs(
   userId: string,
@@ -113,6 +113,8 @@ export async function processEmailActionJobs(
   limit = 5,
   db: SupabaseLike = createSupabaseAdmin()
 ): Promise<{ processed: number; results: Array<{ jobId: string; ok: boolean; error?: string }> }> {
+  // A provider pause leaves the requests queued; consuming them now would mark them done with no result.
+  if (await aiTemporarilyUnavailable("email_research")) return { processed: 0, results: [] };
   const claims = new Map<string, string>();
   // Result links travel to complete() via a per-drain side channel; the public
   // result shape stays { jobId, ok, error? }.

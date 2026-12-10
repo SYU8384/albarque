@@ -11,6 +11,15 @@ import { learnRecurringContext } from "./recurring-context";
 import { processCalendarDeleteOutbox, reconcileLinkedGoogleTasks } from "./task-integrations";
 import { claimTaskReconcileBackstop } from "./task-reconcile-throttle";
 
+/** A step that fails is logged with a short code, so its failure is not silent, and never stops the other steps. */
+function logged<T>(step: string, fallback: T) {
+  return (error: unknown): T => {
+    const code = error instanceof Error && /^[A-Z][A-Z0-9_]{4,99}$/.test(error.message) ? error.message : "STEP_FAILED";
+    console.error(`[manager-routines] step=${step} outcome=error code=${code}`);
+    return fallback;
+  };
+}
+
 /**
  * The one manager-routines drain (ADR-0004), moved unchanged from the
  * `/api/cron/manager-routines` route so that route and the host Background
@@ -25,14 +34,14 @@ export async function runManagerRoutines(now: () => number = Date.now): Promise<
   // User-requested drafts get the existing five-minute recovery cadence.
   // A claimed draft uses this run; scheduled work waits for the next tick so
   // its 120-second deadline cannot crowd the rest.
-  const proactiveDrafts = await processProactiveDraftJobs().catch(() => []);
+  const proactiveDrafts = await processProactiveDraftJobs().catch(logged("proactive_drafts", []));
   if (proactiveDrafts.length) return { proactiveDrafts, deferred: true };
   const llmHealth = await refreshLlmHealthIfDue().catch(() => ({ checked: false, error: "health_unavailable" }));
   const proactive = await processProactiveEmails(1).catch((error) => {
     console.error("[cron/manager-routines] Updates failed", { message: error instanceof Error ? error.message : String(error) });
     return { error: "updates_unavailable" };
   });
-  const proactiveActions = await processProactiveActionJobs().catch(() => ({ error: "updates_actions_unavailable" }));
+  const proactiveActions = await processProactiveActionJobs().catch(logged("updates_actions", { error: "updates_actions_unavailable" }));
   let actionJobs = { processed: 0 };
   try {
     actionJobs = await processEmailActionJobs(3);
@@ -53,12 +62,12 @@ export async function runManagerRoutines(now: () => number = Date.now): Promise<
   } catch (error) {
     console.error("[cron/manager-routines] task reconcile backstop failed", { message: error instanceof Error ? error.message : String(error) });
   }
-  const recurringContext = now() - startedAt > 60000 ? [] : await learnRecurringContext().catch(() => [{ ok: false }]);
-  const contactReconciliation = recurringContext.length || now() - startedAt > 90000 ? [] : await processContactReconciliation(1).catch(() => []);
-  const memoryContacts = recurringContext.length || now() - startedAt > 90000 ? [] : await processMemoryContactJobs(1).catch(() => []);
+  const recurringContext = now() - startedAt > 60000 ? [] : await learnRecurringContext().catch(logged("recurring_context", [{ ok: false }]));
+  const contactReconciliation = recurringContext.length || now() - startedAt > 90000 ? [] : await processContactReconciliation(1).catch(logged("contact_updates", []));
+  const memoryContacts = recurringContext.length || now() - startedAt > 90000 ? [] : await processMemoryContactJobs(1).catch(logged("contact_suggestions", []));
   const memoryReconciliation = recurringContext.length || memoryContacts.length || now() - startedAt > 90000
     ? { deferred: true }
-    : await processMemoryReconciliationJobs(1).catch(() => ({ error: "memory_reconciliation_unavailable" }));
+    : await processMemoryReconciliationJobs(1).catch(logged("memory_reconciliation", { error: "memory_reconciliation_unavailable" }));
   // Self-throttled per owner (six hours) and per person input, so most ticks cost one read.
   const affiliationDiscovery = recurringContext.length || memoryContacts.length || now() - startedAt > 90000
     ? []

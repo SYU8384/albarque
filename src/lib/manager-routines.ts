@@ -1,3 +1,4 @@
+import { localTimeZone } from "./local-time-zone";
 import { isAppLocale, type AppLocale } from "./preferences";
 export type ManagerConversation = {
   kind?: "ordinary" | "proactive";
@@ -74,7 +75,7 @@ export type ManagerRoutineRun = {
 export const defaultEmailBriefingSettings: EmailBriefingSettings = {
   cadence: "weekdays",
   localTime: "08:30",
-  timeZone: "Asia/Tokyo",
+  timeZone: localTimeZone(),
   scope: "actionable_since_last",
   detail: "concise",
   format: "priorities_actions_waiting_fyi",

@@ -124,6 +124,13 @@
     "showInInbox": "Show in the Inbox again",
     "leftOutOfInbox": "Left out of the Inbox",
     "hideFromSidebar": "Hide from the sidebar",
+    "categoryHint": "Click to show only this. Double-click to see only this category's mail, and again to go back. Tick the box or Ctrl or ⌘-click to add more. Right-click for more. Drag emails here to add them.",
+    "hideCategory": "Hide from the Inbox",
+    "showCategoryAgain": "Show in the Inbox again",
+    "showCategoryInInbox": "Show {name} in the Inbox again",
+    "hiddenCategoriesHint": "Mail in these categories stays out of the Inbox and its counts. Click one to see its mail.",
+    "backToFilters": "Back to my filters",
+    "backToFiltersHint": "Back to my filters (Esc)",
     "addedToCategory": "{count, plural, one {# email} other {# emails}} added to {name}",
     "pin": "Pin",
     "pinned": "Pinned",
@@ -3930,6 +3937,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "Background work",
+      "healthy": "Everything is running.",
+      "problems": "Something needs attention.",
+      "off": "Background work isn't running in this window.",
+      "loadError": "Couldn't check the background work.",
+      "refresh": "Check again",
+      "hint": "Albarque syncs mail, sorts it, sends scheduled mail and keeps Alba's memory up to date while it's open. If something here keeps failing, the log file in the data folder has the details.",
+      "mailWaiting": "{count, plural, one {# email has} other {# emails have}} waited more than 15 minutes for a status.",
+      "mailFailed": "{count, plural, one {# email} other {# emails}} couldn't be sorted and will be tried again.",
+      "state": {
+        "failing": "{name}: failed on its last run.",
+        "stale": "{name}: hasn't run for a while.",
+        "healthy": "{name}: running.",
+        "never": "{name}: hasn't run yet."
+      },
+      "queues": {
+        "mail-sync": "Mail sync",
+        "email-triage": "Sorting mail",
+        "email-send-queue": "Scheduled sending",
+        "connected-updates": "Updates",
+        "manager-routines": "Alba's routines",
+        "agent-memory": "Alba's memory",
+        "email-learning": "Learning your writing style",
+        "memory-audit": "Memory review suggestions",
+        "note-memory-learning": "Learning from notes",
+        "recurring-tasks": "Recurring checks",
+        "project-replies": "Project replies",
+        "manager-chats": "Alba's background tasks",
+        "extension-mail": "Extensions reading mail",
+        "extension-companion": "Diary companion"
+      }
+    },
     "title": "Desktop app",
     "closeToTray": "Keep Albarque running when the window is closed",
     "closeToTrayHint": "Mail keeps syncing and scheduled mail goes out. Quit from the Albarque icon in the tray.",
@@ -3965,6 +4005,7 @@
       "packageManager": "Update Albarque with your system's package manager.",
       "checkError": "Could not check for updates.",
       "installError": "Could not install the update.",
+      "notice": {"title":"Albarque {version} is ready to install.","body":"Restart now, or it installs the next time you quit Albarque.","failed":"Could not restart. Try again, or quit Albarque to install it.","restart":"Restart now","restarting":"Restarting…","later":"Later"},
       "testBuild": "This is a test build. It doesn't update itself: download a newer one, or go back to your installed Albarque.",
       "channelChoice": {
         "title": "Update channel",

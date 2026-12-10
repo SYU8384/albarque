@@ -13,7 +13,7 @@ describe("Inbox Query", () => {
 
   it("rejects unsupported workflow and oversized category input", () => {
     expect(normalizeInboxQuery({ workflows: ["unknown" as never], category: [], priority: "all", flag: "all", flagged: false, q: "", sort: "newest" })).toBeNull();
-    expect(normalizeInboxQuery({ workflows: [], category: Array.from({ length: 17 }, (_, index) => `category-${index}`), priority: "all", flag: "all", flagged: false, q: "", sort: "newest" })).toBeNull();
+    expect(normalizeInboxQuery({ workflows: [], category: Array.from({ length: 65 }, (_, index) => `category-${index}`), priority: "all", flag: "all", flagged: false, q: "", sort: "newest" })).toBeNull();
   });
 });
 
@@ -106,7 +106,7 @@ describe("parsing an Inbox query", () => {
   it.each([
     "workflow=retired", "view=retired", "view=", "category=q:retired", "priority=urgent", "flag=marketing",
     "sort=sender", "accountId=invalid", `q=${"om-search-v9:broken"}`,
-    Array.from({ length: 17 }, (_, index) => `category=c${index}`).join("&"),
+    Array.from({ length: 65 }, (_, index) => `category=c${index}`).join("&"),
   ])("rejects %s", (params) => {
     expect(parseInboxQueryParams(new URLSearchParams(params)).ok).toBe(false);
   });

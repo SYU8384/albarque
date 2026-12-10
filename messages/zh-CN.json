@@ -124,6 +124,13 @@
     "showInInbox": "在收件箱中重新显示",
     "leftOutOfInbox": "不在收件箱中显示",
     "hideFromSidebar": "在侧栏中隐藏",
+    "categoryHint": "单击只显示这一项。双击只看这个分类的邮件，再双击一次返回。勾选方框或按住 Ctrl 或 ⌘ 单击可添加更多。右键查看更多操作。把邮件拖到这里即可加入。",
+    "hideCategory": "在收件箱中隐藏",
+    "showCategoryAgain": "在收件箱中重新显示",
+    "showCategoryInInbox": "在收件箱中重新显示 {name}",
+    "hiddenCategoriesHint": "这些分类的邮件不会出现在收件箱和计数中。单击即可查看其邮件。",
+    "backToFilters": "返回我的筛选",
+    "backToFiltersHint": "返回我的筛选（Esc）",
     "addedToCategory": "已将 {count} 封邮件添加到 {name}",
     "pin": "固定",
     "pinned": "已固定",
@@ -3930,6 +3937,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "后台任务",
+      "healthy": "一切正常运行。",
+      "problems": "有项目需要处理。",
+      "off": "此窗口中没有运行后台任务。",
+      "loadError": "无法检查后台任务。",
+      "refresh": "重新检查",
+      "hint": "Albarque 打开时会同步和整理邮件、发送定时邮件，并更新 Alba 的记忆。如果这里一直出错，数据文件夹中的日志文件有详细信息。",
+      "mailWaiting": "{count} 封邮件等待状态已超过 15 分钟。",
+      "mailFailed": "{count} 封邮件整理失败，稍后会重试。",
+      "state": {
+        "failing": "{name}：上次运行失败。",
+        "stale": "{name}：已有一段时间没有运行。",
+        "healthy": "{name}：运行中。",
+        "never": "{name}：尚未运行。"
+      },
+      "queues": {
+        "mail-sync": "邮件同步",
+        "email-triage": "整理邮件",
+        "email-send-queue": "定时发送",
+        "connected-updates": "动态",
+        "manager-routines": "Alba 的例行任务",
+        "agent-memory": "Alba 的记忆",
+        "email-learning": "学习你的写作风格",
+        "memory-audit": "记忆复核建议",
+        "note-memory-learning": "从笔记中学习",
+        "recurring-tasks": "定期检查",
+        "project-replies": "项目回复",
+        "manager-chats": "Alba 的后台任务",
+        "extension-mail": "扩展读取邮件",
+        "extension-companion": "日记陪伴"
+      }
+    },
     "title": "桌面应用",
     "closeToTray": "关闭窗口后继续运行 Albarque",
     "closeToTrayHint": "邮件会继续同步，定时邮件也会按时发出。如需退出，请使用托盘中的 Albarque 图标。",
@@ -3965,6 +4005,7 @@
       "packageManager": "请用系统的软件包管理器更新 Albarque。",
       "checkError": "无法检查更新。",
       "installError": "无法安装更新。",
+      "notice": {"title":"Albarque {version} 已可安装。","body":"现在重启即可安装，或在下次退出 Albarque 时自动安装。","failed":"无法重启。请重试，或退出 Albarque 来安装。","restart":"立即重启","restarting":"正在重启…","later":"稍后"},
       "testBuild": "这是测试版本，不会自动更新。请下载更新的版本，或回到已安装的 Albarque。",
       "channelChoice": {
         "title": "更新渠道",

@@ -4680,6 +4680,27 @@ h3 {
   gap: 8px;
 }
 
+.om-desktop-update-notice {
+  border-color: color-mix(in srgb, var(--accent, #2f6f8f) 45%, var(--line));
+}
+
+.om-desktop-update-notice .om-web-update-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.om-desktop-update-notice .om-web-update-text > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent, #2f6f8f);
+}
+
+.om-desktop-update-notice strong {
+  font-weight: 600;
+}
+
 .om-onboarding-banner .setup-guide-card {
   margin: 0;
 }
@@ -5422,6 +5443,12 @@ h3 {
 /* A section's Show all button keeps its place while hidden, so the buttons beside it never move. */
 .om-inbox-folder-action[data-reserve][hidden] { display: inline-flex; visibility: hidden; }
 .om-inbox-sorting-hidden .om-inbox-folder-name { color: var(--muted); }
+.om-inbox-sorting-hidden .om-inbox-folder.is-included .om-inbox-folder-name { color: inherit; }
+/* "Only this": the one category shown by itself carries a bar on its edge; the row keeps its size. */
+.om-inbox-sorting-row.is-only .om-inbox-folder { box-shadow: inset 3px 0 0 var(--green); }
+/* Back to the picks from before "only this", in the place of Show all. */
+.om-inbox-folder-back { color: var(--green); }
+.om-inbox-folder-back:hover { background: var(--green-soft); color: var(--green); }
 @media (pointer: coarse) {
   .om-inbox-folder-check { opacity: 1; }
   .om-inbox-sorting-row .om-inbox-folder-mark { visibility: hidden; }
@@ -15643,3 +15670,9 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
   .om-settings-nav-link { min-block-size: 34px; padding-block: 6px; font-size: var(--text-md); }
   .om-settings-nav-group + .om-settings-nav-group { margin-top: var(--space-2); }
 }
+
+/* Settings > App: background work that is failing or late. */
+.om-background-problems { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.om-background-problems li { padding-left: 14px; position: relative; }
+.om-background-problems li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.om-background-problems li[data-state="failing"]::before { background: var(--red); }

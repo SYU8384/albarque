@@ -54,16 +54,14 @@ export function buildMemoryAuditSuggestionLines(
     .slice(0, 10);
 }
 
-export async function runMemoryAuditPromotions(now = new Date(), db: SupabaseLike = createSupabaseAdmin()) {
-  const rows = await checkedArray<MemoryAuditNoteRow>(
-    db
-      .from("notes")
-      .select("id,user_id,folder_path,title,note_type,body_md,trust_state,tags,updated_at")
-      .neq("trust_state", "rejected")
-      .neq("trust_state", "archived")
-      .order("updated_at", { ascending: false })
-      .limit(1000)
-  );
+export async function runMemoryAuditPromotions(now = new Date(), db: SupabaseLike = createSupabaseAdmin(), since?: string) {
+  let query = db
+    .from("notes")
+    .select("id,user_id,folder_path,title,note_type,body_md,trust_state,tags,updated_at")
+    .neq("trust_state", "rejected")
+    .neq("trust_state", "archived");
+  if (since) query = query.gt("updated_at", since);
+  const rows = await checkedArray<MemoryAuditNoteRow>(query.order("updated_at", { ascending: false }).limit(1000));
   const userIds = Array.from(new Set(rows.map((row) => row.user_id)));
   let suggestionsCreated = 0;
   let suggestionsSuppressed = 0;
@@ -80,6 +78,23 @@ export async function runMemoryAuditPromotions(now = new Date(), db: SupabaseLik
     suggestionsCreated,
     suggestionsSuppressed
   };
+}
+
+const AUDIT_STATE_KEY = "memory_audit:last_ran_at";
+
+/**
+ * Desktop background queue. Only notes changed since the previous run are
+ * read, so a line the person already dismissed is not suggested again.
+ */
+export async function drainMemoryAudit(db: SupabaseLike = createSupabaseAdmin(), now = new Date()) {
+  const [state] = await checkedArray<{ last_ran_at: string | null }>(
+    db.from("runtime_job_state").select("last_ran_at").eq("job_key", AUDIT_STATE_KEY).limit(1)
+  );
+  const result = await runMemoryAuditPromotions(now, db, state?.last_ran_at ?? undefined);
+  const stamp = now.toISOString();
+  const { error } = await db.from("runtime_job_state").upsert({ job_key: AUDIT_STATE_KEY, last_ran_at: stamp, updated_at: stamp }, { onConflict: "job_key" });
+  if (error) throw new Error(error.message);
+  return { processed: result.suggestionsCreated };
 }
 
 function isAuditableMemorySource(row: MemoryAuditNoteRow) {

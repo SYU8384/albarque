@@ -24,11 +24,18 @@ export function matchRelationships(query: string, contacts: readonly WorkspaceCo
     const organization = byId.get(affiliation.organizationId);
     return organization ? [{ organization: organization.label, title: affiliation.title, department: affiliation.department, status: affiliation.status }] : [];
   });
-  const members = (organization: WorkspaceContact) => live.filter(person => person.entityType !== "organization"
-    && person.affiliations?.some(affiliation => affiliation.organizationId === organization.id && affiliation.status === "current"));
+  // Search also matches an organization's names in other languages; display keeps the primary label.
+  const organizationNames = (contact: WorkspaceContact) => (contact.affiliations ?? [])
+    .flatMap(affiliation => Object.values(byId.get(affiliation.organizationId)?.localizedLabels ?? {}));
+  // A saved primary organization link counts as current membership when no explicit affiliation says otherwise.
+  const members = (organization: WorkspaceContact) => live.filter(person => {
+    if (person.entityType === "organization") return false;
+    const explicit = person.affiliations?.find(affiliation => affiliation.organizationId === organization.id);
+    return explicit ? explicit.status === "current" : person.organizationContactId === organization.id;
+  });
   const scored = live.flatMap(contact => {
     const names = fold(nameFields(contact).join("\n"));
-    const roleText = roles(contact).map(role => [role.organization, role.title, role.department].join(" ")).join("\n");
+    const roleText = [...roles(contact).map(role => [role.organization, role.title, role.department].join(" ")), ...organizationNames(contact)].join("\n");
     const other = fold([contact.organization, contact.relationshipToUser, contact.relationshipSummary, contact.notes, roleText].filter(Boolean).join("\n"));
     const score = names.includes(phrase) ? 3
       : words.length && words.every(word => names.includes(word) || other.includes(word)) ? 2

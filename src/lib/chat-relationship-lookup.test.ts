@@ -30,4 +30,15 @@ describe("matchRelationships", () => {
     expect(matchRelationships("waseda", contacts).matches[0].id).toBe("waseda");
     expect(matchRelationships("  ", contacts)).toEqual({ matches: [], total: 0 });
   });
+  it("matches a role by the organization's name in another language", () => {
+    const wasedaJa = card({ id: "waseda", label: "早稲田大学", entityType: "organization", localizedLabels: { en: "Waseda University" } });
+    expect(matchRelationships("professor waseda", [tang, wasedaJa]).matches.map(m => m.id)).toContain("tang");
+    expect(matchRelationships("Tang", [tang, wasedaJa]).matches[0].roles?.[0].organization).toBe("早稲田大学");
+  });
+  it("counts a saved primary organization link as membership unless an affiliation says otherwise", () => {
+    const linked = card({ id: "li", label: "Li", organizationContactId: "waseda" });
+    const former = card({ id: "mo", label: "Mo", organizationContactId: "waseda",
+      affiliations: [{ id: "b", personId: "mo", organizationId: "waseda", status: "former", isPrimary: true, updatedAt: "2026-11-01T00:00:00Z" }] });
+    expect(matchRelationships("Waseda University", [waseda, tang, linked, former]).matches[0].members).toEqual(["Tang", "Li"]);
+  });
 });

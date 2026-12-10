@@ -124,6 +124,13 @@
     "showInInbox": "受信トレイに再表示",
     "leftOutOfInbox": "受信トレイに表示しない設定",
     "hideFromSidebar": "サイドバーに表示しない",
+    "categoryHint": "クリックでこれだけを表示。ダブルクリックでこのカテゴリのメールだけを表示し、もう一度ダブルクリックで戻ります。ボックスにチェックするか Ctrl または ⌘ を押しながらクリックで追加。右クリックでその他の操作。メールをここにドラッグすると追加されます。",
+    "hideCategory": "受信トレイで非表示",
+    "showCategoryAgain": "受信トレイに再表示",
+    "showCategoryInInbox": "{name} を受信トレイに再表示",
+    "hiddenCategoriesHint": "これらのカテゴリのメールは受信トレイと件数に含まれません。クリックするとメールを表示します。",
+    "backToFilters": "元のフィルターに戻る",
+    "backToFiltersHint": "元のフィルターに戻る（Esc）",
     "addedToCategory": "{count} 件のメールを {name} に追加しました",
     "pin": "固定する",
     "pinned": "固定済み",
@@ -4101,6 +4108,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "バックグラウンド処理",
+      "healthy": "すべて動作しています。",
+      "problems": "確認が必要な項目があります。",
+      "off": "このウィンドウではバックグラウンド処理は動いていません。",
+      "loadError": "バックグラウンド処理を確認できませんでした。",
+      "refresh": "再確認",
+      "hint": "Albarque は開いている間、メールの同期と仕分け、予約送信、Alba の記憶の更新を行います。失敗が続く場合は、データフォルダのログファイルに詳細があります。",
+      "mailWaiting": "{count} 件のメールが 15 分以上ステータス待ちです。",
+      "mailFailed": "{count} 件のメールを仕分けできませんでした。後で再試行します。",
+      "state": {
+        "failing": "{name}：前回の実行に失敗しました。",
+        "stale": "{name}：しばらく実行されていません。",
+        "healthy": "{name}：動作中。",
+        "never": "{name}：まだ実行されていません。"
+      },
+      "queues": {
+        "mail-sync": "メールの同期",
+        "email-triage": "メールの仕分け",
+        "email-send-queue": "予約送信",
+        "connected-updates": "アップデート",
+        "manager-routines": "Alba の定期処理",
+        "agent-memory": "Alba の記憶",
+        "email-learning": "文体の学習",
+        "memory-audit": "記憶の見直し候補",
+        "note-memory-learning": "ノートからの学習",
+        "recurring-tasks": "定期チェック",
+        "project-replies": "プロジェクトの返信",
+        "manager-chats": "Alba のバックグラウンドタスク",
+        "extension-mail": "拡張機能のメール読み取り",
+        "extension-companion": "日記のコンパニオン"
+      }
+    },
     "title": "デスクトップアプリ",
     "closeToTray": "ウィンドウを閉じても Albarque を実行し続ける",
     "closeToTrayHint": "メールの同期と予約送信が続きます。終了するにはトレイの Albarque アイコンから選んでください。",
@@ -4136,6 +4176,7 @@
       "packageManager": "システムのパッケージマネージャーでAlbarqueを更新してください。",
       "checkError": "アップデートを確認できませんでした。",
       "installError": "アップデートをインストールできませんでした。",
+      "notice": {"title":"Albarque {version} をインストールできます。","body":"今すぐ再起動するか、次に Albarque を終了したときに自動でインストールされます。","failed":"再起動できませんでした。もう一度試すか、Albarque を終了してインストールしてください。","restart":"今すぐ再起動","restarting":"再起動しています…","later":"後で"},
       "testBuild": "これはテストビルドです。自動では更新されません。新しいビルドをダウンロードするか、インストール済みのAlbarqueに戻ってください。",
       "channelChoice": {
         "title": "アップデートチャンネル",

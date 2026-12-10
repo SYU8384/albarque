@@ -202,7 +202,7 @@ it("saves a model for some tasks under Advanced and names a task whose model fai
   expect(screen.getByLabelText("Sorting mail and categories")).toHaveAttribute("placeholder", "Same as above · gpt-6-luna");
   fireEvent.change(screen.getByLabelText("Chat with Alba"), { target: { value: "gpt-6.2-sol" } });
   expect(screen.getByText("1 task uses its own model")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/^Chat with Alba: Could not reach the provider/);
   const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT")!;
@@ -225,7 +225,7 @@ it("explains a rejected key and keeps the form", async () => {
   await screen.findByText(/No AI provider yet/);
   fireEvent.change(screen.getByLabelText("API key"), { target: { value: "bad" } });
   fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "gpt-6-luna" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: /exclude my mail/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /exclude my mail/ }));
   fireEvent.click(screen.getByRole("button", { name: "Test and save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/rejected this key/);
   expect(screen.getByLabelText(/^Model/)).toHaveValue("gpt-6-luna");

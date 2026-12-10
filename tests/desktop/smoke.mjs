@@ -36,12 +36,25 @@ async function launch(temporary = false) {
   if (process.env.ALBARQUE_SMOKE_VERBOSE) {
     electronApp.process().stderr?.on("data", (chunk) => process.stderr.write(`[app] ${chunk}`));
   }
-  const window = await electronApp.firstWindow({ timeout: 240_000 });
+  // A small "Starting Albarque…" window (desktop/status-window.mjs) opens
+  // first; the app's own window is the one that loads the local server.
+  const window = await appWindow(electronApp);
   window.on("console", (message) => {
     if (process.env.ALBARQUE_SMOKE_VERBOSE) console.log(`[window] ${message.type()}: ${message.text()}`);
   });
   const dataDir = await electronApp.evaluate(({ app }) => app.getPath("userData"));
   return { electronApp, window, dataDir };
+}
+
+/** @param {import("playwright").ElectronApplication} app */
+async function appWindow(app, timeoutMs = 240_000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const found = app.windows().find((page) => /^http:\/\/localhost:\d+\//.test(page.url()));
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`No app window opened; windows: ${app.windows().map((page) => page.url().slice(0, 60)).join(", ")}`);
 }
 
 /** @param {() => boolean | Promise<boolean>} check @param {string} what */

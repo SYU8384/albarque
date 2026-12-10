@@ -6,11 +6,11 @@ import { openLocalDatabase, type LocalDatabase } from "./database";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { openExtension, resolveView, runExtensionTool, toolParameters } from "../extensions/runtime";
-import { ExtensionError, getInstall, installExtension, uninstallExtension, updateInstall } from "../extensions/store";
+import { ExtensionError, getInstall, installExtension, saveMailState, uninstallExtension, updateInstall } from "../extensions/store";
 import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
 import { decryptSecret } from "../secret-crypto";
-import { billOverview, maintainBills, setBillPreference } from "../extensions/bills";
+import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
 import { knownCancellationPage, nextBillDate } from "@/lib/extensions/bills";
 import { officialHelp } from "../extensions/bill-discovery";
 
@@ -252,7 +252,7 @@ describe("recurring bills", () => {
     await mail("unapproved@example.com", "Trial renewal", at(0.02).toISOString(), trial, other);
     const extract = async (_: unknown, row: { subject: string }, __: unknown, detect: boolean) => row.subject === "Paid internet"
       ? [{ merchant: "Harbor Fiber", amount: 64, category: "utilities", date: next, source: "email" }]
-      : { records: [], bills: detect ? [{ service: "Daylight Plus", biller: "Apple", amount: 12, currency: "USD", cycle: "monthly", anchor: next, cancel_by: cutoff, quote: trial }] : [] };
+      : { records: [], extras: detect ? [{ service: "Daylight Plus", biller: "Apple", amount: 12, currency: "USD", cycle: "monthly", anchor: next, cancel_by: cutoff, quote: trial }] : [] };
     const initial = await matchNewMail(context, { db: db as never, extract, now: at(2) });
     expect(initial).toMatchObject({ imported: 1 });
     const replay = await matchNewMail(context, { db: db as never, extract, now: at(2) });
@@ -262,6 +262,12 @@ describe("recurring bills", () => {
     expect(overview.rows.find(b => b.data.service === "Home internet")).toMatchObject({ lastPayment: { amount: 64, date: next } });
     const suggestions = overview.rows.filter(b => b.data.status === "review");
     expect(suggestions).toHaveLength(1);
+    // Asking Alba is read-only: it lists bills but never saves a suggestion.
+    const before = (await afterPayment.records.list("bills")).length;
+    const answer = await runExtensionTool(afterPayment, expensesExtension.tools.find(t => t.name === "list_bills")!, {}, "list-bills") as { bills: unknown[]; candidates: unknown[] };
+    expect(answer.bills).toHaveLength(overview.rows.length);
+    expect(Array.isArray(answer.candidates)).toBe(true);
+    expect(await afterPayment.records.list("bills")).toHaveLength(before);
     expect(suggestions[0].cancellation).toEqual(knownCancellationPage("Apple"));
     const id = suggestions[0].id;
     await context.records.update("bills", id, { status: "active", remind_days: 1 });
@@ -272,6 +278,9 @@ describe("recurring bills", () => {
     try {
       await Promise.all([maintainBills(context), maintainBills(context)]);
       expect(notifications).toEqual([expect.objectContaining({ url: `/extensions/expenses?view=bills&bill=${id}` })]);
+      // A sent reminder is never claimed again, even long after.
+      await maintainBills(context);
+      expect(notifications).toHaveLength(1);
     } finally {
       host.__albarqueDesktop = previous;
     }
@@ -280,5 +289,69 @@ describe("recurring bills", () => {
     expect((await billOverview(context)).rows.some(b => b.id === id)).toBe(false);
     expect((await context.records.list("expenses")).filter(r => r.data.merchant === "Harbor Fiber")).toHaveLength(1);
     expect((await context.records.list("expenses")).some(r => r.data.merchant === "Daylight Plus")).toBe(false);
+  }, 60_000);
+
+  it("retries a reminder whose claim was never marked sent, once it is stale, and only once", async () => {
+    const context = await openExtension(other, expensesExtension.id, {}, db as never);
+    const key = "bill-reminder:lost:payment:2099-01-01";
+    expect(await claimReminder(context, key)).toBe(true);
+    // The app was killed before the alert: a fresh claim is left alone, a stale one is taken over once.
+    expect(await claimReminder(context, key)).toBe(false);
+    const later = Date.now() + REMINDER_RETRY_MS + 1000;
+    expect((await Promise.all([claimReminder(context, key, later), claimReminder(context, key, later)])).filter(Boolean)).toHaveLength(1);
+    await context.records.insertOnce("bill_activity", { date: context.today }, `${key}:sent`);
+    expect(await claimReminder(context, key, later + REMINDER_RETRY_MS * 2)).toBe(false);
+    // A claim saved before claims were marked sent (the bare key) was delivered: never resend it.
+    const legacy = "bill-reminder:legacy:payment:2099-01-01";
+    await context.records.insertOnce("bill_activity", { date: context.today }, legacy);
+    expect(await claimReminder(context, legacy, later)).toBe(false);
+  }, 60_000);
+
+  it("reads statements locked during a bills-only scan for suggestions only once the password is given", async () => {
+    process.env.ALBARQUE_ENCRYPTION_KEY ??= "a".repeat(64);
+    const notice = "Your Shop Plus plan renews every month.";
+    const id = await mail("billing@shop.example", "Your statement", new Date(Date.now() - 40 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { extrasLocked: [{ sender: "@shop.example", messages: [id] }] }, db as never);
+    const context = await openExtension(other, expensesExtension.id, {}, db as never);
+    const mailBlock = await resolveView(context, "mail", "en");
+    expect(JSON.stringify(mailBlock)).toContain("\"count\":1");
+    const extract = async (_: unknown, __: unknown, ___: unknown, detect: boolean) => ({
+      records: [{ merchant: "Old Shop Charge", amount: 9, category: "shopping", source: "email" }],
+      extras: detect ? [{ service: "Shop Plus", biller: null, amount: 5, currency: "USD", cycle: "monthly", anchor: null, trial_end: null, cancel_by: null, quote: notice }] : [],
+    });
+    expect(await setStatementPassword(context, "@shop.example", "1234", { db: db as never, extract })).toMatchObject({ unlocked: true, imported: 0 });
+    expect((await context.records.list("expenses")).some((r) => r.data.merchant === "Old Shop Charge")).toBe(false);
+    expect((await context.records.list("bills")).find((r) => r.data.service === "Shop Plus")).toMatchObject({ data: { status: "review" } });
+    expect((await getInstall(other, expensesExtension.id, db as never))!.settings.mail?.extrasLocked).toEqual([]);
+    // With bill suggestions turned off, a queued statement is dropped unread.
+    const later = await mail("billing@shop.example", "Next statement", new Date(Date.now() - 39 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { extrasLocked: [{ sender: "@shop.example", messages: [later] }] }, db as never);
+    await setBillPreference(context, "mail", false);
+    let calls = 0;
+    const counting = async (...args: Parameters<typeof extract>) => { calls++; return extract(...args); };
+    await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: counting });
+    expect(calls).toBe(0);
+    expect((await getInstall(other, expensesExtension.id, db as never))!.settings.mail?.extrasLocked).toEqual([]);
+    await setBillPreference(context, "mail", true);
+    // A statement in both queues is read once, by the regular retry, and leaves both queues.
+    const both = await mail("billing@shop.example", "Third statement", new Date(Date.now() - 38 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { locked: [{ sender: "@shop.example", messages: [both] }], extrasLocked: [{ sender: "@shop.example", messages: [both] }] }, db as never);
+    calls = 0;
+    expect(await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: counting })).toMatchObject({ unlocked: true });
+    expect(calls).toBe(1);
+    const settled = (await getInstall(other, expensesExtension.id, db as never))!.settings.mail;
+    expect(settled?.locked).toEqual([]);
+    expect(settled?.extrasLocked).toEqual([]);
+    // When the AI stops part way, only the statements not yet read stay queued, so a
+    // finished one is not read again over later edits.
+    const first = await mail("billing@shop.example", "Fourth statement", new Date(Date.now() - 37 * 86400000).toISOString(), notice, other);
+    const second = await mail("billing@shop.example", "Fifth statement", new Date(Date.now() - 36 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { locked: [{ sender: "@shop.example", messages: [first, second] }], extrasLocked: [{ sender: "@shop.example", messages: [second] }] }, db as never);
+    calls = 0;
+    const flaky = async (...args: Parameters<typeof extract>) => (++calls === 1 ? extract(...args) : "unavailable" as const);
+    expect(await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: flaky as never })).toMatchObject({ unlocked: false, error: "ai_unavailable" });
+    const partial = (await getInstall(other, expensesExtension.id, db as never))!.settings.mail;
+    expect(partial?.locked).toEqual([{ sender: "@shop.example", messages: [second] }]);
+    expect(partial?.extrasLocked).toEqual([{ sender: "@shop.example", messages: [second] }]);
   }, 60_000);
 });

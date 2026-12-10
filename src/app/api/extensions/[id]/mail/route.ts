@@ -24,7 +24,7 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
   if (!DAYS.has(days)) return NextResponse.json({ error: "invalid" }, { status: 400 });
   try {
     const extension = await mailExtension(request, user.id, id);
-    return NextResponse.json({ estimate: await estimateBackfill(extension, days, { billsOnly: request.nextUrl.searchParams.get("bills") === "1" }) }, noStore);
+    return NextResponse.json({ estimate: await estimateBackfill(extension, days, { extrasOnly: request.nextUrl.searchParams.get("bills") === "1" }) }, noStore);
   } catch (error) {
     return extensionErrorResponse(error);
   }
@@ -44,7 +44,7 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
     if (body?.action === "check") return NextResponse.json(await matchNewMail(extension), noStore);
     if (body?.action === "backfill" && DAYS.has(Number(body.days))) {
       const after = typeof body.after === "string" && !Number.isNaN(Date.parse(body.after)) ? body.after : undefined;
-      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after, billsOnly: body.billsOnly === true }), noStore);
+      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after, extrasOnly: body.billsOnly === true }), noStore);
     }
     if (body?.action === "password" && typeof body.sender === "string" && typeof body.password === "string") {
       return NextResponse.json(await setStatementPassword(extension, body.sender, body.password), noStore);

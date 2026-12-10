@@ -15,13 +15,12 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
 import { addDays, cleanSender, localDate, matchText, type RecordData } from "@/lib/extensions/records";
 import { offeredOptions } from "@/lib/extensions/options";
-import { billCollection, EXPENSE_BOOK } from "@/lib/extensions/bills";
-import { billPreference, maintainBills, suggestBill } from "./bills";
+import { extensionHooks, type MailExtra } from "./hooks";
 
 export { matchText };
 import { catalogExtension, extensionCatalog } from "./catalog";
 import { extensionState, openExtension, type ExtensionContext } from "./runtime";
-import { ExtensionError, saveMailState, type ExtensionMailState } from "./store";
+import { ExtensionError, getInstall, saveMailState, type ExtensionMailState } from "./store";
 
 /** Messages one extension reads per run; the rest wait for the next run. */
 export const MAIL_BATCH = 15;
@@ -94,23 +93,22 @@ function fieldSchema(field: ExtensionField): Record<string, unknown> {
 }
 
 /** The strict JSON shape the model fills for one message. */
-const billMailFields = billCollection.fields.filter(f => ["service", "biller", "amount", "currency", "anchor", "cycle", "trial_end", "cancel_by"].includes(f.name));
-export function mailJsonSchema(manifest: ExtensionManifest, bills = false) {
+export function mailJsonSchema(manifest: ExtensionManifest, extra?: MailExtra) {
   const mail = manifest.mail!;
   const into = manifest.collections.find((c) => c.id === mail.into)!;
   const fields = mail.fields.map((name) => into.fields.find((f) => f.name === name)!);
   return {
     name: `${manifest.toolPrefix}_mail_records`,
     schema: {
-      type: "object", additionalProperties: false, required: bills ? ["records", "bills"] : ["records"],
+      type: "object", additionalProperties: false, required: extra ? ["records", extra.key] : ["records"],
       properties: {
         records: {
           type: "array", maxItems: MAX_RECORDS,
           items: { type: "object", additionalProperties: false, required: fields.map((f) => f.name), properties: Object.fromEntries(fields.map((f) => [f.name, fieldSchema(f)])) },
         },
-        ...(bills ? { bills: { type: "array", maxItems: 12, items: {
-          type: "object", additionalProperties: false, required: [...billMailFields.map(f => f.name), "quote"],
-          properties: { ...Object.fromEntries(billMailFields.map(f => [f.name, fieldSchema(f)])), quote: { type: "string" } },
+        ...(extra ? { [extra.key]: { type: "array", maxItems: extra.maxItems, items: {
+          type: "object", additionalProperties: false, required: [...extra.fields.map(f => f.name), "quote"],
+          properties: { ...Object.fromEntries(extra.fields.map(f => [f.name, fieldSchema(f)])), quote: { type: "string" } },
         } } } : {}),
       },
     },
@@ -160,40 +158,45 @@ export function parseMailRecords(manifest: ExtensionManifest, reply: string): Re
   }
 }
 
-type MailExtraction = { records: RecordData[]; bills: RecordData[] };
-type Extract = (context: ExtensionContext, row: MailRow, attachments: MailAttachment[], bills: boolean) => Promise<RecordData[] | MailExtraction | "unavailable">;
+/** `extras` are the extension's extra mail items (see MailExtra), asked for only when `withExtras` is true. */
+type MailExtraction = { records: RecordData[]; extras: RecordData[] };
+type Extract = (context: ExtensionContext, row: MailRow, attachments: MailAttachment[], withExtras: boolean) => Promise<RecordData[] | MailExtraction | "unavailable">;
 
 /** One tool-free, JSON-only model call. "unavailable" when no AI provider is connected. */
 export async function extractWithModel(context: ExtensionContext, prompt: string, key: string): Promise<RecordData[] | "unavailable"> {
-  const result = await extractMessage(context, prompt, key, false);
+  const result = await extractMessage(context, prompt, key);
   return result === "unavailable" ? result : result.records;
 }
 
-async function extractMessage(context: ExtensionContext, prompt: string, key: string, includeBills: boolean): Promise<MailExtraction | "unavailable"> {
+/** A reply without the extras array must count as a failure, or the cache would replay it. */
+function hasExtras(reply: string, key: string) {
+  try { return Array.isArray((JSON.parse(reply) as Record<string, unknown>)[key]); } catch { return false; }
+}
+
+async function extractMessage(context: ExtensionContext, prompt: string, key: string, extra?: MailExtra): Promise<MailExtraction | "unavailable"> {
   const [{ resolveAgentInvocation }, { recordAgentUsageEvent }] = await Promise.all([import("@/lib/server/agent-invocation"), import("@/lib/server/agent-usage")]);
   const userId = context.records.userId;
   let invocation;
   try { invocation = await resolveAgentInvocation(userId); } catch { return "unavailable"; }
   const answer = await invocation.run({ mode: "chat", userMessage: "Extract the records." }, {
     backgroundPrompt: prompt, disableTools: true, maxInferenceAttempts: 2, timeoutMs: 90_000, reasoningEffort: "low",
-    jsonSchema: mailJsonSchema(context.manifest, includeBills), idempotencyKey: `extension-extract:${key}`,
-    automaticInference: { source: "extension_mail", key }, validateResponse: (result) => Boolean(parseMailRecords(context.manifest, result.reply)),
+    jsonSchema: mailJsonSchema(context.manifest, extra), idempotencyKey: `extension-extract:${key}`,
+    automaticInference: { source: "extension_mail", key }, validateResponse: (result) => Boolean(parseMailRecords(context.manifest, result.reply)) && (!extra || hasExtras(result.reply, extra.key)),
   });
   await recordAgentUsageEvent({ userId, mode: "chat", source: "email_work", response: answer }).catch(() => undefined);
   if (answer.setupRequired) return "unavailable";
   const records = answer.error ? undefined : parseMailRecords(context.manifest, answer.reply);
   if (!records) throw new Error("EXTENSION_EXTRACT_UNREADABLE");
-  const bills: unknown = includeBills ? JSON.parse(answer.reply).bills : [];
-  if (!Array.isArray(bills)) throw new Error("EXTENSION_EXTRACT_UNREADABLE");
-  return { records, bills: bills.slice(0, 12).filter(item => item && typeof item === "object" && !Array.isArray(item)) };
+  const extras: unknown = extra ? JSON.parse(answer.reply)[extra.key] : [];
+  if (!Array.isArray(extras)) throw new Error("EXTENSION_EXTRACT_UNREADABLE");
+  return { records, extras: extras.slice(0, extra?.maxItems ?? 0).filter(item => item && typeof item === "object" && !Array.isArray(item)) };
 }
 
-const modelExtract: Extract = (context, row, attachments, bills) => {
-  const key = createHash("sha256").update(JSON.stringify(["extension-mail:v3", context.manifest.id, context.manifest.version, row.id, bills, attachments.map((a) => a.filename)])).digest("hex");
-  const instruction = bills ? "Also return a separate bills array for explicit recurring service charges, trial or renewal notices. A future payment or trial alone NEVER goes into records. A paid receipt with a renewal may yield both. service is the subscription; biller is who manages billing (Apple, Google Play, or the direct provider), null if unclear. anchor is the next stated payment date. Only use stated values; missing cadence, currency, deadline or amount is null. quote is a short verbatim passage proving recurrence. Marketing offers, newsletters and cancellation confirmations are not new bills. Return empty arrays when appropriate.\n" : "";
-  return extractMessage(context, instruction + mailPrompt(context.manifest, row, context.timeZone, attachments), key, bills);
+const modelExtract: Extract = (context, row, attachments, withExtras) => {
+  const key = createHash("sha256").update(JSON.stringify(["extension-mail:v4", context.manifest.id, context.manifest.version, row.id, withExtras, attachments.map((a) => a.filename)])).digest("hex");
+  const extra = withExtras ? extensionHooks(context.manifest.id)?.mail : undefined;
+  return extractMessage(context, (extra ? `${extra.instruction}\n` : "") + mailPrompt(context.manifest, row, context.timeZone, attachments), key, extra);
 };
-
 
 /**
  * The index of a kept record that `data` repeats (see ExtensionMail.dedupe), or -1.
@@ -224,7 +227,7 @@ export function findDuplicate(manifest: ExtensionManifest, data: RecordData, exi
  * Save extracted records. Ids come from `sourceId` and the position, so reading the
  * same message or file twice changes nothing; duplicates from other sources are skipped.
  */
-export async function saveExtracted(context: ExtensionContext, records: RecordData[], options: { sourceId: string; source: Record<string, unknown>; defaultDate?: string; keyOf?: (data: RecordData, index: number) => string }) {
+export async function saveExtracted(context: ExtensionContext, records: RecordData[], options: { sourceId: string; source: Record<string, unknown>; defaultDate?: string; keyOf?: (data: RecordData, index: number) => string; replace?: boolean }) {
   const mail = context.manifest.mail!;
   const into = context.records.collection(mail.into);
   let saved = 0, skipped = 0;
@@ -243,8 +246,12 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
     }
     try {
       const key = options.keyOf?.(full, index) ?? `${options.sourceId}:${index}`;
-      // A replay must preserve manual payment links and category corrections.
-      const record = await context.records.importOnce(mail.into, data, { key, defaults, source: { ...options.source, sourceId: options.sourceId } });
+      const source = { ...options.source, sourceId: options.sourceId };
+      // A replay must preserve manual payment links and category corrections. Only a
+      // deliberate re-read (a statement after its password is given) replaces what it saved before.
+      const record = options.replace
+        ? await context.records.insert(mail.into, data, { key, defaults, source })
+        : await context.records.importOnce(mail.into, data, { key, defaults, source });
       if (!record) { skipped++; continue; }
       nearby?.push(record);
       saved++;
@@ -256,8 +263,8 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
 }
 
 /** Save one message's records. */
-async function saveRecords(context: ExtensionContext, row: MailRow, records: RecordData[]) {
-  const { saved } = await saveExtracted(context, records, { sourceId: `mail:${row.id}`, source: { kind: "mail", messageId: row.id }, defaultDate: localDate(context.timeZone, new Date(row.received_at)) });
+async function saveRecords(context: ExtensionContext, row: MailRow, records: RecordData[], replace = false) {
+  const { saved } = await saveExtracted(context, records, { sourceId: `mail:${row.id}`, source: { kind: "mail", messageId: row.id }, defaultDate: localDate(context.timeZone, new Date(row.received_at)), replace });
   return saved;
 }
 
@@ -343,12 +350,19 @@ export async function matchNewMail(context: ExtensionContext, options: { extract
   return { read: result.read, imported: result.imported, waiting: rows.length === MAIL_BATCH && !result.error, ...(result.error ? { error: result.error } : {}) };
 }
 
-async function readRows(context: ExtensionContext, rows: MailRow[], extract: Extract, db: SupabaseClient, senders: string[], locked: Locked, explicitHistory = false, billsOnly = false) {
+/**
+ * `history`: the user asked to read older mail, so extras are read regardless of when they were turned on.
+ * `extrasOnly`: read only the extension's extra items (no records). `replace`: see saveExtracted.
+ */
+async function readRows(context: ExtensionContext, rows: MailRow[], extract: Extract, db: SupabaseClient, senders: string[], locked: Locked,
+  options: { history?: boolean; extrasOnly?: boolean; replace?: boolean } = {}) {
   let read = 0, imported = 0, lastDone: string | undefined;
+  const done: string[] = [];
   let error: MailRunResult["error"];
-  const since = rows.length && context.manifest.id === EXPENSE_BOOK ? await billPreference(context, "mail") : null;
+  const extra = extensionHooks(context.manifest.id)?.mail;
+  const since = rows.length && extra ? await extra.since(context) : null;
   for (const row of rows) {
-    const detect = typeof since === "string" && (explicitHistory || Date.parse(row.received_at) >= Date.parse(since));
+    const detect = Boolean(extra && since && (options.history || Date.parse(row.received_at) >= Date.parse(since)));
     let attachments: MailAttachment[];
     let result: Awaited<ReturnType<Extract>>;
     try {
@@ -356,22 +370,27 @@ async function readRows(context: ExtensionContext, rows: MailRow[], extract: Ext
       result = await extract(context, row, attachments, detect);
     } catch { error = "failed"; break; }
     if (result === "unavailable") { error = "ai_unavailable"; break; }
-    if (!billsOnly) imported += await saveRecords(context, row, Array.isArray(result) ? result : result.records);
-    if (detect && !Array.isArray(result) && result.bills.length && await billPreference(context, "mail") === since) {
+    if (!options.extrasOnly) imported += await saveRecords(context, row, Array.isArray(result) ? result : result.records, options.replace);
+    // Re-check the setting, so an item read just as the user turned it off is dropped.
+    if (extra && detect && !Array.isArray(result) && result.extras.length && await extra.since(context) === since) {
       const evidence = redactNumbers([row.subject, plainText(row), ...attachments.map(a => a.text)].join("\n")).replace(/\s+/g, " ");
-      for (const item of result.bills) {
+      for (const item of result.extras) {
         const quote = typeof item.quote === "string" ? item.quote.trim().replace(/\s+/g, " ").slice(0, 400) : "";
         if (!quote || !evidence.includes(quote)) continue;
-        const fields = Object.fromEntries(billMailFields.map(f => [f.name, item[f.name] ?? null]));
         try {
-          await suggestBill(context, fields, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
-        } catch (cause) { if (!(cause instanceof ExtensionError && cause.code === "invalid")) throw cause; }
+          await extra.save(context, item, { kind: "mail", messageId: row.id, quote, senderDomain: row.normalized_from_email?.split("@")[1] });
+        } catch { error = "failed"; break; }
       }
     }
+    // A failed extra still leaves this message's records saved: it counts as read, so a
+    // retry does not read it again over later edits, but the run stops here.
+    if (error && options.extrasOnly) break;
     read++;
     lastDone = row.received_at;
+    done.push(row.id);
+    if (error) break;
   }
-  return { read, imported, lastDone, error };
+  return { read, imported, lastDone, error, done };
 }
 
 const LOCKED_MESSAGES = 24;
@@ -407,27 +426,66 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   context.install.settings.mail = { ...state, pdfPasswords: passwords };
   await saveMailState(userId, context.manifest.id, { pdfPasswords: passwords }, db);
   const ids = state.locked?.find((l) => l.sender === clean)?.messages ?? [];
-  if (!ids.length) return { read: 0, imported: 0, waiting: false, unlocked: true };
-  const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", ids).order("received_at").limit(LOCKED_MESSAGES);
-  if (error) throw new ExtensionError("unavailable");
+  // Statements queued only for extras are read again only while extras are still turned on;
+  // if the user has turned them off since, they are dropped unread.
+  const extrasOn = Boolean(await extensionHooks(context.manifest.id)?.mail?.since(context));
+  const queuedExtras = state.extrasLocked?.find((l) => l.sender === clean)?.messages ?? [];
+  const extraIds = extrasOn ? queuedExtras.filter((id) => !ids.includes(id)) : [];
+  if (!ids.length && !extraIds.length) {
+    if (queuedExtras.length) await saveMailState(userId, context.manifest.id, { extrasLocked: (state.extrasLocked ?? []).filter((l) => l.sender !== clean) }, db);
+    return { read: 0, imported: 0, waiting: false, unlocked: true };
+  }
+  const rowsFor = async (list: string[]) => {
+    if (!list.length) return [];
+    const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", list).order("received_at").limit(LOCKED_MESSAGES);
+    if (error) throw new ExtensionError("unavailable");
+    return (data ?? []) as MailRow[];
+  };
+  const extract = options.extract ?? modelExtract;
   const locked: Locked = new Map();
-  const result = await readRows(context, (data ?? []) as MailRow[], options.extract ?? modelExtract, db, senders, locked);
+  // These messages are already being sent to the AI again, so the extension's extras (bill
+  // suggestions) are read too, even for a statement that a confirmed older-mail scan found.
+  // Both lists are fetched before anything is saved, so a failed fetch cannot leave
+  // expenses written with the queues unsettled.
+  const [rows, extraRows] = [await rowsFor(ids), await rowsFor(extraIds)];
+  const result = await readRows(context, rows, extract, db, senders, locked, { replace: true, history: true });
+  // Statements from an extras-only scan: extras only, never records.
+  const extrasLocked: Locked = new Map();
+  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] }
+    // Any throw here (a preference lookup, say) must not skip settling the regular pass above.
+    : await readRows(context, extraRows, extract, db, senders, extrasLocked, { history: true, extrasOnly: true })
+      .catch(() => ({ read: 0, error: "failed" as const, done: [] as string[] }));
   const still = locked.get(clean);
-  const rest = (state.locked ?? []).filter((l) => l.sender !== clean);
+  // After a failure part way, only statements not yet read stay queued with those still locked:
+  // reading a finished one again would overwrite edits made to its records since.
+  const unfinished = (list: string[], pass: { error?: unknown; done: string[] }, locked?: Set<string>) =>
+    pass.error ? new Set([...list.filter((id) => !pass.done.includes(id)), ...(locked ?? [])]) : locked;
+  const stillExtras = unfinished(extraIds, extras, extrasLocked.get(clean));
+  // A statement in both queues was read by the regular pass; it stays queued only if that failed.
+  const keptExtras = new Set([...(stillExtras ?? []), ...queuedExtras.filter((id) => ids.includes(id) && unfinished(ids, result, still)?.has(id))]);
+  // Re-read the state: a scan in another window may have queued statements meanwhile.
+  // Only the ids tried here are settled; anything added since is kept.
+  const latest = (await getInstall(userId, context.manifest.id, db))?.settings.mail ?? state;
+  const settle = (list: ExtensionMailState["locked"], tried: string[], kept?: Set<string>) => (list ?? [])
+    .map((l) => l.sender === clean ? { sender: l.sender, messages: l.messages.filter((id) => !tried.includes(id) || kept?.has(id)) } : l)
+    .concat(list?.some((l) => l.sender === clean) ? [] : kept?.size ? [{ sender: clean, messages: [...kept] }] : [])
+    .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
-    locked: still ? [...rest, { sender: clean, messages: [...still] }] : rest,
-    imported: (state.imported ?? 0) + result.imported,
+    locked: settle(latest.locked, ids, unfinished(ids, result, still)),
+    extrasLocked: settle(latest.extrasLocked, queuedExtras, keptExtras),
+    imported: (latest.imported ?? 0) + result.imported,
   }, db);
-  return { read: result.read, imported: result.imported, waiting: false, unlocked: !still, ...(result.error ? { error: result.error } : {}) };
+  const error = result.error ?? extras.error;
+  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !result.error && !still?.size && !keptExtras.size, ...(error ? { error } : {}) };
 }
 
 /** How many messages a backfill of `days` would read. */
-export async function estimateBackfill(context: ExtensionContext, days: number, options: { db?: SupabaseClient; now?: Date; billsOnly?: boolean } = {}) {
+export async function estimateBackfill(context: ExtensionContext, days: number, options: { db?: SupabaseClient; now?: Date; extrasOnly?: boolean } = {}) {
   const db = options.db ?? createSupabaseAdmin();
   const now = options.now ?? new Date();
   const senders = await sendersOf(context);
   // Mail after `since` is the watcher's; a backfill covers only what came before.
-  const before = options.billsOnly ? await billHistoryEnd(context) : context.install.settings.mail?.since ?? now.toISOString();
+  const before = options.extrasOnly ? await extrasHistoryEnd(context) : context.install.settings.mail?.since ?? now.toISOString();
   const after = new Date(now.getTime() - days * 86_400_000).toISOString();
   const messages = await countMail(db, context.records.userId, senders, after, before);
   return { senders: senders.length, messages, tokens: messages * TOKENS_PER_MESSAGE };
@@ -438,24 +496,28 @@ export async function estimateBackfill(context: ExtensionContext, days: number, 
  * batch stopped) up to the cursor. Returns `next` while more is waiting. Each
  * message's records have fixed ids, so a repeated batch changes nothing.
  */
-async function billHistoryEnd(context: ExtensionContext) {
-  const since = context.manifest.id === EXPENSE_BOOK && await billPreference(context, "mail");
-  if (typeof since !== "string") throw new ExtensionError("invalid");
+/** An extras-only backfill reads mail from before the user turned extras on. */
+async function extrasHistoryEnd(context: ExtensionContext) {
+  const since = await extensionHooks(context.manifest.id)?.mail?.since(context);
+  if (!since) throw new ExtensionError("invalid");
   return since;
 }
 
-export async function backfillExtensionMail(context: ExtensionContext, request: { days: number; after?: string; billsOnly?: boolean }, options: { extract?: Extract; db?: SupabaseClient; now?: Date } = {}) {
+export async function backfillExtensionMail(context: ExtensionContext, request: { days: number; after?: string; extrasOnly?: boolean }, options: { extract?: Extract; db?: SupabaseClient; now?: Date } = {}) {
   const db = options.db ?? createSupabaseAdmin();
   const now = options.now ?? new Date();
   const senders = await sendersOf(context);
   const state = context.install.settings.mail ?? {};
-  const before = request.billsOnly ? await billHistoryEnd(context) : state.since ?? now.toISOString();
+  const before = request.extrasOnly ? await extrasHistoryEnd(context) : state.since ?? now.toISOString();
   const floor = new Date(now.getTime() - request.days * 86_400_000).toISOString();
   const after = request.after && request.after > floor ? request.after : floor;
   const rows = await matchingMail(db, context.records.userId, senders, { after, before }, MAIL_BATCH);
   const locked: Locked = new Map();
-  const result = await readRows(context, rows, options.extract ?? modelExtract, db, senders, locked, true, request.billsOnly);
-  if (!request.billsOnly) await saveMailState(context.records.userId, context.manifest.id, { since: before, cursor: state.cursor ?? before, lastCheckedAt: now.toISOString(), imported: (state.imported ?? 0) + result.imported, error: result.error ?? null, ...(locked.size ? { locked: mergeLocked(state.locked, locked) } : {}) }, db);
+  const result = await readRows(context, rows, options.extract ?? modelExtract, db, senders, locked, { history: true, extrasOnly: request.extrasOnly });
+  // An extras-only scan keeps its locked statements apart, so a password retry reads them
+  // for extras only and never adds expenses from old mail.
+  if (request.extrasOnly && locked.size) await saveMailState(context.records.userId, context.manifest.id, { extrasLocked: mergeLocked(state.extrasLocked, locked) }, db);
+  if (!request.extrasOnly) await saveMailState(context.records.userId, context.manifest.id, { since: before, cursor: state.cursor ?? before, lastCheckedAt: now.toISOString(), imported: (state.imported ?? 0) + result.imported, error: result.error ?? null, ...(locked.size ? { locked: mergeLocked(state.locked, locked) } : {}) }, db);
   const more = !result.error && rows.length === MAIL_BATCH;
   return { read: result.read, imported: result.imported, ...(more ? { next: result.lastDone } : {}), ...(result.error ? { error: result.error } : {}) };
 }
@@ -481,7 +543,8 @@ export async function drainExtensionMail(signal?: AbortSignal, options: { extrac
       } catch {
         // Reminders and stored-charge suggestions do not depend on mail availability.
       }
-      if (manifest.id === EXPENSE_BOOK && !signal?.aborted) await maintainBills(context, signal);
+      const tick = extensionHooks(manifest.id)?.tick;
+      if (tick && !signal?.aborted) await tick(context, signal);
     } catch {
       // One user's failure never stops the others; the state records it for them.
     }

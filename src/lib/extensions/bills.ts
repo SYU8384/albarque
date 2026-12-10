@@ -88,3 +88,47 @@ export type BillOverview = {
   preferences: { mail: boolean; online: boolean; desktop: boolean };
   charges: { id: string; title: string; amount: number; date: string; billId: string | null }[];
 };
+
+/** Record rules the store applies to Expense book writes, on top of field checks. */
+export function billProblems(collection: string, data: RecordData): string[] {
+  if (collection !== "bills") return [];
+  const problems: string[] = [];
+  if (data.status === "active" && (!data.anchor || !data.cycle)) problems.push("A tracked bill needs a first payment date and billing cycle.");
+  if (data.currency && !/^[A-Z]{3}$/.test(String(data.currency))) problems.push("Use a three-letter currency code.");
+  if (data.domain && !billingDomain(data.domain)) problems.push("Enter a billing domain, such as example.com.");
+  return problems;
+}
+
+/**
+ * A payment links to one active bill, and a linked payment stays with its bill.
+ * `expense` is the record as it will be saved; `previousBill` is its link before the change.
+ */
+export function paymentLinkProblem(expense: RecordData, previousBill: unknown, bill: { id: string; data: RecordData } | undefined): string | undefined {
+  if (!(Number(expense.amount) > 0) || bill?.data.status !== "active" || (previousBill && previousBill !== bill.id)) {
+    return "Link a positive payment to one active bill.";
+  }
+}
+
+/**
+ * The date to flag as missed on an active bill, if any: a scheduled payment in
+ * the last week with no linked payment (only when reminders are on), or a
+ * cancel-by or trial-end date in the last week that no payment has followed.
+ * Once a payment after the deadline is linked, or a week has gone by, the
+ * subscription simply carries on and nothing is flagged.
+ */
+export function missedDate(data: RecordData, lastPayment: { date: string; period: string } | undefined, today: string): string | undefined {
+  if (data.status !== "active") return;
+  const weekAgo = addDays(today, -7);
+  const recent = nextBillDate(data.anchor, data.cycle, weekAgo);
+  if (data.remind_days != null && recent && recent < today && (!lastPayment || lastPayment.period < recent)) return recent;
+  for (const cutoff of [data.cancel_by, data.trial_end]) {
+    if (typeof cutoff === "string" && cutoff < today && cutoff >= weekAgo && !(lastPayment && lastPayment.date >= cutoff)) return cutoff;
+  }
+}
+
+/** The next deadline a reminder is about: an upcoming cancel-by date, then trial end, then payment. */
+export function billDeadline(data: RecordData, due: string | null, today: string): { date: string; kind: "cancel" | "trial" | "payment" } | null {
+  if (typeof data.cancel_by === "string" && data.cancel_by >= today) return { date: data.cancel_by, kind: "cancel" };
+  if (typeof data.trial_end === "string" && data.trial_end >= today) return { date: data.trial_end, kind: "trial" };
+  return due ? { date: due, kind: "payment" } : null;
+}

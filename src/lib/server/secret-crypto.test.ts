@@ -20,6 +20,13 @@ describe("SMTP secret crypto", () => {
     expect(() => decryptSecret(tampered, env)).toThrow();
   });
 
+  it("rejects a truncated authentication tag", () => {
+    const [version, iv, tag, ciphertext] = encryptSecret("app-password", env).split(":");
+    const shortTag = Buffer.from(tag, "base64").subarray(0, 4).toString("base64");
+
+    expect(() => decryptSecret([version, iv, shortTag, ciphertext].join(":"), env)).toThrow();
+  });
+
   it("masks stored usernames for API responses", () => {
     expect(maskSecret("creator@gmail.com")).toBe("cr****om");
   });
