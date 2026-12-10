@@ -463,9 +463,12 @@ function lockDownContents(origin, appSession) {
       return { action: "deny" };
     });
   });
-  appSession.setPermissionRequestHandler((contents, permission, callback) => {
+  appSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const fromApp = linkTarget(contents.getURL(), origin) === "app";
-    callback(fromApp && (permission === "notifications" || permission === "clipboard-sanitized-write"));
+    // The microphone alone (voice entries in the Diary), never the camera or the screen.
+    const microphone = permission === "media" && "mediaTypes" in details && Array.isArray(details.mediaTypes)
+      && details.mediaTypes.length > 0 && details.mediaTypes.every((type) => type === "audio");
+    callback(fromApp && (permission === "notifications" || permission === "clipboard-sanitized-write" || microphone));
   });
 }
 

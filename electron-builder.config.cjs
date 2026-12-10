@@ -82,7 +82,11 @@ module.exports = {
     ...(releaseBuild ? { notarize: true } : {}),
     target: ["dmg", "zip"],
     category: "public.app-category.productivity",
-    icon: "public/brand/albarque-logo.png"
+    icon: "public/brand/albarque-logo.png",
+    // The microphone, for voice entries in the Diary: macOS asks the user the first time.
+    entitlements: "desktop/build/entitlements.mac.plist",
+    entitlementsInherit: "desktop/build/entitlements.mac.plist",
+    extendInfo: { NSMicrophoneUsageDescription: "Albarque uses the microphone only when you record a voice entry in your diary." }
   },
   linux: {
     target: ["AppImage", "deb"],
