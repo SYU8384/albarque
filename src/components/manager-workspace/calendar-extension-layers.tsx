@@ -13,8 +13,8 @@ import Link from "next/link";
  * choice is kept on this device.
  */
 type LayerDay = { date: string; mark: string | null; media: string | null; excerpt: string; count: number };
-type Layer = { extensionId: string; slug: string; label: Localized; icons: Record<string, string>; days: LayerDay[] };
-export type CalendarLayerMark = { extensionId: string; slug: string; label: string; icon: string; day: LayerDay };
+type Layer = { extensionId: string; slug: string; label: Localized; icons: Record<string, string>; locked?: boolean; days: LayerDay[] };
+export type CalendarLayerMark = { extensionId: string; slug: string; label: string; icon: string; locked?: boolean; day: LayerDay };
 
 const STORAGE_KEY = "albarque.calendar.layers";
 
@@ -58,7 +58,7 @@ export function useCalendarLayers(first: Date | undefined, last: Date | undefine
     for (const layer of layers) {
       if (!shown.includes(layer.extensionId)) continue;
       for (const day of layer.days) {
-        const mark = { extensionId: layer.extensionId, slug: layer.slug, label: localize(layer.label, locale), icon: (day.mark && layer.icons[day.mark]) || "", day };
+        const mark = { extensionId: layer.extensionId, slug: layer.slug, label: localize(layer.label, locale), icon: (day.mark && layer.icons[day.mark]) || "", ...(layer.locked ? { locked: true } : {}), day };
         byDate.set(day.date, [...(byDate.get(day.date) ?? []), mark]);
       }
     }
@@ -110,6 +110,7 @@ export function CalendarLayerPreview({ mark, onClose, locale }: { mark: Calendar
       <strong>{mark.icon ? `${mark.icon} ` : ""}{date}</strong>
       {mark.day.media ? <img src={`/api/extensions/${encodeURIComponent(mark.extensionId)}/media/${encodeURIComponent(mark.day.media)}`} alt="" /> : null}
       {mark.day.excerpt ? <p className="om-calendar-layer-excerpt">{mark.day.excerpt}</p> : null}
+      {mark.locked ? <p className="quiet">{localizedCopy(locale, `${mark.label} is locked. Open it and enter your PIN to read this day.`, `${mark.label}已上锁。打开后输入 PIN 即可查看这一天。`, `${mark.label}はロック中です。開いて PIN を入力すると読めます。`)}</p> : null}
       {mark.day.count > 1 ? <p className="quiet">{localizedCopy(locale, `${mark.day.count} entries this day`, `这一天有 ${mark.day.count} 篇`, `この日は${mark.day.count}件`)}</p> : null}
       <Link className="om-button om-button-secondary" href={href as never}>
         <BookOpen size={14} aria-hidden="true" /> {localizedCopy(locale, `Open in ${mark.label}`, `在${mark.label}中打开`, `${mark.label}で開く`)}

@@ -7,6 +7,7 @@ const GMAIL_OAUTH_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/
 const GMAIL_OAUTH_CALLBACK_PATH = "/api/email/connectors/gmail/oauth/callback";
 export const GMAIL_OAUTH_STATE_COOKIE = "om_gmail_oauth_state";
 export const CALENDAR_OAUTH_STATE_COOKIE = "om_calendar_oauth_state";
+export const PHOTOS_OAUTH_STATE_COOKIE = "om_photos_oauth_state";
 export const GMAIL_OAUTH_REAUTH_ERROR = "gmail_oauth_reauth_required";
 const GMAIL_OAUTH_READ_SCOPE_REAUTH_ERROR = "gmail_oauth_read_scope_reauth_required";
 
@@ -38,12 +39,16 @@ export class GmailOAuthReauthRequiredError extends Error {
   }
 }
 
-export type GoogleOAuthPurpose = "email" | "calendar";
+export type GoogleOAuthPurpose = "email" | "calendar" | "photos";
+
+/** Where a Google Photos sign-in returns: an extension page, such as /extensions/diary. */
+export const PHOTOS_RETURN_PATH = /^\/extensions\/[a-z0-9-]{1,64}$/;
 
 export type GmailOAuthStatePayload = {
   userId: string;
   purpose: GoogleOAuthPurpose;
   returnToSetup?: true;
+  returnTo?: string;
   nonce: string;
   issuedAt: number;
 };
@@ -63,12 +68,14 @@ export function createGoogleOAuthState(
   userId: string,
   purpose: GoogleOAuthPurpose,
   env: EmailServerEnv = process.env,
-  returnToSetup = false
+  returnToSetup = false,
+  returnTo?: string
 ): string {
   const payload: GmailOAuthStatePayload = {
     userId,
     purpose,
     ...(returnToSetup ? { returnToSetup: true } : {}),
+    ...(returnTo && PHOTOS_RETURN_PATH.test(returnTo) ? { returnTo } : {}),
     nonce: randomUUID(),
     issuedAt: Date.now()
   };
@@ -102,7 +109,8 @@ export function verifyGmailOAuthState(state: string, env: EmailServerEnv = proce
     !payload.userId ||
     !payload.nonce ||
     typeof payload.issuedAt !== "number" ||
-    (payload.purpose !== "email" && payload.purpose !== "calendar")
+    (payload.purpose !== "email" && payload.purpose !== "calendar" && payload.purpose !== "photos") ||
+    (payload.returnTo !== undefined && !PHOTOS_RETURN_PATH.test(payload.returnTo))
   ) {
     throw new GmailOAuthStateError();
   }

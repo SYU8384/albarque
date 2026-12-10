@@ -318,3 +318,31 @@
   .daySheet { padding: var(--space-4) var(--space-3); }
   .drawSheet { padding: var(--space-3); }
 }
+
+/* ---------- Lock ---------- */
+.dayTitle:has(svg) { display: flex; align-items: center; gap: var(--space-2); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.setting[data-static] { cursor: default; align-items: center; flex-wrap: wrap; }
+.linkButton { justify-self: center; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--text-sm); text-decoration: underline; cursor: pointer; }
+.linkButton:hover { color: var(--ink); }
+.lockScreen { display: grid; justify-items: center; gap: var(--space-3); max-inline-size: 380px; margin: var(--space-6, 48px) auto; padding: var(--space-6, 32px) var(--space-5, 24px); border: 1px solid var(--line); border-radius: var(--radius-lg, 16px); background: var(--surface, #fff); text-align: center; }
+.lockIcon { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 50%; background: var(--green-soft); color: var(--green); }
+.lockForm { display: grid; gap: var(--space-3); inline-size: 100%; text-align: start; }
+.lockForm[data-inline] { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface, #fff); max-inline-size: 420px; }
+.pinField { display: grid; gap: 4px; color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+.pinInput { min-block-size: 40px; padding: 0 var(--space-3); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-sm, 8px); background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: var(--text-lg, 18px); letter-spacing: 0.2em; }
+.pinInput:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.recovery { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--amber); border-radius: var(--radius-md); background: var(--amber-soft); text-align: start; max-inline-size: 560px; }
+.recovery p { margin: 0; }
+.recoveryCode { justify-self: start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm, 8px); background: var(--surface, #fff); color: var(--ink); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-lg, 18px); letter-spacing: 0.08em; user-select: all; }
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); overflow: hidden; justify-self: start; }
+.segment { position: relative; cursor: pointer; }
+.segment input { position: absolute; opacity: 0; pointer-events: none; }
+.segment span { display: block; padding: 6px 14px; color: var(--ink); font-size: var(--text-sm); background: var(--surface, #fff); }
+.segment + .segment span { border-inline-start: 1px solid var(--line); }
+.segment input:checked + span { background: var(--green); color: var(--on-accent, #fff); }
+.segment input:focus-visible + span { outline: 2px solid var(--green); outline-offset: -2px; }
+
+/* ---------- Google Photos ---------- */
+.pickerPanel { order: 99; flex: 1 1 100%; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--radius-md); background: var(--surface-muted, rgba(0, 0, 0, 0.02)); color: var(--paper-ink, var(--ink)); font-size: var(--text-sm); }
+.pickerPanel p { margin: 0; }
