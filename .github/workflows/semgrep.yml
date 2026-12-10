@@ -56,10 +56,11 @@ jobs:
           # Pull requests compare against their base commit, which needs history.
           fetch-depth: 0
 
-      # The custom rules carry their own examples (.semgrep/tests/); a rule
-      # that stops matching them fails here.
+      # The custom rules carry their own examples; a rule that stops matching
+      # them fails here. Name the example file itself: given a folder,
+      # semgrep --test can report "no tests found" and still pass.
       - name: Test custom rules
-        run: semgrep --test --metrics=off --disable-version-check --config .semgrep/albarque.yml .semgrep/tests/
+        run: semgrep --test --metrics=off --disable-version-check --config .semgrep/albarque.yml .semgrep/tests/albarque.js
 
       - name: Scan
         id: scan

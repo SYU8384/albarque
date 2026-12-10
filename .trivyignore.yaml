@@ -1,0 +1,10 @@
+# Trivy findings reviewed and accepted (trivy.yaml points Trivy here).
+# Each entry needs a statement saying why it doesn't affect Albarque and an
+# expiry date, so it is looked at again. See docs/maintenance/security-scanning.md.
+#
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths: ["package-lock.json"]
+#     statement: Only reachable through X, which Albarque never calls.
+#     expired_at: 2027-06-30
+vulnerabilities: []

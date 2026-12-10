@@ -78,7 +78,7 @@ Trivy runs `trivy fs` with two scanners: `vuln` (the npm lockfile, including dev
 
 MEDIUM and above go to code scanning. HIGH and CRITICAL are printed in the job summary, and the gate counts only HIGH and CRITICAL issues that have a fixed version. The gate is the job's last step, after the results are handed to the upload job, so a failing gate on `main` still updates code scanning. The vulnerability database is cached for a day.
 
-To accept a vulnerability that doesn't affect Albarque, create `.trivyignore.yaml` at the top of the repository (`trivy.yaml` already points Trivy at it) and add the vulnerability with a `statement` explaining why and an `expired_at` date, so the exception is reviewed again.
+To accept a vulnerability that doesn't affect Albarque, add it to `.trivyignore.yaml` (`trivy.yaml` points Trivy at it, and Trivy stops if the file is missing) with a `statement` explaining why and an `expired_at` date, so the exception is reviewed again.
 
 ## Dependabot
 
