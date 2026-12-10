@@ -24,7 +24,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: "24"
   # Next.js would otherwise send usage data from every build.
   NEXT_TELEMETRY_DISABLED: "1"
   # The type check and the Next.js build need more than Node's default heap on
@@ -34,16 +33,17 @@ env:
   NODE_OPTIONS: --max-old-space-size=6144
 
 jobs:
-  checks:
-    name: Type check, lint and tests
+  # The checks run as parallel jobs; "Type check, lint and tests" at the end
+  # is the one result branch protection requires, and it passes only when
+  # every check did.
+  static:
+    name: Type check and lint
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
+          persist-credentials: false
       - name: Check the public OAuth template
         run: |
           node <<'NODE'
@@ -54,17 +54,12 @@ jobs:
             process.exitCode = 1;
           }
           NODE
-      - run: npm ci
+      - uses: ./.github/actions/setup
       # Route types come from the build; a fresh checkout has to generate them.
       - name: Type check
         run: npx next typegen && npx tsc --noEmit
       - name: Lint
         run: npm run lint
-      - name: Tests
-        run: npx vitest run
-      # Bundling errors (an import webpack cannot resolve) appear only here.
-      - name: Build
-        run: npx next build
       - name: Audit app and packaging dependencies
         run: npm audit --audit-level=high
       - name: Check whitespace in the change
@@ -72,6 +67,50 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
           git diff --check "origin/${{ github.base_ref }}" HEAD
+
+  tests:
+    name: Tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Tests
+        run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  # Bundling errors (an import webpack cannot resolve) appear only here.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          next-cache: web
+      - run: npx next build
+
+  checks:
+    name: Type check, lint and tests
+    needs: [static, tests, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq -e 'all(. == "success")' <<< "$RESULTS" > /dev/null
 
   desktop:
     name: Desktop app (${{ matrix.os }})
@@ -87,11 +126,12 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          next-cache: desktop
+          electron-cache: "true"
       - name: Build the app
         run: npm run desktop:build
 
