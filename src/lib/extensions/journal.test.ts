@@ -16,9 +16,9 @@ describe("Diary", () => {
     expect(problems(diaryExtension)).toEqual([]);
   });
 
-  it("is never offered to Alba in phase 1: no tools and no AI permission", () => {
+  it("is never offered in chat: Alba reads it only through the opt-in companion", () => {
     expect(diaryExtension.tools).toEqual([]);
-    expect(diaryExtension.permissions).not.toContain("ai");
+    expect(diaryExtension.companion).toBeDefined();
   });
 
   it("ships 8 templates, each in English, Chinese and Japanese", () => {
@@ -90,8 +90,8 @@ describe("journal building blocks in the validator", () => {
 
   it("needs the media permission to keep photos", () => {
     const manifest = clone(diaryExtension);
-    manifest.permissions = [];
-    expect(problems(manifest)).toContain("view today block 1 needs the media permission to keep photos");
+    manifest.permissions = manifest.permissions.filter((p) => p !== "media");
+    expect(problems(manifest)).toContain("view today block 2 needs the media permission to keep photos");
   });
 
   it("checks a calendar layer's fields", () => {

@@ -1,12 +1,14 @@
 import type { ExtensionManifest, JournalFields } from "../manifest";
 
 /**
- * The Official diary. Phase 1: writing, photos, drawings, templates and the
- * look-back views, all on this computer. Alba cannot read it yet: it has no
- * tools and no `ai` permission, so it is never offered in chat. Reading it is
- * phase 2, opt-in, with a per-entry "private from Alba" switch.
+ * The Official diary: writing, photos, drawings, templates and the look-back
+ * views, all on this computer. Alba joins only when the user turns it on
+ * (companion settings): it never reads entries marked private, writes at most
+ * one entry a day of its own, and everything it finds is a chip or a proposal.
+ * It has no chat tools, so Alba cannot read the diary from chat.
  */
-const fields: JournalFields = { text: "body", mark: "mood", energy: "energy", media: "photos", template: "template", layout: "layout" };
+const fields: JournalFields = { text: "body", mark: "mood", energy: "energy", media: "photos", template: "template", layout: "layout", author: "author", private: "private", status: "status" };
+const l = (en: string, zh: string, ja: string) => ({ en, "zh-CN": zh, ja });
 
 export const diaryExtension: ExtensionManifest = {
   id: "org.albarque.diary",
@@ -18,11 +20,11 @@ export const diaryExtension: ExtensionManifest = {
     ja: "毎日、書いたり描いたり写真を貼ったり。好きなページで残して、月や年で振り返れます。",
   },
   description: {
-    en: "On a tired day, tap a mood or add a photo and you're done. On other days, pick a page (lined notebook, three good things, travel day and more), write, add photos in a few layouts, or draw. Look back with a month of photos, a year in colours, and a timeline you can search. Turn on the Diary layer in Calendar to see entries next to your events. Everything stays on this computer, and Alba can't read your diary.",
-    "zh-CN": "累的时候，点一个心情或放一张照片就好。其他日子，选一页纸（横线本、三件好事、旅行日等），写下来，用几种排版放照片，或者画几笔。可以按月看照片、按年看心情颜色，也能在时间线里搜索。在日历中打开日记图层，就能在日程旁看到日记。所有内容都保存在这台电脑上，Alba 无法读取你的日记。",
-    ja: "疲れた日は、気分をタップするか写真を1枚追加するだけ。ほかの日は、ページ（罫線ノート、3つのよいこと、旅の日など）を選んで書いたり、写真をレイアウトしたり、絵を描いたり。月ごとの写真、1年の気分の色、検索できるタイムラインで振り返れます。カレンダーで日記レイヤーをオンにすると、予定の横に日記が表示されます。すべてこのパソコンに保存され、Alba は日記を読めません。",
+    en: "On a tired day, tap a mood or add a photo and you're done. On other days, pick a page (lined notebook, three good things, travel day and more), write, add photos in a few layouts, or draw. Look back with a month of photos, a year in colours, and a timeline you can search. Turn on the Diary layer in Calendar to see entries next to your events. Everything stays on this computer, and Alba reads it only if you turn that on.",
+    "zh-CN": "累的时候，点一个心情或放一张照片就好。其他日子，选一页纸（横线本、三件好事、旅行日等），写下来，用几种排版放照片，或者画几笔。可以按月看照片、按年看心情颜色，也能在时间线里搜索。在日历中打开日记图层，就能在日程旁看到日记。所有内容都保存在这台电脑上，只有你打开后 Alba 才会读取。",
+    ja: "疲れた日は、気分をタップするか写真を1枚追加するだけ。ほかの日は、ページ（罫線ノート、3つのよいこと、旅の日など）を選んで書いたり、写真をレイアウトしたり、絵を描いたり。月ごとの写真、1年の気分の色、検索できるタイムラインで振り返れます。カレンダーで日記レイヤーをオンにすると、予定の横に日記が表示されます。すべてこのパソコンに保存され、Alba が読むのはあなたがオンにしたときだけです。",
   },
-  version: "0.1.0",
+  version: "0.2.0",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -31,7 +33,7 @@ export const diaryExtension: ExtensionManifest = {
   icon: "notebook",
   topics: ["journal"],
   dataTags: ["personal"],
-  permissions: ["media"],
+  permissions: ["media", "ai", "workspace.propose", "notifications"],
   routing: { when: "The user's diary or journal.", examples: ["Open my diary"] },
   skill: "",
   collections: [
@@ -59,6 +61,11 @@ export const diaryExtension: ExtensionManifest = {
         { name: "energy", type: "integer", min: 1, max: 5, label: { en: "Energy", "zh-CN": "精力", ja: "元気" } },
         { name: "body", type: "richtext", label: { en: "Entry", "zh-CN": "正文", ja: "本文" } },
         { name: "photos", type: "media", label: { en: "Photos and drawings", "zh-CN": "照片和手绘", ja: "写真と絵" } },
+        { name: "private", type: "boolean", label: l("Private from Alba", "不让 Alba 读", "Alba に見せない") },
+        {
+          name: "status", type: "enum", options: ["proposed", "kept"], label: l("Alba's entry", "Alba 的日记", "Alba の日記"),
+          optionLabels: { proposed: l("Waiting for you", "等你确认", "確認待ち"), kept: l("Kept", "已保留", "保存済み") },
+        },
         { name: "template", type: "string", maxLength: 32, label: { en: "Page", "zh-CN": "页面", ja: "ページ" } },
         {
           name: "layout", type: "enum", options: ["single", "pair", "grid", "scatter"], label: { en: "Photo layout", "zh-CN": "照片排版", ja: "写真のレイアウト" },
@@ -71,7 +78,41 @@ export const diaryExtension: ExtensionManifest = {
         },
       ],
     },
+    {
+      id: "mentions",
+      label: l("Found by Alba", "Alba 找到的", "Alba が見つけたもの"),
+      dateField: "date",
+      fields: [
+        { name: "date", type: "date", required: true, label: l("Date", "日期", "日付") },
+        { name: "entry", type: "string", required: true, maxLength: 64, label: l("Entry", "日记", "日記") },
+        {
+          name: "kind", type: "enum", required: true, options: ["person", "place", "todo", "promise", "fact"], label: l("Kind", "类型", "種類"),
+          optionLabels: { person: l("Person", "人", "人"), place: l("Place", "地点", "場所"), todo: l("To-do", "待办", "やること"), promise: l("Follow-up", "跟进", "フォローアップ"), fact: l("About you", "关于你", "あなたについて") },
+        },
+        { name: "label", type: "string", required: true, maxLength: 160, label: l("What", "内容", "内容") },
+        { name: "ref", type: "string", maxLength: 120, label: l("Link", "链接", "リンク") },
+        {
+          name: "state", type: "enum", options: ["auto", "proposed"], label: l("State", "状态", "状態"),
+          optionLabels: { auto: l("Linked", "已关联", "リンク済み"), proposed: l("In Approvals", "待批准", "承認待ち") },
+        },
+      ],
+    },
+    {
+      id: "prompts",
+      label: l("Evening questions", "晚间提问", "夜の質問"),
+      dateField: "date",
+      fields: [
+        { name: "date", type: "date", required: true, label: l("Date", "日期", "日付") },
+        { name: "question", type: "text", required: true, maxLength: 400, label: l("Question", "问题", "質問") },
+        { name: "answer", type: "text", maxLength: 4000, label: l("Answer", "回答", "答え") },
+        {
+          name: "state", type: "enum", options: ["asked", "answered", "dismissed"], label: l("State", "状态", "状態"),
+          optionLabels: { asked: l("Asked", "已提问", "質問中"), answered: l("Answered", "已回答", "回答済み"), dismissed: l("Skipped", "已跳过", "スキップ") },
+        },
+      ],
+    },
   ],
+  companion: { collection: "entries", fields: fields as Required<Pick<JournalFields, "author" | "private" | "status">> & JournalFields, mentions: "mentions", prompts: "prompts" },
   templates: [
     { id: "plain", label: { en: "Plain page", "zh-CN": "空白页", ja: "無地" }, paper: "plain", font: "sans", accent: "ink" },
     { id: "notebook", label: { en: "Lined notebook", "zh-CN": "横线本", ja: "罫線ノート" }, paper: "lined", font: "serif", accent: "sky" },
@@ -103,6 +144,7 @@ export const diaryExtension: ExtensionManifest = {
     {
       id: "today", label: { en: "Today", "zh-CN": "今天", ja: "今日" },
       blocks: [
+        { type: "companion", label: l("Alba", "Alba", "Alba") },
         { type: "onthisday", label: { en: "On this day", "zh-CN": "那年今日", ja: "あの日の今日" }, collection: "entries", fields },
         { type: "composer", label: { en: "Today", "zh-CN": "今天", ja: "今日" }, collection: "entries", fields },
       ],
@@ -110,5 +152,6 @@ export const diaryExtension: ExtensionManifest = {
     { id: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, blocks: [{ type: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, collection: "entries", fields }] },
     { id: "year", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, blocks: [{ type: "pixels", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, collection: "entries", fields }] },
     { id: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, blocks: [{ type: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, collection: "entries", fields }] },
+    { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [{ type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") }] },
   ],
 };

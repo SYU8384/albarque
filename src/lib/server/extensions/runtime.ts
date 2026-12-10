@@ -10,6 +10,8 @@ import { mediaIds, monthDay, richTextPlain } from "@/lib/extensions/journal";
 import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
+import { companionSettings, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
+import { isPendingAlba, mentionsOf } from "./companion-records";
 import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
 
 export type ExtensionContext = {
@@ -292,16 +294,28 @@ export type ResolvedBlock =
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
-  | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[] }
+  | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
   | { type: "month"; label: string; collection: string; fields: JournalFields; month: string; days: JournalDay[] }
   | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
   | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
-  | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string };
+  | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string }
+  | { type: "companion"; label: string; collection: string; fields: JournalFields; settings: CompanionSettings; proposals: JournalEntry[]; prompt: { id: string; date: string; question: string } | null }
+  | { type: "companionSettings"; label: string; settings: CompanionSettings; error: string | null };
 
 /** One record of a journal collection, as the journal blocks show it. `data` is there only when the block edits it. */
-export type JournalEntry = { id: string; date: string; excerpt: string; mark: string | null; media: string[]; template: string | null; layout: string | null; data?: RecordData };
+export type JournalEntry = {
+  id: string; date: string; excerpt: string; mark: string | null; media: string[]; template: string | null; layout: string | null;
+  /** Written by Alba (the companion), not the user. */
+  alba?: true;
+  /** Marked private from Alba. */
+  private?: true;
+  data?: RecordData;
+  /** What Alba found in it: chips and proposals (only where the block edits it). */
+  mentions?: JournalMention[];
+};
+export type JournalMention = { id: string; kind: string; label: string; ref: string | null; state: string };
 /** A day of a journal collection: its newest mark, first photo, a short excerpt and how many records. */
-export type JournalDay = { date: string; mark: string | null; media: string | null; excerpt: string; count: number };
+export type JournalDay = { date: string; mark: string | null; media: string | null; excerpt: string; count: number; alba?: true };
 
 export type ViewMissingInputs = { tool: string; fields: string[] };
 
@@ -312,17 +326,25 @@ function journalEntry(context: ExtensionContext, collection: string, fields: Jou
   return {
     id: record.id, date: dayOf(context, collection, record), excerpt: richTextPlain(record.data[fields.text], EXCERPT),
     mark: pick(fields.mark), media: fields.media ? mediaIds(record.data[fields.media]) : [], template: pick(fields.template), layout: pick(fields.layout),
+    ...(fields.author && record.data[fields.author] === "alba" ? { alba: true as const } : {}),
+    ...(fields.private && record.data[fields.private] === true ? { private: true as const } : {}),
     ...(full ? { data: record.data } : {}),
   };
 }
 
+const mentionOf = (m: StoredRecord): JournalMention => ({ id: m.id, kind: String(m.data.kind), label: String(m.data.label), ref: typeof m.data.ref === "string" ? m.data.ref : null, state: String(m.data.state ?? "auto") });
+
+/** Alba's entries the user hasn't kept yet appear only on Alba's cards, never in the look-back views. */
+const shown = (fields: JournalFields) => (record: StoredRecord) => !(fields.author && fields.status && record.data[fields.author] === "alba" && record.data[fields.status] === "proposed");
+
 /** Records grouped by day (records arrive newest first, so the first one seen is the newest). */
 export function journalDays(context: ExtensionContext, collection: string, fields: JournalFields, records: StoredRecord[]): JournalDay[] {
   const days = new Map<string, JournalDay>();
-  for (const record of records) {
+  for (const record of records.filter(shown(fields))) {
     const entry = journalEntry(context, collection, fields, record);
-    const day = days.get(entry.date) ?? { date: entry.date, mark: null, media: null, excerpt: "", count: 0 };
+    const day = days.get(entry.date) ?? { date: entry.date, mark: null, media: null, excerpt: "", count: 0, alba: true as const };
     day.count++;
+    if (!entry.alba) delete day.alba;
     day.mark ??= entry.mark;
     day.media ??= entry.media[0] ?? null;
     if (!day.excerpt && entry.excerpt) day.excerpt = entry.excerpt;
@@ -483,10 +505,30 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       }
       case "import": return { type: "import", label: text(block.label) };
       case "composer": {
-        const records = await context.records.list(block.collection, { from: context.today, to: context.today });
-        return { type: "composer", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today,
-          entries: records.map((r) => journalEntry(context, block.collection, block.fields, r, true)) };
+        const records = (await context.records.list(block.collection, { from: context.today, to: context.today })).filter(shown(block.fields));
+        const entries = records.map((r) => journalEntry(context, block.collection, block.fields, r, true));
+        let companion: { learning: boolean | null; defaultPrivate: boolean } | undefined;
+        if (context.manifest.companion?.collection === block.collection) {
+          const settings = companionSettings(context.install.settings.companion);
+          companion = { learning: settings.learning, defaultPrivate: settings.defaultPrivate };
+          const mentions = await mentionsOf(context, entries.map((e) => e.id), context.today, context.today);
+          for (const entry of entries) entry.mentions = mentions.filter((m) => m.data.entry === entry.id).map(mentionOf);
+        }
+        return { type: "composer", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today, entries, ...(companion ? { companion } : {}) };
       }
+      case "companion": {
+        const companion = context.manifest.companion!;
+        const settings = companionSettings(context.install.settings.companion);
+        const from = addDays(context.today, -PROPOSAL_DAYS + 1);
+        const pending = settings.learning ? (await context.records.list(companion.collection, { from, to: context.today })).filter((r) => isPendingAlba(companion, r.data)) : [];
+        const prompts = settings.learning ? await context.records.list(companion.prompts, { from: addDays(context.today, -1), to: context.today }) : [];
+        const open = prompts.find((p) => p.data.state === "asked");
+        return { type: "companion", label: text(block.label), collection: companion.collection, fields: companion.fields, settings,
+          proposals: pending.map((r) => journalEntry(context, companion.collection, companion.fields, r, true)),
+          prompt: open ? { id: open.id, date: String(open.data.date), question: String(open.data.question) } : null };
+      }
+      case "companionSettings":
+        return { type: "companionSettings", label: text(block.label), settings: companionSettings(context.install.settings.companion), error: context.install.settings.companionState?.error ?? null };
       case "month": {
         const month = (context.at ?? context.today).slice(0, 7);
         const records = await context.records.list(block.collection, { from: `${month}-01`, to: monthEnd(month) });
@@ -498,13 +540,13 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "pixels", label: text(block.label), collection: block.collection, fields: block.fields, year, days: journalDays(context, block.collection, block.fields, records) };
       }
       case "timeline": {
-        const records = await context.records.list(block.collection, { to: context.today });
+        const records = (await context.records.list(block.collection, { to: context.today })).filter(shown(block.fields));
         return { type: "timeline", label: text(block.label), collection: block.collection, fields: block.fields,
           entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), truncated: records.length >= RECORD_READ_LIMIT };
       }
       case "onthisday": {
         const day = monthDay(context.today);
-        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter((r) => {
+        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter(shown(block.fields)).filter((r) => {
           const date = dayOf(context, block.collection, r);
           return monthDay(date) === day && date.slice(0, 4) < context.today.slice(0, 4);
         });

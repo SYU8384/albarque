@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
 import { checkRecord, cleanSender, rangeStart, type RecordData } from "@/lib/extensions/records";
+import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
 
@@ -19,7 +20,7 @@ export type ExtensionInstall = {
   pinned: boolean;
   pinOrder: number;
   grantedPermissions: string[];
-  settings: { timeZone?: string; mail?: ExtensionMailState };
+  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState };
   installedAt: string;
 };
 
@@ -54,6 +55,8 @@ function installFromRow(row: InstallRow): ExtensionInstall {
     settings: {
       ...(typeof row.settings?.timeZone === "string" ? { timeZone: row.settings.timeZone } : {}),
       ...(row.settings?.mail && typeof row.settings.mail === "object" ? { mail: row.settings.mail as ExtensionMailState } : {}),
+      ...(row.settings?.companion ? { companion: companionSettings(row.settings.companion) } : {}),
+      ...(row.settings?.companionState ? { companionState: companionState(row.settings.companionState) } : {}),
     },
     installedAt: row.installed_at,
   };
@@ -112,6 +115,21 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
   if (error) throw new ExtensionError("unavailable");
 }
 
+/** Change the companion settings (patch) and the server's run state (state) of one install. */
+export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin()) {
+  const existing = await getInstall(userId, extensionId, db);
+  if (!existing) throw new ExtensionError("not_installed");
+  const settings = {
+    ...existing.settings,
+    ...(change.patch ? { companion: { ...companionSettings(existing.settings.companion), ...change.patch } } : {}),
+    ...(change.state ? { companionState: { ...existing.settings.companionState, ...change.state } } : {}),
+  };
+  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
+    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+  if (error || !data) throw new ExtensionError("unavailable");
+  return installFromRow(data as InstallRow);
+}
+
 /** Remove the install. With deleteData, its records go too, at once. */
 export async function uninstallExtension(userId: string, extensionId: string, deleteData: boolean, db: SupabaseClient = createSupabaseAdmin()) {
   const manifest = catalogExtension(extensionId);
@@ -132,7 +150,7 @@ export class ExtensionRecords {
   constructor(
     readonly userId: string,
     readonly manifest: ExtensionManifest,
-    private readonly db: SupabaseClient = createSupabaseAdmin(),
+    readonly db: SupabaseClient = createSupabaseAdmin(),
   ) {}
 
   collection(id: string): ExtensionCollection {
@@ -220,6 +238,12 @@ export class ExtensionRecords {
     if (error) throw new ExtensionError("unavailable");
     if (!data?.length) throw new ExtensionError("not_found");
     await this.dropMedia(recordMedia(this.manifest, collectionId, current?.data));
+  }
+
+  /** Replace a record's source note (the host's own bookkeeping), leaving its data and updated time alone. */
+  async setSource(collectionId: string, id: string, source: Record<string, unknown>) {
+    const { error } = await this.scoped().update({ source }).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId).eq("id", id);
+    if (error) throw new ExtensionError("unavailable");
   }
 
   async single(collectionId: string) {

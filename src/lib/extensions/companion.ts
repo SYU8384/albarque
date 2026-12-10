@@ -1,0 +1,78 @@
+/**
+ * Alba as a journal companion: the settings the user chooses, and what the
+ * server keeps between runs. Shared by the server and the settings screen.
+ */
+
+export type CompanionMode = "propose" | "auto";
+
+export type CompanionSettings = {
+  /** null until the user answers the first-run question; Alba reads nothing until it is true. */
+  learning: boolean | null;
+  /** New entries start private from Alba. */
+  defaultPrivate: boolean;
+  /** Alba's own entry: a card to keep, or written straight into the diary. */
+  mode: CompanionMode;
+  /** Local time of the evening question and Alba's entry, "HH:MM". */
+  evening: string;
+  /** One gentle evening question after three days without writing. */
+  prompts: boolean;
+  /** Alba writes its own entry for the day. */
+  albaEntries: boolean;
+};
+
+/** What the server keeps between runs (never shown or set by the page). */
+export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; error?: string | null };
+
+export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true };
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Settings from stored JSON, with defaults for anything missing or wrong. */
+export function companionSettings(value: unknown): CompanionSettings {
+  const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return {
+    learning: typeof v.learning === "boolean" ? v.learning : null,
+    defaultPrivate: v.defaultPrivate === true,
+    mode: v.mode === "auto" ? "auto" : "propose",
+    evening: typeof v.evening === "string" && TIME.test(v.evening) ? v.evening : COMPANION_DEFAULTS.evening,
+    prompts: v.prompts !== false,
+    albaEntries: v.albaEntries !== false,
+  };
+}
+
+export function companionState(value: unknown): CompanionState {
+  const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return {
+    ...(typeof v.lastAlbaDay === "string" && DAY.test(v.lastAlbaDay) ? { lastAlbaDay: v.lastAlbaDay } : {}),
+    ...(typeof v.lastPromptDay === "string" && DAY.test(v.lastPromptDay) ? { lastPromptDay: v.lastPromptDay } : {}),
+    ...(typeof v.error === "string" ? { error: v.error.slice(0, 200) } : {}),
+  };
+}
+
+/** A settings change from the page: only known keys with valid values; undefined when nothing valid. */
+export function companionPatch(input: unknown): Partial<CompanionSettings> | undefined {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const v = input as Record<string, unknown>;
+  const patch: Partial<CompanionSettings> = {};
+  if (typeof v.learning === "boolean") patch.learning = v.learning;
+  if (typeof v.defaultPrivate === "boolean") patch.defaultPrivate = v.defaultPrivate;
+  if (v.mode === "propose" || v.mode === "auto") patch.mode = v.mode;
+  if (typeof v.evening === "string" && TIME.test(v.evening)) patch.evening = v.evening;
+  if (typeof v.prompts === "boolean") patch.prompts = v.prompts;
+  if (typeof v.albaEntries === "boolean") patch.albaEntries = v.albaEntries;
+  return Object.keys(patch).length ? patch : undefined;
+}
+
+/** Minutes since midnight of "HH:MM". */
+export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** Local "HH:MM" of a moment in a time zone. */
+export function localTime(timeZone: string, now: Date) {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("hour")}:${get("minute")}`;
+}
+
+/** How long a proposed Alba entry waits before it is dropped, in days. */
+export const PROPOSAL_DAYS = 3;

@@ -37,6 +37,10 @@ export function permissionCopy(permission: ExtensionPermission | string, copy: C
       title: copy("Keeps photos and drawings you add", "保存你添加的照片和手绘", "追加した写真や絵を保存"),
       detail: copy("They are copied into Albarque's data folder on this computer. Nothing is uploaded anywhere.", "它们会复制到这台电脑上的 Albarque 数据文件夹，不会上传到任何地方。", "このパソコンの Albarque データフォルダーにコピーされます。どこにもアップロードされません。"),
     };
+    case "workspace.propose": return {
+      title: copy("Suggests calendar events, contacts and memories", "建议日历事件、联系人和记忆", "カレンダーの予定、連絡先、メモリーを提案"),
+      detail: copy("Each one waits in Approvals until you say yes.", "每一项都会在“待批准”中等你确认。", "どれも承認するまで「承認待ち」に置かれます。"),
+    };
     default: return { title: permission, detail: "" };
   }
 }

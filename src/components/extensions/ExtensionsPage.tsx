@@ -100,7 +100,7 @@ function PermissionIcons({ manifest, copy }: { manifest: ExtensionManifest; copy
     ...(manifest.dataTags?.includes("health") ? [copy("Health data", "健康数据", "健康データ")] : []),
     ...(manifest.dataTags?.includes("money") ? [copy("Money data", "财务数据", "お金のデータ")] : []),
     ...(manifest.dataTags?.includes("personal") ? [copy("Private writing", "私人记录", "個人的な記録")] : []),
-    ...(!manifest.permissions.includes("ai") ? [copy("Alba can't read it", "Alba 无法读取", "Alba は読めません")] : []),
+    ...(!manifest.permissions.includes("ai") ? [copy("Alba can't read it", "Alba 无法读取", "Alba は読めません")] : manifest.companion ? [copy("Alba reads it only if you allow", "只有你允许 Alba 才会读", "許可したときだけ Alba が読みます")] : []),
   ];
   return tags.length ? <ul className={styles.tags}>{tags.map((t) => <li key={t}>{t}</li>)}</ul> : null;
 }
@@ -181,7 +181,11 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
           "它无法读取你的邮件、密码或密钥、其他扩展的数据，也无法访问互联网。",
           "メール、パスワードやキー、他の拡張機能のデータ、インターネット上の情報は読み取れません。",
         )}</p>
-        {sensitive ? <p className={styles.note}>{copy(
+        {sensitive && manifest.companion ? <p className={styles.note}>{copy(
+          "Alba reads nothing until you turn it on. Then entries you didn't mark private go to your AI provider once after you write them; photos are not sent. Albarque never receives them. Anything Alba wants to remember, add to Calendar or Relationships waits for your approval.",
+          "在你开启之前，Alba 不会读取任何内容。开启后，未标为私密的日记会在你写完后发送给你的 AI 服务一次，照片不会发送。Albarque 永远不会收到它们。Alba 想记住的内容，以及要加入日历或关系的内容，都需要你批准。",
+          "オンにするまで Alba は何も読みません。オンにすると、非公開にしていない日記を書き終えたあとに1回だけ AI プロバイダーへ送ります。写真は送りません。Albarque が受け取ることはありません。Alba が覚えること、カレンダーや関係者に追加することは、すべてあなたの承認待ちです。",
+        )}</p> : sensitive ? <p className={styles.note}>{copy(
           "Entries, photos and matched emails go to your AI provider when Alba reads them. Albarque never receives them. The records aren't added to Alba's searchable memory; chats about them are kept like any other chat.",
           "Alba 读取时，记录、照片和匹配的邮件会发送给你的 AI 服务。Albarque 永远不会收到它们。这些记录不会加入 Alba 的可搜索记忆；相关的聊天和其他聊天一样保存。",
           "Alba が読み取るとき、記録・写真・対象のメールはあなたの AI プロバイダーに送られます。Albarque が受け取ることはありません。記録は Alba の検索できる記憶には追加されず、関連するチャットは他のチャットと同じように保存されます。",
