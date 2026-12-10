@@ -243,4 +243,3 @@ function SlippyMap({ pins, chosen, onChoose, popup, copy: c }: { pins: PlacePin[
     </div>
   );
 }
-
