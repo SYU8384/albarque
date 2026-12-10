@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale } from "next-intl";
 import { Lock, MessageCircle, Settings2 } from "lucide-react";
 import type { ResolvedBlock, ViewMissingInputs } from "@/lib/server/extensions/runtime";
-import { ExtensionIcon } from "./ExtensionIcon";
 import { Blocks } from "./ExtensionView";
 import { askAlbaHref, extensionsApi, onExtensionsChanged, replaceQuery, useGo, type ExtensionListing } from "./extensions-client";
 import { copyFor, text, tierCopy } from "./copy";
@@ -12,6 +11,7 @@ import { applyFieldOverrides, type FieldOverride } from "@/lib/extensions/option
 import type { Period } from "@/lib/extensions/records";
 import { lockApi, LockScreen, useLockKeeper } from "./Lock";
 import styles from "./extensions.module.css";
+import { WorkspacePageHeader } from "@/components/manager-workspace/page-header";
 
 type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[]; fields?: FieldOverride[] };
 
@@ -72,10 +72,10 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const lockEnabled = Boolean(listing?.install?.settings.lockSummary?.enabled);
   useLockKeeper(id, lockEnabled && !locked && listing?.state === "ready", () => { setLocked(true); setView(null); });
 
-  if (listing === undefined) return <div className={styles.page}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
+  if (listing === undefined) return <div className={`om-main-scroll ${styles.page}`}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
   if (listing === null || !listing.install) {
     return (
-      <div className={styles.page}>
+      <div className={`om-main-scroll ${styles.page}`}>
         <p className={styles.empty}>{copy("This extension isn't installed.", "这个扩展尚未安装。", "この拡張機能はインストールされていません。")}</p>
         <button type="button" className="om-button" onClick={() => go("/extensions")}>{copy("Go to the Store", "前往商店", "ストアへ")}</button>
       </div>
@@ -92,14 +92,15 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const formView = (collection: string) => manifest.views.find((v) => v.blocks.some((b) => b.type === "form" && b.collection === collection));
 
   return (
-    <div className={styles.page}>
-      <header className={styles.extensionHeader}>
-        <span className={styles.detailIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={24} /></span>
-        <div className={styles.extensionTitleBlock}>
-          <h1 className={styles.pageTitle}>{text(manifest.name, locale)}</h1>
-          <p className={styles.muted}>{tierCopy(manifest.tier, copy)} · {text(manifest.summary, locale)}</p>
-        </div>
-        <div className={styles.headerActions}>
+    <div className={styles.shell}>
+      <WorkspacePageHeader eyebrow={text(manifest.name, locale)}
+        title={tierCopy(manifest.tier, copy)}
+        tabs={state === "ready" && !locked ? <nav className="om-workspace-tabs" aria-label={copy("Views", "视图", "ビュー")}>
+          {manifest.views.map((v) => (
+            <button key={v.id} type="button" aria-current={v.id === viewId ? "page" : undefined} onClick={() => selectView(v.id)}>{text(v.label, locale)}</button>
+          ))}
+        </nav> : undefined}
+        actions={<>
           {manifest.permissions.includes("ai") && manifest.tools.length ? <a className="om-button om-button-secondary" href={askAlbaHref("")} onClick={(e) => { e.preventDefault(); go(askAlbaHref(copy(`Open ${manifest.name.en}. `, `打开${text(manifest.name, locale)}。`, `${text(manifest.name, locale)}を開いて。`))); }}>
             <MessageCircle size={14} aria-hidden="true" />{copy("Ask Alba", "问 Alba", "Alba に聞く")}
           </a> : null}
@@ -111,8 +112,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
           <button type="button" className="om-button om-button-quiet" onClick={() => go("/extensions?tab=installed")} title={copy("Manage extensions", "管理扩展", "拡張機能を管理")}>
             <Settings2 size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Manage", "管理", "管理")}</span>
           </button>
-        </div>
-      </header>
+        </>} />
+      <div className={`om-main-scroll ${styles.page}`}>
       {state !== "ready" ? (
         <div className={styles.banner}>
           <p>{state === "disabled" ? copy("This extension is turned off.", "这个扩展已关闭。", "この拡張機能はオフになっています。") : copy("This update asks for new permissions. Review them in the Store to keep using it.", "此次更新需要新权限。请在商店中查看并同意后继续使用。", "この更新では新しい権限が必要です。引き続き使うにはストアで確認してください。")}</p>
@@ -122,11 +123,6 @@ export function ExtensionPage({ slug }: { slug: string }) {
         <LockScreen extensionId={manifest.id} name={text(manifest.name, locale)} copy={copy} onUnlocked={() => { setLocked(false); load(); }} />
       ) : (
         <>
-          <nav className={styles.viewTabs} aria-label={copy("Views", "视图", "ビュー")}>
-            {manifest.views.map((v) => (
-              <button key={v.id} type="button" className={styles.viewTab} aria-current={v.id === viewId ? "page" : undefined} onClick={() => selectView(v.id)}>{text(v.label, locale)}</button>
-            ))}
-          </nav>
           {view?.missing.length ? view.missing.map((m) => {
             const tool = manifest.tools.find((t) => t.name === m.tool);
             const input = tool?.kind === "compute" ? tool.input : undefined;
@@ -163,6 +159,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
             : !failed ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p> : null}
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { ExtensionIcon } from "./ExtensionIcon";
 import { announceExtensionsChanged, extensionsApi, replaceQuery, useGo, useInstalledExtensions, type ExtensionListing } from "./extensions-client";
 import { copyFor, permissionCopy, text, tierCopy, type Copy } from "./copy";
 import styles from "./extensions.module.css";
+import { WorkspacePageHeader } from "@/components/manager-workspace/page-header";
+import { WorkspaceTabs } from "@/components/primitives/WorkspaceTabs";
 
 type Tab = "store" | "installed";
 
@@ -33,26 +35,23 @@ export function ExtensionsPage() {
   const selected = listings?.find((l) => l.manifest.id === detail);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeader}>
-        <div>
-          <h1 className={styles.pageTitle}>{copy("Extensions", "扩展", "拡張機能")}</h1>
-          <p className={styles.pageLead}>{copy(
-            "Small apps that Alba runs for you, with your own AI provider. Your data stays on this computer.",
-            "由 Alba 为你运行的小应用，使用你自己的 AI 服务。数据保存在这台电脑上。",
-            "Alba があなたの AI プロバイダーで動かす小さなアプリです。データはこのコンピューターに保存されます。",
-          )}</p>
-        </div>
-        <div className={styles.tabs} role="tablist" aria-label={copy("Extensions", "扩展", "拡張機能")}>
-          <button type="button" role="tab" aria-selected={tab === "store"} className={styles.tab} onClick={() => switchTab("store")}>{copy("Store", "商店", "ストア")}</button>
-          <button type="button" role="tab" aria-selected={tab === "installed"} className={styles.tab} onClick={() => switchTab("installed")}>
-            {copy("Installed", "已安装", "インストール済み")}{installed.length ? <span className={styles.tabCount}>{installed.length}</span> : null}
-          </button>
-        </div>
-      </header>
+    <div className={styles.shell}>
+      <WorkspacePageHeader eyebrow={copy("Extensions", "扩展", "拡張機能")}
+        title={copy(
+          "Small apps that Alba runs for you, with your own AI provider. Your data stays on this computer.",
+          "由 Alba 为你运行的小应用，使用你自己的 AI 服务。数据保存在这台电脑上。",
+          "Alba があなたの AI プロバイダーで動かす小さなアプリです。データはこのコンピューターに保存されます。",
+        )}
+        tabs={<WorkspaceTabs label={copy("Extensions", "扩展", "拡張機能")} value={tab} onChange={switchTab}
+          items={[
+            { value: "store", label: copy("Store", "商店", "ストア") },
+            { value: "installed", label: copy("Installed", "已安装", "インストール済み"), count: installed.length || undefined },
+          ]} />} />
+      <div className={`om-main-scroll ${styles.page}`}>
       {listings === null ? <p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p>
         : tab === "store" ? <Store listings={listings} query={query} onQuery={setQuery} onOpen={setDetail} copy={copy} locale={locale} />
         : <Installed listings={installed} copy={copy} locale={locale} onOpen={setDetail} />}
+      </div>
       {selected ? <ExtensionDetail listing={selected} installedCount={installed.length} onClose={() => setDetail(null)} copy={copy} locale={locale} /> : null}
     </div>
   );

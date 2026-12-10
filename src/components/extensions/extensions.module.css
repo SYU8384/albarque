@@ -6,12 +6,11 @@
   display: grid;
   inline-size: 100%;
   box-sizing: border-box;
-  gap: var(--space-5);
-  max-inline-size: 1040px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-5) var(--space-9);
+  gap: var(--space-4);
   align-content: start;
 }
+/* Header bar above, scrolling .page below (shared page layout). */
+.shell { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 
 .pageHeader { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
 .pageTitle { margin: 0; font-family: var(--font-display); font-size: var(--text-3xl); line-height: var(--leading-tight); color: var(--ink); }
