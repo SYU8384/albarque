@@ -91,14 +91,19 @@ jobs:
         env:
           UPDATE_PUBLIC_KEY: ${{ vars.LINUX_UPDATE_PUBLIC_KEY }}
         run: |
-          test -n "$UPDATE_PUBLIC_KEY"
+          # Until the owner adds the key pair, Linux builds go out without it
+          # and the AppImage refuses to update itself (it can't check a signature).
+          if [[ -z "$UPDATE_PUBLIC_KEY" ]]; then
+            echo "::warning::LINUX_UPDATE_PUBLIC_KEY is not set: this AppImage will not update itself."
+            exit 0
+          fi
           printf '%s\n' "$UPDATE_PUBLIC_KEY" > desktop/generated/update-public.pem
           openssl pkey -pubin -in desktop/generated/update-public.pem -text -noout | grep -q ED25519
       - run: npm run desktop:build
       - name: Package installers and update manifests
+        id: package
         shell: bash
         env:
-          ALBARQUE_RELEASE_BUILD: "1"
           WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
           WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
           AZURE_CLIENT_ID: ${{ runner.os == 'Windows' && vars.AZURE_CLIENT_ID || '' }}
@@ -114,11 +119,25 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && vars.APPLE_TEAM_ID || '' }}
         run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then test -n "$ALBARQUE_WINDOWS_PUBLISHER"; fi
-          if [[ "$RUNNER_OS" == macOS ]]; then test -n "$CSC_LINK" && test -n "$APPLE_ID" && test -n "$APPLE_APP_SPECIFIC_PASSWORD" && test -n "$APPLE_TEAM_ID" || exit 1; fi
+          # Sign and verify when this platform's signing material is configured
+          # (docs/maintenance/releases.md). Until then the installers ship
+          # unsigned, as 0.1.4 and earlier did, with a warning on the run.
+          signed=false
+          case "$RUNNER_OS" in
+            Windows) [[ -n "$ALBARQUE_WINDOWS_PUBLISHER" && ( -n "$WIN_CSC_LINK" || -n "$ALBARQUE_SIGNING_ENDPOINT" ) ]] && signed=true ;;
+            macOS) [[ -n "$CSC_LINK" && -n "$APPLE_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" && -n "$APPLE_TEAM_ID" ]] && signed=true ;;
+            Linux) signed=true ;;
+          esac
+          if [[ "$signed" == true ]]; then
+            export ALBARQUE_RELEASE_BUILD=1
+          else
+            echo "::warning::No $RUNNER_OS signing material is configured: building unsigned installers."
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
           npm run desktop:package -- --publish never
       - name: Verify the Windows installer signature
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.package.outputs.signed == 'true'
         shell: pwsh
         env:
           EXPECTED_PUBLISHER: ${{ vars.ALBARQUE_WINDOWS_PUBLISHER }}
@@ -131,7 +150,7 @@ jobs:
           if ($name -cne $env:EXPECTED_PUBLISHER) { throw 'Unexpected Windows signer.' }
           node -e "const fs=require('node:fs'),yaml=require('js-yaml');const config=yaml.load(fs.readFileSync('dist-desktop/win-unpacked/resources/app-update.yml','utf8'));if(![config.publisherName].flat().includes(process.env.EXPECTED_PUBLISHER))process.exit(1)"
       - name: Verify Developer ID and notarization
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && steps.package.outputs.signed == 'true'
         run: |
           app=$(find dist-desktop -maxdepth 2 -name '*.app' -print -quit)
           codesign --verify --strict --deep "$app"
@@ -182,6 +201,10 @@ jobs:
             grep -Fxq "version: $VERSION" "$file"
           done
           for ext in exe dmg zip deb AppImage; do matches=(*."$ext"); [[ ${#matches[@]} == 1 && -s "${matches[0]}" ]]; done
+          if [[ -z "$PRIVATE_KEY" || -z "$PUBLIC_KEY" ]]; then
+            echo "::warning::The Linux update key pair is not configured: the AppImage update metadata is unsigned."
+            exit 0
+          fi
           digest=$(openssl dgst -sha512 -binary ./*.AppImage | openssl base64 -A)
           message="$RUNNER_TEMP/appimage-message"
           printf 'albarque-appimage-v1\n%s\n%s\n' "$VERSION" "$digest" > "$message"

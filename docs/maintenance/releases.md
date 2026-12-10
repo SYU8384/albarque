@@ -99,6 +99,13 @@ lives in the shared data folder, so all channels share it).
 2. `gh workflow run release.yml`
 
 Read-only build jobs prepare the three platforms. The `release` job checks the files, signs the AppImage update metadata, attaches all assets to a draft and publishes it as the latest release.
+
+Until a platform's signing material is configured, its build ships unsigned
+and the run shows a warning: Windows needs `ALBARQUE_WINDOWS_PUBLISHER` plus a
+certificate or Azure signing, macOS needs the Developer ID and notarization
+values, and Linux needs the update key pair. An AppImage built without the
+public key does not update itself, because it has no key to check a download
+against. Once the values are added, the same workflow signs and verifies again.
 Installed copies find it within a few hours.
 
 ## Preview release
