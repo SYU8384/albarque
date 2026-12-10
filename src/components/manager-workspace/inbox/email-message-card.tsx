@@ -608,9 +608,9 @@ export function EmailMessageCard({
     try {
       await onSaveForwardSignature(editableReplySignature, messageLanguage);
       setSavedReplySignature(editableReplySignature);
-      setReplySignatureStatus("Signature saved as default.");
+      setReplySignatureStatus(lc("Signature saved as default.", "签名已设为默认。", "署名をデフォルトとして保存しました。"));
     } catch {
-      setReplySignatureStatus("Could not save the default signature.");
+      setReplySignatureStatus(lc("Could not save the default signature.", "无法保存默认签名。", "デフォルトの署名を保存できませんでした。"));
     } finally {
       setReplySignatureSaving(false);
     }
@@ -622,9 +622,9 @@ export function EmailMessageCard({
     try {
       await onSaveForwardSignature(editableForwardSignature, messageLanguage);
       setSavedForwardSignature(editableForwardSignature);
-      setForwardSignatureStatus("Signature saved as default.");
+      setForwardSignatureStatus(lc("Signature saved as default.", "签名已设为默认。", "署名をデフォルトとして保存しました。"));
     } catch {
-      setForwardSignatureStatus("Could not save the default signature.");
+      setForwardSignatureStatus(lc("Could not save the default signature.", "无法保存默认签名。", "デフォルトの署名を保存できませんでした。"));
     } finally {
       setForwardSignatureSaving(false);
     }
@@ -854,7 +854,7 @@ export function EmailMessageCard({
       setForwardTarget(null);
       setActiveInlinePanel(null);
       if (sent === false) {
-        setDraftingUnavailable("Your forward was saved. Check its delivery status before trying again.");
+        setDraftingUnavailable(lc("Your forward was saved. Check its delivery status before trying again.", "转发已保存。重试前请先查看投递状态。", "転送は保存されました。もう一度送る前に配信状況を確認してください。"));
         return;
       }
       if (send || targetedEarlier) void loadMessageDetail(false, true);
@@ -1827,7 +1827,7 @@ export function EmailMessageCard({
         }
         icon={<MoreHorizontal size={16} aria-hidden="true" />}
         iconOnly
-        label={phoneReader ? localizedCopy(interfaceLocale, "More", "更多", "その他") : "More"}
+        label={lc("More", "更多", "その他")}
         closeLabel={phoneReader ? localizedCopy(interfaceLocale, "Close", "关闭", "閉じる") : undefined}
         dialogLabel={phoneReader ? localizedCopy(interfaceLocale, "More actions", "更多操作", "その他の操作") : undefined}
         viewportAnchor="end"

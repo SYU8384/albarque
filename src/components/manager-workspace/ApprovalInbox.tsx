@@ -395,7 +395,11 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
         (o) => !["dismissed", "snoozed"].includes(o.outcome),
       ).length;
       setNotice(
-        `${result.outcomes.length - changed} ${action === "dismiss" ? "dismissed" : "moved to Later"}.${changed ? ` ${changed} could not be changed; refresh and review them again.` : ""}`,
+        action === "dismiss"
+          ? lc(`${result.outcomes.length - changed} dismissed.`, `已忽略 ${result.outcomes.length - changed} 条。`, `${result.outcomes.length - changed} 件を非表示にしました。`)
+            + (changed ? lc(` ${changed} could not be changed; refresh and review them again.`, `${changed} 条无法更改，请刷新后重新查看。`, `${changed} 件は変更できませんでした。更新してもう一度確認してください。`) : "")
+          : lc(`${result.outcomes.length - changed} moved to Later.`, `已将 ${result.outcomes.length - changed} 条移到稍后。`, `${result.outcomes.length - changed} 件を後でに移動しました。`)
+            + (changed ? lc(` ${changed} could not be changed; refresh and review them again.`, `${changed} 条无法更改，请刷新后重新查看。`, `${changed} 件は変更できませんでした。更新してもう一度確認してください。`) : ""),
       );
         close();
       await load();
@@ -566,7 +570,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
       }
       await mailDrafts.regenerateEmailDraft(opened.id, draftBody, APPROVALS_REQUEST_FAILED);
       await open(opened);
-      setNotice("Draft revised. Review it before sending.");
+      setNotice(lc("Draft revised. Review it before sending.", "草稿已修改。发送前请先检查。", "下書きを修正しました。送信する前に確認してください。"));
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -746,7 +750,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
             })}
           </section>
         ))}
-        {view === "suggested" && !search && !type && data && data.total > 3 ? <button className="om-button om-button-quiet" onClick={()=>{setExpanded(!expanded);if(expanded)setCursor("0");}}>{expanded?((locale === "ja" ? "折りたたむ" : zh?"收起":"Show less")):(zh?`查看全部 ${data.total} 条建议`:`View all ${data.total} suggestions`)}</button>:null}
+        {view === "suggested" && !search && !type && data && data.total > 3 ? <button className="om-button om-button-quiet" onClick={()=>{setExpanded(!expanded);if(expanded)setCursor("0");}}>{expanded?((locale === "ja" ? "折りたたむ" : zh?"收起":"Show less")):lc(`View all ${data.total} suggestions`, `查看全部 ${data.total} 条建议`, `${data.total} 件の提案をすべて表示`)}</button>:null}
         {data && data.total > 30 && !preview && (
           <div className="approval-pagination">
             <span>
