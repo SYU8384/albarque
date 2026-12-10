@@ -700,7 +700,7 @@ function GlobalTodaySurfaceContent({ active = true, aiReady }: { active?: boolea
       />
       <div className="om-main-scroll om-today-scroll">
         <div className="om-today-content">
-          <div className="om-today-first-run"><ManagerFirstRunOwed fallback={null} armNow={armFirstRun} /></div>
+          <div className="om-today-first-run"><ManagerFirstRunOwed fallback={null} armNow={armFirstRun} compact /></div>
           <div className="om-today-grid" data-activity-expanded={expandedActivity||undefined}>
             <TodayActivityFeed rows={activityRows} name={manager.assistantName} now={referenceTime} loading={updatesLoading||inboxLoading||proposalsLoading}
               history={<span className="om-today-activity-history"><Link className="om-today-history-link" href="/updates" onClick={event=>followClientLink(event,"/updates")}>{l("Activity history","活动历史","アクティビティ履歴")}</Link></span>}
