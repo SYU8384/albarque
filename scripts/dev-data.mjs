@@ -179,7 +179,7 @@ function decryptCbc(blob, password, iterations) {
  * @param {Buffer} key
  */
 export function decryptGcm(blob, key) {
-  const decipher = createDecipheriv("aes-256-gcm", key, blob.subarray(3, 15));
+  const decipher = createDecipheriv("aes-256-gcm", key, blob.subarray(3, 15), { authTagLength: 16 });
   decipher.setAuthTag(blob.subarray(-16));
   return Buffer.concat([decipher.update(blob.subarray(15, -16)), decipher.final()]).toString("utf8");
 }
