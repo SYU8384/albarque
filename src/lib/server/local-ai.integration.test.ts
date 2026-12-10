@@ -265,6 +265,17 @@ describe("mail triage on your own provider", () => {
     expect((await getEnabledEmailTriageWorkerProfiles(db)).map((w) => w.id)).toEqual([LOCAL_TRIAGE_WORKER_ID]);
   });
 
+  it("releases mail that waited while the provider was down once the routine health check finds it ready", async () => {
+    await saveLocalAiProvider({ provider: "openai", apiKey: "sk-triage", model: "gpt-6-luna" }, db, passes);
+    const job = await waitingJob(LOCAL_TRIAGE_WORKER_ID);
+    await database.pg.query("update public.email_triage_jobs set run_after = now() + interval '1 hour' where id = $1", [job]);
+    const { refreshLlmHealthIfDue } = await import("./llm-admin-store");
+    await refreshLlmHealthIfDue();
+    const { rows } = await database.pg.query<{ last_error: string | null; due: boolean }>(
+      "select last_error, run_after <= now() as due from public.email_triage_jobs where id = $1", [job]);
+    expect(rows[0]).toEqual({ last_error: null, due: true });
+  });
+
   it("follows a new model, repairs an install saved before it existed, and stops when the provider is removed", async () => {
     await saveLocalAiProvider({ provider: "openai", apiKey: "sk-triage", model: "gpt-6-luna" }, db, passes);
     await saveLocalAiProvider({ provider: "openai", model: "gpt-other" }, db, passes);

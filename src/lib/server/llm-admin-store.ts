@@ -816,7 +816,12 @@ export async function applyLlmCommand(actorId: string, input: LlmAdminCommand): 
 
 export async function refreshLlmHealthIfDue() {
   // The desktop app has no gateway; its own provider's health is kept current by use.
-  if (process.env.ALBARQUE_DESKTOP === "1") return (await import("./local-ai")).refreshLocalAiHealth();
+  if (process.env.ALBARQUE_DESKTOP === "1") {
+    const result = await (await import("./local-ai")).refreshLocalAiHealth();
+    // As on the host: jobs marked LLM_BLOCKED while the provider was down go back to waiting once it is ready.
+    await checked(createSupabaseAdmin().rpc("om_refresh_llm_job_blocks"));
+    return result;
+  }
   const db = createSupabaseAdmin();
   const { data, error } = await db.rpc("om_claim_llm_health_refresh");
   if (error) throw new LlmAdminError("Health refresh claim failed.");

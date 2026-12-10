@@ -1,5 +1,6 @@
 import {createSupabaseAdmin} from "./supabase-admin";
 import {refreshAgentMemoryIndex} from "./agent-memory";
+import {memoryEmbeddingConfig} from "./memory-embeddings";
 import {summaryUnits,groundedSelection,summarySelectionPrompt,type SummaryPlan} from "./agent-memory-summary";
 import {callModel} from "./model-call";
 import {runtimeUsage} from "./model-usage";
@@ -58,7 +59,9 @@ export async function processAgentMemoryBatch(userId?:string,db:DB=createSupabas
  const jobs=claimed.data??[];let indexed=0,passages=0,summaries=0;
  for(const job of jobs){
   try{
-   const result=await refreshAgentMemoryIndex(job.user_id,db,{token:job.token,generation:job.generation});
+   // Without an embedding model (the desktop app has none yet) memory search matches plain text, so
+   // there is nothing to index; the conversation summaries below must still run.
+   const result=memoryEmbeddingConfig()?await refreshAgentMemoryIndex(job.user_id,db,{token:job.token,generation:job.generation}):{indexed:0,passages:0,remaining:0};
    indexed+=result.indexed;passages+=result.passages;
    await fence(db,job.user_id,job.token);
    const summary=await summarize(job.user_id,job.token,db);summaries+=summary?1:0;
