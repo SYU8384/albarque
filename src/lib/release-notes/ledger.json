@@ -5,49 +5,57 @@
       "version": "0.1.7",
       "date": null,
       "title": {
-        "en": "Diary",
-        "zh-CN": "日记",
-        "ja": "日記"
+        "en": "AI that keeps working",
+        "zh-CN": "持续工作的 AI",
+        "ja": "止まらない AI"
       },
       "highlights": [
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
-            "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
-            "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
-            "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
-            "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Add photos to an entry from Google Photos, by pasting or by dragging them in, and lock the diary with a PIN.",
-            "zh-CN": "可以从 Google 相册、粘贴或拖入的方式给日记添加照片，并用 PIN 给日记上锁。",
-            "ja": "Google フォトから、または貼り付けやドラッグで写真を追加でき、日記を PIN でロックできます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: a Trends view with mood and energy by week and weekday, written on your computer, and optional weekly and yearly recaps from Alba with a few of your photos.",
-            "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
-            "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
-          }
-        },
         {
           "kind": "fix",
           "text": {
             "en": "AI now reads and sorts your mail once a provider is connected. Before, every email was sorted by the built-in checks, so the conversation graph, the Relationships timeline and project summaries stayed empty. Mail that was waiting is read now.",
             "zh-CN": "连接 AI 服务后，AI 现在会阅读并分拣你的邮件。此前所有邮件都只由内置检查分拣，所以邮件关系图、关系时间线和项目摘要一直是空的。之前等待中的邮件现在会被阅读。",
             "ja": "AI プロバイダーを接続すると、AI がメールを読んで振り分けるようになりました。これまではすべて組み込みのチェックで振り分けられていたため、メールの関係図、関係者のタイムライン、プロジェクトの要約が空のままでした。待機中だったメールも読まれます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Summaries of your conversations run again, and mail that waited while your AI provider was busy or down is sorted once it is back.",
+            "zh-CN": "对话摘要恢复运行；AI 服务繁忙或中断期间等待的邮件，会在服务恢复后完成分拣。",
+            "ja": "会話の要約が再び作られるようになり、AI プロバイダーが混雑・停止していた間に待っていたメールも、復旧後に振り分けられます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Updates is on, so Today shows what changed in your mail. Albarque learns your writing style from mail you send, and automatic contact updates work again.",
+            "zh-CN": "“动态”功能已开启，“今天”会显示邮件中的新变化。Albarque 会从你发送的邮件中学习你的写作风格，联系人自动更新也恢复正常。",
+            "ja": "「アップデート」がオンになり、「今日」にメールの変化が表示されます。送信したメールから文体を学習し、連絡先の自動更新も再び動きます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "While your AI provider asks you to wait or rejects your key, AI work waits for it instead of going ahead without AI.",
+            "zh-CN": "当 AI 服务要求等待或拒绝你的密钥时，AI 任务会等待，而不是在没有 AI 的情况下继续。",
+            "ja": "AI プロバイダーが待機を求めたりキーを拒否したりしている間、AI の処理は AI なしで進めずに待ちます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Settings > App shows whether background work is running and how much mail is waiting to be sorted.",
+            "zh-CN": "“设置 > 应用”会显示后台任务是否在运行，以及有多少邮件在等待分拣。",
+            "ja": "「設定 > アプリ」で、バックグラウンド処理が動いているか、振り分け待ちのメールが何通あるかを確認できます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Dates in memory, Google Tasks and the briefing follow your computer's time zone instead of Tokyo time.",
+            "zh-CN": "记忆、Google Tasks 和简报中的日期改为使用电脑的时区，而不是东京时间。",
+            "ja": "メモリー、Google ToDo リスト、ブリーフィングの日付が、東京時間ではなくパソコンのタイムゾーンに従います。"
           }
         },
         {
@@ -61,17 +69,17 @@
         {
           "kind": "feature",
           "text": {
-            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
-            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
-            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
+            "en": "Expense book: your own categories, a name for each expense, categories remembered for each shop, and a monthly report with advice from Alba.",
+            "zh-CN": "记账本：可自定义分类，每笔支出可以命名，按商家记住分类，并有附带 Alba 建议的月度报告。",
+            "ja": "家計簿：自分のカテゴリー、支出ごとの名前、お店ごとに覚えるカテゴリー、Alba のアドバイス付きの月次レポート。"
           }
         },
         {
-          "kind": "feature",
+          "kind": "change",
           "text": {
-            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. A Map tab pins the places in your entries on OpenStreetMap.",
-            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
-            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
+            "en": "Extensions, Feedback and Settings use the compact page header, the first-run summary on Today is one slim line, and the sidebar no longer shifts when you pick a mail status or category.",
+            "zh-CN": "扩展、反馈和设置使用紧凑的页面标题栏；“今天”的首次运行摘要缩为一行；选择邮件状态或分类时侧边栏不再跳动。",
+            "ja": "拡張機能、フィードバック、設定がコンパクトなページヘッダーになり、「今日」の初回の概要は 1 行に、メールのステータスやカテゴリーを選んでもサイドバーが動かなくなりました。"
           }
         }
       ]
