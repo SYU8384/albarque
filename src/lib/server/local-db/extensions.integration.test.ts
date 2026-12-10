@@ -323,5 +323,15 @@ describe("recurring bills", () => {
     expect((await context.records.list("expenses")).some((r) => r.data.merchant === "Old Shop Charge")).toBe(false);
     expect((await context.records.list("bills")).find((r) => r.data.service === "Shop Plus")).toMatchObject({ data: { status: "review" } });
     expect((await getInstall(other, expensesExtension.id, db as never))!.settings.mail?.extrasLocked).toEqual([]);
+    // With bill suggestions turned off, a queued statement is dropped unread.
+    const later = await mail("billing@shop.example", "Next statement", new Date(Date.now() - 39 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { extrasLocked: [{ sender: "@shop.example", messages: [later] }] }, db as never);
+    await setBillPreference(context, "mail", false);
+    let calls = 0;
+    const counting = async (...args: Parameters<typeof extract>) => { calls++; return extract(...args); };
+    await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: counting });
+    expect(calls).toBe(0);
+    expect((await getInstall(other, expensesExtension.id, db as never))!.settings.mail?.extrasLocked).toEqual([]);
+    await setBillPreference(context, "mail", true);
   }, 60_000);
 });

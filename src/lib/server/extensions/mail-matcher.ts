@@ -418,8 +418,15 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   context.install.settings.mail = { ...state, pdfPasswords: passwords };
   await saveMailState(userId, context.manifest.id, { pdfPasswords: passwords }, db);
   const ids = state.locked?.find((l) => l.sender === clean)?.messages ?? [];
-  const extraIds = (state.extrasLocked?.find((l) => l.sender === clean)?.messages ?? []).filter((id) => !ids.includes(id));
-  if (!ids.length && !extraIds.length) return { read: 0, imported: 0, waiting: false, unlocked: true };
+  // Statements queued only for extras are read again only while extras are still turned on;
+  // if the user has turned them off since, they are dropped unread.
+  const extrasOn = Boolean(await extensionHooks(context.manifest.id)?.mail?.since(context));
+  const queuedExtras = state.extrasLocked?.find((l) => l.sender === clean)?.messages ?? [];
+  const extraIds = extrasOn ? queuedExtras.filter((id) => !ids.includes(id)) : [];
+  if (!ids.length && !extraIds.length) {
+    if (queuedExtras.length) await saveMailState(userId, context.manifest.id, { extrasLocked: (state.extrasLocked ?? []).filter((l) => l.sender !== clean) }, db);
+    return { read: 0, imported: 0, waiting: false, unlocked: true };
+  }
   const rowsFor = async (list: string[]) => {
     if (!list.length) return [];
     const { data, error } = await db.from("email_messages").select(MAIL_COLUMNS).eq("user_id", userId).in("id", list).order("received_at").limit(LOCKED_MESSAGES);
@@ -445,7 +452,7 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
     .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
     locked: settle(latest.locked, ids, still),
-    extrasLocked: settle(latest.extrasLocked, extraIds, stillExtras),
+    extrasLocked: settle(latest.extrasLocked, extrasOn ? extraIds : queuedExtras, stillExtras),
     imported: (latest.imported ?? 0) + result.imported,
   }, db);
   const error = result.error ?? extras.error;
