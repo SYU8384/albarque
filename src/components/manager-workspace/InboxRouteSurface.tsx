@@ -17,7 +17,7 @@ import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-na
 import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
 import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
-import { onInboxMailboxRequest, onInboxSelectionRequest, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
+import { getInboxOnlyView, onInboxMailboxRequest, onInboxSelectionRequest, setInboxOnlyView, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useInboxOnlyView, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -268,6 +268,19 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setCategoryFilter(categories);
     saveInboxChipSelections(manager.userId, accountKey, statuses, categories);
   }
+  // "Only this": one category by itself; Back restores the picks from before it.
+  const onlyView = useInboxOnlyView();
+  const showOnlyCategory = (category: string, before: { statuses: string[]; categories: string[] }) => {
+    // Switching from one "only this" to another keeps the picks from before the first.
+    setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? before });
+    updateChipSelections([], [category]);
+  };
+  const backFromOnlyCategory = useCallback(() => {
+    const view = getInboxOnlyView();
+    if (!view) return;
+    setInboxOnlyView(null);
+    updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
+  }, []);
   const mailboxSwitchRevision = useRef(0);
   const showReceivingAccount = mailAccounts.accounts.length > 1 && mailAccountFilter.length !== 1;
   // "Search all of <address>": runs only on click, under the local search results.
@@ -2235,6 +2248,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           pendingPinIds={pendingCategoryPinIds}
           onPin={label => void toggleCategoryPin(label)}
           onDropMessages={(label, ids) => void addDroppedMessagesToCategory(label, ids)}
+          onlyCategory={onlyView?.category ?? null}
+          onOnly={showOnlyCategory}
+          onBack={backFromOnlyCategory}
         />, sidebarFolders) : null}
         {bulkFolderAccount ? <MoveToFolderDialog open={bulkMoveOpen} accountId={bulkFolderAccount}
           messageIds={bulkSelection.mode === "ids" ? Array.from(bulkSelection.ids) : []}

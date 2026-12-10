@@ -9,8 +9,8 @@ import { getCachedInboxLabels, warmInboxLabels } from "../manager-workspace/inbo
 import { InboxFolderNav } from "../manager-workspace/inbox/inbox-folder-nav";
 import { ProviderFolderNav } from "../manager-workspace/inbox/provider-folder-nav";
 import { folderSearchQuery } from "@/lib/mail-folders-client";
-import { saveInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
-import { requestInboxSelection, useSidebarMailbox } from "./sidebar-inbox-slot";
+import { readInboxChipSelections, saveInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
+import { getInboxOnlyView, requestInboxSelection, setInboxOnlyView, useInboxOnlyView, useSidebarMailbox } from "./sidebar-inbox-slot";
 import { SidebarMailboxes } from "./SidebarMailboxes";
 
 /** The href that opens the Inbox on a mail status and category selection. */
@@ -58,6 +58,21 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     else navigateClient(requestInboxSelection({ statuses, categories }) ? "/inbox" : inboxSelectionHref(statuses, categories));
   }
 
+  // Off the Inbox page the list shows no picks, so "only this" remembers the Inbox's own.
+  const onlyView = useInboxOnlyView();
+  function showOnly(category: string) {
+    const saved = readInboxChipSelections(userId, "");
+    setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] } });
+    open([], [category]);
+  }
+
+  function back() {
+    const view = getInboxOnlyView();
+    if (!view) return;
+    setInboxOnlyView(null);
+    open(view.before.statuses, view.before.categories);
+  }
+
   function openFolder(folderId: string | null) {
     if (!folderId) return;
     const q = folderSearchQuery(folderId);
@@ -82,6 +97,9 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     onIntent={() => undefined}
     onManage={() => manage()}
     onCreate={() => manage("new")}
+    onlyCategory={onlyView?.category ?? null}
+    onOnly={showOnly}
+    onBack={back}
   />
   <SidebarMailboxes spamUnread={unreadCounts?.spam} />
   <ProviderFolderNav activeFolderId={null} onPick={openFolder} />

@@ -20,7 +20,7 @@ function renderNav(labels: EmailLabelWithCounts[], overrides: Partial<Parameters
   const props = {
     statuses: [], categories: [], labels, counts: null, openCounts: null,
     onStatuses: vi.fn(), onCategories: vi.fn(), onIntent: vi.fn(), onManage: vi.fn(), onCreate: vi.fn(), onPin: vi.fn(),
-    pendingPinIds: new Set<string>(), onDropMessages: vi.fn(), ...overrides,
+    pendingPinIds: new Set<string>(), onDropMessages: vi.fn(), onOnly: vi.fn(), onBack: vi.fn(), ...overrides,
   };
   renderWithIntl(<InboxFolderNav {...props} />, { locale: "en" });
   return props;
@@ -42,11 +42,13 @@ describe("sidebar folder selection", () => {
     expect(toggleFolderExclusion(["!b"], "b")).toEqual([]);
   });
 
-  it("leaves chosen statuses and categories out of the plain Inbox only", () => {
+  it("leaves statuses out of the plain Inbox only, and hidden categories out of every selection that doesn't name them", () => {
     const leftOut = new Set(["status:fyi", "category:news"]);
     expect(withInboxLeaveOuts([], [], leftOut)).toEqual({ statuses: ["!fyi"], categories: ["!news"] });
-    expect(withInboxLeaveOuts(["fyi"], [], leftOut)).toEqual({ statuses: ["fyi"], categories: [] });
+    expect(withInboxLeaveOuts(["fyi"], [], leftOut)).toEqual({ statuses: ["fyi"], categories: ["!news"] });
+    expect(withInboxLeaveOuts([], ["work"], leftOut)).toEqual({ statuses: [], categories: ["work", "!news"] });
     expect(withInboxLeaveOuts([], ["news"], leftOut)).toEqual({ statuses: [], categories: ["news"] });
+    expect(withInboxLeaveOuts([], ["!news"], leftOut)).toEqual({ statuses: [], categories: ["!news"] });
     expect(withInboxLeaveOuts([], [], leftOut, true)).toEqual({ statuses: [], categories: [] });
     const everyStatus = new Set(["status:suggestions", "status:important", "status:fyi", "status:done"]);
     expect(withInboxLeaveOuts([], [], everyStatus)).toEqual({ statuses: [], categories: [] });
@@ -102,14 +104,53 @@ describe("InboxFolderNav", () => {
     expect(screen.queryByRole("button", { name: "Show all: Categories" })).not.toBeInTheDocument();
   });
 
-  it("hides an entry from the sidebar from its menu and shows it again from Hidden", () => {
-    renderNav([label(1), label(2)]);
-    fireEvent.contextMenu(screen.getByRole("button", { name: "Category 2" }));
+  it("hides a status from the sidebar from its menu and shows it again from Hidden", () => {
+    renderNav([]);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "FYI" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide from the sidebar" }));
+    expect(screen.queryByRole("button", { name: "FYI" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hidden (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show FYI in the sidebar again" }));
+    expect(screen.getByRole("button", { name: "FYI" })).toBeInTheDocument();
+  });
+
+  it("hides a category from the Inbox into the Hidden group, where it can still be opened and shown again", () => {
+    const props = renderNav([label(1), label(2)]);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Category 2" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hide from the Inbox" }));
     expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Hidden (1)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Show Category 2 in the sidebar again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Category 2" }));
+    expect(props.onCategories).toHaveBeenCalledWith(["cat-2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show Category 2 in the Inbox again" }));
+    expect(screen.queryByRole("button", { name: "Hidden (1)" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Category 2" })).toBeInTheDocument();
+  });
+
+  it("counts a category hidden from the sidebar before as hidden from the Inbox", () => {
+    window.localStorage.setItem("albarque.sidebar.hiddenSorting", "category:cat-1");
+    renderNav([label(1)]);
+    expect(screen.getByRole("button", { name: "Hidden (1)" })).toBeInTheDocument();
+  });
+
+  it("shows one category by itself on a double-click, with the picks from before the first click", () => {
+    const props = renderNav([label(1), label(2)], { statuses: ["suggestions"], categories: ["cat-1"] });
+    const target = screen.getByRole("button", { name: "Category 2" });
+    fireEvent.click(target, { detail: 1 });
+    fireEvent.click(target, { detail: 2 });
+    fireEvent.doubleClick(target);
+    expect(props.onCategories).toHaveBeenCalledTimes(1);
+    expect(props.onOnly).toHaveBeenCalledWith("cat-2", { statuses: ["suggestions"], categories: ["cat-1"] });
+  });
+
+  it("goes back from only this with the heading button, Esc, or another double-click, without moving the heading", () => {
+    const props = renderNav([label(1), label(2)], { categories: ["cat-2"], onlyCategory: "cat-2" });
+    expect(screen.queryByRole("button", { name: "Show all: Categories" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to my filters" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Category 2" }));
+    expect(props.onBack).toHaveBeenCalledTimes(3);
+    expect(props.onOnly).not.toHaveBeenCalled();
   });
 
   it("marks entries left out of the Inbox and offers to show them again", () => {

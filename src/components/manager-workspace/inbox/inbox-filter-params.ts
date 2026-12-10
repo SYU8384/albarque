@@ -12,18 +12,21 @@ export function inboxQueryForChipSelections(query: InboxQuery, statuses: string[
 }
 
 /**
- * The selection the plain Inbox runs with: while nothing is picked and nothing is searched, the
- * mail statuses and categories left out of the Inbox (keys "status:fyi", "category:<slug>") are
- * excluded. Any pick or search shows them again.
+ * The selection the Inbox runs with. Mail statuses left out of the Inbox (keys "status:fyi") are
+ * excluded while nothing is picked. Hidden categories (keys "category:<slug>") are excluded from
+ * every selection that doesn't name them, so their mail stays out until the category itself is
+ * picked. A search shows everything.
  */
 export function withInboxLeaveOuts(statuses: string[], categories: string[], leftOut: ReadonlySet<string>, searching = false) {
-  if (searching || statuses.length || categories.length || !leftOut.size) return { statuses, categories };
+  if (searching || !leftOut.size) return { statuses, categories };
   const keys = Array.from(leftOut).sort();
-  const statusTokens = keys.filter(key => key.startsWith("status:")).map(key => key.slice(7))
-    .filter(status => visibleMailStatuses.some(visible => visible === status)).map(status => "!" + status);
+  const nothingPicked = !statuses.length && !categories.length;
+  const statusTokens = nothingPicked ? keys.filter(key => key.startsWith("status:")).map(key => key.slice(7))
+    .filter(status => visibleMailStatuses.some(visible => visible === status)).map(status => "!" + status) : [];
   // Leaving out every status would leave an empty Inbox; that is never what was meant.
-  const leftStatuses = statusTokens.length >= visibleMailStatuses.length ? [] : statusTokens;
-  const leftCategories = keys.filter(key => key.startsWith("category:")).map(key => "!" + key.slice(9))
-    .filter(token => token.length > 1).slice(0, MAX_INBOX_CATEGORIES);
-  return { statuses: leftStatuses, categories: leftCategories };
+  const leftStatuses = statusTokens.length >= visibleMailStatuses.length ? statuses : statusTokens.length ? statusTokens : statuses;
+  const named = new Set(categories.map(entry => entry.replace(/^!/, "")));
+  const hiddenCategories = keys.filter(key => key.startsWith("category:")).map(key => key.slice(9))
+    .filter(slug => slug.length > 0 && !named.has(slug)).map(slug => "!" + slug);
+  return { statuses: leftStatuses, categories: [...categories, ...hiddenCategories].slice(0, Math.max(categories.length, MAX_INBOX_CATEGORIES)) };
 }

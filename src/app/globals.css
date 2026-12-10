@@ -5443,6 +5443,12 @@ h3 {
 /* A section's Show all button keeps its place while hidden, so the buttons beside it never move. */
 .om-inbox-folder-action[data-reserve][hidden] { display: inline-flex; visibility: hidden; }
 .om-inbox-sorting-hidden .om-inbox-folder-name { color: var(--muted); }
+.om-inbox-sorting-hidden .om-inbox-folder.is-included .om-inbox-folder-name { color: inherit; }
+/* "Only this": the one category shown by itself carries a bar on its edge; the row keeps its size. */
+.om-inbox-sorting-row.is-only .om-inbox-folder { box-shadow: inset 3px 0 0 var(--green); }
+/* Back to the picks from before "only this", in the place of Show all. */
+.om-inbox-folder-back { color: var(--green); }
+.om-inbox-folder-back:hover { background: var(--green-soft); color: var(--green); }
 @media (pointer: coarse) {
   .om-inbox-folder-check { opacity: 1; }
   .om-inbox-sorting-row .om-inbox-folder-mark { visibility: hidden; }

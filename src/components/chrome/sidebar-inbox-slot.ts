@@ -224,14 +224,58 @@ export function setLeftOutOfInbox(key: string, leftOut: boolean) {
   inboxLeftOut.set(key, leftOut);
 }
 
-/** Keys (sortingKey) of the mail statuses and categories left out of the plain Inbox. */
+/**
+ * Keys (sortingKey) of the mail statuses and categories left out of the Inbox. A category hidden
+ * from the sidebar before categories could be hidden from the Inbox counts as hidden here too.
+ */
 export function useInboxLeftOut() {
-  return useDeviceSet(inboxLeftOut);
+  const leftOut = useDeviceSet(inboxLeftOut);
+  const hidden = useDeviceSet(hiddenSorting);
+  return useMemo(() => {
+    const hiddenCategories = Array.from(hidden).filter(key => key.startsWith("category:"));
+    return hiddenCategories.length ? new Set([...leftOut, ...hiddenCategories]) : leftOut;
+  }, [leftOut, hidden]);
+}
+
+/**
+ * Hides a category from the Inbox: its mail leaves the Inbox and its counts unless the category
+ * itself is picked, and it moves to the Hidden group at the end of Categories.
+ */
+export function setCategoryHidden(slug: string, hidden: boolean) {
+  const key = sortingKey("category", slug);
+  inboxLeftOut.set(key, hidden);
+  if (!hidden) hiddenSorting.set(key, false);
+}
+
+/**
+ * "Only this": one category shown by itself, with the picks it replaced, so Back can restore them.
+ * Kept for this session only.
+ */
+export type InboxOnlyView = { category: string; before: { statuses: string[]; categories: string[] } };
+let onlyView: InboxOnlyView | null = null;
+const onlyViewListeners = new Set<() => void>();
+
+export function setInboxOnlyView(next: InboxOnlyView | null) {
+  if (onlyView === next) return;
+  onlyView = next;
+  for (const listener of onlyViewListeners) listener();
+}
+
+export function getInboxOnlyView() {
+  return onlyView;
+}
+
+export function useInboxOnlyView() {
+  return useSyncExternalStore(listener => {
+    onlyViewListeners.add(listener);
+    return () => { onlyViewListeners.delete(listener); };
+  }, () => onlyView, () => null);
 }
 
 export function resetSortingPreferencesForTests() {
   hiddenSorting.reset();
   inboxLeftOut.reset();
+  onlyView = null;
 }
 
 /**
