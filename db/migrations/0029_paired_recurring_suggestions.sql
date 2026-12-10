@@ -122,6 +122,12 @@ create trigger recurring_relationship_settles_memory
     and old.status is distinct from new.status)
   execute function public.om_settle_paired_memory_suggestion();
 
+-- Helpers take an owner id, so only the service role may call them directly.
+revoke all on function public.om_recurring_identities(uuid, jsonb) from public;
+revoke all on function public.om_settle_relationship_for_memory(uuid, jsonb, boolean) from public;
+grant all on function public.om_recurring_identities(uuid, jsonb) to service_role;
+grant all on function public.om_settle_relationship_for_memory(uuid, jsonb, boolean) to service_role;
+
 -- Same as the baseline, except that the earlier-decision lookup also matches
 -- identities kept through Memory reconciliation.
 CREATE OR REPLACE FUNCTION public.om_finish_recurring_context(p_user_id uuid, p_token uuid, p_snapshot jsonb, p_google jsonb, p_entities jsonb, p_failed boolean DEFAULT false) RETURNS jsonb
