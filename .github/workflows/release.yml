@@ -134,6 +134,11 @@ jobs:
             echo "::warning::No $RUNNER_OS signing material is configured: building unsigned installers."
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
+          # electron-builder reads an empty CSC_LINK as a path to the working
+          # folder and stops, so drop signing variables that have no value.
+          for name in CSC_LINK CSC_KEY_PASSWORD WIN_CSC_LINK WIN_CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_CLIENT_SECRET; do
+            [[ -n "${!name}" ]] || unset "$name"
+          done
           echo "signed=$signed" >> "$GITHUB_OUTPUT"
           npm run desktop:package -- --publish never
       - name: Verify the Windows installer signature
