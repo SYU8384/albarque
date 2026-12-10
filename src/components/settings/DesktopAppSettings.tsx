@@ -8,12 +8,13 @@ type KeyProtection = "os" | "weak" | "none" | "session";
 /** desktop/updates.mjs */
 type UpdateStatus = "unsupported" | "idle" | "checking" | "downloading" | "ready" | "current" | "error";
 type ReleaseChannel = "stable" | "preview" | "dev";
-type UpdateState = {
+export type UpdateState = {
   status: UpdateStatus; currentVersion: string; availableVersion: string | null; progress: number | null; checkedAt: string | null; reason: string | null;
   /** The channel this version belongs to, and the one it updates from. Older desktop builds leave these out. */
   channel?: ReleaseChannel; updateChannel?: ReleaseChannel;
 };
-type SettingsPatch = { closeToTray?: boolean; openAtLogin?: boolean; updateChannel?: ReleaseChannel };
+/** locale: the app's language, so the desktop's own windows (starting, updating) match it. */
+type SettingsPatch = { closeToTray?: boolean; openAtLogin?: boolean; updateChannel?: ReleaseChannel; locale?: string };
 type DesktopSettings = {
   platform: string;
   closeToTray: boolean | null;
@@ -28,6 +29,8 @@ type DesktopBridge = {
   setSettings(patch: SettingsPatch): Promise<DesktopSettings>;
   checkForUpdates?(): Promise<DesktopSettings>;
   installUpdate?(): Promise<DesktopSettings>;
+  /** Calls back with each change of the update state; returns a function that stops listening. */
+  onUpdateChange?(listener: (state: UpdateState) => void): () => void;
   openDataFolder?(): Promise<boolean>;
 };
 
@@ -55,6 +58,9 @@ export function DesktopAppSettings() {
   }, [t]);
 
   useEffect(() => { setBridged(Boolean(desktopBridge())); void refresh(); }, [refresh]);
+
+  // The desktop app says when the update state changes.
+  useEffect(() => desktopBridge()?.onUpdateChange?.((update) => setSettings((current) => current ? { ...current, update } : current)), []);
 
   // While a check or download runs, follow it.
   const status = settings?.update?.status;

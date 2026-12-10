@@ -4169,6 +4169,7 @@
       "packageManager": "システムのパッケージマネージャーでAlbarqueを更新してください。",
       "checkError": "アップデートを確認できませんでした。",
       "installError": "アップデートをインストールできませんでした。",
+      "notice": {"title":"Albarque {version} をインストールできます。","body":"今すぐ再起動するか、次に Albarque を終了したときに自動でインストールされます。","failed":"再起動できませんでした。もう一度試すか、Albarque を終了してインストールしてください。","restart":"今すぐ再起動","restarting":"再起動しています…","later":"後で"},
       "testBuild": "これはテストビルドです。自動では更新されません。新しいビルドをダウンロードするか、インストール済みのAlbarqueに戻ってください。",
       "channelChoice": {
         "title": "アップデートチャンネル",

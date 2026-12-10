@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.1.8",
+      "date": null,
+      "title": {
+        "en": "Clearer updates",
+        "zh-CN": "更清楚的更新",
+        "ja": "わかりやすくなったアップデート"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "When an update has downloaded, a notice at the top of Albarque says so, with a Restart now button. Otherwise it still installs the next time you quit.",
+            "zh-CN": "更新下载完成后，Albarque 顶部会显示提示，并提供“立即重启”按钮。如果不重启，更新仍会在下次退出时安装。",
+            "ja": "アップデートのダウンロードが終わると、Albarque の上部にお知らせと「今すぐ再起動」ボタンが表示されます。再起動しなくても、次に終了したときにインストールされます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "A small window shows while Albarque starts and while it installs an update, so it no longer looks like nothing is happening.",
+            "zh-CN": "Albarque 启动时和安装更新时会显示一个小窗口，不会再看起来毫无反应。",
+            "ja": "Albarque の起動中とアップデートのインストール中に小さなウィンドウが表示され、何も起きていないように見えなくなりました。"
+          }
+        }
+      ]
+    },
+    {
       "version": "0.1.7",
       "date": "2026-12-10",
       "title": {

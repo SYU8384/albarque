@@ -258,9 +258,13 @@ export function signInReturnPage(acceptLanguage) {
  * - previewUpdates: the older on/off form of updateChannel, from 0.1.3. It
  *   is still read when updateChannel is missing, and written beside it so a
  *   0.1.3 copy opening the same data keeps a similar choice.
+ * - locale: the language picked in the app ("en", "zh-CN", "ja"), so the
+ *   windows Albarque shows before the app opens (starting, updating) match it.
+ * - lastVersion: the version that last started on this data, to tell a start
+ *   after an update.
  * "Open at login" is not stored here: the operating system owns it.
  * @typedef {import("./updates.mjs").ReleaseChannel} UpdateChannel
- * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, updateChannel: UpdateChannel | null }} DesktopPreferences
+ * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, updateChannel: UpdateChannel | null, locale: string | null, lastVersion: string | null }} DesktopPreferences
  */
 
 /** @param {string} dataDir */
@@ -282,7 +286,9 @@ export async function readDesktopPreferences(dataDir) {
   return {
     closeToTray: typeof saved.closeToTray === "boolean" ? saved.closeToTray : true,
     closeNoticeShown: saved.closeNoticeShown === true,
-    updateChannel: savedUpdateChannel(saved)
+    updateChannel: savedUpdateChannel(saved),
+    locale: isLocaleTag(saved.locale) ? saved.locale : null,
+    lastVersion: typeof saved.lastVersion === "string" && saved.lastVersion.length <= 64 ? saved.lastVersion : null
   };
 }
 
@@ -296,6 +302,14 @@ function savedUpdateChannel(saved) {
   return null;
 }
 
+/**
+ * A short language tag such as "en", "ja" or "zh-CN".
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isLocaleTag(value) {
+  return typeof value === "string" && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(value);
+}
 
 /**
  * Saves preferences, keeping everything else in the file (such as the port).
@@ -315,16 +329,17 @@ export async function writeDesktopPreferences(dataDir, patch) {
  * The settings a page may change, from untrusted renderer input. Unknown keys
  * and values of the wrong kind are dropped.
  * @param {unknown} value
- * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }}
+ * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel, locale?: string }}
  */
 export function parseSettingsPatch(value) {
-  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }} */
+  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel, locale?: string }} */
   const patch = {};
   if (!value || typeof value !== "object") return patch;
   const input = /** @type {Record<string, unknown>} */ (value);
   if (typeof input.closeToTray === "boolean") patch.closeToTray = input.closeToTray;
   if (typeof input.openAtLogin === "boolean") patch.openAtLogin = input.openAtLogin;
   if (isReleaseChannel(input.updateChannel)) patch.updateChannel = input.updateChannel;
+  if (isLocaleTag(input.locale)) patch.locale = input.locale;
   return patch;
 }
 
