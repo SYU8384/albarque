@@ -15533,3 +15533,21 @@ html[data-density="compact"] .om-empty { padding: var(--space-5) var(--space-4);
 .manager-tab-workspace .manager-chat-modern .chat-header-actions :is(.om-button, button) { min-height: 32px; }
 /* Relationships tabs moved into the page header; search and filters sit alone. */
 .om-relationships-controls { border-bottom: 0; margin-bottom: var(--space-3); justify-content: flex-start; }
+/* Relationships: the list panel (or its empty state) fills the page height. */
+.om-relationships-scroll { display: flex; flex-direction: column; }
+.om-relationships-scroll > .om-embedded-content { display: flex; flex: 1 0 auto; flex-direction: column; }
+.om-relationships-scroll .om-object-layout { flex: 1 0 auto; }
+.om-relationships-scroll .om-object-layout > section:last-child { display: flex; flex-direction: column; }
+.om-relationships-scroll .om-object-layout > section:last-child > :is(.om-empty, .om-relationship-grid-empty) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* Knowledge: Notes, Files and Memory panels fill the page height. */
+.om-knowledge-scroll { display: flex; flex-direction: column; }
+.om-knowledge-scroll > :is(.om-embedded-content, .om-knowledge-files, .om-memory-shell) { flex: 1 0 auto; }
+.om-knowledge-scroll > .om-embedded-content { display: flex; flex-direction: column; }
+.om-knowledge-scroll > .om-embedded-content > .om-notes-workspace { display: flex; flex: 1 0 auto; flex-direction: column; }
+.om-knowledge-scroll .om-notes-workspace > .om-notes-grid { flex: 1 0 auto; }
+.om-relationships-scroll .om-object-layout { grid-auto-rows: minmax(0, 1fr); align-items: stretch; align-content: stretch; }
+.om-knowledge-scroll > .om-memory-shell { width: 100%; max-width: none; margin-inline: 0; }
+.om-knowledge-scroll > .om-knowledge-files { align-content: start; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.om-knowledge-scroll .om-notes-workspace > .om-notes-grid { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.om-knowledge-scroll .om-notes-workspace { padding-block: 0; }
+.om-knowledge-scroll .om-notes-grid > .om-notes-sidebar { max-height: none; }

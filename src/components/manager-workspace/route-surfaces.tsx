@@ -352,7 +352,7 @@ export function RelationshipsRouteSurface() {
           ) : null}
         </>}
       />
-      <div className="om-main-scroll">
+      <div className="om-main-scroll om-relationships-scroll">
         {!graphMode ? <div className="om-relationships-controls">
           <>
             <label className="om-relationship-search">
@@ -426,7 +426,7 @@ export function KnowledgeRouteSurface({ showManagerNoteRecovery = true }: { show
           items={[{value:"notes",label:t("notes.title")},{value:"files",label:t("knowledge.files.title")},{value:"memory",label:t("memory.title")}]}
           onChange={showKnowledgeView} />}
       />
-      <div className="om-main-scroll">
+      <div className="om-main-scroll om-knowledge-scroll">
         {activeView === "notes" ? (
           <NotesRouteSurface requestedNoteId={searchParams.get("note")} embedded showManagerNoteRecovery={showManagerNoteRecovery} toolbarEnd={<SuggestionsPanel destination="knowledge" />} />
         ) : (
