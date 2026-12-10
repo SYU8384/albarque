@@ -666,7 +666,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           tone: "error",
           title: lc("Gmail sync failed", "Gmail 同步失败", "Gmail の同期に失敗しました"),
           body:
-            payload?.error ??
+            (payload?.error && (mailLocale === "en" || payload.error !== "Gmail sync failed.") ? payload.error : undefined) ??
             lc("Albarque could not sync Gmail. Try reconnecting Gmail in Settings.", "Albarque 无法同步 Gmail。请在设置中重新连接 Gmail。", "Albarque は Gmail を同期できませんでした。設定で Gmail を再接続してください。"),
         });
         return;

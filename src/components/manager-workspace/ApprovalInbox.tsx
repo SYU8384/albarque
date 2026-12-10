@@ -686,7 +686,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
           >
             {items.length > 1 && (
               <div className="approval-group-label">
-                {items[0].source_label} · {items.length} related decisions
+                {items[0].source_label} · {lc(`${items.length} related decisions`, `${items.length} 个相关决定`, `関連する判断 ${items.length} 件`)}
               </div>
             )}
             {items.map((item) => {
@@ -758,8 +758,11 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
         {data && data.total > 30 && !preview && (
           <div className="approval-pagination">
             <span>
-              {Number(cursor) + 1}–{Number(cursor) + data.items.length} of{" "}
-              {data.total}
+              {lc(
+                `${Number(cursor) + 1}–${Number(cursor) + data.items.length} of ${data.total}`,
+                `第 ${Number(cursor) + 1}–${Number(cursor) + data.items.length} 条，共 ${data.total} 条`,
+                `${data.total} 件中 ${Number(cursor) + 1}–${Number(cursor) + data.items.length} 件`,
+              )}
             </span>
             <button
               disabled={cursor === "0" || loading}
