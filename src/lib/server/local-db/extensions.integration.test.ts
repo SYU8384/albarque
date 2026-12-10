@@ -5,7 +5,7 @@ import { createLocalSupabaseClient } from "./client";
 import { openLocalDatabase, type LocalDatabase } from "./database";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
-import { openExtension } from "../extensions/runtime";
+import { openExtension, resolveView, toolParameters } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, uninstallExtension, updateInstall } from "../extensions/store";
 import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
@@ -167,5 +167,52 @@ describe("statements, files and passwords", () => {
     context = await openExtension(user, expensesExtension.id, {}, db as never);
     await setStatementPassword(context, "alerts@examplebank.com", "", { db: db as never });
     expect((await getInstall(user, expensesExtension.id, db as never))!.settings.mail?.pdfPasswords).toEqual({});
+  }, 60_000);
+});
+
+describe("categories the user owns", () => {
+  const field = (context: Awaited<ReturnType<typeof openExtension>>) => context.manifest.collections.find((c) => c.id === "expenses")!.fields.find((f) => f.name === "category")!;
+  const addTool = () => expensesExtension.tools.find((t) => t.name === "add_expense")!;
+
+  it("adds, renames, hides and deletes categories, and moves a deleted one's expenses to Other", async () => {
+    const context = await openExtension(user, expensesExtension.id, {}, db as never);
+    await context.records.insert("categories", { name: "Pets" });
+    await context.records.insert("categories", { name: "pets" }); // the same category, not a second one
+    await context.records.insert("categories", { key: "dining", name: "Food & drinks" });
+    await context.records.insert("categories", { key: "fees", hidden: true });
+    expect(field(context).options).toContain("Pets");
+    expect(field(context).options?.filter((o) => o.toLowerCase() === "pets")).toHaveLength(1);
+    expect(field(context).optionLabels?.dining.en).toBe("Food & drinks");
+    expect(field(context).hiddenOptions).toEqual(["fees"]);
+    const schema = toolParameters(context.manifest, addTool()) as { properties: { category: { enum: string[]; description: string } } };
+    expect(schema.properties.category.enum).toContain("Pets");
+    expect(schema.properties.category.enum).not.toContain("fees");
+    expect(schema.properties.category.description).toContain("dining = Food & drinks");
+
+    const vet = await context.records.insert("expenses", { date: "2026-12-08", amount: 60, merchant: "Vet clinic", category: "Pets" });
+    const view = await resolveView(context, "categories", "en");
+    const options = view.blocks.find((b) => b.type === "options");
+    if (options?.type !== "options") throw new Error("no options block");
+    const pets = options.rows.find((r) => r.key === "Pets")!;
+    expect(pets).toMatchObject({ builtIn: false, count: 1 });
+    expect(options.rows.find((r) => r.key === "fees")).toMatchObject({ hidden: true, builtIn: true });
+    expect(view.fields?.[0]).toMatchObject({ collection: "expenses", field: "category", hiddenOptions: ["fees"] });
+
+    await context.records.remove("categories", pets.recordId!);
+    expect(field(context).options).not.toContain("Pets");
+    expect((await context.records.get("expenses", vet.id))?.data.category).toBe("other");
+    // Moving them to Other is not a correction to learn from.
+    expect(await context.records.list("category_rules")).toHaveLength(0);
+  }, 60_000);
+
+  it("remembers a corrected category per shop for mail and files, but leaves chat to Alba", async () => {
+    const context = await openExtension(user, expensesExtension.id, {}, db as never);
+    const coffee = await context.records.insert("expenses", { date: "2026-12-08", amount: 4.2, merchant: "Café Nero", category: "dining" });
+    await context.records.update("expenses", coffee.id, { category: "social" });
+    expect((await context.records.list("category_rules")).map((r) => r.data)).toEqual([{ match: "cafenero", value: "social" }]);
+    const fromMail = await context.records.insert("expenses", { date: "2026-12-09", amount: 3.9, merchant: "CAFE NERO", category: "dining" }, { source: { kind: "mail" } });
+    expect(fromMail.data.category).toBe("social");
+    const fromChat = await context.records.insert("expenses", { date: "2026-12-09", amount: 8, merchant: "Cafe Nero", category: "dining" }, { source: { kind: "chat" } });
+    expect(fromChat.data.category).toBe("dining");
   }, 60_000);
 });

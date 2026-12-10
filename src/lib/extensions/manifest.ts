@@ -47,6 +47,14 @@ export type ExtensionField = {
   optionIcons?: Record<string, string>;
   /** Shown to the model in tool schemas. */
   description?: string;
+  /**
+   * The user can add options to this enum and rename or hide any option, kept as records of
+   * `collection` (fields key, name, hidden). The host folds them in when it opens the extension.
+   * When an added option is deleted, records using it move to `fallback`, a built-in option.
+   */
+  custom?: { collection: string; fallback?: string };
+  /** Set by the host, never in a manifest: options still valid for old records but not offered. */
+  hiddenOptions?: string[];
 };
 
 export type ExtensionCollection = {
@@ -106,7 +114,8 @@ export type ExtensionTool =
   | { kind: "update"; name: string; description: string; collection: string; fields?: string[] }
   | { kind: "delete"; name: string; description: string; collection: string }
   | { kind: "query"; name: string; description: string; collection: string; limit?: number }
-  | { kind: "summary"; name: string; description: string; collection: string; sum: string[] }
+  /** Totals per day, or with `by` per value of that field (spending per category). */
+  | { kind: "summary"; name: string; description: string; collection: string; sum: string[]; by?: string }
   /** The most common values of a field over a range, with counts: "foods you eat most". */
   | { kind: "frequent"; name: string; description: string; collection: string; field: string; range: DateRange }
   | {
@@ -153,7 +162,8 @@ export type ViewBlock =
    */
   | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string; decimals?: number; goal?: "target" | "range" | "min" | "max"; low?: Binding; high?: Binding }
   | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized }; excludeToday?: boolean }
-  | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized }
+  /** `edit` names enum columns the user can change in place. */
+  | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized; edit?: string[] }
   | { type: "form"; label: Localized; collection: string; fields: string[]; submit?: Localized }
   | { type: "markdown"; text: Localized }
   /** A note picked by a value: the first case whose `below` is above the value, else the last. Hidden when `show` is 0 or less. */
@@ -162,12 +172,15 @@ export type ViewBlock =
   | { type: "quick"; label: Localized; from: string; into: string; title: string; map: Record<string, string>; scale?: string[]; choose?: string[]; empty?: Localized }
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
-  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized }
+  /** With `compare` (range "period"), each row also shows the period before. */
+  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean }
   /** The most frequent values of a text field over a range, with counts. */
   | { type: "top"; label: Localized; collection: string; field: string; range: DateRange; limit?: number; empty?: Localized }
   /** The mail-matching panel: chosen senders, last check, and "check now". Needs the manifest's `mail` section. */
   | { type: "mail"; label: Localized }
   | { type: "import"; label: Localized }
+  /** Add, rename, hide or delete the options of an enum field that has `custom`. */
+  | { type: "options"; label: Localized; collection: string; field: string; empty?: Localized }
   /** Write and edit records of a dated collection: a quick mark, rich text on a template, photos and drawings. */
   | { type: "composer"; label: Localized; collection: string; fields: JournalFields }
   /** A month grid: each day shows its mark or a photo; a day opens its records. */
@@ -211,8 +224,18 @@ export type ExtensionMail = {
   dedupe?: { amount: string; text: string; days: number; kind?: string };
 };
 
-/** `periods` adds a 7 / 30 day switch; blocks read it through the "period" and "prev_period" ranges. */
-export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[]; periods?: boolean };
+/**
+ * `periods` adds a switch that blocks read through the "period" and "prev_period" ranges:
+ * true for 7 / 30 days, "months" for this month / last month.
+ */
+export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[]; periods?: boolean | "months" };
+
+/**
+ * Learn the user's corrections: when the user changes `field` of a record in `collection`, the
+ * value is remembered for its `key` text (the shop) in `rules` (fields match, value), and records
+ * that arrive from mail or a file later get it.
+ */
+export type ExtensionLearn = { collection: string; key: string; field: string; rules: string };
 
 export type ExtensionManifest = {
   id: string;
@@ -242,6 +265,7 @@ export type ExtensionManifest = {
   tools: ExtensionTool[];
   views: ExtensionView[];
   mail?: ExtensionMail;
+  learn?: ExtensionLearn;
   /** Tags that change how data is treated, such as "health". `personal` marks private writing such as a diary. */
   dataTags?: ("health" | "money" | "personal")[];
   /** Page looks for the composer. */
@@ -410,8 +434,27 @@ export function validateManifest(input: unknown): ExtensionManifest {
       if (t.kind === "summary") {
         need(hasDate(t.collection), `summary tool ${t.name} needs a collection with a dateField`);
         for (const f of t.sum ?? []) need(["number", "integer"].includes(fieldOf(t.collection, f)?.type ?? ""), `summary tool ${t.name} can only sum number fields (${f})`);
+        if (t.by !== undefined) need(["string", "enum"].includes(fieldOf(t.collection, t.by)?.type ?? ""), `summary tool ${t.name} groups by a text or enum field`);
       }
     }
+  }
+
+  for (const c of m.collections ?? []) {
+    for (const f of c.fields ?? []) {
+      if (f.hiddenOptions !== undefined) need(false, `field ${c.id}.${f.name} cannot declare hiddenOptions`);
+      if (!f.custom) continue;
+      const own = f.custom.collection;
+      need(f.type === "enum" && collections.has(own) && !collections.get(own)!.dateField
+        && fieldOf(own, "key")?.type === "string" && fieldOf(own, "name")?.type === "string" && fieldOf(own, "hidden")?.type === "boolean",
+        `field ${c.id}.${f.name} custom options need an enum and an undated collection with key, name and hidden`);
+      need(f.custom.fallback === undefined || Boolean(f.options?.includes(f.custom.fallback)), `field ${c.id}.${f.name} custom fallback must be one of its options`);
+    }
+  }
+  if (m.learn) {
+    const l = m.learn;
+    need(hasDate(l.collection) && fieldOf(l.collection, l.key)?.type === "string" && fieldOf(l.collection, l.field)?.type === "enum"
+      && fieldOf(l.rules, "match")?.type === "string" && fieldOf(l.rules, "value")?.type === "string" && !collections.get(l.rules)?.dateField,
+      "learn needs a dated collection, a text key, an enum field and a rules collection with match and value");
   }
 
   const hasMailPermission = Array.isArray(m.permissions) && m.permissions.includes("mail.match");
@@ -509,6 +552,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(localized(block.label), `${where} needs a label`);
         need(collections.has(block.collection) && Array.isArray(block.columns) && block.columns.every((c) => fieldOf(block.collection, c)), `${where} lists unknown columns`);
         need(RANGES.has(block.range) && (block.range === "all" || hasDate(block.collection)), `${where} has a bad range`);
+        need((block.edit ?? []).every((c) => block.columns.includes(c) && fieldOf(block.collection, c)?.type === "enum"), `${where} can only edit enum columns it shows`);
         return 1;
       case "form":
         need(localized(block.label), `${where} needs a label`);
@@ -560,6 +604,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} sums a number field`);
         const by = fieldOf(block.collection, block.by);
         need(by?.type === "enum" || by?.type === "string", `${where} groups by an enum or text field`);
+        need(!block.compare || block.range === "period", `${where} compares only over the "period" range`);
         if (block.limits) {
           need(by?.type === "enum", `${where} can only show limits when grouping by an enum field`);
           const key = fieldOf(block.limits.collection, block.limits.key);
@@ -575,6 +620,9 @@ export function validateManifest(input: unknown): ExtensionManifest {
         return 1;
       case "import":
         need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
+        return 1;
+      case "options":
+        need(localized(block.label) && Boolean(fieldOf(block.collection, block.field)?.custom), `${where} needs an enum field with custom options`);
         return 1;
       case "prompts":
         need(Array.isArray(block.items) && block.items.length <= 6 && block.items.every((i) => localized(i.label) && localized(i.ask)), `${where} needs up to 6 prompts`);

@@ -13,7 +13,10 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
-import { addDays, cleanSender, localDate, type RecordData } from "@/lib/extensions/records";
+import { addDays, cleanSender, localDate, matchText, type RecordData } from "@/lib/extensions/records";
+import { offeredOptions } from "@/lib/extensions/options";
+
+export { matchText };
 import { catalogExtension, extensionCatalog } from "./catalog";
 import { extensionState, openExtension, type ExtensionContext } from "./runtime";
 import { ExtensionError, saveMailState, type ExtensionMailState } from "./store";
@@ -81,7 +84,8 @@ function fieldSchema(field: ExtensionField): Record<string, unknown> {
   switch (field.type) {
     case "number": case "integer": return { type: ["number", "null"], ...base };
     case "boolean": return { type: ["boolean", "null"], ...base };
-    case "enum": return { type: ["string", "null"], enum: [...(field.options ?? []), null], ...base };
+    case "enum": return { type: ["string", "null"], enum: [...offeredOptions(field), null], ...base,
+      ...(field.custom ? { description: [field.description, `Names: ${offeredOptions(field).map((o) => `${o} = ${field.optionLabels?.[o]?.en ?? o}`).join("; ")}.`].filter(Boolean).join(" ") } : {}) };
     case "date": return { type: ["string", "null"], description: `YYYY-MM-DD.${field.description ? ` ${field.description}` : ""}` };
     default: return { type: ["string", "null"], ...base };
   }
@@ -174,10 +178,6 @@ const modelExtract: Extract = (context, row, attachments) => {
   return extractWithModel(context, mailPrompt(context.manifest, row, context.timeZone, attachments), key);
 };
 
-/** Letters and digits only, full-width folded, accents dropped, lowercased: "ＡＭＡＺＯＮ．ＣＯ．ＪＰ" and "Amazon.co.jp" match, as do "Café" and "CAFE". */
-export function matchText(value: unknown) {
-  return typeof value === "string" ? value.normalize("NFKC").normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") : "";
-}
 
 /**
  * The index of a kept record that `data` repeats (see ExtensionMail.dedupe), or -1.

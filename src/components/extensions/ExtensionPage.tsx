@@ -7,13 +7,17 @@ import type { ResolvedBlock, ViewMissingInputs } from "@/lib/server/extensions/r
 import { Blocks } from "./ExtensionView";
 import { askAlbaHref, extensionsApi, onExtensionsChanged, replaceQuery, useGo, type ExtensionListing } from "./extensions-client";
 import { copyFor, text, tierCopy } from "./copy";
+import { applyFieldOverrides, type FieldOverride } from "@/lib/extensions/options";
+import type { Period } from "@/lib/extensions/records";
 import { lockApi, LockScreen, useLockKeeper } from "./Lock";
 import styles from "./extensions.module.css";
 import { WorkspacePageHeader } from "@/components/manager-workspace/page-header";
 
-type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[] };
+type ResolvedView = { view: string; today: string; blocks: ResolvedBlock[]; missing: ViewMissingInputs[]; fields?: FieldOverride[] };
 
-function p_note(period: 7 | 30, lang: "en" | "zh" | "ja") {
+function p_note(period: Period, lang: "en" | "zh" | "ja") {
+  if (period === "month") return lang === "zh" ? "与上月同一天之前对比" : lang === "ja" ? "先月の同じ日までと比較" : "Compared with last month up to the same day";
+  if (period === "last_month") return lang === "zh" ? "与前一个月对比" : lang === "ja" ? "その前の月と比較" : "Compared with the month before";
   if (lang === "zh") return `不含今天，与之前 ${period} 天对比`;
   if (lang === "ja") return `今日を除き、その前の${period}日と比較`;
   return `Complete days, compared with the ${period} before`;
@@ -29,7 +33,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const [view, setView] = useState<ResolvedView | null>(null);
   const [failed, setFailed] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [period, setPeriod] = useState<7 | 30>(7);
+  const [days, setDays] = useState<7 | 30>(7);
+  const [month, setMonth] = useState<"month" | "last_month">("month");
   const [loads, setLoads] = useState(0);
   // The day a journal view looks at (its month or year). A link from Calendar names it with ?date=.
   const [at, setAt] = useState<string | undefined>(() => {
@@ -55,6 +60,8 @@ export function ExtensionPage({ slug }: { slug: string }) {
   }, [listing]);
 
   const id = listing?.manifest.id;
+  const periods = listing?.manifest.views.find((v) => v.id === viewId)?.periods;
+  const period: Period = periods === "months" ? month : days;
   const load = useCallback(() => {
     if (!viewId || !id || listing?.state !== "ready") return;
     setFailed(false);
@@ -74,7 +81,9 @@ export function ExtensionPage({ slug }: { slug: string }) {
       </div>
     );
   }
-  const { manifest, state } = listing;
+  const { state } = listing;
+  // The user's own category names and hidden ones come with each view.
+  const manifest = applyFieldOverrides(listing.manifest, view?.fields);
   const selectView = (next: string) => {
     setViewId(next);
     setView(null);
@@ -126,10 +135,19 @@ export function ExtensionPage({ slug }: { slug: string }) {
               </div>
             );
           }) : null}
-          {manifest.views.find((v) => v.id === viewId)?.periods ? (
+          {periods === "months" ? (
+            <div className={styles.periodSwitch} role="group" aria-label={copy("Period", "时间段", "期間")}>
+              {(["month", "last_month"] as const).map((p) => (
+                <button key={p} type="button" aria-pressed={month === p} onClick={() => { if (month !== p) { setMonth(p); setView(null); } }}>
+                  {p === "month" ? copy("This month", "本月", "今月") : copy("Last month", "上月", "先月")}
+                </button>
+              ))}
+              <span className={styles.muted}>{copy(p_note(period, "en"), p_note(period, "zh"), p_note(period, "ja"))}</span>
+            </div>
+          ) : periods ? (
             <div className={styles.periodSwitch} role="group" aria-label={copy("Period", "时间段", "期間")}>
               {([7, 30] as const).map((p) => (
-                <button key={p} type="button" aria-pressed={period === p} onClick={() => { if (period !== p) { setPeriod(p); setView(null); } }}>
+                <button key={p} type="button" aria-pressed={days === p} onClick={() => { if (days !== p) { setDays(p); setView(null); } }}>
                   {p === 7 ? copy("Last 7 days", "近 7 天", "過去7日") : copy("Last 30 days", "近 30 天", "過去30日")}
                 </button>
               ))}

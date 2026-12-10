@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/server/supabase-admin", () => ({ createSupabaseAdmin: () => ({}) }));
 import type { ExtensionManifest } from "@/lib/extensions/manifest";
 import type { RecordData } from "@/lib/extensions/records";
-import { addDays } from "@/lib/extensions/records";
+import { addDays, rangeEnd, rangeStart } from "@/lib/extensions/records";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { diaryExtension } from "@/lib/extensions/bundled/diary";
@@ -251,5 +251,35 @@ describe("journal views", () => {
     const timeline = view.blocks[0] as Extract<typeof view.blocks[number], { type: "timeline" }>;
     expect(timeline.entries).toHaveLength(6);
     expect(timeline.entries[0].data).toBeUndefined();
+  });
+});
+
+describe("monthly expense report", () => {
+  it("compares a part month with the same days of last month, and a full month with the one before", () => {
+    expect([rangeStart("period", "2026-03-31", "month"), rangeEnd("period", "2026-03-31", "month")]).toEqual(["2026-03-01", undefined]);
+    expect([rangeStart("prev_period", "2026-03-31", "month"), rangeEnd("prev_period", "2026-03-31", "month")]).toEqual(["2026-02-01", "2026-02-28"]);
+    expect([rangeStart("prev_period", "2026-03-10", "month"), rangeEnd("prev_period", "2026-03-10", "month")]).toEqual(["2026-02-01", "2026-02-10"]);
+    expect([rangeStart("period", "2026-01-15", "last_month"), rangeEnd("period", "2026-01-15", "last_month")]).toEqual(["2025-12-01", "2025-12-31"]);
+    expect([rangeStart("prev_period", "2026-01-15", "last_month"), rangeEnd("prev_period", "2026-01-15", "last_month")]).toEqual(["2025-11-01", "2025-11-30"]);
+  });
+
+  it("totals last month by category against the month before", async () => {
+    const expenses: RecordData[] = [
+      { date: "2026-11-03", amount: 120, merchant: "Bistro", category: "dining" },
+      { date: "2026-11-20", amount: 80, merchant: "Market", category: "groceries" },
+      { date: "2026-10-05", amount: 50, merchant: "Bistro", category: "dining" },
+      { date: "2026-10-28", amount: 100, merchant: "Market", category: "groceries" },
+      { date: "2026-12-02", amount: 999, merchant: "This month", category: "travel" },
+    ];
+    const ctx = { ...context(expensesExtension, { settings: [{ currency: "EUR" }], expenses }), period: "last_month" as const };
+    const view = await resolveView(ctx, "report", "en");
+    expect(view.period).toBe("last_month");
+    const stats = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).filter((b) => b.type === "stat");
+    expect(stats.find((s) => s.type === "stat" && s.label === "Spent")).toMatchObject({ value: 200 });
+    expect(stats.find((s) => s.type === "stat" && s.label === "Compared with before")).toMatchObject({ value: 50 });
+    const byCategory = view.blocks.find((b) => b.type === "breakdown");
+    if (byCategory?.type !== "breakdown") throw new Error("no breakdown");
+    expect(byCategory.rows.map((r) => [r.key, r.value, r.before])).toEqual([["dining", 120, 50], ["groceries", 80, 100]]);
+    expect(byCategory.totalBefore).toBe(150);
   });
 });

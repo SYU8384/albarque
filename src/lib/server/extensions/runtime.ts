@@ -46,7 +46,10 @@ export async function openExtension(userId: string, extensionId: string, options
   if (state === "needs_consent") throw new ExtensionError("needs_consent");
   if (state === "disabled" && !options.allowDisabled) throw new ExtensionError("disabled");
   const timeZone = options.timeZone ?? install.settings.timeZone ?? "UTC";
-  return { manifest, install, records: new ExtensionRecords(userId, manifest, db), timeZone, today: localDate(timeZone, options.now) };
+  const records = new ExtensionRecords(userId, manifest, db);
+  await records.loadOptions();
+  // The manifest follows the records', so an option added mid-chat can be used at once.
+  return { get manifest() { return records.manifest; }, install, records, timeZone, today: localDate(timeZone, options.now) };
 }
 
 const DATE_ARG = { type: "string", description: "Date as YYYY-MM-DD." };
@@ -250,6 +253,20 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
         days.set(day, [...(days.get(day) ?? []), record]);
       }
       const totals = (list: StoredRecord[]) => Object.fromEntries(tool.sum.map((f) => [f, round(list.reduce((a, r) => a + (isNumber(r.data[f]) ? r.data[f] as number : 0), 0))]));
+      if (tool.by) {
+        const field = context.records.collection(tool.collection).fields.find((f) => f.name === tool.by);
+        const groups = new Map<string, StoredRecord[]>();
+        for (const record of records) {
+          const key = typeof record.data[tool.by] === "string" ? String(record.data[tool.by]).trim() : "";
+          groups.set(key, [...(groups.get(key) ?? []), record]);
+        }
+        return {
+          today: context.today, from, to,
+          groups: [...groups.entries()].map(([key, list]): Record<string, unknown> => ({ [tool.by!]: key || null, ...(field?.optionLabels?.[key] ? { name: field.optionLabels[key].en } : {}), entries: list.length, ...totals(list) }))
+            .sort((a, b) => Number(b[tool.sum[0]] ?? 0) - Number(a[tool.sum[0]] ?? 0)),
+          total: totals(records),
+        };
+      }
       return {
         today: context.today, from, to,
         days: [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, list]) => ({ date, entries: list.length, ...totals(list) })),
@@ -285,16 +302,18 @@ export type ResolvedBlock =
   | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null }
   | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string; decimals?: number; goal: "target" | "range" | "min" | "max"; low?: number | null; high?: number | null }
   | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
-  | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string }
+  | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string; edit?: string[] }
   | { type: "form"; label: string; collection: string; fields: string[]; submit?: string; initial?: RecordData; single: boolean }
   | { type: "markdown"; text: string }
   | { type: "callout"; tone: "good" | "info" | "warn"; text: string }
   | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string }
   | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
-  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null }[]; empty?: string }
+  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number }[]; empty?: string; totalBefore?: number }
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
+  | { type: "options"; label: string; collection: string; field: string; store: string; empty?: string;
+      rows: { key: string; label: string; builtIn: boolean; hidden: boolean; renamed: boolean; recordId: string | null; count: number }[] }
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
   | { type: "month"; label: string; collection: string; fields: JournalFields; month: string; days: JournalDay[] }
   | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
@@ -449,7 +468,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       case "list": {
         const records = (await list(block.collection, block.range)).slice(0, block.limit ?? 50);
         return { type: "list", label: text(block.label), collection: block.collection, columns: block.columns,
-          rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined };
+          rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.edit?.length ? { edit: block.edit } : {}) };
       }
       case "form": {
         const collection = context.records.collection(block.collection);
@@ -485,10 +504,40 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
             if (typeof key === "string" && isNumber(v) && !limits.has(key)) limits.set(key, v);
           }
         }
-        const keys = new Set([...sums.keys(), ...limits.keys()]);
-        const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null }))
-          .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0));
-        return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined };
+        const before = new Map<string, number>();
+        if (block.compare) {
+          for (const r of await list(block.collection, "prev_period")) {
+            const raw = r.data[block.by], v = r.data[block.field];
+            const key = typeof raw === "string" ? (by.type === "enum" ? raw : raw.trim().replace(/\s+/g, " ")) : "";
+            if (key && isNumber(v)) before.set(key, (before.get(key) ?? 0) + v);
+          }
+        }
+        const keys = new Set([...sums.keys(), ...limits.keys(), ...before.keys()]);
+        const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null,
+          ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}) }))
+          .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0) || (b.before ?? 0) - (a.before ?? 0));
+        return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined,
+          ...(block.compare ? { totalBefore: round([...before.values()].reduce((a, v) => a + v, 0), 2) } : {}) };
+      }
+      case "options": {
+        const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
+        const base = context.records.base.collections.find((c) => c.id === block.collection)!.fields.find((f) => f.name === block.field)!;
+        const store = field.custom!.collection;
+        const stored = new Map((await context.records.list(store, { limit: 200 })).map((r) => [String(r.data.key), r]));
+        const counts = new Map<string, number>();
+        const dated = context.records.collection(block.collection).dateField;
+        for (const r of await context.records.list(block.collection, dated ? { from: addDays(context.today, -89) } : {})) {
+          const key = r.data[block.field];
+          if (typeof key === "string") counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        const hidden = new Set(field.hiddenOptions ?? []);
+        const rows = (field.options ?? []).map((key) => {
+          const builtIn = Boolean(base.options?.includes(key));
+          const own = stored.get(key);
+          return { key, label: field.optionLabels?.[key] ? text(field.optionLabels[key]) : key, builtIn, hidden: hidden.has(key),
+            renamed: builtIn && typeof own?.data.name === "string" && own.data.name.trim() !== "", recordId: own?.id ?? null, count: counts.get(key) ?? 0 };
+        });
+        return { type: "options", label: text(block.label), collection: block.collection, field: block.field, store, rows, empty: block.empty ? text(block.empty) : undefined };
       }
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
@@ -604,5 +653,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     }
   };
   const blocks = (await Promise.all(view.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b));
-  return { view: view.id, today: context.today, period: view.periods ? context.period ?? 7 : undefined, blocks, missing: [...new Map(missing.map((m) => [m.tool, m])).values()] };
+  const period = view.periods ? context.period ?? (view.periods === "months" ? "month" : 7) : undefined;
+  // Forms and lists on the page show the user's own option names.
+  const fields = context.manifest.collections.flatMap((c) => c.fields.filter((f) => f.custom).map((f) => ({ collection: c.id, field: f.name, options: f.options ?? [], optionLabels: f.optionLabels ?? {}, hiddenOptions: f.hiddenOptions ?? [] })));
+  return { view: view.id, today: context.today, period, periods: view.periods, blocks, fields, missing: [...new Map(missing.map((m) => [m.tool, m])).values()] };
 }
