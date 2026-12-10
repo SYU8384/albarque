@@ -501,7 +501,7 @@ export function ApprovalInbox({ destination, reviewOnly = false, initialView = "
   async function reviseProposal(text: string) {
     if (!detail?.proposal || !opened) return;
     const full = await approvalsApi.getApprovalDetail("proposal",opened.id);
-    if(full.proposal && (full.proposal.mutations.length !== detail.proposal.mutations.length || (full.proposal.knowledgeSuggestions?.length??0)!==(detail.proposal.knowledgeSuggestions?.length??0))) {setError("Review related suggestions separately before revising this proposal.");return;}
+    if(full.proposal && (full.proposal.mutations.length !== detail.proposal.mutations.length || (full.proposal.knowledgeSuggestions?.length??0)!==(detail.proposal.knowledgeSuggestions?.length??0))) {setError(lc("Review related suggestions separately before revising this proposal.", "修改这条提案前，请先分别审核相关建议。", "この提案を修正する前に、関連する提案を個別に確認してください。"));return;}
     setBusy(true);
     setError("");
     try {
