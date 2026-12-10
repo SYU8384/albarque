@@ -274,7 +274,7 @@ describe("the HTTP product transport", () => {
     expect(fetcher.mock.calls[2][1]).toEqual({ method: "DELETE" });
   });
 
-  it("talks to the settings, sign-in and outreach routes", async () => {
+  it("talks to the settings and sign-in routes", async () => {
     const { app } = createHttpTransport("owner");
     fetcher.mockImplementation(async () => reply({}));
     await app.updatesPreferences.read({ cache: "no-store" });
@@ -284,10 +284,7 @@ describe("the HTTP product transport", () => {
     await app.emailSettings.learning.forget("en");
     await app.danger.deleteAccount({ confirm: "x" });
     await app.auth.requestAccess({ email: "a@example.invalid" });
-    await app.outreach.runs.start({ briefId: "b1" }, "key-1");
-    await app.outreach.candidates.act("c1", "reject", { reason: "r" });
-    expect(urls()).toEqual(["/api/manager/updates/preferences", "/api/manager/updates/preferences", "/api/manager/updates/devices", "/api/calendar/connectors/google", "/api/email/learning?language=en", "/api/account", "/api/auth/request-access", "/api/outreach/runs", "/api/outreach/candidates/c1/reject"]);
-    expect(fetcher.mock.calls[7][1].headers).toMatchObject({ "Idempotency-Key": "key-1" });
+    expect(urls()).toEqual(["/api/manager/updates/preferences", "/api/manager/updates/preferences", "/api/manager/updates/devices", "/api/calendar/connectors/google", "/api/email/learning?language=en", "/api/account", "/api/auth/request-access"]);
     expect(fetcher.mock.calls[2][1]).toMatchObject({ method: "DELETE", body: JSON.stringify({ all: true }) });
   });
 

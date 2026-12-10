@@ -164,7 +164,7 @@ export type MemoryTransportSeed = {
   /**
    * What the manager desk's workflows read, by operation path (for example `"emailSetup.connectors.list"`):
    * a body, or a function of the call's arguments returning a body or a `Response`. Anything unseeded
-   * answers 404 `{ error }`. The same applies to the `app` (settings, sign-in, outreach) family, whose keys are prefixed with `app.`.
+   * answers 404 `{ error }`. The same applies to the `app` (settings, sign-in) family, whose keys are prefixed with `app.`.
    */
   desk?: Record<string, unknown>;
   /** Projects: the list, each project with its activity, each project's correspondence. */

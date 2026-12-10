@@ -1,9 +1,9 @@
 import type { ApiResponse } from "./desk-client";
 
 /**
- * The client's side of the settings, account, sign-in and outreach routes: update preferences and
+ * The client's side of the settings, account and sign-in routes: update preferences and
  * devices, the Google calendar connector, email settings and sent-email learning, plan, runtime
- * status, the danger zone, requesting access, the Opportunity Scout and web release notes. Like the
+ * status, the danger zone, requesting access and web release notes. Like the
  * desk family, each operation returns the response with a typed body because the screens read the
  * status and the route's own `error` themselves. Surfaces reach it through `AppTransport`.
  */
@@ -35,12 +35,6 @@ export type AppTransport = {
   danger: { resetWorkspace(body: { confirm: string }): Promise<ApiResponse>; deleteAccount(body: { confirm: string }): Promise<ApiResponse>; exportWorkspace(): Promise<ApiResponse> };
   auth: { signUp(body: Body): Promise<ApiResponse>; requestAccess(body: { email: string }): Promise<ApiResponse> };
   workspace: { read(): Promise<ApiResponse> };
-  outreach: {
-    availability(): Promise<ApiResponse>;
-    briefs: { list(): Promise<ApiResponse>; create(body: { rawRequest: string }): Promise<ApiResponse>; update(briefId: string, body: Body): Promise<ApiResponse> };
-    runs: { read(runId: string): Promise<ApiResponse>; start(body: { briefId: string }, idempotencyKey: string): Promise<ApiResponse>; cancel(runId: string): Promise<ApiResponse> };
-    candidates: { act(candidateId: string, action: "shortlist" | "reject" | "research" | "draft", body?: Body): Promise<ApiResponse>; setJurisdiction(candidateId: string, body: Body): Promise<ApiResponse> };
-  };
 };
 
 const upper = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -79,18 +73,5 @@ export function createHttpApp(): AppTransport {
     },
     auth: { signUp: body => fetch("/api/auth/sign-up", upper("POST", body)), requestAccess: body => fetch("/api/auth/request-access", upper("POST", body)) },
     workspace: { read: () => get("/api/workspace") },
-    outreach: {
-      availability: () => get("/api/outreach/availability"),
-      briefs: { list: () => get("/api/outreach/briefs"), create: body => fetch("/api/outreach/briefs", upper("POST", body)), update: (briefId, body) => fetch(`/api/outreach/briefs/${briefId}`, upper("PATCH", body)) },
-      runs: {
-        read: runId => get(`/api/outreach/runs/${runId}`),
-        start: (body, idempotencyKey) => fetch("/api/outreach/runs", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey }, body: JSON.stringify(body) }),
-        cancel: runId => fetch(`/api/outreach/runs/${runId}`, { method: "DELETE" }),
-      },
-      candidates: {
-        act: (candidateId, action, body) => fetch(`/api/outreach/candidates/${candidateId}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }),
-        setJurisdiction: (candidateId, body) => fetch(`/api/outreach/candidates/${candidateId}/jurisdiction`, upper("POST", body)),
-      },
-    },
   };
 }
