@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
@@ -17,6 +18,8 @@ function resolveAppBuildId() {
 }
 
 const appBuildId = resolveAppBuildId();
+// Release notes show the notes up to this version (src/lib/release-notes). Dev builds set it before building.
+const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -25,6 +28,7 @@ const nextConfig = {
   typedRoutes: true,
   env: {
     NEXT_PUBLIC_APP_BUILD_ID: appBuildId,
+    NEXT_PUBLIC_APP_VERSION: appVersion,
     // The browser bundle learns local mode at build time (src/lib/local-user.ts).
     NEXT_PUBLIC_ALBARQUE_LOCAL: process.env.ALBARQUE_DATABASE === "local" ? "1" : ""
   },

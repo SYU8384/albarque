@@ -155,6 +155,86 @@ export function resetHiddenFoldersForTests() {
 }
 
 /**
+ * A set of strings kept in localStorage on this device, one per line, that components follow.
+ */
+function deviceSetStore(key: string) {
+  const listeners = new Set<() => void>();
+  let value: string | null = null;
+  const read = () => {
+    if (value !== null) return value;
+    try {
+      value = window.localStorage.getItem(key) ?? "";
+    } catch {
+      value = "";
+    }
+    return value;
+  };
+  return {
+    read,
+    set(entry: string, present: boolean) {
+      const current = new Set(read().split("\n").filter(Boolean));
+      if (present) current.add(entry); else current.delete(entry);
+      value = Array.from(current).sort().join("\n");
+      try {
+        window.localStorage.setItem(key, value);
+      } catch {
+        // Still applies for this session.
+      }
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    reset() {
+      value = null;
+    },
+  };
+}
+
+function useDeviceSet(store: ReturnType<typeof deviceSetStore>): ReadonlySet<string> {
+  const value = useSyncExternalStore(store.subscribe, store.read, () => "");
+  return useMemo(() => new Set(value.split("\n").filter(Boolean)), [value]);
+}
+
+/** The entry for a mail status or category in the hidden and left-out lists. */
+export function sortingKey(kind: "status" | "category", value: string) {
+  return `${kind}:${value}`;
+}
+
+/** Mail statuses and categories hidden from the sidebar, remembered on this device. */
+const hiddenSorting = deviceSetStore("albarque.sidebar.hiddenSorting");
+
+export function setSortingHidden(key: string, hidden: boolean) {
+  hiddenSorting.set(key, hidden);
+}
+
+/** Keys (sortingKey) of the mail statuses and categories hidden from the sidebar. */
+export function useHiddenSorting() {
+  return useDeviceSet(hiddenSorting);
+}
+
+/**
+ * Mail statuses and categories left out of the plain Inbox (no status or category picked and no
+ * search), remembered on this device. Picking one still shows its mail.
+ */
+const inboxLeftOut = deviceSetStore("albarque.inbox.leftOut");
+
+export function setLeftOutOfInbox(key: string, leftOut: boolean) {
+  inboxLeftOut.set(key, leftOut);
+}
+
+/** Keys (sortingKey) of the mail statuses and categories left out of the plain Inbox. */
+export function useInboxLeftOut() {
+  return useDeviceSet(inboxLeftOut);
+}
+
+export function resetSortingPreferencesForTests() {
+  hiddenSorting.reset();
+  inboxLeftOut.reset();
+}
+
+/**
  * The mailbox the Inbox page is showing (inbox, sent, drafts…), or null off the Inbox page, so the
  * sidebar can mark it. The Inbox page publishes it.
  */
