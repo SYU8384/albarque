@@ -27,7 +27,12 @@ export type ExtensionInstall = {
 };
 
 /** What the mail matcher keeps between runs: when it started watching (`since`), how far it has read, and what happened last. */
-export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+/**
+ * `locked`: statements whose PDF needs a password; reading them again saves records.
+ * `extrasLocked`: locked statements found by an extras-only scan (older mail read only for
+ * bill suggestions); reading them again must never save records.
+ */
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
 
 /**
  * A PIN lock on an extension's pages. `pin` and `recovery` are scrypt hashes;
@@ -245,9 +250,11 @@ export class ExtensionRecords {
   }
 
   /** Extra rules an Official extension adds to its records (see record-rules.ts). */
-  private checkRules(collection: string, data: RecordData) {
-    const problems = recordRules(this.manifest.id)?.check?.(collection, data) ?? [];
+  private checkRules(collection: string, data: RecordData): RecordData {
+    const rules = recordRules(this.manifest.id);
+    const problems = rules?.check?.(collection, data) ?? [];
     if (problems.length) throw new ExtensionError("invalid", problems);
+    return rules?.prepare?.(collection, data) ?? data;
   }
 
   private async checkPatchRules(collection: string, current: RecordData, patch: RecordData) {
@@ -310,7 +317,7 @@ export class ExtensionRecords {
   }
 
   private async writeOnce(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>) {
-    this.checkRules(collection.id, value);
+    value = this.checkRules(collection.id, value);
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id,
       data: value, record_date: this.dateOf(collection, value), source: source ?? null,
@@ -337,7 +344,7 @@ export class ExtensionRecords {
   }
 
   private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
-    this.checkRules(collection.id, value);
+    value = this.checkRules(collection.id, value);
     const now = new Date().toISOString();
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id, data: value,

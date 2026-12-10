@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { repeatingCandidates } from "./bills";
+import { lockedCounts } from "./runtime";
 import type { StoredRecord } from "./store";
 
 const charge = (merchant: string, date: string, amount: number, extra: Record<string, unknown> = {}) =>
@@ -18,4 +19,11 @@ it("finds a monthly charge at a steady price, newest first, and skips shops, tra
   expect(found.map(f => f.data.service)).toEqual(["Streamly"]);
   expect(found[0].data).toMatchObject({ amount: 9.99, currency: "USD", cycle: "monthly", anchor: "2027-01-03", estimated: true });
   expect(found[0].evidence.quote).toBe("2026-12-03: 9.99 · 2026-11-03: 9.99 · 2026-10-02: 9.49");
+});
+
+it("counts locked statements per sender across ordinary reads and bills-only scans, once each", () => {
+  expect(lockedCounts({
+    locked: [{ sender: "a@bank.example", messages: ["m1", "m2"] }, { sender: "@empty.example", messages: [] }],
+    extrasLocked: [{ sender: "a@bank.example", messages: ["m2", "m3"] }, { sender: "@shop.example", messages: ["m4"] }],
+  })).toEqual([{ sender: "a@bank.example", count: 3 }, { sender: "@shop.example", count: 1 }]);
 });
