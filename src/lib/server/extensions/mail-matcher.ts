@@ -451,7 +451,7 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const result = await readRows(context, rows, extract, db, senders, locked, { replace: true, history: true });
   // Statements from an extras-only scan: extras only, never records.
   const extrasLocked: Locked = new Map();
-  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] } 
+  const extras = result.error ? { read: 0, error: result.error, done: [] as string[] }
     // Any throw here (a preference lookup, say) must not skip settling the regular pass above.
     : await readRows(context, extraRows, extract, db, senders, extrasLocked, { history: true, extrasOnly: true })
       .catch(() => ({ read: 0, error: "failed" as const, done: [] as string[] }));
