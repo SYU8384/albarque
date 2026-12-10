@@ -14,3 +14,5 @@ tsconfig.tsbuildinfo
 # Generated from the database schema ("Do not edit"); 3k+ lines of types
 # that make several rules time out without containing any logic.
 src/lib/supabase/database.types.ts
+# Deliberately vulnerable examples for the custom rules (semgrep --test).
+.semgrep/tests/

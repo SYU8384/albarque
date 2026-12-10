@@ -1,15 +1,18 @@
 # Static analysis with the open-source Semgrep CLI (no Semgrep account).
 #
 # Pull requests: diff-aware. Only findings the pull request introduces are
-# reported, as annotations and in the job summary. Nothing is uploaded, so
-# pull requests from forks need no write token.
+# reported, as annotations and in the job summary.
 # Pushes to main, the weekly run and manual runs: full scan, uploaded to
 # code scanning (Security > Code scanning) as the tracked baseline.
 #
+# The scan job is read-only. Uploading is a separate job, the only one with
+# security-events: write, and it never runs for pull requests.
+#
 # Rule packs and the custom rules in .semgrep/ are described in
-# docs/maintenance/security-scanning.md. The check reports and does not fail until the
-# repository variable SECURITY_ENFORCE is set to "true"; then a pull request
-# that adds an ERROR-severity finding fails.
+# docs/maintenance/security-scanning.md. The check reports and does not fail
+# until the repository variable SECURITY_ENFORCE is set to "true"; then a
+# pull request fails if it adds an error-level finding or if Semgrep could
+# not scan one of its files (a parse error or a rule timeout).
 name: Semgrep
 
 on:
@@ -35,8 +38,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # Only the upload step uses it, and it never runs for pull requests.
-      security-events: write
     container:
       # semgrep/semgrep 1.189.0. Bump by hand (see docs/maintenance/security-scanning.md).
       image: semgrep/semgrep@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
@@ -46,6 +47,8 @@ jobs:
       SEMGREP_RULES: >-
         p/javascript p/typescript p/react p/nextjs p/owasp-top-ten
         p/jwt p/sql-injection p/xss p/github-actions .semgrep/
+    outputs:
+      sarif: ${{ steps.scan.outputs.sarif }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +56,13 @@ jobs:
           # Pull requests compare against their base commit, which needs history.
           fetch-depth: 0
 
+      # The custom rules carry their own examples (.semgrep/tests/); a rule
+      # that stops matching them fails here.
+      - name: Test custom rules
+        run: semgrep --test --metrics=off --disable-version-check --config .semgrep/albarque.yml .semgrep/tests/
+
       - name: Scan
+        id: scan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -62,6 +71,7 @@ jobs:
           for rule in $SEMGREP_RULES; do set -- "$@" --config "$rule"; done
           if [ -n "$BASE_SHA" ]; then set -- "$@" --baseline-commit "$BASE_SHA"; fi
           semgrep scan "$@" --json-output=semgrep.json --sarif-output=semgrep.sarif
+          echo "sarif=ready" >> "$GITHUB_OUTPUT"
 
       - name: Report
         env:
@@ -70,7 +80,12 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os
-          results = json.load(open("semgrep.json"))["results"]
+          data = json.load(open("semgrep.json"))
+          results = data["results"]
+          # Files or parts of files Semgrep could not check: parse errors and
+          # rule timeouts. Without this, an unscanned file reads as clean.
+          skipped = sorted({(e.get("path") or "?", e["type"] if isinstance(e["type"], str) else e["type"][0])
+                            for e in data.get("errors", []) if e.get("path")})
           # Rules use either the classic levels (ERROR/WARNING/INFO) or the
           # newer ones (CRITICAL/HIGH/MEDIUM/LOW); fold both into three.
           tier = {"CRITICAL": "error", "HIGH": "error", "ERROR": "error",
@@ -91,14 +106,50 @@ jobs:
                   out.write(f"| {r['extra']['severity']} | `{rule}` | `{r['path']}:{r['start']['line']}` |\n")
                   msg = " ".join(r["extra"]["message"].split())[:400]
                   if annotate: print(f"::{sev(r)} file={r['path']},line={r['start']['line']},title=Semgrep {rule}::{msg}")
-          if os.environ["ENFORCE"] == "true" and counts["error"]:
-              print(f"::error::{counts['error']} new error-level Semgrep finding(s).")
+              if skipped:
+                  out.write(f"\n### Not fully scanned\n\n{len(skipped)} file/problem pair(s); findings there may be missing.\n\n"
+                            "| File | Problem |\n|---|---|\n")
+                  for path, kind in skipped[:100]:
+                      out.write(f"| `{path}` | {kind} |\n")
+                      if annotate: print(f"::warning file={path},title=Semgrep could not fully scan this file::{kind}")
+          failures = []
+          if counts["error"]:
+              failures.append(f"{counts['error']} new error-level finding(s)")
+          if skipped:
+              failures.append(f"{len(skipped)} file(s) not fully scanned")
+          if os.environ["ENFORCE"] == "true" and failures:
+              print(f"::error::Semgrep: {'; '.join(failures)}.")
               raise SystemExit(1)
           PY
 
-      - name: Upload to code scanning
-        if: github.event_name != 'pull_request'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - name: Keep the SARIF for upload
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.scan.outputs.sarif == 'ready' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          retention-days: 1
+
+  upload:
+    name: Semgrep upload
+    needs: semgrep
+    # Runs even when the Report step failed, so code scanning still gets
+    # the results; never for pull requests.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.semgrep.outputs.sarif == 'ready' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # upload-sarif reads the checkout to place results on the right lines.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: semgrep-sarif
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: semgrep.sarif
           category: semgrep

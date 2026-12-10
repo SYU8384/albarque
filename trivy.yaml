@@ -1,5 +1,10 @@
 # Trivy settings shared by .github/workflows/trivy.yml and local runs
 # (`trivy fs --config trivy.yaml .`). See docs/maintenance/security-scanning.md.
+
+# Accepted findings, each with a statement and an expiry date. Trivy reads
+# only `.trivyignore` unless told otherwise; a missing file is fine.
+ignorefile: .trivyignore.yaml
+
 scan:
   # Dependency vulnerabilities and infrastructure misconfigurations.
   # Secret scanning is left to Gitleaks, which also reads Git history.

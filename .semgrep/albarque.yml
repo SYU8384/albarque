@@ -158,8 +158,13 @@ rules:
   - id: albarque-electron-open-external-unchecked
     message: >-
       shell.openExternal() is called with a value that is not a literal.
-      Check that the URL's protocol is http(s) or mailto before handing it
-      to the operating system.
+      The operating system opens whatever it is given, so the URL must be
+      checked first (an http(s) or mailto protocol, or the window's
+      linkTarget() check in desktop/main.mjs). Once a call site is reviewed,
+      mark it with `// nosemgrep: albarque-electron-open-external-unchecked`
+      and name the check it relies on. Guards are not recognised
+      automatically: a nearby check on a different value, or a negated one,
+      would hide a real problem.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -171,10 +176,6 @@ rules:
     patterns:
       - pattern: shell.openExternal($URL)
       - pattern-not: shell.openExternal("...")
-      - pattern-not-inside: |
-          if (<... $URL.protocol ...>) { ... }
-      - pattern-not-inside: |
-          if (<... isSafeExternalUrl(...) ...>) { ... }
 
   - id: albarque-weak-random-for-secret
     message: >-

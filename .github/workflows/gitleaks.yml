@@ -75,8 +75,11 @@ jobs:
             echo "::error::Gitleaks could not scan the history; see the log above."
             exit 2
           fi
-          echo "status=$status" >> "$GITHUB_ENV"
+          # 0 = clean, 1 = leaks found. Anything else (Docker's 125, a crash)
+          # means no result: fail before publishing a status, so the Report
+          # step says the scan didn't complete.
           [ "$status" -le 1 ] || exit "$status"
+          echo "status=$status" >> "$GITHUB_ENV"
 
       - name: Report
         if: always()

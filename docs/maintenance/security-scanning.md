@@ -12,7 +12,7 @@ Five free tools check the repository. None of them is a required check yet: each
 
 `npm audit --audit-level=high` in `ci.yml` already gates every pull request on high-severity npm advisories. Trivy overlaps with it on purpose, but runs only when dependencies change and once a day, so the same lockfile isn't scanned twice on every push.
 
-All workflows start with `permissions: {}` and give each job only what it needs: `contents: read`, plus `security-events: write` for jobs that upload to code scanning. Checkouts don't keep the token (`persist-credentials: false`). Every workflow uses `pull_request`, never `pull_request_target`, so a pull request from a fork gets a read-only token and no secrets. Uploads to code scanning are skipped on pull requests (CodeQL excepted, which GitHub handles itself), so nothing needs write access there.
+All workflows start with `permissions: {}` and give each job only what it needs. Checkouts don't keep the token (`persist-credentials: false`). Every workflow uses `pull_request`, never `pull_request_target`, so a pull request from a fork gets a read-only token and no secrets. The Semgrep and Trivy scan jobs have `contents: read` only. Each hands its SARIF file to a separate upload job ("Semgrep upload", "Trivy upload"), which is the only job with `security-events: write` and never runs for pull requests. CodeQL's analyze job needs `security-events: write` on every run, including pull requests, as GitHub designed it.
 
 Third-party actions are pinned to full commit SHAs. The scanners run from Docker images pinned by digest: the official `semgrep/semgrep`, `aquasec/trivy` and `zricethezav/gitleaks` images. The `gitleaks-action` and `trivy-action` wrappers aren't used. Gitleaks' wrapper needs a licence key for organisation repositories, and pinning the CLI image directly removes one more third-party layer from each scan.
 
@@ -48,7 +48,7 @@ The open-source CLI runs with no Semgrep account and metrics off. It uses these 
 | `albarque-unsanitised-html` | info | `dangerouslySetInnerHTML` with a non-literal value |
 | `albarque-tls-verification-disabled` | error | `rejectUnauthorized: false` or `NODE_TLS_REJECT_UNAUTHORIZED=0` outside tests |
 | `albarque-electron-insecure-webpreferences` | error | Electron windows with isolation, sandbox or web security turned off |
-| `albarque-electron-open-external-unchecked` | warning | `shell.openExternal` with a URL whose protocol wasn't checked |
+| `albarque-electron-open-external-unchecked` | warning | `shell.openExternal` with any non-literal URL, until the call site is reviewed and marked `nosemgrep` |
 | `albarque-weak-random-for-secret` | warning | `Math.random()` assigned to a token, key, nonce or similar |
 | `albarque-weak-hash-for-secret` | info | MD5 or SHA-1 |
 | `albarque-secret-logged` | warning | A password, token or key passed to `console.*` |
@@ -56,7 +56,11 @@ The open-source CLI runs with no Semgrep account and metrics off. It uses these 
 
 On a pull request Semgrep compares against the base commit (`--baseline-commit`) and reports only what the pull request adds, so the existing findings don't show up on every change. On `main` it scans everything and uploads the results to code scanning, where the baseline is tracked.
 
-To accept a finding, put `// nosemgrep: <rule-id>` on the line with a short reason, and have it reviewed like any other change. Don't widen `.semgrepignore` to hide findings; it is for generated and vendored files only. `src/lib/supabase/database.types.ts` is in it because it is generated and made several rules time out.
+Semgrep sometimes can't check part of a file: the file doesn't parse, or a rule runs past the 30-second timeout. It says nothing about that by default, so an unscanned file would look clean. The job summary lists these files under "Not fully scanned". With `SECURITY_ENFORCE` on, a pull request with such a file among its changes fails, the same as one with a new error-level finding. On `main` they are only listed, because some existing files already hit this (parts of `release.yml` and `ci.yml`).
+
+To accept a finding, put `// nosemgrep: <rule-id>` on the line with a short reason, and have it reviewed like any other change. Don't widen `.semgrepignore` to hide findings; it is for generated and vendored files only. `src/lib/supabase/database.types.ts` is in it because it is generated and made several rules time out. `.semgrep/tests/` is in it because it holds deliberately bad examples.
+
+`.semgrep/tests/albarque.js` shows what each custom rule must and must not report (`ruleid:` and `ok:` comments). The workflow runs `semgrep --test` on it before scanning, so a rule edit that breaks an example fails the job. When you change a rule, add an example for the case you changed.
 
 To scan locally: `docker run --rm -v "$PWD:/src" semgrep/semgrep semgrep scan --metrics=off --config p/javascript --config .semgrep/` (add the other packs as needed).
 
@@ -72,9 +76,9 @@ Files: [`.github/workflows/trivy.yml`](../../.github/workflows/trivy.yml), [`tri
 
 Trivy runs `trivy fs` with two scanners: `vuln` (the npm lockfile, including dev dependencies) and `misconfig` (Dockerfiles, Kubernetes, Terraform, CloudFormation, Helm, ARM). Its secret scanner is off because Gitleaks does that job. The repository has no Dockerfile, container image or infrastructure-as-code today (the website deploys through Cloudflare with `wrangler.jsonc`, which Trivy doesn't check), so the misconfiguration scanner currently finds nothing to scan. It is on so that a Dockerfile or Terraform file added later is checked without changing the workflow. If the project starts building a container image, add a `trivy image` step for it.
 
-MEDIUM and above go to code scanning. HIGH and CRITICAL are printed in the job summary, and the gate counts only HIGH and CRITICAL issues that have a fixed version. The vulnerability database is cached for a day.
+MEDIUM and above go to code scanning. HIGH and CRITICAL are printed in the job summary, and the gate counts only HIGH and CRITICAL issues that have a fixed version. The gate is the job's last step, after the results are handed to the upload job, so a failing gate on `main` still updates code scanning. The vulnerability database is cached for a day.
 
-To accept a vulnerability that doesn't affect Albarque, add it to a `.trivyignore.yaml` with a `statement` explaining why and an `expired_at` date, so the exception is reviewed again.
+To accept a vulnerability that doesn't affect Albarque, create `.trivyignore.yaml` at the top of the repository (`trivy.yaml` already points Trivy at it) and add the vulnerability with a `statement` explaining why and an `expired_at` date, so the exception is reviewed again.
 
 ## Dependabot
 
@@ -117,6 +121,6 @@ Recorded on `main` at `d21366d`, before any check was enforced.
 
 When the baselines above have been triaged:
 
-1. Set the repository variable `SECURITY_ENFORCE` to `true` (Settings > Secrets and variables > Actions > Variables). Semgrep then fails a pull request that adds an ERROR-severity finding, and Trivy fails on a fixable HIGH or CRITICAL vulnerability.
+1. Set the repository variable `SECURITY_ENFORCE` to `true` (Settings > Secrets and variables > Actions > Variables). Semgrep then fails a pull request that adds an error-level finding or has a changed file it couldn't fully scan, and Trivy fails on a fixable HIGH or CRITICAL vulnerability.
 2. Add the checks to the "Protect main" ruleset as required status checks: `Gitleaks` first (its baseline is already clean), then `Semgrep`, `CodeQL (javascript-typescript)` and `CodeQL (actions)`. Don't require `Trivy`: it doesn't run on every pull request, and a required check that never reports blocks the merge.
 3. Optionally set code scanning merge protection in the same ruleset, so new CodeQL alerts of high severity or above block a merge.

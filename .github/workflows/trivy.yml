@@ -73,8 +73,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # Only the upload step uses it, and it never runs for pull requests.
-      security-events: write
+    outputs:
+      sarif: ${{ steps.scan.outputs.sarif }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +92,7 @@ jobs:
           restore-keys: trivy-db-
 
       - name: Scan
+        id: scan
         run: |
           mkdir -p .cache/trivy
           trivy() {
@@ -102,6 +103,7 @@ jobs:
           # Everything from MEDIUM up goes to code scanning ...
           trivy fs --config trivy.yaml \
             --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy.sarif .
+          echo "sarif=ready" >> "$GITHUB_OUTPUT"
           # ... and HIGH/CRITICAL get the readable table.
           trivy fs --config trivy.yaml --skip-db-update --skip-check-update \
             --severity HIGH,CRITICAL --format table --output trivy-high.txt .
@@ -109,10 +111,10 @@ jobs:
             --severity HIGH,CRITICAL --ignore-unfixed --format json --output trivy-high.json .
 
       - name: Report
-        env:
-          ENFORCE: ${{ vars.SECURITY_ENFORCE == 'true' }}
+        id: report
         run: |
           fixable=$(jq '[.Results[]? | (.Vulnerabilities // [])[], (.Misconfigurations // [])[]] | length' trivy-high.json)
+          echo "fixable=$fixable" >> "$GITHUB_OUTPUT"
           {
             echo "## Trivy"
             echo
@@ -126,12 +128,46 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$fixable" -gt 0 ]; then
             echo "::warning::Trivy found $fixable fixable HIGH/CRITICAL issue(s)."
-            [ "$ENFORCE" != true ] || exit 1
           fi
 
-      - name: Upload to code scanning
-        if: github.event_name != 'pull_request'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      # Kept before the enforcement step, so a failing verdict doesn't stop
+      # code scanning from getting this run's results.
+      - name: Keep the SARIF for upload
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.scan.outputs.sarif == 'ready' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-sarif
+          path: trivy.sarif
+          retention-days: 1
+
+      - name: Enforce
+        if: vars.SECURITY_ENFORCE == 'true' && steps.report.outputs.fixable != '0'
+        env:
+          FIXABLE: ${{ steps.report.outputs.fixable }}
+        run: |
+          echo "::error::$FIXABLE fixable HIGH/CRITICAL issue(s); SECURITY_ENFORCE is on."
+          exit 1
+
+  upload:
+    name: Trivy upload
+    needs: trivy
+    # Runs even when the Enforce step failed; never for pull requests. This
+    # is the only job with security-events: write.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.trivy.outputs.sarif == 'ready' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # upload-sarif reads the checkout to place results on the right lines.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: trivy-sarif
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy.sarif
           category: trivy
