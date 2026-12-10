@@ -8,6 +8,7 @@ import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { diaryExtension } from "@/lib/extensions/bundled/diary";
 import { compute, resolveView, type ExtensionContext } from "./runtime";
+import { extensionHooks } from "./hooks";
 import { findDuplicate, pdfText, mailJsonSchema, mailPrompt, matchText, parseMailRecords, redactNumbers, splitStatementFile } from "./mail-matcher";
 import type { StoredRecord } from "./store";
 
@@ -113,6 +114,14 @@ describe("mail matching", () => {
     const schema = mailJsonSchema(expensesExtension).schema as { properties: { records: { items: { required: string[]; additionalProperties: boolean } } } };
     expect(schema.properties.records.items.required).toEqual(expensesExtension.mail!.fields);
     expect(schema.properties.records.items.additionalProperties).toBe(false);
+  });
+
+  it("adds an extension's extra mail items, each with a quote, only when asked", () => {
+    const extra = extensionHooks(expensesExtension.id)!.mail!;
+    const schema = mailJsonSchema(expensesExtension, extra).schema as { required: string[]; properties: Record<string, { items: { required: string[] } }> };
+    expect(schema.required).toEqual(["records", "bills"]);
+    expect(schema.properties.bills.items.required).toEqual([...extra.fields.map((f) => f.name), "quote"]);
+    expect(Object.keys(mailJsonSchema(expensesExtension).schema.properties)).toEqual(["records"]);
   });
 
   it("keeps the email marked as data and redacted in the prompt", () => {
