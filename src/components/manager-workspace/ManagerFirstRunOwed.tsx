@@ -27,7 +27,7 @@ export { ManagerFirstRunOwedView, type FirstRunViewProps } from "./ManagerFirstR
  * `armNow` arms it for a mailbox that was just connected (Today, after a first OAuth sign-in);
  * it is read in this effect because a parent's effect would run after the claim.
  */
-export function ManagerFirstRunOwed({ fallback, armNow = false }: { fallback: ReactNode; armNow?: boolean }) {
+export function ManagerFirstRunOwed({ fallback, armNow = false, compact = false }: { fallback: ReactNode; armNow?: boolean; compact?: boolean }) {
   const { userId } = useManagerWorkspace();
   const host = useOptionalTodayProjection();
   const accountState = useMailAccounts(true);
@@ -72,7 +72,7 @@ export function ManagerFirstRunOwed({ fallback, armNow = false }: { fallback: Re
     reload?.();
   };
   return <ManagerFirstRunOwedView
-    status={status} count={count} rows={rows} reading={reading} settled={settled}
+    status={status} count={count} rows={rows} reading={reading} settled={settled} compact={compact}
     onDone={row => void settle(row, false)} onUndo={row => void settle(row, true)}
     onRetry={() => { setNow(new Date()); void refresh(); reload?.(); }}
     onDismiss={() => { writeFirstRun(userId, "dismissed"); setStored("dismissed"); }} />;
