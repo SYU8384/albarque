@@ -17,7 +17,7 @@ import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-na
 import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
 import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
-import { onInboxMailboxRequest, onInboxSelectionRequest, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
+import { getInboxOnlyView, onInboxMailboxRequest, onInboxSelectionRequest, setInboxOnlyView, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useInboxOnlyView, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -72,7 +72,7 @@ import { MailboxSearchSection, mailboxSearchAccounts, useMailboxSearch } from ".
 import { groupEmailDeliveries } from "@/lib/email-attention";
 import { InboxBulkActionBar } from "./inbox/bulk-action-bar";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
+import { categoryPicksAsSlugs, cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
 import { hasInboxFilterParams, readInboxChipSelections, saveInboxChipSelections, takeInboxPreferences } from "./inbox/inbox-startup";
 import { getEmailMessageActionModelV2 } from "./inbox/email-action-model";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -269,6 +269,30 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setCategoryFilter(categories);
     saveInboxChipSelections(manager.userId, accountKey, statuses, categories);
   }
+  // "Only this": one category by itself; Back restores the picks from before it.
+  // The picks Back restores belong to the account scope they were made in; another scope drops them.
+  // The scope is the signed-in user and the account filter together.
+  const onlyViewScope = `${manager.userId}|${mailAccountFilterKey}`;
+  const storedOnlyView = useInboxOnlyView();
+  const onlyView = storedOnlyView?.accountKey === onlyViewScope ? storedOnlyView : null;
+  useEffect(() => {
+    if (storedOnlyView && storedOnlyView.accountKey !== onlyViewScope) setInboxOnlyView(null);
+  }, [storedOnlyView, onlyViewScope]);
+  const showOnlyCategory = (category: string, before: { statuses: string[]; categories: string[] }) => {
+    // Switching from one "only this" to another keeps the picks from before the first.
+    const current = getInboxOnlyView();
+    const kept = current?.accountKey === onlyViewScope ? current.before : null;
+    setInboxOnlyView({ category, before: kept ?? before, accountKey: onlyViewScope });
+    updateChipSelections([], [category]);
+  };
+  const onlyViewAccountKey = useRef(onlyViewScope);
+  onlyViewAccountKey.current = onlyViewScope;
+  const backFromOnlyCategory = useCallback(() => {
+    const view = getInboxOnlyView();
+    if (!view) return;
+    setInboxOnlyView(null);
+    if (view.accountKey === onlyViewAccountKey.current) updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
+  }, []);
   const mailboxSwitchRevision = useRef(0);
   const showReceivingAccount = mailAccounts.accounts.length > 1 && mailAccountFilter.length !== 1;
   // "Search all of <address>": runs only on click, under the local search results.
@@ -305,6 +329,11 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [categoryLabels, setCategoryLabels] = useState<EmailLabelWithCounts[]>(
     () => getCachedInboxLabels(manager.userId) ?? [],
   );
+  // A category picked by its id (from an address) is kept as its slug, like every other pick.
+  useEffect(() => {
+    // Runs on every pick change too, so ids from a saved search or a link become slugs.
+    setCategoryFilter(current => categoryPicksAsSlugs(current, categoryLabels));
+  }, [categoryLabels, categoryFilter]);
   const inboxMessageListRef = useRef<HTMLDivElement | null>(null);
   const inboxLayoutSnapshotRef = useRef<Map<string, DOMRect> | null>(null);
   const loadCategoriesRef = useRef<() => void>(() => undefined);
@@ -2236,6 +2265,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           pendingPinIds={pendingCategoryPinIds}
           onPin={label => void toggleCategoryPin(label)}
           onDropMessages={(label, ids) => void addDroppedMessagesToCategory(label, ids)}
+          onlyCategory={onlyView?.category ?? null}
+          onOnly={showOnlyCategory}
+          onBack={backFromOnlyCategory}
         />, sidebarFolders) : null}
         {bulkFolderAccount ? <MoveToFolderDialog open={bulkMoveOpen} accountId={bulkFolderAccount}
           messageIds={bulkSelection.mode === "ids" ? Array.from(bulkSelection.ids) : []}
