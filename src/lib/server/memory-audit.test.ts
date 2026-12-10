@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMemoryAuditSuggestionLines, type MemoryAuditNoteRow } from "./memory-audit";
+import { buildMemoryAuditSuggestionLines, drainMemoryAudit, type MemoryAuditNoteRow } from "./memory-audit";
 
 const userId = "00000000-0000-0000-0000-000000000001";
 const now = new Date("2026-05-30T00:00:00.000Z");
@@ -88,5 +88,30 @@ describe("memory audit suggestions", () => {
       "Review workshop follow-up cadence every Monday morning.",
       "Review whether this should become durable memory: Aki Studio prefers morning calls before June bookings."
     ]);
+  });
+});
+
+describe("drainMemoryAudit", () => {
+  it("reads only notes changed since its last run and remembers this run", async () => {
+    const calls: Array<[string, unknown[]]> = [];
+    const chain = (table: string, result: unknown) => {
+      const query: Record<string, unknown> = {};
+      for (const method of ["select", "neq", "eq", "gt", "order", "limit", "upsert"]) {
+        query[method] = (...args: unknown[]) => { calls.push([`${table}.${method}`, args]); return query; };
+      }
+      query.then = (resolve: (value: unknown) => void) => resolve(result);
+      return query;
+    };
+    const db = {
+      from: (table: string) => table === "runtime_job_state"
+        ? chain(table, { data: [{ last_ran_at: "2026-05-29T00:00:00.000Z" }], error: null })
+        : chain(table, { data: [], error: null }),
+    };
+    await expect(drainMemoryAudit(db as never, now)).resolves.toEqual({ processed: 0 });
+    expect(calls).toContainEqual(["notes.gt", ["updated_at", "2026-05-29T00:00:00.000Z"]]);
+    expect(calls).toContainEqual(["runtime_job_state.upsert", [
+      { job_key: "memory_audit:last_ran_at", last_ran_at: now.toISOString(), updated_at: now.toISOString() },
+      { onConflict: "job_key" },
+    ]]);
   });
 });
