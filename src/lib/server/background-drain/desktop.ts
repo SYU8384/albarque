@@ -82,5 +82,8 @@ export async function startDesktopBackgroundOnce(): Promise<DesktopBackground> {
   // Updates notify this computer through the operating system (no web push).
   const [{ registerDesktopDevice }, { LOCAL_USER_ID }] = await Promise.all([import("../updates-notifications"), import("@/lib/local-user")]);
   await registerDesktopDevice(LOCAL_USER_ID).catch(() => console.info("[desktop] notifications=unavailable"));
+  // Background work keeps time in this computer's zone, not the hosted default.
+  const { syncDesktopTimeZone } = await import("../desktop-time-zone");
+  await syncDesktopTimeZone(LOCAL_USER_ID).catch(() => console.info("[desktop] time-zone=unavailable"));
   return background;
 }
