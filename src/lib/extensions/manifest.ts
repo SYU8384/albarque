@@ -79,7 +79,9 @@ export const PHOTO_LAYOUTS = ["single", "pair", "grid", "scatter"] as const;
  * `mark` an enum with optionIcons (a mood), `media` a media field; `energy` an integer, `template` a
  * string holding a template id and `layout` an enum of PHOTO_LAYOUTS.
  */
-export type JournalFields = { text: string; mark?: string; energy?: string; media?: string; template?: string; layout?: string; author?: string; private?: string; status?: string };
+export type JournalFields = { text: string; mark?: string; energy?: string; media?: string; template?: string; layout?: string; author?: string; private?: string; status?: string; recap?: string };
+/** What a recap entry looks back on: the week that ends that day, or the year. */
+export const RECAP_KINDS = ["week", "year"] as const;
 
 /**
  * Alba as a companion to a journal (needs ai and workspace.propose, and the user
@@ -172,6 +174,8 @@ export type ViewBlock =
   | { type: "month"; label: Localized; collection: string; fields: JournalFields }
   /** A year as small squares coloured by the mark (the first option is the best). */
   | { type: "pixels"; label: Localized; collection: string; fields: JournalFields }
+  /** Mood and energy by week and weekday over 12 weeks, with plain observations. Needs a mark field. */
+  | { type: "trends"; label: Localized; collection: string; fields: JournalFields }
   /** Every record as a feed, newest first, with search and filters. */
   | { type: "timeline"; label: Localized; collection: string; fields: JournalFields }
   /** Records from this day in earlier years. */
@@ -269,7 +273,7 @@ const FIELD_TYPES = new Set<FieldType>(["number", "integer", "string", "text", "
 const COMPOSER_ONLY = new Set<FieldType>(["richtext", "media"]);
 /** Field names the host writes itself. */
 const RESERVED_FIELDS = new Set(["id", "created_at", "updated_at"]);
-const MAX = { collections: 12, fields: 40, tools: 24, views: 6, blocks: 30, skill: 12_000, formulas: 24, templates: 16 };
+const MAX = { collections: 12, fields: 40, tools: 24, views: 8, blocks: 30, skill: 12_000, formulas: 24, templates: 16 };
 
 export class ManifestError extends Error {
   constructor(readonly problems: string[]) {
@@ -457,6 +461,10 @@ export function validateManifest(input: unknown): ExtensionManifest {
       const layout = fieldOf(collection, fields!.layout);
       need(layout?.type === "enum" && layout.options?.every((o) => (PHOTO_LAYOUTS as readonly string[]).includes(o)), `${where} layout must be an enum of ${PHOTO_LAYOUTS.join(", ")}`);
     }
+    if (fields!.recap !== undefined) {
+      const recap = fieldOf(collection, fields!.recap);
+      need(recap?.type === "enum" && recap.options?.every((o) => (RECAP_KINDS as readonly string[]).includes(o)), `${where} recap must be an enum of ${RECAP_KINDS.join(", ")}`);
+    }
   };
   if (m.templates !== undefined) {
     const ids = new Set<string>();
@@ -508,12 +516,13 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "composer":
       case "month":
       case "pixels":
+      case "trends":
       case "timeline":
       case "onthisday":
         need(localized(block.label), `${where} needs a label`);
         checkJournal(block.collection, block.fields, where);
         if (block.type === "composer") need(m.permissions?.includes("media") || !block.fields?.media, `${where} needs the media permission to keep photos`);
-        if (block.type === "pixels" || block.type === "month") need(Boolean(block.fields?.mark), `${where} needs a mark field`);
+        if (block.type === "pixels" || block.type === "month" || block.type === "trends") need(Boolean(block.fields?.mark), `${where} needs a mark field`);
         if (block.type === "onthisday" && block.empty !== undefined) need(localized(block.empty), `${where} empty needs English text`);
         return 1;
       case "companion":
