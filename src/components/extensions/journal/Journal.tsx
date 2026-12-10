@@ -23,14 +23,14 @@ const configOf = (ctx: JournalCtx, block: { collection: string; fields: JournalF
 
 /* ---------- Showing an entry ---------- */
 
-function Photos({ extensionId, ids, layout, onOpen, onRemove, copy }: { extensionId: string; ids: string[]; layout: string | null; onOpen?: (id: string) => void; onRemove?: (id: string) => void; copy: Copy }) {
+function Photos({ extensionId, ids, layout, onOpen, onRemove, copy, eager }: { extensionId: string; ids: string[]; layout: string | null; onOpen?: (id: string) => void; onRemove?: (id: string) => void; copy: Copy; eager?: boolean }) {
   if (!ids.length) return null;
   return (
     <div className={styles.photos} data-layout={ids.length === 1 ? "single" : layout ?? "grid"}>
       {ids.map((id) => (
         <figure key={id} className={styles.photo}>
           <button type="button" className={styles.photoButton} onClick={() => onOpen?.(id)} aria-label={copy("Open photo", "查看照片", "写真を開く")} disabled={!onOpen}>
-            <img src={journalApi.mediaSrc(extensionId, id)} alt="" loading="lazy" />
+            <img src={journalApi.mediaSrc(extensionId, id)} alt="" loading={eager ? "eager" : "lazy"} />
           </button>
           {onRemove ? <button type="button" className={styles.photoRemove} onClick={() => onRemove(id)} aria-label={copy("Remove photo", "移除照片", "写真を外す")}><X size={14} aria-hidden="true" /></button> : null}
         </figure>
@@ -59,7 +59,8 @@ function Paper({ config, template, children, compact, alba }: { config: JournalC
 }
 
 /** One entry on its page: date, mood, words and photos. */
-export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions }: { ctx: JournalCtx; config: JournalConfig; date: string; data: RecordData; onEdit?: () => void; onDelete?: (forget: boolean) => void; mentions?: JournalMention[] }) {
+/** `book`: as printed in a book: no private badge, photos load at once, no lightbox. */
+export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions, book }: { ctx: JournalCtx; config: JournalConfig; date: string; data: RecordData; onEdit?: () => void; onDelete?: (forget: boolean) => void; mentions?: JournalMention[]; book?: boolean }) {
   const { fields } = config;
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -82,7 +83,7 @@ export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions 
         {fields.recap && (data[fields.recap] === "week" || data[fields.recap] === "year") ? (
           <span className={styles.recapBadge}>{data[fields.recap] === "week" ? ctx.copy("Week in review", "一周回顾", "1週間のふりかえり") : ctx.copy("Year in review", "年度回顾", "1年のふりかえり")}</span>
         ) : null}
-        {isPrivate ? <span className={styles.privateBadge} title={ctx.copy("Private from Alba", "不让 Alba 读", "Alba に非公開")}><Lock size={12} aria-hidden="true" />{ctx.copy("Private", "私密", "非公開")}</span> : null}
+        {isPrivate && !book ? <span className={styles.privateBadge} title={ctx.copy("Private from Alba", "不让 Alba 读", "Alba に非公開")}><Lock size={12} aria-hidden="true" />{ctx.copy("Private", "私密", "非公開")}</span> : null}
         <span className={styles.toolGap} />
         {onEdit ? <button type="button" className="om-button om-button-quiet" onClick={onEdit}><Pencil size={14} aria-hidden="true" />{ctx.copy("Edit", "编辑", "編集")}</button> : null}
         {onDelete ? (confirm ? (
@@ -95,7 +96,7 @@ export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions 
         ) : <button type="button" className="om-button om-button-quiet" aria-label={ctx.copy("Delete entry", "删除日记", "日記を削除")} onClick={() => setConfirm(true)}><Trash2 size={14} aria-hidden="true" /></button>) : null}
       </header>
       {doc && serializeRichText(doc) ? <RichTextView doc={doc} /> : null}
-      <Photos extensionId={config.manifest.id} ids={photos} layout={fields.layout ? (data[fields.layout] as string | null) : null} onOpen={setOpen} copy={ctx.copy} />
+      <Photos extensionId={config.manifest.id} ids={photos} layout={fields.layout ? (data[fields.layout] as string | null) : null} onOpen={book ? undefined : setOpen} copy={ctx.copy} eager={book} />
       {open ? <Lightbox src={journalApi.mediaSrc(config.manifest.id, open)} onClose={() => setOpen(null)} copy={ctx.copy} /> : null}
       {mentions?.length ? <MentionChips ctx={ctx} mentions={mentions} /> : null}
     </Paper>

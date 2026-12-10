@@ -57,6 +57,14 @@
             "zh-CN": "没有 AI 也能把邮件加入项目，时间线中显示邮件主题；之后连接 AI 时会为它们写摘要。",
             "ja": "AI がなくてもメールをプロジェクトに追加でき、件名が表示されます。あとで AI を接続すると要約されます。"
           }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
+            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
+            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
+          }
         }
       ]
     },
