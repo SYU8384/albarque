@@ -124,8 +124,6 @@
     "showInInbox": "受信トレイに再表示",
     "leftOutOfInbox": "受信トレイに表示しない設定",
     "hideFromSidebar": "サイドバーに表示しない",
-    "filterSummary": "フィルター {count} 件",
-    "clearFilter": "クリア",
     "addedToCategory": "{count} 件のメールを {name} に追加しました",
     "pin": "固定する",
     "pinned": "固定済み",

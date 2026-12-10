@@ -46,6 +46,16 @@ The hero picture is `assets/hero-*.webp` (800, 1200 and 1774 px wide) with
 regenerate all four from one source and keep `--banner-sky` in `styles.css`
 matched to the colour at the picture's top edge.
 
+## Extensions section
+
+The home page's Extensions section (`#extensions`, in all three languages)
+uses real screenshots of the app in `assets/extensions/`, named
+`<en|zh|ja>-<view>-<width>.webp`. They were taken from `npm run dev:web` with
+invented demo data, never real mail, with the app set to each language. Diary
+is shown as "Coming soon" because stable builds don't offer it yet (it is in
+the unreleased set in `src/lib/server/extensions/catalog.ts`): when it ships,
+swap its card for a full showcase like Nutrition and Expense book.
+
 ## Languages
 
 Every page exists in English (at the root), Simplified Chinese (`zh/`) and
