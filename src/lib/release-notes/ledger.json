@@ -73,6 +73,14 @@
             "zh-CN": "Albarque 启动时和安装更新时会显示一个小窗口，不会再看起来毫无反应。",
             "ja": "Albarque の起動中とアップデートのインストール中に小さなウィンドウが表示され、何も起きていないように見えなくなりました。"
           }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "The email editor's buttons, labels and signature fields now follow your language, and the Inbox picker no longer wraps onto three lines on a phone in Chinese or Japanese.",
+            "zh-CN": "写邮件窗口的按钮、标签和签名栏现在会跟随你的语言；在手机上使用中文或日文时，收件箱的邮箱选择器也不会再挤成三行。",
+            "ja": "メール作成画面のボタン、ラベル、署名欄が表示言語に合わせて表示されるようになりました。また、スマートフォンで中国語や日本語を使うと受信トレイの切り替えボタンが3行に折り返される問題を修正しました。"
+          }
         }
       ]
     },

@@ -14560,7 +14560,7 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 .om-inbox-control-toolbar-compact .om-mail-account-picker > .om-button > svg:first-child,
 .om-inbox-control-toolbar-compact .om-inbox-refine-trigger > svg { display: none; }
 @media (min-width: 901px) {
-  .om-inbox-control-toolbar-compact .om-inbox-mailbox-picker { width: 88px; }
+  .om-inbox-control-toolbar-compact .om-inbox-mailbox-picker { width: auto; min-width: 88px; }
   .om-inbox-control-toolbar-compact .om-inbox-quick-filter-toggle { width: 32px; }
   .om-inbox-control-toolbar.om-inbox-control-toolbar-compact .om-button { padding-inline: 6px; }
 }
@@ -14859,8 +14859,8 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 
 @media (max-width: 600px) {
   .om-inbox-controls[data-phone-filters] .om-inbox-mailbox-picker {
-    width: clamp(76px, 23vw, 104px);
-    min-width: 0;
+    width: auto;
+    min-width: clamp(76px, 23vw, 104px);
   }
 
   .om-inbox-controls[data-phone-filters] .om-inbox-control-toolbar {
@@ -14897,7 +14897,8 @@ a.email-conversation-attachment-row:hover span { text-decoration: underline; }
 }
 
 .om-inbox-mailbox-control { position: relative; flex: 0 0 auto; }
-.om-inbox-mailbox-picker { width: 104px; justify-content: space-between; }
+.om-inbox-mailbox-picker { width: auto; min-width: 104px; max-width: 136px; justify-content: space-between; white-space: nowrap; }
+.om-inbox-mailbox-picker > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .om-inbox-mailbox-picker > svg { flex: none; }
 .om-inbox-mailbox-popover {
   position: absolute;

@@ -128,6 +128,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const mailChinese = mailLocale === "zh-CN";
   const mailingListLabel = localizedCopy(mailLocale, "Mailing lists", "邮件订阅", "メールリスト");
   const refreshLabel = localizedCopy(mailLocale, "Check for new mail", "收取新邮件", "新着メールを確認");
+  const composeLabel = localizedCopy(mailLocale, "Compose", "写邮件", "新規作成");
   const manager = useManagerWorkspace();
   const mailAccounts=useMailAccounts();
   const { signatureForAccount, preferencesForAccount, saveDefaultSignature, replyExcludedEmails } = useAccountDrafting(manager, mailAccounts);
@@ -2017,7 +2018,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         onClick={() => setComposeOpen(true)}
       >
         <Plus size={14} />
-        Compose
+        {composeLabel}
       </button>
     </>
   );
