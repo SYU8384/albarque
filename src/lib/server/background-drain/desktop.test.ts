@@ -68,3 +68,11 @@ it("stops within the grace period even if a run hangs", async () => {
   expect(await background.stop(20)).toEqual({});
   expect(Date.now() - started).toBeLessThan(1_000);
 });
+
+it("runs only the queues named in ALBARQUE_BACKGROUND_QUEUES, or all of them", async () => {
+  const { onlyQueues } = await import("./desktop");
+  const queues = [{ name: "mail-sync" }, { name: "connected-updates" }, { name: "email-send-queue" }];
+  expect(onlyQueues(queues, undefined)).toEqual(queues);
+  expect(onlyQueues(queues, " ")).toEqual(queues);
+  expect(onlyQueues(queues, "connected-updates, mail-sync")).toEqual([{ name: "mail-sync" }, { name: "connected-updates" }]);
+});

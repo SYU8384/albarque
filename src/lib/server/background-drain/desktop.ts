@@ -55,6 +55,16 @@ export function startDesktopBackground({ queues, heartbeat, log = () => {}, slee
   };
 }
 
+/**
+ * The queues to run: all of them, or only those named in a comma-separated
+ * ALBARQUE_BACKGROUND_QUEUES. For trying one kind of work on a copy of real
+ * data without the rest (for example Updates without scheduled sends).
+ */
+export function onlyQueues<T extends { name: string }>(queues: readonly T[], names: string | undefined): readonly T[] {
+  const wanted = new Set((names ?? "").split(",").map((name) => name.trim()).filter(Boolean));
+  return wanted.size ? queues.filter((queue) => wanted.has(queue.name)) : queues;
+}
+
 type DesktopGlobal = typeof globalThis & { __albarqueBackgroundDrain?: DesktopBackground };
 
 /**
@@ -71,14 +81,15 @@ export async function startDesktopBackgroundOnce(): Promise<DesktopBackground> {
     import("../supabase-admin"),
   ]);
   if (store.__albarqueBackgroundDrain) return store.__albarqueBackgroundDrain;
+  const queues = onlyQueues(BACKGROUND_DRAIN_SCHEDULE, process.env.ALBARQUE_BACKGROUND_QUEUES);
   const background = startDesktopBackground({
-    queues: BACKGROUND_DRAIN_SCHEDULE,
+    queues,
     heartbeat: createDrainHeartbeat(createSupabaseAdmin()),
     // Coded outcomes only; quiet successes would fill the log every few seconds.
     log: (line) => { if (!/outcome=ok/.test(line)) console.info(line); },
   });
   store.__albarqueBackgroundDrain = background;
-  console.info(`[background-drain] started queues=${BACKGROUND_DRAIN_SCHEDULE.map((queue) => queue.name).join(",")}`);
+  console.info(`[background-drain] started queues=${queues.map((queue) => queue.name).join(",")}`);
   // Updates notify this computer through the operating system (no web push).
   const [{ registerDesktopDevice }, { LOCAL_USER_ID }] = await Promise.all([import("../updates-notifications"), import("@/lib/local-user")]);
   await registerDesktopDevice(LOCAL_USER_ID).catch(() => console.info("[desktop] notifications=unavailable"));
