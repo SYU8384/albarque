@@ -6,7 +6,7 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createWriteStream, mkdirSync, renameSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { isReleaseChannel } from "./updates.mjs";
@@ -340,7 +340,11 @@ async function mergeDesktopPreferences(dataDir, patch) {
   const next = { ...saved, ...patch };
   if (patch.updateChannel) next.previewUpdates = patch.updateChannel !== "stable";
   await mkdir(dataDir, { recursive: true });
-  await writeFile(path.join(dataDir, "desktop.json"), JSON.stringify(next, null, 2) + "\n");
+  // Write a copy, then swap it in, so a crash mid-write never leaves an empty file.
+  const file = path.join(dataDir, "desktop.json");
+  const temporary = `${file}.${process.pid}.tmp`;
+  await writeFile(temporary, JSON.stringify(next, null, 2) + "\n");
+  await rename(temporary, file);
 }
 
 /**
