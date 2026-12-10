@@ -65,9 +65,13 @@ jobs:
         run: npm audit --audit-level=high
       - name: Check whitespace in the change
         if: github.event_name == 'pull_request'
+        # Passed through the environment, not pasted into the script, so a
+        # branch name can't be run as shell code.
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          git diff --check "origin/${{ github.base_ref }}" HEAD
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git diff --check "origin/$BASE_REF" HEAD
 
   tests:
     name: Tests (${{ matrix.shard }}/3)

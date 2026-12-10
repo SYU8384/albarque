@@ -3,6 +3,9 @@ import type { EmailServerEnv } from "./email-config";
 import { decryptSecret, encryptSecret } from "./secret-crypto";
 
 const ALGORITHM = "aes-256-gcm";
+// GCM tags are 16 bytes. Decryption must insist on that length: given a
+// shorter tag, Node checks only that many bytes, which makes forgery easier.
+const AUTH_TAG_LENGTH = 16;
 const PREFIX = "om_enc:v1:";
 
 /** Generates a random 256-bit per-user Data Encryption Key (DEK) encoded as base64url. */
@@ -35,7 +38,7 @@ export function encryptContentField(plaintext: string, dek: Buffer): string {
     throw new Error("Content encryption key must be 32 bytes.");
   }
   const iv = randomBytes(12);
-  const cipher = createCipheriv(ALGORITHM, dek, iv);
+  const cipher = createCipheriv(ALGORITHM, dek, iv, { authTagLength: AUTH_TAG_LENGTH });
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `${PREFIX}${iv.toString("base64url")}:${tag.toString("base64url")}:${encrypted.toString("base64url")}`;
@@ -57,7 +60,9 @@ export function decryptContentField(stored: string, dek: Buffer): string {
   if (!ivRaw || !tagRaw || !cipherRaw) {
     throw new Error("Malformed encrypted content envelope.");
   }
-  const decipher = createDecipheriv(ALGORITHM, dek, Buffer.from(ivRaw, "base64url"));
+  const decipher = createDecipheriv(ALGORITHM, dek, Buffer.from(ivRaw, "base64url"), {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));
   return Buffer.concat([
     decipher.update(Buffer.from(cipherRaw, "base64url")),

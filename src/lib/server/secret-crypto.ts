@@ -2,11 +2,14 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { EmailServiceConfigError, type EmailServerEnv } from "./email-config";
 
 const algorithm = "aes-256-gcm";
+// GCM tags are 16 bytes. Decryption must insist on that length: given a
+// shorter tag, Node checks only that many bytes, which makes forgery easier.
+const authTagLength = 16;
 
 export function encryptSecret(value: string, env: EmailServerEnv = process.env) {
   const key = readEncryptionKey(env);
   const iv = randomBytes(12);
-  const cipher = createCipheriv(algorithm, key, iv);
+  const cipher = createCipheriv(algorithm, key, iv, { authTagLength });
   const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
 
@@ -20,7 +23,7 @@ export function decryptSecret(value: string, env: EmailServerEnv = process.env) 
     throw new Error("Unsupported encrypted secret format.");
   }
 
-  const decipher = createDecipheriv(algorithm, readEncryptionKey(env), Buffer.from(ivRaw, "base64"));
+  const decipher = createDecipheriv(algorithm, readEncryptionKey(env), Buffer.from(ivRaw, "base64"), { authTagLength });
   decipher.setAuthTag(Buffer.from(tagRaw, "base64"));
 
   return Buffer.concat([decipher.update(Buffer.from(encryptedRaw, "base64")), decipher.final()]).toString("utf8");
