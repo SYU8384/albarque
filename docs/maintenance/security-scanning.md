@@ -56,7 +56,7 @@ The open-source CLI runs with no Semgrep account and metrics off. It uses these 
 
 On a pull request Semgrep compares against the base commit (`--baseline-commit`) and reports only what the pull request adds, so the existing findings don't show up on every change. On `main` it scans everything and uploads the results to code scanning, where the baseline is tracked.
 
-Semgrep sometimes can't check part of a file: the file doesn't parse, or a rule runs past the 30-second timeout. It says nothing about that by default, so an unscanned file would look clean. The job summary lists these files under "Not fully scanned". With `SECURITY_ENFORCE` on, a pull request with such a file among its changes fails, the same as one with a new error-level finding. On `main` they are only listed, because some existing files already hit this (parts of `release.yml` and `ci.yml`).
+Semgrep sometimes can't check part of a file: the file doesn't parse, or a rule runs past the 30-second timeout. It says nothing about that by default, so an unscanned file would look clean. The job summary lists these files under "Not fully scanned". With `SECURITY_ENFORCE` on, a pull request fails if one of its changed files timed out or didn't parse at all, the same as one with a new error-level finding. A partial parse, where Semgrep skips a small piece (usually a shell snippet inside a workflow) and scans the rest, is listed but doesn't block: `ci.yml` and `release.yml` already do this. On `main` everything is only listed. Not every syntax error is reported: Semgrep recovers from some without saying so.
 
 To accept a finding, put `// nosemgrep: <rule-id>` on the line with a short reason, and have it reviewed like any other change. Don't widen `.semgrepignore` to hide findings; it is for generated and vendored files only. `src/lib/supabase/database.types.ts` is in it because it is generated and made several rules time out. `.semgrep/tests/` is in it because it holds deliberately bad examples.
 
@@ -121,6 +121,6 @@ Recorded on `main` at `d21366d`, before any check was enforced.
 
 When the baselines above have been triaged:
 
-1. Set the repository variable `SECURITY_ENFORCE` to `true` (Settings > Secrets and variables > Actions > Variables). Semgrep then fails a pull request that adds an error-level finding or has a changed file it couldn't fully scan, and Trivy fails on a fixable HIGH or CRITICAL vulnerability.
+1. Set the repository variable `SECURITY_ENFORCE` to `true` (Settings > Secrets and variables > Actions > Variables). Semgrep then fails a pull request that adds an error-level finding or has a changed file it couldn't scan (a timeout or parse error), and Trivy fails on a fixable HIGH or CRITICAL vulnerability.
 2. Add the checks to the "Protect main" ruleset as required status checks: `Gitleaks` first (its baseline is already clean), then `Semgrep`, `CodeQL (javascript-typescript)` and `CodeQL (actions)`. Don't require `Trivy`: it doesn't run on every pull request, and a required check that never reports blocks the merge.
 3. Optionally set code scanning merge protection in the same ruleset, so new CodeQL alerts of high severity or above block a merge.

@@ -116,8 +116,13 @@ jobs:
           failures = []
           if counts["error"]:
               failures.append(f"{counts['error']} new error-level finding(s)")
-          if skipped:
-              failures.append(f"{len(skipped)} file(s) not fully scanned")
+          # PartialParsing means a small part (usually a shell snippet in a
+          # workflow) was skipped and the rest scanned; ci.yml and release.yml
+          # already do this, so it is listed but doesn't block. Timeouts and
+          # whole-file parse or lexing errors do.
+          blocking = [p for p, kind in skipped if kind != "PartialParsing"]
+          if blocking:
+              failures.append(f"{len(blocking)} file(s) not scanned (timeout or parse error)")
           if os.environ["ENFORCE"] == "true" and failures:
               print(f"::error::Semgrep: {'; '.join(failures)}.")
               raise SystemExit(1)
