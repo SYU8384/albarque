@@ -346,3 +346,33 @@
 /* ---------- Google Photos ---------- */
 .pickerPanel { order: 99; flex: 1 1 100%; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--radius-md); background: var(--surface-muted, rgba(0, 0, 0, 0.02)); color: var(--paper-ink, var(--ink)); font-size: var(--text-sm); }
 .pickerPanel p { margin: 0; }
+
+/* ---------- Paste and drop ---------- */
+.composer { position: relative; }
+.composer[data-dropping] > :not(.dropHint) { opacity: 0.35; }
+.dropHint { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: var(--space-2); border: 2px dashed var(--green); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--green-soft) 70%, transparent); color: var(--green); font-weight: 600; pointer-events: none; }
+
+/* ---------- Trends ---------- */
+.trendPair { display: grid; gap: var(--space-4, 16px); }
+@media (min-width: 1100px) { .trendPair { grid-template-columns: 1fr 1fr; } }
+.trendPair > figure { margin: 0; }
+.trendChart { position: relative; }
+.trendChart svg text { font-size: 12px; }
+@media (max-width: 700px) { .trendChart svg text { font-size: 14px; } }
+.trendLine { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trendLine[data-kind="energy"] { stroke: var(--amber); }
+.trendDot { fill: var(--green); stroke: var(--surface, #fff); stroke-width: 2; }
+.trendDot[data-kind="energy"] { fill: var(--amber); }
+.trendCrosshair { stroke: var(--line-strong, var(--line)); stroke-width: 1; stroke-dasharray: 3 3; }
+.trendTip { position: absolute; top: 0; transform: translateX(-50%); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: var(--surface, #fff); color: var(--ink); font-size: var(--text-xs, 12px); white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; }
+.insights { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface, #fff); list-style: none; color: var(--ink); font-size: var(--text-sm); }
+.insights li::before { content: "•"; margin-inline-end: var(--space-2); color: var(--green); }
+.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-2) 0; }
+.weekday { display: grid; justify-items: center; gap: 4px; font-size: var(--text-sm); }
+.weekdayBar { display: flex; align-items: flex-end; inline-size: 28px; block-size: 72px; border-radius: 4px; background: var(--surface-muted, rgba(0, 0, 0, 0.04)); overflow: hidden; }
+.weekdayBar > span { display: block; inline-size: 100%; border-radius: 4px 4px 0 0; background: var(--green); }
+.trendTable { font-size: var(--text-sm); color: var(--ink); }
+.trendTable summary { cursor: pointer; color: var(--muted); }
+.trendTable table { margin-block-start: var(--space-2); border-collapse: collapse; }
+.trendTable th, .trendTable td { padding: 4px 12px 4px 0; text-align: start; border-block-end: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.recapBadge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: var(--text-xs, 12px); font-weight: 600; }

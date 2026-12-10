@@ -11,8 +11,9 @@ import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, ty
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
 import { companionSettings, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
-import { isPendingAlba, mentionsOf } from "./companion-records";
+import { isPendingAlba, mentionsOf, PROPOSAL_LOOKBACK, proposalDay } from "./companion-records";
 import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
+import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from "./trends";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -316,6 +317,7 @@ export type ResolvedBlock =
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
   | { type: "month"; label: string; collection: string; fields: JournalFields; month: string; days: JournalDay[] }
   | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
+  | { type: "trends"; label: string; collection: string; fields: JournalFields; trends: Trends; calendar: boolean }
   | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
   | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string }
   | { type: "companion"; label: string; collection: string; fields: JournalFields; settings: CompanionSettings; proposals: JournalEntry[]; prompt: { id: string; date: string; question: string } | null }
@@ -329,6 +331,8 @@ export type JournalEntry = {
   alba?: true;
   /** Marked private from Alba. */
   private?: true;
+  /** A recap Alba wrote of the week that ends that day, or of the year. */
+  recap?: "week" | "year";
   data?: RecordData;
   /** What Alba found in it: chips and proposals (only where the block edits it). */
   mentions?: JournalMention[];
@@ -348,6 +352,7 @@ function journalEntry(context: ExtensionContext, collection: string, fields: Jou
     mark: pick(fields.mark), media: fields.media ? mediaIds(record.data[fields.media]) : [], template: pick(fields.template), layout: pick(fields.layout),
     ...(fields.author && record.data[fields.author] === "alba" ? { alba: true as const } : {}),
     ...(fields.private && record.data[fields.private] === true ? { private: true as const } : {}),
+    ...(fields.recap && (record.data[fields.recap] === "week" || record.data[fields.recap] === "year") ? { recap: record.data[fields.recap] as "week" | "year" } : {}),
     ...(full ? { data: record.data } : {}),
   };
 }
@@ -570,7 +575,11 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const companion = context.manifest.companion!;
         const settings = companionSettings(context.install.settings.companion);
         const from = addDays(context.today, -PROPOSAL_DAYS + 1);
-        const pending = settings.learning ? (await context.records.list(companion.collection, { from, to: context.today })).filter((r) => isPendingAlba(companion, r.data)) : [];
+        const dateField = context.manifest.collections.find((c) => c.id === companion.collection)?.dateField ?? "date";
+        const pending = settings.learning
+          ? (await context.records.list(companion.collection, { from: addDays(context.today, -PROPOSAL_LOOKBACK), to: context.today }))
+            .filter((r) => isPendingAlba(companion, r.data) && proposalDay(r, dateField) >= from)
+          : [];
         const prompts = settings.learning ? await context.records.list(companion.prompts, { from: addDays(context.today, -1), to: context.today }) : [];
         const open = prompts.find((p) => p.data.state === "asked");
         return { type: "companion", label: text(block.label), collection: companion.collection, fields: companion.fields, settings,
@@ -585,6 +594,30 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const month = (context.at ?? context.today).slice(0, 7);
         const records = await context.records.list(block.collection, { from: `${month}-01`, to: monthEnd(month) });
         return { type: "month", label: text(block.label), collection: block.collection, fields: block.fields, month, days: journalDays(context, block.collection, block.fields, records) };
+      }
+      case "trends": {
+        const today = context.today;
+        const from = addDays(today, -7 * TREND_WEEKS - 7);
+        const records = (await context.records.list(block.collection, { from, to: today })).filter(shown(block.fields))
+          .filter((r) => !block.fields.author || r.data[block.fields.author] !== "alba");
+        const markField = context.manifest.collections.find((c) => c.id === block.collection)?.fields.find((f) => f.name === block.fields.mark);
+        const scores = moodScores(markField);
+        const byDay = new Map<string, { mood: number | null; energy: number[]; at: string }>();
+        for (const r of records) {
+          const date = dayOf(context, block.collection, r);
+          const day = byDay.get(date) ?? { mood: null, energy: [], at: "" };
+          const mark = block.fields.mark ? r.data[block.fields.mark] : undefined;
+          if (typeof mark === "string" && scores.has(mark) && r.updatedAt >= day.at) { day.mood = scores.get(mark)!; day.at = r.updatedAt; }
+          const energy = block.fields.energy ? r.data[block.fields.energy] : undefined;
+          if (typeof energy === "number") day.energy.push(energy);
+          byDay.set(date, day);
+        }
+        const days = [...byDay].map(([date, d]) => ({ date, mood: d.mood, energy: d.energy.length ? d.energy.reduce((a, b) => a + b, 0) / d.energy.length : null }));
+        // The calendar comparison only once the user let Alba help with the diary.
+        const calendar = companionSettings(context.install.settings.companion).learning === true;
+        const busy = calendar ? await busyDays(context.records.db, context.records.userId, from, today, context.timeZone) : undefined;
+        return { type: "trends", label: text(block.label), collection: block.collection, fields: block.fields, calendar: Boolean(busy),
+          trends: computeTrends(days, today, busy, [...scores].map(([key, score]) => ({ key, score }))) };
       }
       case "pixels": {
         const year = (context.at ?? context.today).slice(0, 4);

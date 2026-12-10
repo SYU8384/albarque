@@ -2229,7 +2229,6 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           openCounts={displayedInboxCounts}
           onStatuses={next => updateChipSelections(next.filter(value => value !== "spam" && value !== "trash"), categoryFilter)}
           onCategories={next => updateChipSelections(statusSelection, next)}
-          onClear={() => updateChipSelections([], [])}
           onIntent={prefetchChipSelection}
           onManage={button => openCategoryManager(button)}
           onCreate={button => openCategoryManager(button, "new")}

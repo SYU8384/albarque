@@ -18,12 +18,14 @@ export type CompanionSettings = {
   prompts: boolean;
   /** Alba writes its own entry for the day. */
   albaEntries: boolean;
+  /** A weekly recap on Sunday evening and a yearly one on 31 December, as Alba's entries. */
+  recaps: boolean;
 };
 
 /** What the server keeps between runs (never shown or set by the page). */
-export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; error?: string | null };
+export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; lastWeekRecap?: string; lastYearRecap?: string; error?: string | null };
 
-export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true };
+export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,6 +40,7 @@ export function companionSettings(value: unknown): CompanionSettings {
     evening: typeof v.evening === "string" && TIME.test(v.evening) ? v.evening : COMPANION_DEFAULTS.evening,
     prompts: v.prompts !== false,
     albaEntries: v.albaEntries !== false,
+    recaps: v.recaps !== false,
   };
 }
 
@@ -46,6 +49,8 @@ export function companionState(value: unknown): CompanionState {
   return {
     ...(typeof v.lastAlbaDay === "string" && DAY.test(v.lastAlbaDay) ? { lastAlbaDay: v.lastAlbaDay } : {}),
     ...(typeof v.lastPromptDay === "string" && DAY.test(v.lastPromptDay) ? { lastPromptDay: v.lastPromptDay } : {}),
+    ...(typeof v.lastWeekRecap === "string" && DAY.test(v.lastWeekRecap) ? { lastWeekRecap: v.lastWeekRecap } : {}),
+    ...(typeof v.lastYearRecap === "string" && DAY.test(v.lastYearRecap) ? { lastYearRecap: v.lastYearRecap } : {}),
     ...(typeof v.error === "string" ? { error: v.error.slice(0, 200) } : {}),
   };
 }
@@ -61,6 +66,7 @@ export function companionPatch(input: unknown): Partial<CompanionSettings> | und
   if (typeof v.evening === "string" && TIME.test(v.evening)) patch.evening = v.evening;
   if (typeof v.prompts === "boolean") patch.prompts = v.prompts;
   if (typeof v.albaEntries === "boolean") patch.albaEntries = v.albaEntries;
+  if (typeof v.recaps === "boolean") patch.recaps = v.recaps;
   return Object.keys(patch).length ? patch : undefined;
 }
 

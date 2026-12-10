@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- photos come from the local media route, already sized; next/image would re-encode them through a server it doesn't have. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
 import { BookOpen, Camera, ChevronLeft, ChevronRight, ImagePlus, Lock, LockOpen, Paintbrush, Pencil, Plus, Search, Sparkles, Trash2, X, Zap } from "lucide-react";
 import { joinMediaIds, mediaIds, parseRichText, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
 import { PHOTO_LAYOUTS, type ExtensionManifest, type JournalFields } from "@/lib/extensions/manifest";
@@ -79,6 +79,9 @@ export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions 
         {mark ? <span className={styles.entryMark} title={mark.label} aria-label={mark.label}>{mark.icon}</span> : null}
         {energy ? <span className={styles.entryEnergy} title={ctx.copy(`Energy ${energy} of 5`, `精力 ${energy}/5`, `元気 ${energy}/5`)}><Zap size={12} aria-hidden="true" />{energy}</span> : null}
         {byAlba ? <span className={styles.albaBadge}><Sparkles size={12} aria-hidden="true" />Alba</span> : null}
+        {fields.recap && (data[fields.recap] === "week" || data[fields.recap] === "year") ? (
+          <span className={styles.recapBadge}>{data[fields.recap] === "week" ? ctx.copy("Week in review", "一周回顾", "1週間のふりかえり") : ctx.copy("Year in review", "年度回顾", "1年のふりかえり")}</span>
+        ) : null}
         {isPrivate ? <span className={styles.privateBadge} title={ctx.copy("Private from Alba", "不让 Alba 读", "Alba に非公開")}><Lock size={12} aria-hidden="true" />{ctx.copy("Private", "私密", "非公開")}</span> : null}
         <span className={styles.toolGap} />
         {onEdit ? <button type="button" className="om-button om-button-quiet" onClick={onEdit}><Pencil size={14} aria-hidden="true" />{ctx.copy("Edit", "编辑", "編集")}</button> : null}
@@ -212,7 +215,7 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
         const id = await journalApi.uploadMedia(manifest.id, file.type === "image/png" && file.size < 4_000_000 ? file : await preparePhoto(file));
         change({ photos: [...latest.current.photos, id], layout: latest.current.layout ?? "grid" });
       } catch {
-        setProblem(copy("A photo couldn't be added. JPEG, PNG and WebP photos work.", "有照片无法添加。支持 JPEG、PNG 和 WebP。", "追加できない写真がありました。JPEG、PNG、WebP に対応しています。"));
+        setProblem(copy("A photo couldn't be added. Most photo formats work, such as JPEG, PNG, WebP and GIF.", "有照片无法添加。支持 JPEG、PNG、WebP、GIF 等常见格式。", "追加できない写真がありました。JPEG、PNG、WebP、GIF などに対応しています。"));
       } finally {
         setUploading((n) => n - 1);
       }
@@ -222,6 +225,34 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
     const files = [...(event.target.files ?? [])];
     event.target.value = "";
     void addPhotos(files);
+  };
+  // Paste a copied image, or drop image files from the desktop, anywhere on the composer.
+  const [dropping, setDropping] = useState(false);
+  const imagesIn = (list: DataTransfer | null) => [...(list?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+  const carriesFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+  const media = Boolean(fields.media);
+  const onPasteImages = (event: ClipboardEvent<HTMLDivElement>) => {
+    const images = media ? imagesIn(event.clipboardData) : [];
+    if (!images.length) return;
+    event.preventDefault();
+    void addPhotos(images);
+  };
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!media || !carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dropping) setDropping(true);
+  };
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!media || !carriesFiles(event)) return;
+    event.preventDefault();
+    setDropping(false);
+    const images = imagesIn(event.dataTransfer);
+    if (images.length) void addPhotos(images);
+    else setProblem(copy("Only images can be added to an entry.", "日记里只能添加图片。", "日記に追加できるのは画像だけです。"));
   };
 
   const chooseTemplate = (id: string) => {
@@ -246,7 +277,8 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
   };
 
   return (
-    <div className={styles.composer}>
+    <div className={styles.composer} data-dropping={dropping || undefined} onPaste={onPasteImages} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      {dropping ? <div className={styles.dropHint} aria-hidden="true"><ImagePlus size={28} />{copy("Drop photos to add them", "松开即可添加照片", "ドロップして写真を追加")}</div> : null}
       {fields.mark ? (
         <div className={styles.moodRow}>
           <span className={styles.moodPrompt}>{today ? copy("How was today?", "今天过得怎么样？", "今日はどんな日でしたか？") : copy("How was this day?", "这一天过得怎么样？", "この日はどんな日でしたか？")}</span>
@@ -279,7 +311,7 @@ export function EntryEditor({ ctx, config, date, record, onSaved, onDeleted, aut
       <div className={styles.composerTools}>
         {fields.media ? (
           <>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={onFiles} />
+            <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={onFiles} />
             <button type="button" className="om-button om-button-secondary" onClick={() => fileInput.current?.click()}><ImagePlus size={15} aria-hidden="true" />{copy("Add photos", "添加照片", "写真を追加")}</button>
             <GooglePhotosButton extensionId={manifest.id} slug={manifest.toolPrefix} room={12 - draft.photos.length} copy={copy} beforeLeave={persist}
               onPicked={(ids) => change({ photos: [...latest.current.photos, ...ids].slice(0, 12), layout: latest.current.layout ?? "grid" })} />
