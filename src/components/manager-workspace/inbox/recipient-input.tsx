@@ -135,10 +135,12 @@ export function RecipientInput({
       return next;
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "Invalid email address.";
-      setError(tooMany
+      const shown = tooMany
         ? localizedCopy(locale, message, `“${label}”的收件人太多。`, `「${label}」の宛先が多すぎます。`)
-        : localizedCopy(locale, message, `“${label}”中有无效的邮箱地址。`, `「${label}」に無効なメールアドレスがあります。`));
-      throw failure;
+        : localizedCopy(locale, message, `“${label}”中有无效的邮箱地址。`, `「${label}」に無効なメールアドレスがあります。`);
+      setError(shown);
+      // Callers show the thrown message too (saving or sending a draft), so it carries the same language.
+      throw shown === message ? failure : new Error(shown);
     }
   }
   if (flushRef) flushRef.current = flush;
