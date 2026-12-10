@@ -19,7 +19,8 @@ type Candidate = Omit<EvidenceSource, "text_body"> & {
   relevanceEvidence?: string;
 };
 type Snapshot = {
-  messages: Array<{ id: string; version: string; accountRevision: number | null; summary: string }>;
+  /** `plain`: the summary is the email's own subject, written while AI was off; the next save with AI rewrites it. */
+  messages: Array<{ id: string; version: string; accountRevision: number | null; summary: string; plain?: true }>;
   milestones: ProjectMilestone[];
   handoff: ProjectHandoff | null;
 };
@@ -260,7 +261,9 @@ function confirmProjectRetry(row: { title: string; summary: string; corresponden
 
 async function buildCorrespondence(
   db: Db, userId: string, description: string | undefined, previous: Snapshot | null | undefined,
-  addedIds: string[], locale: Locale, signal?: AbortSignal, automatic = false
+  addedIds: string[], locale: Locale, signal?: AbortSignal, automatic = false,
+  /** A person adding mail themselves: without AI, it still joins with a plain line. Background folds wait for AI. */
+  plainWithoutAi = false
 ): Promise<Snapshot> {
   const oldMessages = new Map((previous?.messages ?? []).map(message => [message.id, message]));
   const ids = [...new Set([...oldMessages.keys(), ...addedIds])];
@@ -269,12 +272,31 @@ async function buildCorrespondence(
   if (sources.length !== ids.length) throw new ProjectInputError("Some linked or selected emails are no longer available.", 409);
   const files = await readFiles(db, userId, ids);
   const summaries = new Map<string, string>();
+  const aiReady = plainWithoutAi ? Boolean((await getAiCapabilities(userId).catch(() => null))?.available) : true;
   const pending = sources.filter(source => {
     const old = oldMessages.get(source.id);
-    if (old?.version !== source.source_version) return true;
+    if (old?.version !== source.source_version || (old.plain && aiReady)) return true;
     summaries.set(source.id, old.summary);
     return false;
   });
+  if (!aiReady) {
+    // Without AI the email still joins the project: its line is the subject, the
+    // milestones already written stay, and the handoff waits for AI.
+    const plain = new Set(pending.map(source => source.id));
+    for (const source of pending) summaries.set(source.id, source.subject?.trim() || projectEmailExcerpt(source, 160) || "(No subject)");
+    signal?.throwIfAborted();
+    const kept = new Set(ids);
+    return {
+      milestones: (previous?.milestones ?? []).filter(milestone => kept.has(milestone.sourceId)),
+      // New mail may change who acts next, so an older handoff is not carried over it.
+      handoff: !pending.length && previous?.handoff && previous.handoff.sourceIds.every(id => kept.has(id)) ? previous.handoff : null,
+      messages: sources.map(source => {
+        const wasPlain = plain.has(source.id) || oldMessages.get(source.id)?.plain;
+        return { id: source.id, version: source.source_version, accountRevision: source.account_revision ?? null,
+          summary: summaries.get(source.id)!, ...(wasPlain ? { plain: true as const } : {}) };
+      }),
+    };
+  }
   for (let index = 0; index < pending.length; index += 12) {
     const batch = pending.slice(index, index + 12);
     const result = await analyze(userId, locale,
@@ -313,7 +335,7 @@ export async function saveCorrespondenceProject(userId: string, input: ProjectSa
   const title = existing.data?.title ?? input.title;
   const description = existing.data?.summary ?? input.description;
   const previous = existing.data?.correspondence as Snapshot | null | undefined;
-  const correspondence = await buildCorrespondence(db, userId, description, previous, input.ids, input.locale, input.signal);
+  const correspondence = await buildCorrespondence(db, userId, description, previous, input.ids, input.locale, input.signal, false, true);
   const { data, error } = await db.rpc("om_save_project_correspondence", {
     p_user: userId, p_project: input.id, p_title: title ?? "", p_description: description ?? "",
     p_history: correspondence, p_expected_updated_at: input.expectedUpdatedAt ?? null, p_multi: multiAccount()
@@ -549,7 +571,7 @@ export async function changeEmailProject(userId: string, messageId: string, inpu
     }
     const previous = snapshotFor(data.correspondence);
     history = previous?.messages.some(message => message.id === messageId) ? previous :
-      await buildCorrespondence(db, userId, data.summary, previous, [messageId], input.locale, input.signal);
+      await buildCorrespondence(db, userId, data.summary, previous, [messageId], input.locale, input.signal, false, true);
   }
   input.signal?.throwIfAborted();
   const { data, error } = await db.rpc("om_change_email_project", {
