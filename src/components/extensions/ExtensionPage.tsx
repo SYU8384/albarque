@@ -63,16 +63,22 @@ export function ExtensionPage({ slug }: { slug: string }) {
   const periods = listing?.manifest.views.find((v) => v.id === viewId)?.periods;
   const period: Period = periods === "months" ? month : days;
   // Bumped on lock, so a view request that was in flight when the page locked is dropped.
+  // `locking` is set as soon as locking starts and cleared on unlock, so no new request starts in between.
   const lockEpoch = useRef(0);
+  const locking = useRef(false);
+  const startLock = () => { lockEpoch.current++; locking.current = true; };
   const load = useCallback(() => {
-    if (!viewId || !id || listing?.state !== "ready") return;
+    if (!viewId || !id || listing?.state !== "ready" || locking.current) return;
     setFailed(false);
     const epoch = lockEpoch.current;
     return extensionsApi.view<ResolvedView>(id, viewId, locale, period, at).then((next) => {
       if (epoch !== lockEpoch.current) return;
       setLocked(false); setView(next); setLoads((n) => n + 1);
     })
-      .catch((error: { status?: number }) => { if (error.status === 423) { setLocked(true); setView(null); } else setFailed(true); });
+      .catch((error: { status?: number }) => {
+        if (epoch !== lockEpoch.current) return;
+        if (error.status === 423) { setLocked(true); setView(null); } else setFailed(true);
+      });
   }, [id, viewId, locale, listing?.state, period, at]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -82,7 +88,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
     return () => window.removeEventListener("focus", refresh);
   }, [viewId, listing?.state, load]);
   const lockEnabled = Boolean(listing?.install?.settings.lockSummary?.enabled);
-  useLockKeeper(id, lockEnabled && !locked && listing?.state === "ready", () => { lockEpoch.current++; setLocked(true); setView(null); });
+  useLockKeeper(id, lockEnabled && !locked && listing?.state === "ready", () => { startLock(); setLocked(true); setView(null); });
 
   if (listing === undefined) return <div className={`om-main-scroll ${styles.page}`}><p className={styles.muted}>{copy("Loading…", "加载中…", "読み込み中…")}</p></div>;
   if (listing === null || !listing.install) {
@@ -117,7 +123,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
             <MessageCircle size={14} aria-hidden="true" />{copy("Ask Alba", "问 Alba", "Alba に聞く")}
           </a> : null}
           {lockEnabled && !locked && state === "ready" ? (
-            <button type="button" className="om-button om-button-quiet" onClick={() => { lockEpoch.current++; void lockApi.lock(manifest.id).finally(() => { setLocked(true); setView(null); }); }} title={copy("Lock now", "立即上锁", "今すぐロック")}>
+            <button type="button" className="om-button om-button-quiet" onClick={() => { startLock(); void lockApi.lock(manifest.id).finally(() => { setLocked(true); setView(null); }); }} title={copy("Lock now", "立即上锁", "今すぐロック")}>
               <Lock size={14} aria-hidden="true" /><span className={styles.hideNarrow}>{copy("Lock", "上锁", "ロック")}</span>
             </button>
           ) : null}
@@ -132,7 +138,7 @@ export function ExtensionPage({ slug }: { slug: string }) {
           <button type="button" className="om-button" onClick={() => go("/extensions?tab=installed")}>{copy("Manage", "管理", "管理")}</button>
         </div>
       ) : locked ? (
-        <LockScreen extensionId={manifest.id} name={text(manifest.name, locale)} copy={copy} onUnlocked={() => { setLocked(false); load(); }} />
+        <LockScreen extensionId={manifest.id} name={text(manifest.name, locale)} copy={copy} onUnlocked={() => { locking.current = false; setLocked(false); load(); }} />
       ) : (
         <>
           {view?.missing.length ? view.missing.map((m) => {
