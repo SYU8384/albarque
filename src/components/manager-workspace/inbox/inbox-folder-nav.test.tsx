@@ -1,8 +1,15 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailLabelWithCounts } from "@/lib/types";
 import { renderWithIntl } from "../../../../tests/utils/renderWithIntl";
-import { draggedMessageIds, InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE, nextFolderSelection } from "./inbox-folder-nav";
+import { resetSortingPreferencesForTests, setLeftOutOfInbox } from "@/components/chrome/sidebar-inbox-slot";
+import { draggedMessageIds, InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE, nextFolderSelection, toggleFolderExclusion, toggleFolderInclusion } from "./inbox-folder-nav";
+import { withInboxLeaveOuts } from "./inbox-filter-params";
+
+beforeEach(() => {
+  window.localStorage.clear();
+  resetSortingPreferencesForTests();
+});
 
 function label(index: number, overrides: Partial<EmailLabelWithCounts> = {}): EmailLabelWithCounts {
   return { id: `label-${index}`, slug: `cat-${index}`, name: `Category ${index}`, kind: "custom", status: "active", isPinned: false, isHidden: false,
@@ -25,6 +32,24 @@ describe("sidebar folder selection", () => {
     expect(nextFolderSelection(["c"], "c", false)).toEqual([]);
     expect(nextFolderSelection(["a"], "c", true)).toEqual(["a", "c"]);
     expect(nextFolderSelection(["a", "c"], "c", true)).toEqual(["a", "!c"]);
+  });
+
+  it("adds with the box and filters out from the menu", () => {
+    expect(toggleFolderInclusion(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggleFolderInclusion(["a", "b"], "b")).toEqual(["a"]);
+    expect(toggleFolderInclusion(["!b"], "b")).toEqual(["b"]);
+    expect(toggleFolderExclusion(["a", "b"], "b")).toEqual(["a", "!b"]);
+    expect(toggleFolderExclusion(["!b"], "b")).toEqual([]);
+  });
+
+  it("leaves chosen statuses and categories out of the plain Inbox only", () => {
+    const leftOut = new Set(["status:fyi", "category:news"]);
+    expect(withInboxLeaveOuts([], [], leftOut)).toEqual({ statuses: ["!fyi"], categories: ["!news"] });
+    expect(withInboxLeaveOuts(["fyi"], [], leftOut)).toEqual({ statuses: ["fyi"], categories: [] });
+    expect(withInboxLeaveOuts([], ["news"], leftOut)).toEqual({ statuses: [], categories: ["news"] });
+    expect(withInboxLeaveOuts([], [], leftOut, true)).toEqual({ statuses: [], categories: [] });
+    const everyStatus = new Set(["status:suggestions", "status:important", "status:fyi", "status:done"]);
+    expect(withInboxLeaveOuts([], [], everyStatus)).toEqual({ statuses: [], categories: [] });
   });
 
   it("reads only Inbox row drags", () => {
@@ -65,5 +90,36 @@ describe("InboxFolderNav", () => {
     fireEvent.click(screen.getByRole("button", { name: "For review" }));
     expect(props.onStatuses).toHaveBeenCalledWith(["important"]);
     expect(screen.getByText("No categories yet")).toBeInTheDocument();
+  });
+
+  it("adds a status beside the picked one with its box, and clears the whole filter", () => {
+    const onClear = vi.fn();
+    const props = renderNav([label(1)], { statuses: ["suggestions"], categories: ["cat-1"], onClear });
+    expect(screen.getByRole("checkbox", { name: "Stop showing Needs action" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Also show For review" }));
+    expect(props.onStatuses).toHaveBeenCalledWith(["suggestions", "important"]);
+    expect(screen.getByText("2 filters on")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onClear).toHaveBeenCalled();
+  });
+
+  it("hides an entry from the sidebar from its menu and shows it again from Hidden", () => {
+    renderNav([label(1), label(2)]);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Category 2" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hide from the sidebar" }));
+    expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hidden (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show Category 2 in the sidebar again" }));
+    expect(screen.getByRole("button", { name: "Category 2" })).toBeInTheDocument();
+  });
+
+  it("marks entries left out of the Inbox and offers to show them again", () => {
+    setLeftOutOfInbox("status:fyi", true);
+    renderNav([]);
+    const fyi = screen.getByRole("button", { name: "FYI" });
+    expect(fyi).toHaveAccessibleDescription(expect.stringContaining("Left out of the Inbox"));
+    fireEvent.contextMenu(fyi);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in the Inbox again" }));
+    expect(screen.getByRole("button", { name: "FYI" })).not.toHaveAccessibleDescription(expect.stringContaining("Left out"));
   });
 });
