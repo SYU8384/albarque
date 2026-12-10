@@ -24,6 +24,7 @@ describe("With and without AI settings page", () => {
     mocks.available = true;
     renderWithIntl(<AiFeaturesSettingsPage />, { locale: "ja" });
     expect(screen.getByRole("status")).toHaveTextContent("AIは接続されています。");
-    expect(screen.getAllByRole("row")).toHaveLength(9);
+    expect(screen.getAllByRole("row")).toHaveLength(12);
+    expect(screen.getByRole("rowheader", { name: "メールの関係図" })).toBeInTheDocument();
   });
 });
