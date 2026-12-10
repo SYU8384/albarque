@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { localizedCopy } from "@/lib/preferences";
-import { requestInboxMailbox, setSidebarInboxSlot, useSidebarInboxClaimed, useSidebarMailbox } from "./sidebar-inbox-slot";
+import { requestInboxMailbox, requestInboxSelection, setSidebarInboxSlot, useSidebarInboxClaimed, useSidebarMailbox } from "./sidebar-inbox-slot";
 
 /** An extension pinned to the top bar. `id` is its URL slug (the manifest's toolPrefix); its nav id is `ext:<slug>`. */
 export type PinnedExtension = { id: string; label: string; icon: string };
@@ -91,6 +91,8 @@ export function NavigationSections({
         onPointerEnter={() => onPrefetch?.(item.id)}
         onClick={() => {
           if (item.id === "inbox" && otherMailbox && requestInboxMailbox("inbox")) return;
+          // On the Inbox page, Inbox goes back to all of it: no status, category, folder or search.
+          if (item.id === "inbox" && inboxClaimed) requestInboxSelection({ statuses: [], categories: [], q: "" });
           onSelect(item.id);
         }}
       >
