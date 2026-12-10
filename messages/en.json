@@ -124,8 +124,6 @@
     "showInInbox": "Show in the Inbox again",
     "leftOutOfInbox": "Left out of the Inbox",
     "hideFromSidebar": "Hide from the sidebar",
-    "filterSummary": "{count, plural, one {# filter on} other {# filters on}}",
-    "clearFilter": "Clear",
     "addedToCategory": "{count, plural, one {# email} other {# emails}} added to {name}",
     "pin": "Pin",
     "pinned": "Pinned",

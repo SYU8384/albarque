@@ -55,7 +55,7 @@ export function draggedMessageIds(transfer: Pick<DataTransfer, "getData" | "type
 type FolderKind = "status" | "category";
 type FolderMenu = { anchor: NotesMenuAnchor; kind: FolderKind; value: string; name: string };
 
-export function InboxFolderNav({ statuses, categories, labels, counts, openCounts, onStatuses, onCategories, onClear, onIntent, onManage, onCreate, onPin, pendingPinIds, onDropMessages }: {
+export function InboxFolderNav({ statuses, categories, labels, counts, openCounts, onStatuses, onCategories, onIntent, onManage, onCreate, onPin, pendingPinIds, onDropMessages }: {
   statuses: string[];
   categories: string[];
   labels: EmailLabelWithCounts[];
@@ -63,8 +63,6 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   openCounts?: InboxViewCounts | null;
   onStatuses: (next: string[]) => void;
   onCategories: (next: string[]) => void;
-  /** Clears statuses and categories together. */
-  onClear?: () => void;
   onIntent: (statuses: string[], categories: string[]) => void;
   onManage: (button: HTMLButtonElement) => void;
   onCreate: (button: HTMLButtonElement) => void;
@@ -101,11 +99,12 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
     if (needle) return listedLabels.filter(label => label.name.toLocaleLowerCase(locale).includes(needle));
     const pinned = listedLabels.filter(label => label.isPinned);
     const always = listedLabels.filter(label => label.isPinned || chosen(categories, label.slug));
-    if (expanded) return [...always, ...listedLabels.filter(label => !always.includes(label))];
-    return pinned.length > 0 ? always : [...always, ...listedLabels.filter(label => !always.includes(label)).slice(0, Math.max(0, UNPINNED_PREVIEW - always.length))];
+    if (expanded) return [...pinned, ...listedLabels.filter(label => !label.isPinned)];
+    // A picked category stays where it was in the list, so picking one moves nothing.
+    const preview = new Set(pinned.length > 0 ? always : [...always, ...listedLabels.filter(label => !always.includes(label)).slice(0, Math.max(0, UNPINNED_PREVIEW - always.length))]);
+    return [...pinned, ...listedLabels.filter(label => !label.isPinned && preview.has(label))];
   })();
   const hiddenCount = listedLabels.length - shown.length;
-  const selectionCount = statuses.length + categories.length;
   // Leaving every status out of the Inbox would empty it, so the last one can't be.
   const statusesInInbox = visibleMailStatuses.filter(status => !leftOut.has(sortingKey("status", status)));
 
@@ -202,9 +201,11 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   }
 
   function reset(selected: string[], clear: () => void, name: string) {
-    return selected.length ? <button type="button" className="om-icon-button om-inbox-folder-action" aria-label={`${copy("resetFilter")}: ${name}`} title={copy("resetFilter")} onClick={clear}>
+    // Always in place, so the buttons beside it never move; it shows only while something is picked.
+    return <button type="button" className="om-icon-button om-inbox-folder-action" aria-label={`${copy("resetFilter")}: ${name}`} title={copy("resetFilter")}
+      hidden={!selected.length} data-reserve="true" onClick={clear}>
       <RotateCcw size={13} aria-hidden="true" />
-    </button> : null;
+    </button>;
   }
 
   function toggle(section: string, open: boolean, id: string, name: string) {
@@ -241,10 +242,6 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   }
 
   return <div className="om-inbox-folders">
-    {selectionCount > 0 ? <div className="om-inbox-filter-summary" role="status">
-      <span>{copy("filterSummary", { count: selectionCount })}</span>
-      <button type="button" className="om-inbox-filter-clear" onClick={() => onClear ? onClear() : (onStatuses([]), onCategories([]))}>{copy("clearFilter")}</button>
-    </div> : null}
     <div role="group" aria-labelledby="om-inbox-folders-status" className="om-inbox-folder-group" data-open={statusOpen}>
       <div className="om-inbox-folder-heading">
         {toggle("mailStatus", statusOpen, "om-inbox-folders-status", copy("mailStatus"))}
