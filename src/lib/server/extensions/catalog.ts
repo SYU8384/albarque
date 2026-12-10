@@ -10,13 +10,25 @@ import { diaryExtension } from "@/lib/extensions/bundled/diary";
  */
 const BUNDLED: unknown[] = [nutritionExtension, expensesExtension, diaryExtension];
 
+/**
+ * Extensions still being built. Development, dev and preview builds offer
+ * them; a stable release (a plain version such as 0.1.6, built for
+ * production) leaves them out of the store until they are ready. Remove an
+ * id here when its extension ships in a stable release.
+ */
+const UNRELEASED = new Set(["org.albarque.diary"]);
+
+/** Whether this build is a stable release, which offers only released extensions. */
+export function isStableBuild(version = process.env.NEXT_PUBLIC_APP_VERSION, nodeEnv = process.env.NODE_ENV) {
+  return nodeEnv === "production" && /^\d+\.\d+\.\d+$/.test(version ?? "");
+}
+
 let catalog: Map<string, ExtensionManifest> | undefined;
 
 export function extensionCatalog(): Map<string, ExtensionManifest> {
-  catalog ??= new Map(BUNDLED.map((entry) => {
-    const manifest = validateManifest(entry);
-    return [manifest.id, manifest];
-  }));
+  catalog ??= new Map(BUNDLED.map((entry) => validateManifest(entry))
+    .filter((manifest) => !(isStableBuild() && UNRELEASED.has(manifest.id)))
+    .map((manifest) => [manifest.id, manifest]));
   return catalog;
 }
 

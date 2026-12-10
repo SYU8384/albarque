@@ -12,6 +12,7 @@ import styles from "./extensions.module.css";
 import { mediaIds, richTextPlain } from "@/lib/extensions/journal";
 import { ComposerBlock, MonthBlock, OnThisDayBlock, PixelsBlock, TimelineBlock } from "./journal/Journal";
 import { CompanionBlock, CompanionSettingsBlock } from "./journal/Companion";
+import { LockSettingsBlock } from "./Lock";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -66,6 +67,7 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "onthisday": return <OnThisDayBlock block={block} ctx={ctx} />;
     case "companion": return <CompanionBlock block={block} ctx={ctx} />;
     case "companionSettings": return <CompanionSettingsBlock block={block} ctx={ctx} />;
+    case "lockSettings": return <LockSettingsBlock block={block} ctx={ctx} />;
     case "top": return (
       <section className={styles.panel}>
         <h3 className={styles.panelTitle}>{block.label}</h3>

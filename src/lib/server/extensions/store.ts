@@ -20,12 +20,18 @@ export type ExtensionInstall = {
   pinned: boolean;
   pinOrder: number;
   grantedPermissions: string[];
-  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState };
+  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number } };
   installedAt: string;
 };
 
 /** What the mail matcher keeps between runs: when it started watching (`since`), how far it has read, and what happened last. */
 export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+
+/**
+ * A PIN lock on an extension's pages. `pin` and `recovery` are scrypt hashes;
+ * `epoch` goes up on every change, which ends every unlocked session at once.
+ */
+export type ExtensionLock = { pin: string; recovery: string; minutes: number; epoch: number; failures: number; blockedUntil?: string };
 
 export type StoredRecord = { id: string; collection: string; data: RecordData; source: Record<string, unknown> | null; createdAt: string; updatedAt: string };
 
@@ -43,7 +49,7 @@ export const RECORD_READ_LIMIT = 2000;
 export const RECORD_LIMIT = 50_000;
 
 export class ExtensionError extends Error {
-  constructor(readonly code: "not_installed" | "needs_consent" | "disabled" | "invalid" | "not_found" | "limit" | "unavailable", readonly problems: string[] = []) {
+  constructor(readonly code: "not_installed" | "needs_consent" | "disabled" | "invalid" | "not_found" | "limit" | "unavailable" | "locked", readonly problems: string[] = []) {
     super(code === "invalid" ? `EXTENSION_INVALID_INPUT: ${problems.join("; ")}` : `EXTENSION_${code.toUpperCase()}`);
   }
 }
@@ -57,9 +63,15 @@ function installFromRow(row: InstallRow): ExtensionInstall {
       ...(row.settings?.mail && typeof row.settings.mail === "object" ? { mail: row.settings.mail as ExtensionMailState } : {}),
       ...(row.settings?.companion ? { companion: companionSettings(row.settings.companion) } : {}),
       ...(row.settings?.companionState ? { companionState: companionState(row.settings.companionState) } : {}),
+      ...(isLock(row.settings?.lock) ? { lock: row.settings.lock } : {}),
     },
     installedAt: row.installed_at,
   };
+}
+
+function isLock(value: unknown): value is ExtensionLock {
+  const lock = value as ExtensionLock | null;
+  return Boolean(lock && typeof lock.pin === "string" && typeof lock.recovery === "string" && typeof lock.epoch === "number");
 }
 
 function recordFromRow(row: RecordRow): StoredRecord {
@@ -113,6 +125,19 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
   const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...mail } }, updated_at: new Date().toISOString() })
     .eq("user_id", userId).eq("extension_id", extensionId);
   if (error) throw new ExtensionError("unavailable");
+}
+
+/** Set, change or remove (null) an install's lock. */
+export async function saveLock(userId: string, extensionId: string, lock: ExtensionLock | null, db: SupabaseClient = createSupabaseAdmin()) {
+  const existing = await getInstall(userId, extensionId, db);
+  if (!existing) throw new ExtensionError("not_installed");
+  const { lock: _old, ...rest } = existing.settings;
+  void _old;
+  const settings = lock ? { ...rest, lock } : rest;
+  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
+    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+  if (error || !data) throw new ExtensionError("unavailable");
+  return installFromRow(data as InstallRow);
 }
 
 /** Change the companion settings (patch) and the server's run state (state) of one install. */
