@@ -15,12 +15,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync, mkdtempSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import electronUpdater from "electron-updater";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
 import { badgeDescription, badgePng } from "./badge.mjs";
+import { parsePdfRequest, printOptions } from "./pdf.mjs";
 import { keyProtection, loadMasterKey } from "./keys.mjs";
 import { fitToWorkArea, minimumSize, openingBounds } from "./window-bounds.mjs";
 import { createUpdater, releaseChannel, updateUnsupportedReason, verifyAppImageUpdate } from "./updates.mjs";
@@ -220,6 +221,19 @@ function registerSettingsBridge() {
       mainWindow.setOverlayIcon(count ? nativeImage.createFromBuffer(badgePng(count)) : null, badgeDescription(count));
     tray?.setToolTip(count ? `Albarque (${count} unread)` : "Albarque");
     return count;
+  });
+  // The page has already laid out what it prints; this saves it as a PDF where the user picks.
+  ipcMain.handle("albarque:pdf:save", async (event, value) => {
+    if (!fromApp(event)) throw new Error("Not allowed.");
+    const request = parsePdfRequest(value);
+    const data = await event.sender.printToPDF(printOptions(request));
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const options = { defaultPath: path.join(app.getPath("documents"), request.fileName), filters: [{ name: "PDF", extensions: ["pdf"] }] };
+    const choice = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
+    if (choice.canceled || !choice.filePath) return { saved: false };
+    await writeFile(choice.filePath, data);
+    shell.showItemInFolder(choice.filePath);
+    return { saved: true };
   });
   ipcMain.handle("albarque:settings:set", async (event, value) => {
     if (!fromApp(event)) throw new Error("Not allowed.");

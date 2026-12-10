@@ -22,6 +22,17 @@ export const journalApi = {
     .then((r) => json<{ media: { id: string } }>(r)).then((r) => r.media.id),
   day: (extensionId: string, collection: string, date: string) => fetch(`${base(extensionId)}/records?collection=${encodeURIComponent(collection)}&from=${date}&to=${date}`, { cache: "no-store" })
     .then((r) => json<{ records: StoredRecord[] }>(r)).then((r) => r.records),
+  /** Every record from one date to another, a month at a time (the records route returns up to 200 per call). */
+  range: async (extensionId: string, collection: string, from: string, to: string) => {
+    const months: [string, string][] = [];
+    for (let start = `${from.slice(0, 7)}-01`; start <= to; start = shiftMonth(start, 1)) {
+      const end = shiftDate(shiftMonth(start, 1), -1);
+      months.push([start < from ? from : start, end > to ? to : end]);
+    }
+    const parts = await Promise.all(months.map(([a, b]) => fetch(`${base(extensionId)}/records?collection=${encodeURIComponent(collection)}&from=${a}&to=${b}`, { cache: "no-store" })
+      .then((r) => json<{ records: StoredRecord[] }>(r)).then((r) => r.records)));
+    return parts.flat();
+  },
   add: (extensionId: string, collection: string, data: RecordData) => fetch(`${base(extensionId)}/records`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data, timeZone: deviceTimeZone() }),
   }).then((r) => json<{ record: StoredRecord }>(r)).then((r) => r.record),
