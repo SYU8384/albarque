@@ -57,6 +57,22 @@
             "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
             "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
           }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "When an update has downloaded, a notice at the top of Albarque says so, with a Restart now button. Otherwise it still installs the next time you quit.",
+            "zh-CN": "更新下载完成后，Albarque 顶部会显示提示，并提供“立即重启”按钮。如果不重启，更新仍会在下次退出时安装。",
+            "ja": "アップデートのダウンロードが終わると、Albarque の上部にお知らせと「今すぐ再起動」ボタンが表示されます。再起動しなくても、次に終了したときにインストールされます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "A small window shows while Albarque starts and while it installs an update, so it no longer looks like nothing is happening.",
+            "zh-CN": "Albarque 启动时和安装更新时会显示一个小窗口，不会再看起来毫无反应。",
+            "ja": "Albarque の起動中とアップデートのインストール中に小さなウィンドウが表示され、何も起きていないように見えなくなりました。"
+          }
         }
       ]
     },
