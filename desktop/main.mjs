@@ -543,7 +543,7 @@ async function start() {
   // The server takes a few seconds to start, longer after an update.
   const previous = await readDesktopPreferences(dataDir);
   const updated = isNewerVersion(app.getVersion(), previous.lastVersion);
-  void showStatusWindow(updated ? { kind: "updated", version: app.getVersion() } : { kind: "starting" });
+  void showStatusWindow(updated ? { kind: "updated", version: app.getVersion() } : { kind: "starting" }).catch(() => undefined);
   const masterKey = temporaryRoot ? null : await loadMasterKey(dataDir, safeStorage);
   keyProtectionLevel = masterKey?.protection ?? "session";
   const { origin, secret } = await startServerOrAsk(masterKey?.key ?? randomBytes(32).toString("base64"));
@@ -660,7 +660,13 @@ async function quitAfterStopping(code) {
   // Installing takes a while and shows nothing of its own (it runs silently),
   // so say what is happening until the installer takes over.
   const installing = code === 0 && updater?.hasDownloadedUpdate() ? updater.state().availableVersion : null;
-  if (installing) await showStatusWindow({ kind: "installing", version: installing, restart: restartAfterUpdate });
+  // Showing it never holds up or stops the quit: give it a moment, then go on.
+  if (installing) {
+    await Promise.race([
+      showStatusWindow({ kind: "installing", version: installing, restart: restartAfterUpdate }).catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]);
+  }
   tray?.destroy();
   tray = null;
   const child = serverProcess;
