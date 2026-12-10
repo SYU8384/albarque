@@ -288,9 +288,9 @@ export function setPicksBeforeClick(picks: { statuses: string[]; categories: str
   picksBeforeClick = { at: Date.now(), ...picks };
 }
 
-/** The picks from before a click in the last second, or null. */
+/** The picks from before a click in the last 5 s (Windows' longest double-click time), or null. */
 export function recentPicksBeforeClick() {
-  if (!picksBeforeClick || Date.now() - picksBeforeClick.at > 1000) return null;
+  if (!picksBeforeClick || Date.now() - picksBeforeClick.at > 5000) return null;
   return { statuses: picksBeforeClick.statuses, categories: picksBeforeClick.categories };
 }
 

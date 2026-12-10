@@ -183,7 +183,8 @@ describe("InboxFolderNav", () => {
       act(() => { vi.advanceTimersByTime(1500); });
       fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 2 });
       fireEvent.doubleClick(screen.getByRole("button", { name: "Category 3" }));
-      expect(onOnly).toHaveBeenCalledWith("cat-3", expect.anything(), true);
+      // Back returns to the picks from before the first click, not the empty ones after it.
+      expect(onOnly).toHaveBeenCalledWith("cat-3", { statuses: [], categories: ["cat-3"] }, true);
       // A plain click that unpicks keeps the row only until the pointer leaves it.
       fireEvent.click(screen.getByRole("button", { name: "Category 3" }), { detail: 1 });
       expect(screen.getByRole("button", { name: "Category 3" })).toHaveAttribute("aria-pressed", "true");
