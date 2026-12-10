@@ -14,7 +14,7 @@ beforeEach(()=>{
  m.from.mockReset().mockReturnValue(q);m.row.mockReset().mockResolvedValue({data:null,error:null});
 });
 it("offers only bounded read-only product tools",()=>{
- expect(agentProductTools("owner").definitions.map(t=>t.function.name)).toEqual(["calculate","check_calendar_transport","search_saved_emails","search_knowledge_files","search_memory","read_memory_source","search_web","fetch_webpage"]);
+ expect(agentProductTools("owner").definitions.map(t=>t.function.name)).toEqual(["calculate","check_calendar_transport","search_saved_emails","search_knowledge_files","search_memory","read_memory_source","search_relationships","search_web","fetch_webpage"]);
 });
 it("reports web activity when the validated tool reaches transport", async () => {
  const progress=vi.fn();
@@ -142,4 +142,18 @@ it.each([false,true])("searches uploaded documents within the authenticated owne
  const blocked=JSON.parse(await tools.execute("fetch_webpage",JSON.stringify({url:"https://example.org"})));
  expect(blocked.blocked).toBe(true);
  await expect(tools.execute("search_knowledge_files",JSON.stringify({query:"CV",userId:"other"}))).rejects.toThrow("TOOL_INVALID_ARGUMENTS");
+});
+
+it("reads the owner's Relationship cards, organizations included, without accepting a forged owner",async()=>{
+ const progress=vi.fn();
+ const list=vi.fn().mockResolvedValue([
+  {id:"org",label:"ICC",kind:"other",status:"active",notes:"Waseda's international community office.",entityType:"organization",updatedAt:"2026-11-01T00:00:00Z"},
+ ]);
+ vi.doMock("./workspace-domain-store",()=>({listRelationshipsForChat:list}));
+ const value=JSON.parse(await agentProductTools("owner",{id:"native",reportActivity:progress}).execute("search_relationships",'{"query":"ICC"}'));
+ expect(list).toHaveBeenCalledWith("owner");
+ expect(progress).toHaveBeenCalledWith("memory");
+ expect(value.matches[0]).toMatchObject({name:"ICC",type:"organization",notes:"Waseda's international community office."});
+ await expect(agentProductTools("owner").execute("search_relationships",'{"query":"ICC","userId":"foreign"}')).rejects.toThrow("TOOL_INVALID_ARGUMENTS");
+ vi.doUnmock("./workspace-domain-store");
 });
