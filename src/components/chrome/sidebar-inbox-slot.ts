@@ -254,7 +254,7 @@ export function setCategoryHidden(slug: string, hidden: boolean) {
 export type InboxOnlyView = {
   category: string;
   before: { statuses: string[]; categories: string[] };
-  /** The Inbox account scope the picks belong to ("" for all accounts); Back applies only there. */
+  /** The user and Inbox account scope the picks belong to ("<user>|<accounts>"); Back applies only there. */
   accountKey: string;
 };
 let onlyView: InboxOnlyView | null = null;

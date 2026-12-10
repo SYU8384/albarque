@@ -12,6 +12,20 @@ export function inboxQueryForChipSelections(query: InboxQuery, statuses: string[
 }
 
 /**
+ * Category picks with label ids (from an address) written as slugs, the form the sidebar and the
+ * hidden-category list use, so a hidden category picked by id is still seen as picked.
+ */
+export function categoryPicksAsSlugs(categories: string[], labels: ReadonlyArray<{ id: string; slug: string }>) {
+  const slugs = new Map(labels.map(label => [label.id, label.slug]));
+  const next = categories.map(entry => {
+    const negated = entry.startsWith("!");
+    const slug = slugs.get(negated ? entry.slice(1) : entry);
+    return slug ? (negated ? "!" : "") + slug : entry;
+  });
+  return next.some((entry, index) => entry !== categories[index]) ? next : categories;
+}
+
+/**
  * The selection the Inbox runs with. Mail statuses left out of the Inbox (keys "status:fyi") are
  * excluded while nothing is picked. Hidden categories (keys "category:<slug>") are excluded from
  * every selection that doesn't name them, so their mail stays out until the category itself is

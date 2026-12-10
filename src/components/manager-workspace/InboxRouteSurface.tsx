@@ -72,7 +72,7 @@ import { MailboxSearchSection, mailboxSearchAccounts, useMailboxSearch } from ".
 import { groupEmailDeliveries } from "@/lib/email-attention";
 import { InboxBulkActionBar } from "./inbox/bulk-action-bar";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
+import { categoryPicksAsSlugs, cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
 import { hasInboxFilterParams, readInboxChipSelections, saveInboxChipSelections, takeInboxPreferences } from "./inbox/inbox-startup";
 import { getEmailMessageActionModelV2 } from "./inbox/email-action-model";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -270,20 +270,22 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   }
   // "Only this": one category by itself; Back restores the picks from before it.
   // The picks Back restores belong to the account scope they were made in; another scope drops them.
+  // The scope is the signed-in user and the account filter together.
+  const onlyViewScope = `${manager.userId}|${mailAccountFilterKey}`;
   const storedOnlyView = useInboxOnlyView();
-  const onlyView = storedOnlyView?.accountKey === mailAccountFilterKey ? storedOnlyView : null;
+  const onlyView = storedOnlyView?.accountKey === onlyViewScope ? storedOnlyView : null;
   useEffect(() => {
-    if (storedOnlyView && storedOnlyView.accountKey !== mailAccountFilterKey) setInboxOnlyView(null);
-  }, [storedOnlyView, mailAccountFilterKey]);
+    if (storedOnlyView && storedOnlyView.accountKey !== onlyViewScope) setInboxOnlyView(null);
+  }, [storedOnlyView, onlyViewScope]);
   const showOnlyCategory = (category: string, before: { statuses: string[]; categories: string[] }) => {
     // Switching from one "only this" to another keeps the picks from before the first.
     const current = getInboxOnlyView();
-    const kept = current?.accountKey === mailAccountFilterKey ? current.before : null;
-    setInboxOnlyView({ category, before: kept ?? before, accountKey: mailAccountFilterKey });
+    const kept = current?.accountKey === onlyViewScope ? current.before : null;
+    setInboxOnlyView({ category, before: kept ?? before, accountKey: onlyViewScope });
     updateChipSelections([], [category]);
   };
-  const onlyViewAccountKey = useRef(mailAccountFilterKey);
-  onlyViewAccountKey.current = mailAccountFilterKey;
+  const onlyViewAccountKey = useRef(onlyViewScope);
+  onlyViewAccountKey.current = onlyViewScope;
   const backFromOnlyCategory = useCallback(() => {
     const view = getInboxOnlyView();
     if (!view) return;
@@ -326,6 +328,10 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [categoryLabels, setCategoryLabels] = useState<EmailLabelWithCounts[]>(
     () => getCachedInboxLabels(manager.userId) ?? [],
   );
+  // A category picked by its id (from an address) is kept as its slug, like every other pick.
+  useEffect(() => {
+    setCategoryFilter(current => categoryPicksAsSlugs(current, categoryLabels));
+  }, [categoryLabels]);
   const inboxMessageListRef = useRef<HTMLDivElement | null>(null);
   const inboxLayoutSnapshotRef = useRef<Map<string, DOMRect> | null>(null);
   const loadCategoriesRef = useRef<() => void>(() => undefined);

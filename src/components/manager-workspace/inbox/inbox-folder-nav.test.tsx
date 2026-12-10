@@ -4,7 +4,7 @@ import type { EmailLabelWithCounts } from "@/lib/types";
 import { renderWithIntl } from "../../../../tests/utils/renderWithIntl";
 import { resetSortingPreferencesForTests, setInboxOnlyView, setLeftOutOfInbox } from "@/components/chrome/sidebar-inbox-slot";
 import { draggedMessageIds, InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE, nextFolderSelection, toggleFolderExclusion, toggleFolderInclusion } from "./inbox-folder-nav";
-import { withInboxLeaveOuts } from "./inbox-filter-params";
+import { categoryPicksAsSlugs, withInboxLeaveOuts } from "./inbox-filter-params";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -56,6 +56,15 @@ describe("sidebar folder selection", () => {
     expect(withInboxLeaveOuts([], picks, manyHidden).categories).toHaveLength(46);
     const everyStatus = new Set(["status:suggestions", "status:important", "status:fyi", "status:done"]);
     expect(withInboxLeaveOuts([], [], everyStatus)).toEqual({ statuses: [], categories: [] });
+  });
+
+  it("writes category ids as slugs, so a hidden category picked by id stays picked", () => {
+    const labels = [{ id: "11111111-1111-4111-8111-111111111111", slug: "news" }];
+    const picks = categoryPicksAsSlugs(["11111111-1111-4111-8111-111111111111", "!other"], labels);
+    expect(picks).toEqual(["news", "!other"]);
+    expect(withInboxLeaveOuts([], picks, new Set(["category:news"])).categories).toEqual(["news", "!other"]);
+    const unchanged = ["work"];
+    expect(categoryPicksAsSlugs(unchanged, labels)).toBe(unchanged);
   });
 
   it("reads only Inbox row drags", () => {
