@@ -363,7 +363,7 @@ export function ensureContinuousChatSession(
       id,
       kind: "continuous_chat",
       title: "Continuous conversation",
-      description: "Lossless, ongoing chat with your manager.",
+      description: "Lossless, ongoing chat with Alba.",
       status: "monitoring",
       items: [],
       updatedAt: now,

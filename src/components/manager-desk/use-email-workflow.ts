@@ -588,8 +588,8 @@ export function useEmailWorkflow(core: WorkspaceCore, userId: string) {
     }
 
     if (response.status === 503 && payload.retryable) {
-      notifyEmail(payload.error ?? "Manager unavailable. Retry or write your own reply.");
-      return { ok: false, reason: "unavailable", message: payload.error ?? "Manager unavailable." };
+      notifyEmail(payload.error ?? "Alba is unavailable. Retry or write your own reply.");
+      return { ok: false, reason: "unavailable", message: payload.error ?? "Alba is unavailable." };
     }
 
     notifyEmail(payload.error ?? "Could not draft reply.");

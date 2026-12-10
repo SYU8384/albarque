@@ -1035,7 +1035,7 @@ describe("CategoryManager", () => {
         return new Response(JSON.stringify({ proposal: {
           originalIntent: "Career office internships",
           target: { kind: "workflow", view: "suggestions" },
-          groups: [{ conditions: [{ matchType: "authenticated_domain", matchValue: "careers.example" }, { matchType: "subject_contains", matchValue: "Tell the manager how to refine this category. Be specific." }] }],
+          groups: [{ conditions: [{ matchType: "authenticated_domain", matchValue: "careers.example" }, { matchType: "subject_contains", matchValue: "Tell Alba how to refine this category. Be specific." }] }],
           summary: "Career-office internship mail goes to Suggestions.",
           warnings: []
         } }), { status: 200 });
@@ -1148,7 +1148,7 @@ describe("CategoryManager", () => {
     await screen.findByDisplayValue("Brand deals");
 
     fireEvent.click(screen.getByRole("button", { name: "Refine this category" }));
-    fireEvent.change(screen.getByPlaceholderText("Tell the manager how to refine this category. Be specific."), { target: { value: "Exclude alumni newsletters" } });
+    fireEvent.change(screen.getByPlaceholderText("Tell Alba how to refine this category. Be specific."), { target: { value: "Exclude alumni newsletters" } });
     fireEvent.click(screen.getByRole("button", { name: "Prepare refinement" }));
     expect(await screen.findByText("Exclude alumni newsletters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Approve and apply" }));

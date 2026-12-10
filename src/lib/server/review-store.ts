@@ -935,7 +935,7 @@ function proposalSourceFromRow(
     label:
       row.source_label ??
       message?.sender ??
-      (sourceType === "chat" ? "Manager conversation" : sourceType),
+      (sourceType === "chat" ? "Conversation with Alba" : sourceType),
     relation: row.relation ?? "source",
     emailMessageId: row.email_message_id ?? undefined,
     conversationKey: row.conversation_key ?? undefined,
@@ -1192,7 +1192,7 @@ async function approveSelectedReviewPacket(
   try {
     await assertNoteSnapshotsCurrent(userId, mutationsToApprove, db as never);
   } catch (error) {
-    if (error instanceof NoteChangedError) throw new ReviewPacketConflictError("This note was changed after the edit was suggested. Ask the Manager to suggest the edit again.");
+    if (error instanceof NoteChangedError) throw new ReviewPacketConflictError("This note was changed after the edit was suggested. Ask Alba to suggest the edit again.");
     throw error;
   }
 

@@ -15,7 +15,7 @@ export async function resetProductChatContext(userId:string,db:DB=createSupabase
  if(error)throw new Error("CHAT_CONTEXT_UNAVAILABLE");
  const at=new Date().toISOString();
  const result=session?await db.from("agent_sessions").update({last_rotated_at:at,message_count:0,doctor_warnings:[],updated_at:at}).eq("user_id",userId).eq("id",session.id):
- await db.from("agent_sessions").insert({id:randomUUID(),user_id:userId,kind:"continuous_chat",title:"Manager chat",description:"Product-owned recent conversation context",status:"monitoring",last_rotated_at:at,message_count:0,doctor_warnings:[],updated_at:at});
+ await db.from("agent_sessions").insert({id:randomUUID(),user_id:userId,kind:"continuous_chat",title:"Chat with Alba",description:"Product-owned recent conversation context",status:"monitoring",last_rotated_at:at,message_count:0,doctor_warnings:[],updated_at:at});
  if(result.error)throw new Error("CHAT_CONTEXT_UNAVAILABLE");
  return {operation:"rotate",messageCount:0,lastRotatedAt:at};
 }

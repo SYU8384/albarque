@@ -126,7 +126,7 @@ it("shows action, interpretation, quoted source and missing inputs without execu
  expect(evidence).toHaveTextContent("Send the project report");
  expect(evidence).toHaveTextContent("Alex, please send your report.");
  expect(evidence).toHaveTextContent("Confirm the report version.");
- expect(evidence).toHaveTextContent("Manager’s interpretation is a suggestion");
+ expect(evidence).toHaveTextContent("Alba’s interpretation is a suggestion");
  expect(evidence).toHaveTextContent("No deadline supported");
  expect(help).not.toHaveBeenCalled();expect(preview).not.toHaveBeenCalled();
  fireEvent.click(evidence.querySelector('button')!);

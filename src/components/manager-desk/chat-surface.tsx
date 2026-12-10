@@ -246,7 +246,7 @@ export function ChatSurface({
         {headerLeading}
         <div>
           {headerTitle ?? <h1 className="chat-header-title">{conversationTitle ?? (modernChat ? assistantName : tChat("talkTo", { name: assistantName }))}</h1>}
-          {modernChat && !headerTitle ? <p className="manager-chat-subtitle">{localizedCopy(locale, "Your manager", "你的助理", "あなたのマネージャー")}</p> : null}
+          {modernChat && !headerTitle ? <p className="manager-chat-subtitle">{localizedCopy(locale, "Your AI assistant", "你的 AI 助手", "あなたのAIアシスタント")}</p> : null}
         </div>
         <div className="chat-header-actions">
           {headerActions}

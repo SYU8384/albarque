@@ -13,7 +13,7 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
       : "";
   if (!instruction) {
     return NextResponse.json(
-      { error: "Tell your manager what to remember, change, or forget." },
+      { error: "Tell Alba what to remember, change, or forget." },
       { status: 400 },
     );
   }

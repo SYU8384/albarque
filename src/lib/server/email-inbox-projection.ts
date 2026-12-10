@@ -1419,9 +1419,9 @@ function deriveManagerSentence(
   const shouldShowSummary = workflowState === "suggestions" || workflowState === "important" || action === "reply" || action === "create_work" || action === "review";
   const summary = message.triage.summary?.trim();
   if (shouldShowSummary && summary) return summary;
-  if (action === "reply") return "Manager thinks this needs a reply.";
-  if (action === "create_work") return "Manager found work that can be drafted for Review.";
-  if (action === "review") return "Manager needs your judgment on this message.";
+  if (action === "reply") return "Alba thinks this needs a reply.";
+  if (action === "create_work") return "Alba found work that can be drafted for Review.";
+  if (action === "review") return "Alba needs your judgment on this message.";
   return "";
 }
 
