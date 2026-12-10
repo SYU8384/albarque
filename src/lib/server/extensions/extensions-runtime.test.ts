@@ -232,6 +232,13 @@ describe("journal views", () => {
     expect(composer.entries[0].data).toBeDefined();
   });
 
+  it("lists the years a book can cover, leaving out Alba's entries still waiting", async () => {
+    const waiting = { date: "2023-05-01", author: "alba", status: "proposed", body: body("Not kept yet") };
+    const view = await resolveView(context(diaryExtension, { entries: [...entries, waiting] }), "book", "en");
+    const book = view.blocks[0] as Extract<typeof view.blocks[number], { type: "book" }>;
+    expect(book.years).toEqual([{ year: "2026", entries: 4 }, { year: "2025", entries: 1 }, { year: "2024", entries: 1 }]);
+  });
+
   it("colours a year by the newest mark of each day", async () => {
     const view = await resolveView(context(diaryExtension, { entries }), "year", "en");
     const pixels = view.blocks[0] as Extract<typeof view.blocks[number], { type: "pixels" }>;

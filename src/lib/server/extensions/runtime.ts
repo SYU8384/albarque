@@ -300,6 +300,8 @@ export type ResolvedBlock =
   | { type: "pixels"; label: string; collection: string; fields: JournalFields; year: string; days: JournalDay[] }
   | { type: "trends"; label: string; collection: string; fields: JournalFields; trends: Trends; calendar: boolean }
   | { type: "timeline"; label: string; collection: string; fields: JournalFields; entries: JournalEntry[]; truncated: boolean }
+  /** The years that have entries, newest first, with how many; the page loads the entries it prints. */
+  | { type: "book"; label: string; collection: string; fields: JournalFields; years: { year: string; entries: number }[] }
   | { type: "onthisday"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; empty?: string }
   | { type: "companion"; label: string; collection: string; fields: JournalFields; settings: CompanionSettings; proposals: JournalEntry[]; prompt: { id: string; date: string; question: string } | null }
   | { type: "companionSettings"; label: string; settings: CompanionSettings; error: string | null }
@@ -579,6 +581,15 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const records = (await context.records.list(block.collection, { to: context.today })).filter(shown(block.fields));
         return { type: "timeline", label: text(block.label), collection: block.collection, fields: block.fields,
           entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), truncated: records.length >= RECORD_READ_LIMIT };
+      }
+      case "book": {
+        const counts = new Map<string, number>();
+        for (const r of (await context.records.list(block.collection, { to: context.today })).filter(shown(block.fields))) {
+          const year = dayOf(context, block.collection, r).slice(0, 4);
+          if (/^\d{4}$/.test(year)) counts.set(year, (counts.get(year) ?? 0) + 1);
+        }
+        return { type: "book", label: text(block.label), collection: block.collection, fields: block.fields,
+          years: [...counts].sort((a, b) => b[0].localeCompare(a[0])).map(([year, entries]) => ({ year, entries })) };
       }
       case "onthisday": {
         const day = monthDay(context.today);

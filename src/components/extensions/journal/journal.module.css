@@ -376,3 +376,42 @@
 .trendTable table { margin-block-start: var(--space-2); border-collapse: collapse; }
 .trendTable th, .trendTable td { padding: 4px 12px 4px 0; text-align: start; border-block-end: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .recapBadge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: var(--text-xs, 12px); font-weight: 600; }
+
+/* ---------- Book ---------- */
+
+.bookOptions { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.bookRange { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; font-size: var(--text-sm); color: var(--ink); }
+.bookRange legend { float: inline-start; margin-inline-end: var(--space-2); font-weight: 600; }
+.bookRange label, .bookCheck { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink); }
+.bookRange select, .bookRange input[type="date"], .bookField input, .bookField select { min-block-size: 34px; padding: 4px 8px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-sm, 8px); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.bookRange :disabled { opacity: 0.5; }
+.bookField { display: grid; grid-template-columns: 5.5rem minmax(0, 24rem); align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+.bookActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.bookActions :global(.om-button) { display: inline-flex; align-items: center; gap: 6px; }
+.bookPreview { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken, var(--line)); }
+.bookCover { display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-6, 32px) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: #fffdf8; color: #2b2a27; text-align: center; }
+.bookCover h1 { margin: 0; font-family: "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif", "Songti SC", "Yu Mincho", serif; font-size: 2rem; font-weight: 600; }
+.bookCover p { margin: 0; color: #5f5a52; }
+.bookPages { display: grid; gap: var(--space-3); }
+.bookMonth { margin: var(--space-2) 0 0; font-family: var(--font-display); font-size: var(--text-lg); color: var(--ink); }
+.printRoot { position: fixed; inset-block-start: 0; inset-inline-start: -10000px; inline-size: 180mm; visibility: hidden; pointer-events: none; }
+.printRoot[data-size="A5"] { inline-size: 120mm; }
+.printRoot[data-size="Letter"] { inline-size: 186mm; }
+
+@media print {
+  :global(html[data-book-printing]) body > *:not(.printRoot) { display: none !important; }
+  :global(html[data-book-printing]), :global(html[data-book-printing]) body { block-size: auto !important; min-block-size: 0 !important; overflow: visible !important; background: #fff !important; color-scheme: light; }
+  .printRoot { position: static; inline-size: auto; visibility: visible; color: #2b2a27; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .printRoot .bookCover { border: 0; background: none; break-after: page; }
+  .printRoot .bookPages { display: block; }
+  .printRoot .bookMonth { margin: 0 0 4mm; color: #2b2a27; break-after: avoid; }
+  .printRoot .bookEntry { margin-block-end: 5mm; break-inside: avoid; }
+  .printRoot .bookPages[data-new-page] .bookMonth,
+  .printRoot .bookPages[data-new-page] .bookEntry:not(.bookMonth + .bookEntry) { break-before: page; }
+  .printRoot .bookPages[data-new-page] > :first-child { break-before: auto; }
+  .printRoot .paper { box-shadow: none; }
+  .printRoot .photo { break-inside: avoid; }
+  .printRoot .photos[data-layout="single"] .photo:first-child img { max-block-size: 95mm; background: none; }
+  .printRoot .photos[data-layout="single"] .photo:first-child .photoButton { background: none; }
+}
+.bookField select { justify-self: start; min-inline-size: 8rem; }

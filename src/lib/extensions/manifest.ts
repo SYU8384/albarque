@@ -178,6 +178,8 @@ export type ViewBlock =
   | { type: "trends"; label: Localized; collection: string; fields: JournalFields }
   /** Every record as a feed, newest first, with search and filters. */
   | { type: "timeline"; label: Localized; collection: string; fields: JournalFields }
+  /** A printable book of entries over a year or a date range, saved as PDF or printed. */
+  | { type: "book"; label: Localized; collection: string; fields: JournalFields }
   /** Records from this day in earlier years. */
   | { type: "onthisday"; label: Localized; collection: string; fields: JournalFields; empty?: Localized }
   /** Alba's cards for today: the first-run question, the evening question and Alba's proposed entries. Needs `companion`. */
@@ -518,6 +520,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "pixels":
       case "trends":
       case "timeline":
+      case "book":
       case "onthisday":
         need(localized(block.label), `${where} needs a label`);
         checkJournal(block.collection, block.fields, where);
