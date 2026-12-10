@@ -31,6 +31,10 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 export const extensionsApi = {
+  bills: (id: string, body: { action: "find" } | { action: "preference"; key: "mail" | "online" | "desktop"; enabled: boolean }) =>
+    fetch(`/api/extensions/${encodeURIComponent(id)}/bills`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).then(r => json<{ ok: boolean }>(r)),
   list: () => fetch("/api/extensions", { cache: "no-store" }).then((r) => json<{ extensions: ExtensionListing[] }>(r)),
   get: (id: string) => fetch(`/api/extensions/${encodeURIComponent(id)}`, { cache: "no-store" }).then((r) => json<{ extension: ExtensionListing }>(r)),
   install: (id: string, pin: boolean) => fetch("/api/extensions", {
@@ -49,9 +53,9 @@ export const extensionsApi = {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data }),
   }).then((r) => json<{ record: unknown }>(r)),
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
-  mailEstimate: (id: string, days: number) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}`, { cache: "no-store" })
+  mailEstimate: (id: string, days: number, billsOnly = false) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}${billsOnly ? "&bills=1" : ""}`, { cache: "no-store" })
     .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number } }>(r)),
-  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }).then((r) => json<{ read: number; imported: number; next?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" }>(r)),
   importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {

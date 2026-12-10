@@ -17,6 +17,7 @@ import { LockSettingsBlock } from "./Lock";
 import { TrendsBlock } from "./journal/Trends";
 import { BookBlock } from "./journal/Book";
 import { MapBlock } from "./journal/PlacesMap";
+import { RecurringBills } from "./RecurringBills";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -51,6 +52,7 @@ export function Blocks({ blocks, ctx }: { blocks: ResolvedBlock[]; ctx: Ctx }) {
 
 function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
   switch (block.type) {
+    case "bills": return <RecurringBills view={block.overview} {...ctx} />;
     case "row": return <div className={styles.row}>{block.blocks.map((b, i) => <Block key={i} block={b} ctx={ctx} />)}</div>;
     case "stat": return <Stat block={block} ctx={ctx} />;
     case "ring": return <Ring block={block} ctx={ctx} />;
