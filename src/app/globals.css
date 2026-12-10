@@ -12722,6 +12722,12 @@ h3 {
 .approval-embedded-loading > header { padding: 18px 24px; border-bottom: 1px solid var(--line); }
 .approval-embedded-loading h2 { margin: 0; font-size: var(--text-lg); }
 
+.om-release-list { list-style: none; margin: 0; padding: 0; }
+.om-release-version { font-weight: 700; color: var(--ink); }
+.om-release-kind[data-kind="new"] { background: color-mix(in srgb, #dc2626 16%, transparent); color: #b91c1c; }
+:root[data-theme="dark"] .om-release-kind[data-kind="new"] { color: #fca5a5; }
+.om-release-kind[data-kind="upcoming"] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+
 .om-release-entry {
   padding: 1rem 0;
   border-bottom: 1px solid var(--border, rgba(0,0,0,0.08));

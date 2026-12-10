@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "releases": [
+    {
+      "version": "0.1.6",
+      "date": null,
+      "title": {
+        "en": "Release notes in the app",
+        "zh-CN": "应用内更新日志",
+        "ja": "アプリ内のリリースノート"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "A bell in the top bar opens the release notes for this version and every earlier one. After an update, they open on their own the first time you start Albarque.",
+            "zh-CN": "顶栏新增铃铛按钮，可查看当前版本及以往所有版本的更新日志。更新后首次打开 Albarque 时，更新日志会自动弹出。",
+            "ja": "上部バーのベルから、このバージョンと過去のすべてのバージョンのリリースノートを開けます。アップデート後に初めて Albarque を起動すると、自動で表示されます。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.5",
+      "date": "2026-12-10",
+      "title": {
+        "en": "Extensions, and an assistant called Alba",
+        "zh-CN": "扩展功能，以及名为 Alba 的助手",
+        "ja": "拡張機能と、アシスタント「Alba」"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Extensions: install Nutrition and Expense book from the store and pin them to the top bar. Nutrition logs meals from photos and labels and adjusts your targets to how your weight really changes. Expense book turns card and bank emails from senders you choose into expenses, with budgets and a forecast.",
+            "zh-CN": "扩展：可从商店安装“营养记录”和“记账本”，并固定到顶栏。“营养记录”可通过照片和营养标签记录饮食，并根据体重的实际变化调整目标。“记账本”会把你选定发件人的银行卡和银行邮件转成支出记录，并提供预算和预测。",
+            "ja": "拡張機能：ストアから「栄養記録」と「家計簿」をインストールし、上部バーに固定できます。「栄養記録」は写真や成分表示から食事を記録し、実際の体重の変化に合わせて目標を調整します。「家計簿」は、選んだ送信者からのカード・銀行のメールを支出として記録し、予算と見通しも表示します。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Rules can now keep mail out of a mail status or category.",
+            "zh-CN": "规则现在可以让邮件不进入某个邮件状态或分类。",
+            "ja": "ルールで、メールを特定のステータスやカテゴリに入れないようにできるようになりました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "The assistant is now called Alba.",
+            "zh-CN": "助手现在叫 Alba。",
+            "ja": "アシスタントの名前が Alba になりました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Drafts, Sent, Spam and your other mailboxes are in the sidebar.",
+            "zh-CN": "草稿、已发送、垃圾邮件等邮箱现在都在侧边栏中。",
+            "ja": "下書き、送信済み、迷惑メールなどのメールボックスがサイドバーに表示されます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "When Gmail refuses to renew a sign-in, the account panel says why and asks you to reconnect, instead of showing an unexpected error.",
+            "zh-CN": "当 Gmail 拒绝续期登录时，账户面板会说明原因并提示你重新连接，而不再只显示“意外错误”。",
+            "ja": "Gmail がサインインの更新を拒否したとき、「予期しないエラー」ではなく、アカウントパネルに理由と再接続の案内が表示されるようになりました。"
+          }
+        },
+        {
+          "kind": "security",
+          "text": {
+            "en": "Security improvements for desktop updates and private mail.",
+            "zh-CN": "加强了桌面版更新和私人邮件的安全性。",
+            "ja": "デスクトップ版のアップデートと個人のメールに関するセキュリティを強化しました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.4",
+      "date": "2026-12-09",
+      "title": {
+        "en": "Update channels and a new layout",
+        "zh-CN": "更新通道与新布局",
+        "ja": "アップデートチャネルと新しいレイアウト"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Choose the Stable, Preview or Dev update channel in Settings > Desktop app.",
+            "zh-CN": "可在“设置 > 桌面应用”中选择稳定版、预览版或开发版更新通道。",
+            "ja": "「設定 > デスクトップアプリ」で、安定版・プレビュー版・開発版のアップデートチャネルを選べます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "The Windows taskbar icon shows how many emails need you.",
+            "zh-CN": "Windows 任务栏图标会显示需要你处理的邮件数量。",
+            "ja": "Windows のタスクバーのアイコンに、対応が必要なメールの数が表示されます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Pages moved to the top bar, so the sidebar is all mail. Mail folders are named by where they come from, and you can hide them or delete them in the mailbox.",
+            "zh-CN": "各页面移到了顶栏，侧边栏专门用于邮件。邮件文件夹按来源命名，你可以隐藏它们，或在邮箱中删除。",
+            "ja": "ページは上部バーに移り、サイドバーはメール専用になりました。メールフォルダは取得元ごとに名前が付き、非表示にしたり、メールボックス側で削除したりできます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Pick an AI provider from one searchable list. If the provider check fails, Albarque says why. OpenCode Go and OpenCode's free models are no longer offered.",
+            "zh-CN": "可在一个可搜索的列表中选择 AI 服务商；服务商检查失败时，Albarque 会说明原因。不再提供 OpenCode Go 及 OpenCode 的免费模型。",
+            "ja": "AI プロバイダーは検索できる一つのリストから選べます。プロバイダーの確認に失敗したときは理由が表示されます。OpenCode Go と OpenCode の無料モデルの提供は終了しました。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "When mail stops syncing, Albarque explains why and keeps a log you can share.",
+            "zh-CN": "邮件停止同步时，Albarque 会说明原因，并保留可供分享的日志。",
+            "ja": "メールの同期が止まったとき、Albarque が理由を説明し、共有できるログを残すようになりました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-12-09",
+      "title": {
+        "en": "A model for each AI task",
+        "zh-CN": "为每项 AI 任务选择模型",
+        "ja": "AI タスクごとにモデルを選択"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Some AI tasks can use their own model. Each provider gets a recommended low-cost model, and model prices are shown.",
+            "zh-CN": "部分 AI 任务可以使用单独的模型。每个服务商都有推荐的低价模型，并显示模型价格。",
+            "ja": "一部の AI タスクで個別のモデルを使えるようになりました。プロバイダーごとにおすすめの低価格モデルがあり、モデルの料金も表示されます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Mail and calendar sign-in opens in your default browser.",
+            "zh-CN": "邮件和日历的登录会在你的默认浏览器中打开。",
+            "ja": "メールとカレンダーのサインインは、既定のブラウザで開くようになりました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-09",
+      "title": {
+        "en": "A smarter inbox that works without AI",
+        "zh-CN": "不用 AI 也能用的智能收件箱",
+        "ja": "AI なしでも使える、賢くなった受信トレイ"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Direct questions and replies to you go to Needs action, and categories work, even without AI.",
+            "zh-CN": "即使不用 AI，直接向你提问和回复你的邮件也会进入“需要行动”，分类同样可用。",
+            "ja": "AI を使わなくても、あなた宛ての質問や返信は「アクションが必要」に入り、カテゴリも使えます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Make a rule from any email in its More menu, with conditions for sender domain, recipients, account, sender name and attachments, and exceptions.",
+            "zh-CN": "可在邮件的“更多”菜单中直接创建规则，条件包括发件人域名、收件人、账户、发件人名称和附件，还可以设置例外。",
+            "ja": "メールの「その他」メニューからルールを作成できます。送信者ドメイン、宛先、アカウント、送信者名、添付ファイルの条件と、例外を設定できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Albarque stays in step with your real mailbox, and you can browse its folders. Albarque is also available in Japanese.",
+            "zh-CN": "Albarque 会与你的真实邮箱保持同步，你也可以浏览其中的文件夹。Albarque 现已支持日语。",
+            "ja": "Albarque は実際のメールボックスと同期し、そのフォルダも閲覧できます。日本語にも対応しました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "The Inbox badge counts unread mail in Needs action and For review. Settings has a page on what works with and without AI.",
+            "zh-CN": "收件箱角标统计“需要行动”和“待查看”中的未读邮件。设置中新增页面，说明有无 AI 时各能使用哪些功能。",
+            "ja": "受信トレイのバッジは「アクションが必要」と「レビューが必要」の未読メールを数えます。設定に、AI あり・なしで使える機能をまとめたページを追加しました。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Fixes for mailbox actions, deleting mail for good, images and folders.",
+            "zh-CN": "修复了邮箱操作、永久删除邮件、图片和文件夹方面的问题。",
+            "ja": "メールボックスの操作、メールの完全削除、画像、フォルダに関する不具合を修正しました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-07",
+      "title": {
+        "en": "Albarque's first release",
+        "zh-CN": "Albarque 首个版本",
+        "ja": "Albarque 最初のリリース"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Albarque runs on your computer. Your mail, calendar and notes stay in a database on your own machine, and you can bring your own AI provider or use Albarque without AI.",
+            "zh-CN": "Albarque 在你的电脑上运行。邮件、日历和笔记都保存在你本机的数据库中；你可以使用自己的 AI 服务商，也可以不用 AI。",
+            "ja": "Albarque はあなたのパソコンで動きます。メール、カレンダー、メモは自分のパソコン上のデータベースに保存され、自分の AI プロバイダーを使うことも、AI なしで使うこともできます。"
+          }
+        }
+      ]
+    }
+  ]
+}
