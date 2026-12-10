@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { onChange } from "@/lib/change-events";
 import { navigateClient } from "@/lib/client-navigation";
 import { useProductTransport } from "@/lib/product-transport/context";
@@ -10,7 +10,7 @@ import { InboxFolderNav } from "../manager-workspace/inbox/inbox-folder-nav";
 import { ProviderFolderNav } from "../manager-workspace/inbox/provider-folder-nav";
 import { folderSearchQuery } from "@/lib/mail-folders-client";
 import { readInboxChipSelections, saveInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
-import { getInboxOnlyView, requestInboxSelection, setInboxOnlyView, useInboxOnlyView, useSidebarMailbox } from "./sidebar-inbox-slot";
+import { getInboxOnlyView, recentPicksBeforeClick, requestInboxSelection, setInboxOnlyView, setPicksBeforeClick, useInboxOnlyView, useSidebarMailbox } from "./sidebar-inbox-slot";
 import { SidebarMailboxes } from "./SidebarMailboxes";
 
 /** The href that opens the Inbox on a mail status and category selection. */
@@ -51,12 +51,10 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
     return () => { live = false; stopMailChanges(); };
   }, [transport, userId]);
 
-  // The Inbox's picks before the last click, for the double-click that follows it.
-  const beforeLastClick = useRef<{ at: number; statuses: string[]; categories: string[] } | null>(null);
-
   function open(statuses: string[], categories: string[]) {
+    // This list shows no picks, so the ones a double-click returns to are the Inbox's saved ones.
     const saved = readInboxChipSelections(userId, "");
-    beforeLastClick.current = { at: Date.now(), statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] };
+    setPicksBeforeClick({ statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] });
     saveInboxChipSelections(userId, "", statuses, categories);
     // A loaded Inbox takes the selection and writes it to the address itself.
     if (otherMailbox) navigateClient(inboxSelectionHref(statuses, categories));
@@ -67,8 +65,7 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
   const onlyView = useInboxOnlyView();
   function showOnly(category: string) {
     // A double-click's first click already saved the category; the picks before it are the ones to keep.
-    const recent = beforeLastClick.current && Date.now() - beforeLastClick.current.at < 1000 ? beforeLastClick.current : null;
-    const saved = recent ?? readInboxChipSelections(userId, "");
+    const saved = recentPicksBeforeClick() ?? readInboxChipSelections(userId, "");
     setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] } });
     open([], [category]);
   }

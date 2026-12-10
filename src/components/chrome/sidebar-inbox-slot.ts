@@ -272,7 +272,25 @@ export function useInboxOnlyView() {
   }, () => onlyView, () => null);
 }
 
+/**
+ * The picks from before the last click on a sidebar category. The first click of a double-click
+ * already changes them, and may open the Inbox, which replaces the sidebar list, so they are kept
+ * here rather than in the list.
+ */
+let picksBeforeClick: { at: number; statuses: string[]; categories: string[] } | null = null;
+
+export function setPicksBeforeClick(picks: { statuses: string[]; categories: string[] }) {
+  picksBeforeClick = { at: Date.now(), ...picks };
+}
+
+/** The picks from before a click in the last second, or null. */
+export function recentPicksBeforeClick() {
+  if (!picksBeforeClick || Date.now() - picksBeforeClick.at > 1000) return null;
+  return { statuses: picksBeforeClick.statuses, categories: picksBeforeClick.categories };
+}
+
 export function resetSortingPreferencesForTests() {
+  picksBeforeClick = null;
   hiddenSorting.reset();
   inboxLeftOut.reset();
   onlyView = null;

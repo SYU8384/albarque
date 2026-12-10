@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Check, ChevronDown, Eye, EyeOff, MailMinus, Minus, Pin, PinOff, Plus, RotateCcw, Settings2, Target, Undo2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { EmailLabelWithCounts, InboxViewCounts, MailStatus } from "@/lib/types";
 import { MAX_INBOX_CATEGORIES, visibleMailStatuses } from "@/lib/inbox-query";
 import { cycleInboxChip } from "./inbox-filter-params";
-import { setCategoryHidden, setLeftOutOfInbox, setSidebarSectionOpen, setSortingHidden, sortingKey, useHiddenSorting, useInboxLeftOut, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
+import { recentPicksBeforeClick, setCategoryHidden, setLeftOutOfInbox, setPicksBeforeClick, setSidebarSectionOpen, setSortingHidden, sortingKey, useHiddenSorting, useInboxLeftOut, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
 import { NotesMenu, type NotesMenuAnchor, type NotesMenuItem } from "../NotesMenu";
 
 /** The drag data type an Inbox row carries: a JSON array of message ids. */
@@ -102,8 +102,6 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const categoriesOpen = useSidebarSectionOpen("categories");
   const hidden = useHiddenSorting();
   const leftOut = useInboxLeftOut();
-  // The picks before the first click of a double-click, which already changed them.
-  const beforeClick = useRef<InboxPicks | null>(null);
   const canGoBack = Boolean(onlyCategory && onBack);
 
   useEffect(() => {
@@ -213,13 +211,13 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
       onClick={event => {
         // The second click of a double-click is the double-click's; the first already picked the entry.
         if (only && event.detail > 1) return;
-        if (only) beforeClick.current = { statuses, categories };
+        if (only) setPicksBeforeClick({ statuses, categories });
         select(event);
       }}
       onDoubleClick={only ? () => {
         if (onlyCategory === value && onBack) onBack();
-        else onOnly?.(value, beforeClick.current ?? { statuses, categories });
-        beforeClick.current = null;
+        // The picks from before the double-click's first click, which already changed them.
+        else onOnly?.(value, recentPicksBeforeClick() ?? { statuses, categories });
       } : undefined}
       onPointerEnter={prefetch}
       onFocus={prefetch}
