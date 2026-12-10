@@ -301,6 +301,10 @@ describe("recurring bills", () => {
     expect((await Promise.all([claimReminder(context, key, later), claimReminder(context, key, later)])).filter(Boolean)).toHaveLength(1);
     await context.records.insertOnce("bill_activity", { date: context.today }, `${key}:sent`);
     expect(await claimReminder(context, key, later + REMINDER_RETRY_MS * 2)).toBe(false);
+    // A claim saved before claims were marked sent (the bare key) was delivered: never resend it.
+    const legacy = "bill-reminder:legacy:payment:2099-01-01";
+    await context.records.insertOnce("bill_activity", { date: context.today }, legacy);
+    expect(await claimReminder(context, legacy, later)).toBe(false);
   }, 60_000);
 
   it("reads statements locked during a bills-only scan for suggestions only once the password is given", async () => {

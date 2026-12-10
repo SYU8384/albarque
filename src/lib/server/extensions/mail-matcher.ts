@@ -20,7 +20,7 @@ import { extensionHooks, type MailExtra } from "./hooks";
 export { matchText };
 import { catalogExtension, extensionCatalog } from "./catalog";
 import { extensionState, openExtension, type ExtensionContext } from "./runtime";
-import { ExtensionError, saveMailState, type ExtensionMailState } from "./store";
+import { ExtensionError, getInstall, saveMailState, type ExtensionMailState } from "./store";
 
 /** Messages one extension reads per run; the rest wait for the next run. */
 export const MAIL_BATCH = 15;
@@ -436,12 +436,17 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const extras = result.error ? { read: 0, error: undefined } : await readRows(context, await rowsFor(extraIds), extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
   const still = locked.get(clean);
   const stillExtras = result.error ? new Set(extraIds) : extras.error ? new Set(extraIds) : extrasLocked.get(clean);
-  const rest = (state.locked ?? []).filter((l) => l.sender !== clean);
-  const restExtras = (state.extrasLocked ?? []).filter((l) => l.sender !== clean);
+  // Re-read the state: a scan in another window may have queued statements meanwhile.
+  // Only the ids tried here are settled; anything added since is kept.
+  const latest = (await getInstall(userId, context.manifest.id, db))?.settings.mail ?? state;
+  const settle = (list: ExtensionMailState["locked"], tried: string[], kept?: Set<string>) => (list ?? [])
+    .map((l) => l.sender === clean ? { sender: l.sender, messages: l.messages.filter((id) => !tried.includes(id) || kept?.has(id)) } : l)
+    .concat(list?.some((l) => l.sender === clean) ? [] : kept?.size ? [{ sender: clean, messages: [...kept] }] : [])
+    .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
-    locked: still ? [...rest, { sender: clean, messages: [...still] }] : rest,
-    extrasLocked: stillExtras?.size ? [...restExtras, { sender: clean, messages: [...stillExtras] }] : restExtras,
-    imported: (state.imported ?? 0) + result.imported,
+    locked: settle(latest.locked, ids, still),
+    extrasLocked: settle(latest.extrasLocked, extraIds, stillExtras),
+    imported: (latest.imported ?? 0) + result.imported,
   }, db);
   const error = result.error ?? extras.error;
   return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !still && !stillExtras?.size, ...(error ? { error } : {}) };

@@ -132,9 +132,11 @@ const REMINDER_ATTEMPTS = 3;
  * next attempt once it is stale. Returns false when it was sent, is being sent, or ran out of attempts.
  */
 export async function claimReminder(c: ExtensionContext, key: string, now = Date.now()) {
+  // A claim under the bare key comes from before claims were marked sent; its alert went out.
+  if (await c.records.get("bill_activity", c.records.keyedId(key))) return false;
   if (await c.records.get("bill_activity", c.records.keyedId(`${key}:sent`))) return false;
   for (let attempt = 0; attempt < REMINDER_ATTEMPTS; attempt++) {
-    const attemptKey = attempt ? `${key}:retry${attempt}` : key;
+    const attemptKey = `${key}:attempt${attempt}`;
     const claim = await c.records.get("bill_activity", c.records.keyedId(attemptKey));
     if (!claim) return Boolean(await c.records.insertOnce("bill_activity", { date: c.today }, attemptKey));
     if (now - Date.parse(claim.createdAt) < REMINDER_RETRY_MS) return false;
