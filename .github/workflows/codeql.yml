@@ -1,0 +1,58 @@
+# CodeQL code scanning (free for public repositories).
+#
+# Languages: JavaScript/TypeScript (the app, the Electron shell, scripts) and
+# GitHub Actions (the workflows themselves). Neither needs a build.
+# Query suite: security-extended, which adds lower-precision queries for
+# authentication, authorisation, injection and data exposure to the default.
+#
+# This is "advanced setup". GitHub's "default setup" must stay off, or the
+# two analyses conflict (Settings > Code security > CodeQL analysis).
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".agents/loops/**"]
+  schedule:
+    # Wednesdays 05:11 UTC: picks up new queries against unchanged code.
+    - cron: "11 5 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - node_modules
+              - .next
+              - dist-desktop
+              - src/lib/supabase/database.types.ts
+              - .semgrep/tests
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}

@@ -35,4 +35,12 @@ describe("content-envelope-crypto", () => {
     expect(() => decryptContentField(ciphertext, dekB)).toThrow();
     expect(decryptContentField("Legacy unencrypted note", dekA)).toBe("Legacy unencrypted note");
   });
+
+  it("rejects a truncated authentication tag", () => {
+    const dek = unwrapUserDataKey(wrapUserDataKey(generateUserDataKey(), ENV), ENV);
+    const [iv, tag, body] = encryptContentField("User A secret", dek).slice("om_enc:v1:".length).split(":");
+    const shortTag = Buffer.from(tag, "base64url").subarray(0, 4).toString("base64url");
+
+    expect(() => decryptContentField(`om_enc:v1:${iv}:${shortTag}:${body}`, dek)).toThrow();
+  });
 });
