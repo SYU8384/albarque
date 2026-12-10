@@ -2,7 +2,8 @@
 # (`trivy fs --config trivy.yaml .`). See docs/maintenance/security-scanning.md.
 
 # Accepted findings, each with a statement and an expiry date. Trivy reads
-# only `.trivyignore` unless told otherwise; a missing file is fine.
+# only `.trivyignore` unless told otherwise. A file named here must exist:
+# Trivy stops if it is missing, so keep .trivyignore.yaml even when empty.
 ignorefile: .trivyignore.yaml
 
 scan:
