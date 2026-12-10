@@ -35,6 +35,14 @@
           }
         },
         {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: a Trends view with mood and energy by week and weekday, written on your computer, and optional weekly and yearly recaps from Alba with a few of your photos.",
+            "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
+            "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
+          }
+        },
+        {
           "kind": "fix",
           "text": {
             "en": "AI now reads and sorts your mail once a provider is connected. Before, every email was sorted by the built-in checks, so the conversation graph, the Relationships timeline and project summaries stayed empty. Mail that was waiting is read now.",

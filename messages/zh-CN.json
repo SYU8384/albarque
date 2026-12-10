@@ -124,8 +124,6 @@
     "showInInbox": "在收件箱中重新显示",
     "leftOutOfInbox": "不在收件箱中显示",
     "hideFromSidebar": "在侧栏中隐藏",
-    "filterSummary": "已启用 {count} 个筛选",
-    "clearFilter": "清除",
     "addedToCategory": "已将 {count} 封邮件添加到 {name}",
     "pin": "固定",
     "pinned": "已固定",

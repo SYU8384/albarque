@@ -7,7 +7,7 @@ import type { ExtensionManifest, JournalFields } from "../manifest";
  * one entry a day of its own, and everything it finds is a chip or a proposal.
  * It has no chat tools, so Alba cannot read the diary from chat.
  */
-const fields: JournalFields = { text: "body", mark: "mood", energy: "energy", media: "photos", template: "template", layout: "layout", author: "author", private: "private", status: "status" };
+const fields: JournalFields = { text: "body", mark: "mood", energy: "energy", media: "photos", template: "template", layout: "layout", author: "author", private: "private", status: "status", recap: "recap" };
 const l = (en: string, zh: string, ja: string) => ({ en, "zh-CN": zh, ja });
 
 export const diaryExtension: ExtensionManifest = {
@@ -24,7 +24,7 @@ export const diaryExtension: ExtensionManifest = {
     "zh-CN": "累的时候，点一个心情或放一张照片就好。其他日子，选一页纸（横线本、三件好事、旅行日等），写下来，用几种排版放照片，或者画几笔。可以按月看照片、按年看心情颜色，也能在时间线里搜索。在日历中打开日记图层，就能在日程旁看到日记。所有内容都保存在这台电脑上，只有你打开后 Alba 才会读取。",
     ja: "疲れた日は、気分をタップするか写真を1枚追加するだけ。ほかの日は、ページ（罫線ノート、3つのよいこと、旅の日など）を選んで書いたり、写真をレイアウトしたり、絵を描いたり。月ごとの写真、1年の気分の色、検索できるタイムラインで振り返れます。カレンダーで日記レイヤーをオンにすると、予定の横に日記が表示されます。すべてこのパソコンに保存され、Alba が読むのはあなたがオンにしたときだけです。",
   },
-  version: "0.2.0",
+  version: "0.3.0",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -65,6 +65,10 @@ export const diaryExtension: ExtensionManifest = {
         {
           name: "status", type: "enum", options: ["proposed", "kept"], label: l("Alba's entry", "Alba 的日记", "Alba の日記"),
           optionLabels: { proposed: l("Waiting for you", "等你确认", "確認待ち"), kept: l("Kept", "已保留", "保存済み") },
+        },
+        {
+          name: "recap", type: "enum", options: ["week", "year"], label: l("Recap", "回顾", "ふりかえり"),
+          optionLabels: { week: l("Week in review", "一周回顾", "1週間のふりかえり"), year: l("Year in review", "年度回顾", "1年のふりかえり") },
         },
         { name: "template", type: "string", maxLength: 32, label: { en: "Page", "zh-CN": "页面", ja: "ページ" } },
         {
@@ -151,6 +155,7 @@ export const diaryExtension: ExtensionManifest = {
     },
     { id: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, blocks: [{ type: "month", label: { en: "Month", "zh-CN": "月", ja: "月" }, collection: "entries", fields }] },
     { id: "year", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, blocks: [{ type: "pixels", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, collection: "entries", fields }] },
+    { id: "trends", label: l("Trends", "趋势", "傾向"), blocks: [{ type: "trends", label: l("Mood and energy", "心情与精力", "気分と元気"), collection: "entries", fields }] },
     { id: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, blocks: [{ type: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, collection: "entries", fields }] },
     { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [
       { type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") },

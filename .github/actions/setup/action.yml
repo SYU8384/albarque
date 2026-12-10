@@ -1,0 +1,51 @@
+# Node, the npm packages and the build caches every Albarque job needs.
+# Run it after actions/checkout.
+#
+# Caches live per branch, and a branch can read main's, so pull requests and
+# releases start from what the last push to main left behind.
+name: Set up Albarque
+description: Install Node and the npm packages, and restore the Next.js and Electron download caches.
+inputs:
+  next-cache:
+    description: Name of the Next.js build cache to keep (web or desktop; they build differently). Empty keeps none.
+    default: ""
+  electron-cache:
+    description: Keep the Electron and electron-builder downloads (only jobs that package the app need them).
+    default: "false"
+  install-scripts:
+    description: Run the packages' install scripts (Electron downloads its binary in one).
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        cache: npm
+    # Electron and electron-builder download the same binaries and tools on
+    # every run otherwise. Each tool looks in its usual place on each system.
+    - if: inputs.electron-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/electron
+          ~/.cache/electron-builder
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
+          ~/AppData/Local/electron/Cache
+          ~/AppData/Local/electron-builder/Cache
+        key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json', 'electron-builder.config.cjs') }}
+        restore-keys: electron-${{ runner.os }}-
+    # Next.js reuses compiled modules from .next/cache; it checks each one, so
+    # an older cache is safe and only makes the build faster.
+    - if: inputs.next-cache != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .next/cache
+        key: next-${{ inputs.next-cache }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'messages/**', 'next.config.*', 'tsconfig.json') }}
+        restore-keys: next-${{ inputs.next-cache }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+    - name: Install packages
+      shell: bash
+      env:
+        IGNORE_SCRIPTS: ${{ inputs.install-scripts != 'true' && '--ignore-scripts' || '' }}
+      run: npm ci --no-audit --no-fund $IGNORE_SCRIPTS

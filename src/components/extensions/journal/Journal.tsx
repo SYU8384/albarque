@@ -79,6 +79,9 @@ export function EntryPage({ ctx, config, date, data, onEdit, onDelete, mentions 
         {mark ? <span className={styles.entryMark} title={mark.label} aria-label={mark.label}>{mark.icon}</span> : null}
         {energy ? <span className={styles.entryEnergy} title={ctx.copy(`Energy ${energy} of 5`, `精力 ${energy}/5`, `元気 ${energy}/5`)}><Zap size={12} aria-hidden="true" />{energy}</span> : null}
         {byAlba ? <span className={styles.albaBadge}><Sparkles size={12} aria-hidden="true" />Alba</span> : null}
+        {fields.recap && (data[fields.recap] === "week" || data[fields.recap] === "year") ? (
+          <span className={styles.recapBadge}>{data[fields.recap] === "week" ? ctx.copy("Week in review", "一周回顾", "1週間のふりかえり") : ctx.copy("Year in review", "年度回顾", "1年のふりかえり")}</span>
+        ) : null}
         {isPrivate ? <span className={styles.privateBadge} title={ctx.copy("Private from Alba", "不让 Alba 读", "Alba に非公開")}><Lock size={12} aria-hidden="true" />{ctx.copy("Private", "私密", "非公開")}</span> : null}
         <span className={styles.toolGap} />
         {onEdit ? <button type="button" className="om-button om-button-quiet" onClick={onEdit}><Pencil size={14} aria-hidden="true" />{ctx.copy("Edit", "编辑", "編集")}</button> : null}

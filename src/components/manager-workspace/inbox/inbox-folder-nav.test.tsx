@@ -92,15 +92,14 @@ describe("InboxFolderNav", () => {
     expect(screen.getByText("No categories yet")).toBeInTheDocument();
   });
 
-  it("adds a status beside the picked one with its box, and clears the whole filter", () => {
-    const onClear = vi.fn();
-    const props = renderNav([label(1)], { statuses: ["suggestions"], categories: ["cat-1"], onClear });
+  it("adds a status beside the picked one with its box, and resets a section without moving anything", () => {
+    const props = renderNav([label(1)], { statuses: ["suggestions"], categories: [] });
     expect(screen.getByRole("checkbox", { name: "Stop showing Needs action" })).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: "Also show For review" }));
     expect(props.onStatuses).toHaveBeenCalledWith(["suggestions", "important"]);
-    expect(screen.getByText("2 filters on")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(onClear).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Show all: Mail status" }));
+    expect(props.onStatuses).toHaveBeenCalledWith([]);
+    expect(screen.queryByRole("button", { name: "Show all: Categories" })).not.toBeInTheDocument();
   });
 
   it("hides an entry from the sidebar from its menu and shows it again from Hidden", () => {
