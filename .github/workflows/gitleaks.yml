@@ -85,7 +85,9 @@ jobs:
           {
             echo "## Gitleaks"
             echo
-            if [ ! -s "$report" ] || [ "$(jq length "$report")" = 0 ]; then
+            if [ -z "${status:-}" ]; then
+              echo "The scan did not complete, so there is no result. See the Scan step's log."
+            elif [ ! -s "$report" ] || [ "$(jq length "$report")" = 0 ]; then
               echo "No secrets found."
             else
               echo "$(jq length "$report") possible secret(s). Values are redacted and not stored."
