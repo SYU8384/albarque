@@ -28,7 +28,8 @@ type DesktopBridge = {
   getSettings(): Promise<DesktopSettings>;
   setSettings(patch: SettingsPatch): Promise<DesktopSettings>;
   checkForUpdates?(): Promise<DesktopSettings>;
-  installUpdate?(): Promise<DesktopSettings>;
+  /** restarting: whether the app accepted and is quitting to install. */
+  installUpdate?(): Promise<DesktopSettings & { restarting?: boolean }>;
   /** Calls back with each change of the update state; returns a function that stops listening. */
   onUpdateChange?(listener: (state: UpdateState) => void): () => void;
   openDataFolder?(): Promise<boolean>;

@@ -52,7 +52,7 @@ export function DesktopUpdateNotice() {
     try {
       // The app quits when it accepts; it declines when the update is no longer ready.
       const settings = await desktopBridge()?.installUpdate?.();
-      if (settings?.update?.status !== "ready") setRestarting(false);
+      if (settings?.restarting === false || (settings?.restarting === undefined && settings?.update?.status !== "ready")) setRestarting(false);
     } catch { setFailed(true); setRestarting(false); }
   };
 

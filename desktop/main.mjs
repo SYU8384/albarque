@@ -191,9 +191,10 @@ function refreshTrayMenu() {
 
 /** Quits through the usual path (the server stops first), then installs and reopens. */
 function restartToUpdate() {
-  if (updater?.state().status !== "ready") return;
+  if (updater?.state().status !== "ready") return false;
   restartAfterUpdate = true;
   app.quit();
+  return true;
 }
 
 async function startUpdater() {
@@ -255,8 +256,9 @@ function registerSettingsBridge() {
   });
   ipcMain.handle("albarque:updates:install", async (event) => {
     if (!fromApp(event)) throw new Error("Not allowed.");
-    restartToUpdate();
-    return current();
+    // restarting: false when there was no update to install any more.
+    const restarting = restartToUpdate();
+    return { ...(await current()), restarting };
   });
   ipcMain.handle("albarque:data-folder:open", async (event) => {
     if (!fromApp(event)) throw new Error("Not allowed.");

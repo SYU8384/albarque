@@ -44,7 +44,8 @@ describe("DesktopUpdateNotice", () => {
 
   it("lets the user try again when the update stopped being ready", async () => {
     const { bridge } = installBridge(state("ready", "0.1.8"));
-    bridge.installUpdate.mockResolvedValue({ update: state("idle") });
+    // Declined, though another update became ready by the time it answered.
+    bridge.installUpdate.mockResolvedValue({ update: state("ready", "0.1.9"), restarting: false });
     render(<DesktopUpdateNotice />);
     fireEvent.click(await screen.findByRole("button", { name: "Restart now" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Restart now" })).toBeEnabled());
