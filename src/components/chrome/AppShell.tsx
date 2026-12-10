@@ -26,6 +26,8 @@ import { useProductTransport } from "@/lib/product-transport/context";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { personalMemorySections } from "@/lib/single-agents";
 import { WebUpdateBanner } from "./WebUpdateBanner";
+import { ReleaseNotesSheet } from "./ReleaseNotesSheet";
+import { useReleaseNotes } from "@/lib/hooks/useReleaseNotes";
 import { isPrimaryWorkspaceHref, navigateClient, useClientPathname } from "@/lib/client-navigation";
 import { prefetchPrimarySurface } from "../manager-workspace/primary-surface-loaders";
 import { useInstalledExtensions } from "../extensions/extensions-client";
@@ -121,6 +123,20 @@ export function AppShell({ children }: AppShellProps) {
   const plan = useAccountPlan(managerUserId);
   const inboxForwardingVerified = manager?.workspace.emailRoute?.forwardingVerified === true;
   const todayActivity = useContext(TodayUnseenCountContext);
+  const releaseNotes = useReleaseNotes();
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [autoOpenedVersion, setAutoOpenedVersion] = useState<string | null>(null);
+  // After an update, the new notes open once, beside whatever page the app starts on.
+  useEffect(() => {
+    if (!managerUserId || !releaseNotes.newVersion || autoOpenedVersion === releaseNotes.newVersion) return;
+    setAutoOpenedVersion(releaseNotes.newVersion);
+    setReleaseNotesOpen(true);
+  }, [autoOpenedVersion, managerUserId, releaseNotes.newVersion]);
+  const { markSeen: markReleaseNotesSeen } = releaseNotes;
+  const closeReleaseNotes = useCallback(() => {
+    setReleaseNotesOpen(false);
+    markReleaseNotesSeen();
+  }, [markReleaseNotesSeen]);
   const [updatesUnread, setUpdatesUnread] = useState(0);
   useEffect(() => {
     let active = true;
@@ -305,6 +321,11 @@ export function AppShell({ children }: AppShellProps) {
       <TopBar plan={plan}
         menuLabel={tCommon("openMenu")}
         onMenuClick={handleMenuClick}
+        releaseNotes={releaseNotes.notes.length > 0 ? {
+          label: tNav("releaseNotes.openLabel"),
+          hasNew: releaseNotes.hasNew,
+          onClick: () => setReleaseNotesOpen(true)
+        } : undefined}
         navigation={<TopNavigation active={active} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect} pins={pins} />}
       />
       <Sidebar active={active} collapsed={sidebarCollapsed} counts={counts} onPrefetch={prefetchNavTarget} onSelect={onSelect}
@@ -326,6 +347,7 @@ export function AppShell({ children }: AppShellProps) {
         ) : null}
         {children}
       </main>
+      <ReleaseNotesSheet open={releaseNotesOpen} onClose={closeReleaseNotes} notes={releaseNotes.notes} newVersion={releaseNotes.newVersion} />
 <MobileDrawer plan={plan} open={drawerOpen} onClose={() => setDrawerOpen(false)} onPrefetch={prefetchNavTarget} active={active} counts={counts} onSelect={onSelect} pins={pins} />
     </div>
   );

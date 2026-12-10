@@ -3,6 +3,7 @@
 import { navigateClient } from "@/lib/client-navigation";
 import type { AccountPlan } from "@/lib/account-plan";
 import { PlanBadge } from "./PlanBadge";
+import { ReleaseNotesBellButton } from "./ReleaseNotesSheet";
 import { Moon, Sun, Monitor, Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -15,7 +16,8 @@ export function TopBar({
   menuLabel,
   menuPressed,
   onMenuClick,
-  navigation
+  navigation,
+  releaseNotes
 }: {
   plan?: AccountPlan;
   /** The desktop page row; it brings its own spacer. */
@@ -23,6 +25,7 @@ export function TopBar({
   menuLabel?: string;
   menuPressed?: boolean;
   onMenuClick: () => void;
+  releaseNotes?: { label: string; hasNew: boolean; onClick: () => void };
 }) {
   const t = useTranslations("common");
   const tPlan = useTranslations("accountPlan");
@@ -66,6 +69,7 @@ export function TopBar({
       </div>
       {navigation ?? <div className="om-brand-spacer" />}
       <div className="om-brand-actions">
+        {releaseNotes ? <ReleaseNotesBellButton hasNew={releaseNotes.hasNew} label={releaseNotes.label} onClick={releaseNotes.onClick} /> : null}
         <button
           type="button"
           className="om-icon-button"

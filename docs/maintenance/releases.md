@@ -66,10 +66,36 @@ For a development checkout with existing values in `desktop/oauth-clients.json`,
 - In **Web Analytics > Manage site**, select **Disable** for the site so the delivered HTML matches the published privacy policy. Verify the public homepage and privacy page after deployment.
 - In **DNS > Records**, create a TXT record named `_dmarc`. After creating a working reporting mailbox or routing alias, set its value to `v=DMARC1; p=none; rua=mailto:dmarc@albarque.com`. Inventory legitimate senders and confirm alignment with SPF or DKIM using delivered messages and aggregate reports before moving to quarantine or reject.
 
+## Release notes
+
+The release notes ship inside the app, in
+`src/lib/release-notes/ledger.json`, in English, Simplified Chinese and
+Japanese. The bell in the top bar lists the notes of every version up to the
+installed one. After an update, the newest notes open in a panel on the
+right the first time Albarque starts. Closing the panel marks them read on
+that device (`albarque.releaseNotes.seen` in the window's storage, which
+lives in the shared data folder, so all channels share it).
+
+- Add each user-visible change to the entry for the next version as it
+  lands, newest version first, with `"date": null` until it ships. Each
+  highlight has a kind (`feature`, `change`, `fix` or `security`) and the
+  same text in all three languages. Write what a user sees, not how it was
+  built. Leave out build, CI and documentation work.
+- Preview and dev builds show the entry for the version they lead to, marked
+  "In this preview" or "In this dev build" (`0.2.0-beta.1` and
+  `0.2.0-dev.42` both show `0.2.0`). The panel opens again when that entry
+  gains a highlight.
+- At a stable release, set the entry's `date`. A test fails if
+  `package.json` names a version with no entry, so the version bump needs its
+  notes.
+- Keep shipped entries as they are. A later correction goes in the next
+  version's notes.
+
 ## Stable release
 
 1. Raise `version` in `package.json` and `package-lock.json` (for example
-   `0.2.0`), land it on main, and let CI pass on that commit.
+   `0.2.0`), date its entry in the release notes, land it on main, and let
+   CI pass on that commit.
 2. `gh workflow run release.yml`
 
 Read-only build jobs prepare the three platforms. The `release` job checks the files, signs the AppImage update metadata, attaches all assets to a draft and publishes it as the latest release.
