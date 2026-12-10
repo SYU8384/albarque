@@ -443,6 +443,8 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
   const extras = result.error ? { read: 0, error: undefined } : await readRows(context, await rowsFor(extraIds), extract, db, senders, extrasLocked, { history: true, extrasOnly: true });
   const still = locked.get(clean);
   const stillExtras = result.error ? new Set(extraIds) : extras.error ? new Set(extraIds) : extrasLocked.get(clean);
+  // A statement in both queues was read by the regular pass; it stays queued only if that failed.
+  const keptExtras = new Set([...(stillExtras ?? []), ...queuedExtras.filter((id) => ids.includes(id) && (result.error || still?.has(id)))]);
   // Re-read the state: a scan in another window may have queued statements meanwhile.
   // Only the ids tried here are settled; anything added since is kept.
   const latest = (await getInstall(userId, context.manifest.id, db))?.settings.mail ?? state;
@@ -452,11 +454,11 @@ export async function setStatementPassword(context: ExtensionContext, sender: st
     .filter((l) => l.messages.length);
   await saveMailState(userId, context.manifest.id, {
     locked: settle(latest.locked, ids, still),
-    extrasLocked: settle(latest.extrasLocked, extrasOn ? extraIds : queuedExtras, stillExtras),
+    extrasLocked: settle(latest.extrasLocked, queuedExtras, keptExtras),
     imported: (latest.imported ?? 0) + result.imported,
   }, db);
   const error = result.error ?? extras.error;
-  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !still && !stillExtras?.size, ...(error ? { error } : {}) };
+  return { read: result.read + extras.read, imported: result.imported, waiting: false, unlocked: !still?.size && !keptExtras.size, ...(error ? { error } : {}) };
 }
 
 /** How many messages a backfill of `days` would read. */

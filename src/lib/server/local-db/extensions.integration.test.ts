@@ -333,5 +333,14 @@ describe("recurring bills", () => {
     expect(calls).toBe(0);
     expect((await getInstall(other, expensesExtension.id, db as never))!.settings.mail?.extrasLocked).toEqual([]);
     await setBillPreference(context, "mail", true);
+    // A statement in both queues is read once, by the regular retry, and leaves both queues.
+    const both = await mail("billing@shop.example", "Third statement", new Date(Date.now() - 38 * 86400000).toISOString(), notice, other);
+    await saveMailState(other, expensesExtension.id, { locked: [{ sender: "@shop.example", messages: [both] }], extrasLocked: [{ sender: "@shop.example", messages: [both] }] }, db as never);
+    calls = 0;
+    expect(await setStatementPassword(await openExtension(other, expensesExtension.id, {}, db as never), "@shop.example", "1234", { db: db as never, extract: counting })).toMatchObject({ unlocked: true });
+    expect(calls).toBe(1);
+    const settled = (await getInstall(other, expensesExtension.id, db as never))!.settings.mail;
+    expect(settled?.locked).toEqual([]);
+    expect(settled?.extrasLocked).toEqual([]);
   }, 60_000);
 });
