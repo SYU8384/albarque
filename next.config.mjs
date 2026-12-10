@@ -33,6 +33,10 @@ const nextConfig = {
     NEXT_PUBLIC_ALBARQUE_LOCAL: process.env.ALBARQUE_DATABASE === "local" ? "1" : ""
   },
   outputFileTracingRoot: projectRoot,
+  // The desktop app serves its files from a read-only package, so the image
+  // optimiser cannot write its cache there (ENOTDIR at start). Local images
+  // gain nothing from it anyway.
+  images: { unoptimized: process.env.ALBARQUE_DATABASE === "local" },
   // PGlite loads its WASM and extension bundles from its own package folder.
   // exceljs pulls in unzipper, whose optional S3 reader requires
   // @aws-sdk/client-s3; bundling would fail on that unused import.
