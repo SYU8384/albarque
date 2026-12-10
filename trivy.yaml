@@ -1,0 +1,32 @@
+# Trivy settings shared by .github/workflows/trivy.yml and local runs
+# (`trivy fs --config trivy.yaml .`). See docs/maintenance/security-scanning.md.
+scan:
+  # Dependency vulnerabilities and infrastructure misconfigurations.
+  # Secret scanning is left to Gitleaks, which also reads Git history.
+  scanners:
+    - vuln
+    - misconfig
+  skip-dirs:
+    - node_modules
+    - .next
+    - dist-desktop
+    - test-results
+    - playwright-report
+    - .cache
+vulnerability:
+  # Unfixed issues stay visible so they can be tracked; the workflow's gate
+  # counts only fixable ones. Dev dependencies are included because they
+  # run in CI and on contributors' machines.
+  ignore-unfixed: false
+pkg:
+  include-dev-deps: true
+misconfig:
+  # Dockerfile, Kubernetes, Terraform, CloudFormation, Helm and similar.
+  # None exist today; the scanner is on so new ones are checked when added.
+  scanners:
+    - dockerfile
+    - kubernetes
+    - terraform
+    - cloudformation
+    - helm
+    - azure-arm

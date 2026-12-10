@@ -1,0 +1,16 @@
+# Paths Semgrep does not scan. Keep this to generated, vendored or
+# third-party code; do not add source files to silence findings (use a
+# reviewed `nosemgrep: <rule-id>` comment on the line instead).
+node_modules/
+.next/
+dist-desktop/
+out/
+coverage/
+playwright-report/
+test-results/
+*.min.js
+package-lock.json
+tsconfig.tsbuildinfo
+# Generated from the database schema ("Do not edit"); 3k+ lines of types
+# that make several rules time out without containing any logic.
+src/lib/supabase/database.types.ts

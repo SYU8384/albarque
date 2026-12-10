@@ -1,0 +1,104 @@
+# Secret scanning of Git history with the Gitleaks CLI (MIT licence, no
+# licence key; the gitleaks-action wrapper is not used).
+#
+# Pull requests: the commits the pull request adds. Pushes to main: the
+# commits pushed. Weekly and manual runs: the whole history.
+#
+# Secret values never reach the log: Gitleaks runs with --redact and
+# without --verbose, the report is not uploaded anywhere, and the summary
+# lists only rule, file, line, commit and fingerprint. Known false positives
+# are listed by fingerprint in .gitleaksignore (see docs/maintenance/security-scanning.md).
+#
+# The history was clean apart from those false positives when this was set
+# up, so a new finding fails the job. The job is not a required check until
+# someone adds it to the "Protect main" ruleset.
+name: Gitleaks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 03:47 UTC: a full-history pass that also picks up new rules.
+    - cron: "47 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+          # gitleaks v8.30.1
+          IMAGE: zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        run: |
+          range=""
+          case "$EVENT" in
+            pull_request) range="$PR_BASE..$PR_HEAD" ;;
+            push) [ -n "${PUSH_BEFORE//0/}" ] && range="$PUSH_BEFORE..$PUSH_AFTER" ;;
+          esac
+          echo "Scanning ${range:-the whole history}"
+          set +e
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            "$IMAGE" git /repo \
+              --redact --no-banner --exit-code 1 \
+              --report-format json --report-path /repo/gitleaks-report.json \
+              ${range:+--log-opts="$range"} 2> gitleaks.log
+          status=$?
+          set -e
+          cat gitleaks.log >&2
+          # Gitleaks exits 0 when git itself fails ("0 commits scanned"), so
+          # treat any error line as a failed scan rather than a clean one.
+          if sed 's/\x1b\[[0-9;]*m//g' gitleaks.log | grep -qE '(^| )(ERR|FTL) '; then
+            echo "::error::Gitleaks could not scan the history; see the log above."
+            exit 2
+          fi
+          echo "status=$status" >> "$GITHUB_ENV"
+          [ "$status" -le 1 ] || exit "$status"
+
+      - name: Report
+        if: always()
+        run: |
+          report=gitleaks-report.json
+          {
+            echo "## Gitleaks"
+            echo
+            if [ ! -s "$report" ] || [ "$(jq length "$report")" = 0 ]; then
+              echo "No secrets found."
+            else
+              echo "$(jq length "$report") possible secret(s). Values are redacted and not stored."
+              echo
+              echo "| Rule | Location | Commit | Fingerprint |"
+              echo "|---|---|---|---|"
+              jq -r '.[] | "| `\(.RuleID)` | `\(.File):\(.StartLine)` | `\(.Commit[0:12])` | `\(.Fingerprint)` |"' "$report"
+              echo
+              echo "If the secret is real, revoke it first, then remove it. If it is a false positive, add its fingerprint to .gitleaksignore with a comment saying why."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$report"
+          if [ "${status:-0}" != 0 ]; then
+            echo "::error::Gitleaks found possible secrets; see the job summary."
+            exit 1
+          fi

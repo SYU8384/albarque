@@ -1,0 +1,34 @@
+# Gitleaks findings reviewed and accepted as false positives.
+#
+# One line per finding: <commit>:<file>:<rule>:<line>. A fingerprint names
+# one finding in one commit, so it cannot hide the same pattern anywhere
+# else. Each group says why the values are not secrets. Review this list
+# when a file it names is reworked; see docs/maintenance/security-scanning.md.
+#
+# Reviewed 2026-12-11 (full history, gitleaks v8.30.1).
+
+# Test-only fake Brave Search key passed to a fake fetcher; no network call.
+6d3f0d140de8502ccae9c4e0d2d91295ef8482f9:src/lib/server/local-web-search.integration.test.ts:generic-api-key:157
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/local-web-search.integration.test.ts:generic-api-key:114
+
+# Test-only fake mail-routing keys and verification tokens (rte_... / verify-123456).
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/components/email-setup-wizard.test.tsx:generic-api-key:11
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/components/email-setup-wizard.test.tsx:generic-api-key:13
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/email-routing.test.ts:generic-api-key:19
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/email-routing.test.ts:generic-api-key:27
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/email-forwarding-verification.test.ts:generic-api-key:61
+
+# Not a secret: the localStorage key name for the density preference.
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/preferences.ts:generic-api-key:4
+
+# Test-only encryption keys made of the repeated sequence 0123456789abcdef,
+# set through vi.stubEnv in unit tests.
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/content-envelope-crypto.test.ts:generic-api-key:12
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/mail-account-reconnect.test.ts:generic-api-key:21
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/mail-yahoo-accounts.test.ts:generic-api-key:20
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/mail-oauth-continuation.test.ts:generic-api-key:22
+6fc4ace8041d645f3d369134e1c104c3514ec1df:src/lib/server/mail-oauth.test.ts:generic-api-key:292
+
+# Self-signed TLS key for a localhost-only test HTTPS server
+# (mailing-list-http and public-https integration tests). It protects nothing.
+6fc4ace8041d645f3d369134e1c104c3514ec1df:tests/fixtures/mailing-list-test-key.pem:private-key:1

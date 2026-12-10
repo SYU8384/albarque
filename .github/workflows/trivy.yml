@@ -1,0 +1,136 @@
+# Dependency vulnerabilities and infrastructure misconfigurations with the
+# Trivy CLI (settings in trivy.yaml). Secret scanning is off: Gitleaks does it.
+#
+# The npm lockfile is already gated by `npm audit --audit-level=high` in
+# ci.yml, so this does not run on every pull request. It runs when a
+# dependency manifest or an infrastructure file changes, and every day
+# against main, because new advisories appear without any code change.
+# Results go to code scanning (category "trivy") and the job summary.
+#
+# The job reports and does not fail until the repository variable
+# SECURITY_ENFORCE is set to "true"; then a HIGH or CRITICAL vulnerability
+# with a published fix fails it.
+#
+# The aquasecurity/trivy-action wrapper is deliberately not used: the CLI
+# image is pinned by digest instead.
+name: Trivy
+
+on:
+  pull_request:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "packages/*/package.json"
+      - "trivy.yaml"
+      - ".trivyignore.yaml"
+      - "**/Dockerfile*"
+      - "**/*.dockerfile"
+      - "**/docker-compose*.y*ml"
+      - "**/compose*.y*ml"
+      - "**/*.tf"
+      - "**/*.tfvars"
+      - "**/*.hcl"
+      - "**/Chart.yaml"
+      - "**/k8s/**"
+      - ".github/workflows/trivy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "packages/*/package.json"
+      - "trivy.yaml"
+      - ".trivyignore.yaml"
+      - "**/Dockerfile*"
+      - "**/*.dockerfile"
+      - "**/docker-compose*.y*ml"
+      - "**/compose*.y*ml"
+      - "**/*.tf"
+      - "**/*.tfvars"
+      - "**/*.hcl"
+      - "**/Chart.yaml"
+      - "**/k8s/**"
+      - ".github/workflows/trivy.yml"
+  schedule:
+    # Daily 04:23 UTC.
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # trivy v0.77.0
+  TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Only the upload step uses it, and it never runs for pull requests.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The vulnerability database changes daily; keep one copy per day so
+      # reruns and pull requests do not download it again.
+      - name: Date
+        id: date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ steps.date.outputs.day }}
+          restore-keys: trivy-db-
+
+      - name: Scan
+        run: |
+          mkdir -p .cache/trivy
+          trivy() {
+            docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+              -e TRIVY_CACHE_DIR=/repo/.cache/trivy "$TRIVY_IMAGE" "$@"
+          }
+          # Everything from MEDIUM up goes to code scanning ...
+          trivy fs --config trivy.yaml \
+            --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy.sarif .
+          # ... and HIGH/CRITICAL get the readable table.
+          trivy fs --config trivy.yaml --skip-db-update --skip-check-update \
+            --severity HIGH,CRITICAL --format table --output trivy-high.txt .
+          trivy fs --config trivy.yaml --skip-db-update --skip-check-update \
+            --severity HIGH,CRITICAL --ignore-unfixed --format json --output trivy-high.json .
+
+      - name: Report
+        env:
+          ENFORCE: ${{ vars.SECURITY_ENFORCE == 'true' }}
+        run: |
+          fixable=$(jq '[.Results[]? | (.Vulnerabilities // [])[], (.Misconfigurations // [])[]] | length' trivy-high.json)
+          {
+            echo "## Trivy"
+            echo
+            echo "HIGH and CRITICAL issues ($fixable with a fix available):"
+            echo
+            echo '```'
+            cat trivy-high.txt
+            echo '```'
+            echo
+            echo "MEDIUM and above are listed under Security > Code scanning (tool: Trivy)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$fixable" -gt 0 ]; then
+            echo "::warning::Trivy found $fixable fixable HIGH/CRITICAL issue(s)."
+            [ "$ENFORCE" != true ] || exit 1
+          fi
+
+      - name: Upload to code scanning
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy

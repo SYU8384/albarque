@@ -1,0 +1,54 @@
+# Dependabot version updates. Security alerts and security updates are
+# switched on in the repository settings, not here; security updates keep
+# their own pull requests and ignore the schedule below.
+#
+# Minor and patch updates arrive as one grouped pull request per ecosystem
+# each week. Major updates are left out of the groups, so each one opens its
+# own pull request for review. Nothing is merged automatically.
+#
+# packages/minimatch-compat is not listed: its minimatch pin must match the
+# "overrides" in package.json, so the two are updated together by hand.
+# See docs/maintenance/security-scanning.md.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    # A release must be this old before Dependabot proposes it, which
+    # leaves time for a compromised release to be pulled. Security updates
+    # are not delayed.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps(dev)"
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
