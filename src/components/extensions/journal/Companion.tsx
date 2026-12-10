@@ -144,6 +144,11 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
         <Toggle label={c("Weekly and yearly recaps", "每周和年度回顾", "毎週と毎年のふりかえり")}
           detail={c(`On Sunday evening and on 31 December, ${ASSISTANT_NAME} looks back over your entries (never private ones) with a few of your photos. Uses the same mode as above.`, `每周日晚上和 12 月 31 日，${ASSISTANT_NAME} 会用你的日记（不含私密日记）和几张照片写一段回顾，方式与上面相同。`, `日曜の夜と12月31日に、${ASSISTANT_NAME} が日記（非公開は除く）と写真数枚でふりかえりを書きます。方式は上と同じです。`)}
           checked={settings.recaps} disabled={!on} onChange={(recaps) => save({ recaps })} />
+        {ctx.manifest.permissions.includes("maps") ? (
+          <Toggle label={c("Look up places on OpenStreetMap", "在 OpenStreetMap 上查找地点", "OpenStreetMap で場所を検索")}
+            detail={c("To pin places on the Map, their names (nothing else) are looked up on OpenStreetMap when you open it.", "为了在“地图”上标出地点，打开地图时会在 OpenStreetMap 上查找地名（只发送地名）。", "「地図」に場所を置くため、地図を開いたときに場所の名前（それだけ）を OpenStreetMap で検索します。")}
+            checked={settings.placeLookups} onChange={(placeLookups) => save({ placeLookups })} />
+        ) : null}
         <Toggle label={c("Ask me one question in the evening", "晚上问我一个问题", "夜に質問を1つする")}
           detail={c("Only after 3 days without writing, at most once a day, and not again the next day if you skip it.", "只在连续 3 天没写时问，每天最多一次；跳过后第二天不会再问。", "3日書いていないときだけ、1日1回まで。スキップした翌日は聞きません。")}
           checked={settings.prompts} disabled={!on} onChange={(prompts) => save({ prompts })} />

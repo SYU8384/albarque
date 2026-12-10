@@ -80,7 +80,7 @@ describe("media fields", () => {
 describe("journal building blocks in the validator", () => {
   it("keeps rich text and media out of forms and model tools", () => {
     const manifest = clone(diaryExtension) as ExtensionManifest;
-    manifest.views.push({ id: "form", label: { en: "Form" }, blocks: [{ type: "form", label: { en: "Write" }, collection: "entries", fields: ["date", "body"] }] });
+    manifest.views = [...manifest.views.slice(0, 4), { id: "form", label: { en: "Form" }, blocks: [{ type: "form", label: { en: "Write" }, collection: "entries", fields: ["date", "body"] }] }];
     manifest.tools.push({ kind: "insert", name: "add", description: "Add", collection: "entries", fields: ["date", "photos"] });
     expect(problems(manifest)).toEqual(expect.arrayContaining([
       "view form block 0 cannot edit rich text or media; use a composer block",

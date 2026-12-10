@@ -41,6 +41,10 @@ export function permissionCopy(permission: ExtensionPermission | string, copy: C
       title: copy("Suggests calendar events, contacts and memories", "建议日历事件、联系人和记忆", "カレンダーの予定、連絡先、メモリーを提案"),
       detail: copy("Each one waits in Approvals until you say yes.", "每一项都会在“待批准”中等你确认。", "どれも承認するまで「承認待ち」に置かれます。"),
     };
+    case "maps": return {
+      title: copy("Shows places on an OpenStreetMap map", "在 OpenStreetMap 地图上显示地点", "OpenStreetMap の地図に場所を表示"),
+      detail: copy("Only when you open the map: map pictures load from OpenStreetMap, and, if you agree, place names are looked up there. Nothing else is sent.", "只在你打开地图时：从 OpenStreetMap 载入地图；经你同意后，会在那里查找地点名称。不会发送其他内容。", "地図を開いたときだけ、OpenStreetMap から地図を読み込み、同意すれば場所の名前をそこで検索します。それ以外は送信しません。"),
+    };
     default: return { title: permission, detail: "" };
   }
 }

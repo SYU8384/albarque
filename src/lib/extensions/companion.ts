@@ -20,12 +20,14 @@ export type CompanionSettings = {
   albaEntries: boolean;
   /** A weekly recap on Sunday evening and a yearly one on 31 December, as Alba's entries. */
   recaps: boolean;
+  /** Place names Alba found are looked up on OpenStreetMap to pin them on the map. Off until the user asks. */
+  placeLookups: boolean;
 };
 
 /** What the server keeps between runs (never shown or set by the page). */
 export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; lastWeekRecap?: string; lastYearRecap?: string; error?: string | null };
 
-export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true };
+export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,6 +43,7 @@ export function companionSettings(value: unknown): CompanionSettings {
     prompts: v.prompts !== false,
     albaEntries: v.albaEntries !== false,
     recaps: v.recaps !== false,
+    placeLookups: v.placeLookups === true,
   };
 }
 
@@ -67,6 +70,7 @@ export function companionPatch(input: unknown): Partial<CompanionSettings> | und
   if (typeof v.prompts === "boolean") patch.prompts = v.prompts;
   if (typeof v.albaEntries === "boolean") patch.albaEntries = v.albaEntries;
   if (typeof v.recaps === "boolean") patch.recaps = v.recaps;
+  if (typeof v.placeLookups === "boolean") patch.placeLookups = v.placeLookups;
   return Object.keys(patch).length ? patch : undefined;
 }
 

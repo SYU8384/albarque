@@ -24,7 +24,7 @@ export const diaryExtension: ExtensionManifest = {
     "zh-CN": "累的时候，点一个心情或放一张照片就好。其他日子，选一页纸（横线本、三件好事、旅行日等），写下来，用几种排版放照片，或者画几笔。可以按月看照片、按年看心情颜色，也能在时间线里搜索。在日历中打开日记图层，就能在日程旁看到日记。所有内容都保存在这台电脑上，只有你打开后 Alba 才会读取。",
     ja: "疲れた日は、気分をタップするか写真を1枚追加するだけ。ほかの日は、ページ（罫線ノート、3つのよいこと、旅の日など）を選んで書いたり、写真をレイアウトしたり、絵を描いたり。月ごとの写真、1年の気分の色、検索できるタイムラインで振り返れます。カレンダーで日記レイヤーをオンにすると、予定の横に日記が表示されます。すべてこのパソコンに保存され、Alba が読むのはあなたがオンにしたときだけです。",
   },
-  version: "0.4.0",
+  version: "0.5.0",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -33,7 +33,7 @@ export const diaryExtension: ExtensionManifest = {
   icon: "notebook",
   topics: ["journal"],
   dataTags: ["personal"],
-  permissions: ["media", "ai", "workspace.propose", "notifications"],
+  permissions: ["media", "ai", "workspace.propose", "notifications", "maps"],
   routing: { when: "The user's diary or journal.", examples: ["Open my diary"] },
   skill: "",
   collections: [
@@ -99,6 +99,10 @@ export const diaryExtension: ExtensionManifest = {
           name: "state", type: "enum", options: ["auto", "proposed"], label: l("State", "状态", "状態"),
           optionLabels: { auto: l("Linked", "已关联", "リンク済み"), proposed: l("In Approvals", "待批准", "承認待ち") },
         },
+        // Where a place is, once looked up on OpenStreetMap: "found" with lat and lon, "none" when the name gave nothing, "hidden" when you took the pin off.
+        { name: "geo", type: "enum", options: ["found", "none", "hidden"], label: l("On the map", "地图上", "地図上") },
+        { name: "lat", type: "number", min: -90, max: 90, label: l("Latitude", "纬度", "緯度") },
+        { name: "lon", type: "number", min: -180, max: 180, label: l("Longitude", "经度", "経度") },
       ],
     },
     {
@@ -157,6 +161,7 @@ export const diaryExtension: ExtensionManifest = {
     { id: "year", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, blocks: [{ type: "pixels", label: { en: "Year in pixels", "zh-CN": "年度心情", ja: "1年のピクセル" }, collection: "entries", fields }] },
     { id: "trends", label: l("Trends", "趋势", "傾向"), blocks: [{ type: "trends", label: l("Mood and energy", "心情与精力", "気分と元気"), collection: "entries", fields }] },
     { id: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, blocks: [{ type: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, collection: "entries", fields }] },
+    { id: "map", label: l("Map", "地图", "地図"), blocks: [{ type: "map", label: l("Places", "地点", "場所"), collection: "entries", fields }] },
     { id: "book", label: l("Book", "成书", "本"), blocks: [{ type: "book", label: l("Make a book", "做成一本书", "本にする"), collection: "entries", fields }] },
     { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [
       { type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") },

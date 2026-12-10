@@ -472,7 +472,7 @@ function DayDialog({ ctx, config, date, onClose }: { ctx: JournalCtx; config: Jo
 }
 
 /** Opens a day: the day dialog, plus `?date=` in the address so Calendar can link here. */
-function useDay(ctx: JournalCtx, config: JournalConfig) {
+export function useDay(ctx: JournalCtx, config: JournalConfig) {
   const [day, setDay] = useState<string | null>(null);
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("date");
