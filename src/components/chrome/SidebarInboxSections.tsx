@@ -63,9 +63,10 @@ export function SidebarInboxSections({ userId, counts, unreadCounts }: {
 
   // Off the Inbox page the list shows no picks, so "only this" remembers the Inbox's own.
   const onlyView = useInboxOnlyView();
-  function showOnly(category: string) {
+  function showOnly(category: string, _before: unknown, doubleClick?: boolean) {
     // A double-click's first click already saved the category; the picks before it are the ones to keep.
-    const saved = recentPicksBeforeClick() ?? readInboxChipSelections(userId, "");
+    // A menu pick starts from the Inbox's saved picks; a double-click from those before its first click.
+    const saved = (doubleClick ? recentPicksBeforeClick() : null) ?? readInboxChipSelections(userId, "");
     setInboxOnlyView({ category, before: getInboxOnlyView()?.before ?? { statuses: saved?.statuses ?? [], categories: saved?.categories ?? [] } });
     open([], [category]);
   }

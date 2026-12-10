@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { EmailLabelWithCounts, InboxViewCounts, MailStatus } from "@/lib/types";
 import { MAX_INBOX_CATEGORIES, visibleMailStatuses } from "@/lib/inbox-query";
 import { cycleInboxChip } from "./inbox-filter-params";
-import { recentPicksBeforeClick, setCategoryHidden, setLeftOutOfInbox, setPicksBeforeClick, setSidebarSectionOpen, setSortingHidden, sortingKey, useHiddenSorting, useInboxLeftOut, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
+import { recentPicksBeforeClick, setCategoryHidden, useInboxOnlyView, setLeftOutOfInbox, setPicksBeforeClick, setSidebarSectionOpen, setSortingHidden, sortingKey, useHiddenSorting, useInboxLeftOut, useSidebarSectionOpen } from "@/components/chrome/sidebar-inbox-slot";
 import { NotesMenu, type NotesMenuAnchor, type NotesMenuItem } from "../NotesMenu";
 
 /** The drag data type an Inbox row carries: a JSON array of message ids. */
@@ -84,8 +84,11 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   onDropMessages?: (label: EmailLabelWithCounts, messageIds: string[]) => void;
   /** The category shown by itself ("only this"), while Back can restore the picks before it. */
   onlyCategory?: string | null;
-  /** Shows one category by itself; `before` is what was picked until then. */
-  onOnly?: (category: string, before: InboxPicks) => void;
+  /**
+   * Shows one category by itself; `before` is what was picked until then. `doubleClick` says it came
+   * from a double-click, whose first click already changed the picks.
+   */
+  onOnly?: (category: string, before: InboxPicks, doubleClick?: boolean) => void;
   /** Leaves "only this" and restores the picks from before it. */
   onBack?: () => void;
 }) {
@@ -103,6 +106,8 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const hidden = useHiddenSorting();
   const leftOut = useInboxLeftOut();
   const canGoBack = Boolean(onlyCategory && onBack);
+  const onlyView = useInboxOnlyView();
+  const onlyBefore = onlyCategory && onlyView ? onlyView.before.categories : [];
 
   useEffect(() => {
     if (!canGoBack) return undefined;
@@ -130,7 +135,8 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
   const shown = (() => {
     if (needle) return listedLabels.filter(label => label.name.toLocaleLowerCase(locale).includes(needle));
     const pinned = listedLabels.filter(label => label.isPinned);
-    const always = listedLabels.filter(label => label.isPinned || chosen(categories, label.slug));
+    // While one category is shown by itself, the ones picked before it keep their rows, so nothing moves.
+    const always = listedLabels.filter(label => label.isPinned || chosen(categories, label.slug) || chosen(onlyBefore, label.slug));
     if (expanded) return [...pinned, ...listedLabels.filter(label => !label.isPinned)];
     // A picked category stays where it was in the list, so picking one moves nothing.
     const preview = new Set(pinned.length > 0 ? always : [...always, ...listedLabels.filter(label => !always.includes(label)).slice(0, Math.max(0, UNPINNED_PREVIEW - always.length))]);
@@ -217,7 +223,7 @@ export function InboxFolderNav({ statuses, categories, labels, counts, openCount
       onDoubleClick={only ? () => {
         if (onlyCategory === value && onBack) onBack();
         // The picks from before the double-click's first click, which already changed them.
-        else onOnly?.(value, recentPicksBeforeClick() ?? { statuses, categories });
+        else onOnly?.(value, recentPicksBeforeClick() ?? { statuses, categories }, true);
       } : undefined}
       onPointerEnter={prefetch}
       onFocus={prefetch}

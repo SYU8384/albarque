@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailLabelWithCounts } from "@/lib/types";
 import { renderWithIntl } from "../../../../tests/utils/renderWithIntl";
-import { resetSortingPreferencesForTests, setLeftOutOfInbox } from "@/components/chrome/sidebar-inbox-slot";
+import { resetSortingPreferencesForTests, setInboxOnlyView, setLeftOutOfInbox } from "@/components/chrome/sidebar-inbox-slot";
 import { draggedMessageIds, InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE, nextFolderSelection, toggleFolderExclusion, toggleFolderInclusion } from "./inbox-folder-nav";
 import { withInboxLeaveOuts } from "./inbox-filter-params";
 
@@ -144,7 +144,15 @@ describe("InboxFolderNav", () => {
     fireEvent.click(target, { detail: 2 });
     fireEvent.doubleClick(target);
     expect(props.onCategories).toHaveBeenCalledTimes(1);
-    expect(props.onOnly).toHaveBeenCalledWith("cat-2", { statuses: ["suggestions"], categories: ["cat-1"] });
+    expect(props.onOnly).toHaveBeenCalledWith("cat-2", { statuses: ["suggestions"], categories: ["cat-1"] }, true);
+  });
+
+  it("keeps the rows of the picks from before only this, so nothing moves", () => {
+    const labels = [label(1, { isPinned: true }), label(2), label(3)];
+    setInboxOnlyView({ category: "cat-1", before: { statuses: [], categories: ["cat-3"] } });
+    renderNav(labels, { categories: ["cat-1"], onlyCategory: "cat-1" });
+    expect(screen.getByRole("button", { name: "Category 3" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Category 2" })).not.toBeInTheDocument();
   });
 
   it("goes back from only this with the heading button, Esc, or another double-click, without moving the heading", () => {
