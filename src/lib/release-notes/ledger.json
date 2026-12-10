@@ -29,9 +29,9 @@
         {
           "kind": "feature",
           "text": {
-            "en": "Add photos to an entry from Google Photos, and lock the diary with a PIN.",
-            "zh-CN": "可以从 Google 相册给日记添加照片，并用 PIN 给日记上锁。",
-            "ja": "Google フォトから写真を追加でき、日記を PIN でロックできます。"
+            "en": "Add photos to an entry from Google Photos, by pasting or by dragging them in, and lock the diary with a PIN.",
+            "zh-CN": "可以从 Google 相册、粘贴或拖入的方式给日记添加照片，并用 PIN 给日记上锁。",
+            "ja": "Google フォトから、または貼り付けやドラッグで写真を追加でき、日記を PIN でロックできます。"
           }
         }
       ]
