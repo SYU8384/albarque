@@ -3930,6 +3930,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "Background work",
+      "healthy": "Everything is running.",
+      "problems": "Something needs attention.",
+      "off": "Background work isn't running in this window.",
+      "loadError": "Couldn't check the background work.",
+      "refresh": "Check again",
+      "hint": "Albarque syncs mail, sorts it, sends scheduled mail and keeps Alba's memory up to date while it's open. If something here keeps failing, the log file in the data folder has the details.",
+      "mailWaiting": "{count, plural, one {# email has} other {# emails have}} waited more than 15 minutes for a status.",
+      "mailFailed": "{count, plural, one {# email} other {# emails}} couldn't be sorted and will be tried again.",
+      "state": {
+        "failing": "{name}: failed on its last run.",
+        "stale": "{name}: hasn't run for a while.",
+        "healthy": "{name}: running.",
+        "never": "{name}: hasn't run yet."
+      },
+      "queues": {
+        "mail-sync": "Mail sync",
+        "email-triage": "Sorting mail",
+        "email-send-queue": "Scheduled sending",
+        "connected-updates": "Updates",
+        "connected-updates-calendar": "Calendar review",
+        "manager-routines": "Alba's routines",
+        "agent-memory": "Alba's memory",
+        "email-learning": "Learning your writing style",
+        "note-memory-learning": "Learning from notes",
+        "recurring-tasks": "Recurring checks",
+        "project-replies": "Project replies",
+        "manager-chats": "Alba's background tasks",
+        "extension-mail": "Extensions reading mail",
+        "extension-companion": "Diary companion"
+      }
+    },
     "title": "Desktop app",
     "closeToTray": "Keep Albarque running when the window is closed",
     "closeToTrayHint": "Mail keeps syncing and scheduled mail goes out. Quit from the Albarque icon in the tray.",

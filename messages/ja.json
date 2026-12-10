@@ -4101,6 +4101,39 @@
     }
   },
   "desktopSettings": {
+    "background": {
+      "title": "バックグラウンド処理",
+      "healthy": "すべて動作しています。",
+      "problems": "確認が必要な項目があります。",
+      "off": "このウィンドウではバックグラウンド処理は動いていません。",
+      "loadError": "バックグラウンド処理を確認できませんでした。",
+      "refresh": "再確認",
+      "hint": "Albarque は開いている間、メールの同期と仕分け、予約送信、Alba の記憶の更新を行います。失敗が続く場合は、データフォルダのログファイルに詳細があります。",
+      "mailWaiting": "{count} 件のメールが 15 分以上ステータス待ちです。",
+      "mailFailed": "{count} 件のメールを仕分けできませんでした。後で再試行します。",
+      "state": {
+        "failing": "{name}：前回の実行に失敗しました。",
+        "stale": "{name}：しばらく実行されていません。",
+        "healthy": "{name}：動作中。",
+        "never": "{name}：まだ実行されていません。"
+      },
+      "queues": {
+        "mail-sync": "メールの同期",
+        "email-triage": "メールの仕分け",
+        "email-send-queue": "予約送信",
+        "connected-updates": "アップデート",
+        "connected-updates-calendar": "カレンダーの確認",
+        "manager-routines": "Alba の定期処理",
+        "agent-memory": "Alba の記憶",
+        "email-learning": "文体の学習",
+        "note-memory-learning": "ノートからの学習",
+        "recurring-tasks": "定期チェック",
+        "project-replies": "プロジェクトの返信",
+        "manager-chats": "Alba のバックグラウンドタスク",
+        "extension-mail": "拡張機能のメール読み取り",
+        "extension-companion": "日記のコンパニオン"
+      }
+    },
     "title": "デスクトップアプリ",
     "closeToTray": "ウィンドウを閉じても Albarque を実行し続ける",
     "closeToTrayHint": "メールの同期と予約送信が続きます。終了するにはトレイの Albarque アイコンから選んでください。",
