@@ -116,7 +116,8 @@ const matchTypeLabels: Record<EmailTriageRuleMatchType, string> = {
   recipient: "Sent to",
   account: "Received in account",
   sender_name_contains: "Sender name contains",
-  has_attachment: "Has an attachment"
+  has_attachment: "Has an attachment",
+  notification_pattern: "Routine notification pattern"
 };
 
 /** Account ids map to addresses so an "account" condition reads as the mailbox, not its id. */
@@ -145,7 +146,7 @@ const CATEGORY_MANAGER_CACHE_ENABLED = process.env.NODE_ENV !== "test";
 let categoryManagerCacheEpoch = 0;
 let categoryManagerCache: CategoryManagerCacheSnapshot | null = null;
 
-function invalidateCategoryManagerCache() {
+export function invalidateCategoryManagerCache() {
   categoryManagerCacheEpoch += 1;
   categoryManagerCache = null;
 }

@@ -1469,7 +1469,8 @@
           "recipient": "宛先",
           "account": "受信アカウント",
           "sender_name_contains": "送信者名に含む",
-          "has_attachment": "添付ファイルあり"
+          "has_attachment": "添付ファイルあり",
+          "notification_pattern": "定型通知パターン"
         },
         "matchTypeHints": {
           "exact_sender": "From ヘッダーの文字列と一致します。",
@@ -1482,7 +1483,8 @@
           "recipient": "宛先または CC のアドレスかドメイン。エイリアスや共有アドレスに便利です。",
           "account": "このメールボックスに届いたメールのみ。",
           "sender_name_contains": "送信者の表示名に含まれるか（大文字小文字を区別しません）。",
-          "has_attachment": "添付ファイルが 1 つ以上あるメールに一致します。"
+          "has_attachment": "添付ファイルが 1 つ以上あるメールに一致します。",
+          "notification_pattern": "繰り返される件名の先頭に一致し、警告を除外します。GitHub PR の定型通知には github-pr を指定します。"
         },
         "matchTypeExamples": {
           "exact_sender": "送信者: name@example.com",
@@ -1495,7 +1497,8 @@
           "recipient": "team@example.com または example.com",
           "account": "",
           "sender_name_contains": "Northwind",
-          "has_attachment": ""
+          "has_attachment": "",
+          "notification_pattern": "バックアップ完了"
         },
         "customCategoryFallback": "カスタムカテゴリ",
         "ruleEnabled": "有効",
@@ -1536,7 +1539,8 @@
           "recipient": "宛先に「{value}」が含まれる",
           "account": "「{value}」に届いた",
           "sender_name_contains": "送信者名に「{value}」が含まれる",
-          "has_attachment": "添付ファイルがある"
+          "has_attachment": "添付ファイルがある",
+          "notification_pattern": "通知パターン {value} に一致する"
         },
         "rulePlainExcept": "ただし {condition} 場合を除く",
         "exceptWhen": "除外条件",
@@ -3692,6 +3696,10 @@
       "diary-book": {
         "title": "日記を冊子として出力する",
         "body": "日記に対応する版でブック画面を開き、日付範囲とページを確認します。印刷を選ぶか、デスクトップ版で対応する場合はPDFとして保存します。"
+      },
+      "notification-rule-proposals": {
+        "title": "通知ルールの提案を確認する",
+        "body": "受信トレイにルールの提案が表示されたら、対象のアカウント、送信者、条件、メールの例を確認して承認します。今後の定型通知に適用され、警告や直接の依頼は通常どおり仕分けされます。"
       },
       "mail-accounts": {
         "title": "メールアカウントを接続する",

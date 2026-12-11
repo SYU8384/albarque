@@ -97,6 +97,7 @@ export async function createEmailTriageRuleSet(
 ): Promise<EmailTriageRuleSet> {
   const groups = normalizeEmailTriageRuleGroups(input.groups);
   assertSemanticRuleTarget(groups, input.target);
+  assertMailboxNotificationRule(groups, input.target);
   if (input.target.kind === "category" || input.target.kind === "exclude_category")
     await assertActiveCustomCategory(userId, input.target.labelId, db);
   if (input.scopeLabelId)
@@ -151,7 +152,10 @@ export async function updateEmailTriageRuleSet(
 ): Promise<EmailTriageRuleSet> {
   if (input.groups || input.target || input.enabled === true) {
     const existing = await getEmailTriageRuleSetRow(userId, ruleSetId, db);
-    assertSemanticRuleTarget(input.groups ?? mapEmailTriageRuleSetRow(existing).groups, input.target ?? emailTriageRuleTargetForRow(existing));
+    const groups = input.groups ?? mapEmailTriageRuleSetRow(existing).groups;
+    const target = input.target ?? emailTriageRuleTargetForRow(existing);
+    assertSemanticRuleTarget(groups, target);
+    assertMailboxNotificationRule(groups, target);
   }
   if (input.target?.kind === "category" || input.target?.kind === "exclude_category")
     await assertActiveCustomCategory(userId, input.target.labelId, db);
@@ -363,6 +367,7 @@ export type PersonalTriageRuleMatch = {
   matched: true;
   rule: EmailTriageRuleSummary;
   rules: EmailTriageRuleSummary[];
+  matchedNotificationPatterns?: string[];
   claimedFields: EmailTriageUserLockedField[];
   neverSpam: boolean;
   /** The rule claims queue or disposition, so it settles where the message stands. */
@@ -570,6 +575,7 @@ export async function evaluatePersonalTriageRules(
   return {
     matched: true,
     rule: mapEmailTriageRuleRow(primary.rule),
+    matchedNotificationPatterns: workflowRule?.rule.matched_notification_patterns,
     rules: applied.map((candidate) => mapEmailTriageRuleRow(candidate.rule)),
     claimedFields,
     neverSpam,
@@ -772,6 +778,7 @@ function previewMessageColumns(groups: EmailTriageRuleConditionGroup[]) {
     account: ["account_id"],
     sender_name_contains: ["sender"],
     has_attachment: ["attachment_summaries"],
+    notification_pattern: ["sender", "subject", "text_body", "html_body", "account_id", "dmarc_result", "direction", "attachment_summaries"],
   };
   for (const group of groups) for (const condition of group.conditions) {
     for (const field of fieldsByType[condition.matchType]) fields.add(field);
@@ -1383,6 +1390,16 @@ function mapEmailTriageRuleSetRow(
   };
 }
 
+function assertMailboxNotificationRule(groups: EmailTriageRuleConditionGroup[], target: EmailTriageRuleTarget) {
+  if (!groups.some(group => group.conditions.some(condition => condition.matchType === "notification_pattern"))) return;
+  if (target.kind !== "workflow" || target.view !== "fyi" || groups.some(group =>
+    !group.conditions.some(condition => condition.matchType === "notification_pattern" && !condition.negated) ||
+    !group.conditions.some(condition => condition.matchType === "account" && !condition.negated) ||
+    !group.conditions.some(condition => condition.matchType === "exact_sender" && !condition.negated) ||
+    group.conditions.some(condition => condition.matchType === "semantic_matches")
+  )) throw new Error("Notification rules require a specific mailbox, sender and pattern, and route to FYI.");
+}
+
 export function normalizeEmailTriageRuleGroups(
   groups: EmailTriageRuleConditionGroup[],
 ) {
@@ -1759,8 +1776,11 @@ async function matchingEmailTriageRuleSetRows(
       const grouped = mapEmailTriageRuleSetRow(set).groups;
       const matchedGroups = grouped.filter((_, index) => matched.has(`${set.id}:${index}`));
       if (matchedGroups.length === 0) return [];
-      const representative = matchedGroups
-        .flatMap((group) => group.conditions)
+      const matchedConditions = matchedGroups.flatMap((group) => group.conditions);
+      const notificationPatterns = matchedConditions
+        .filter(condition => condition.matchType === "notification_pattern" && !condition.negated)
+        .map(condition => condition.matchValue);
+      const representative = matchedConditions
         .sort(
           (left, right) =>
             emailTriageRuleSpecificity({ match_type: right.matchType }) -
@@ -1790,6 +1810,7 @@ async function matchingEmailTriageRuleSetRows(
           created_at: set.created_at,
           updated_at: set.updated_at,
           rule_set_id: set.id,
+          matched_notification_patterns: notificationPatterns,
           legacy_rule_id: set.legacy_rule_id,
           rule_set_condition_count: Math.max(
             ...matchedGroups.map((group) => group.conditions.length),
@@ -1811,6 +1832,7 @@ function emailTriageRuleSpecificity(
     rule.match_type === "authenticated_sender"
   )
     return 6;
+  if (rule.match_type === "notification_pattern") return 5.5;
   if (rule.match_type === "exact_sender") return 5;
   if (rule.match_type === "authenticated_domain") return 4;
   if (rule.match_type === "subject_contains") return 3;

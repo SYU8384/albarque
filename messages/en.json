@@ -1466,7 +1466,8 @@
           "recipient": "Sent to",
           "account": "Received in account",
           "sender_name_contains": "Sender name contains",
-          "has_attachment": "Has an attachment"
+          "has_attachment": "Has an attachment",
+          "notification_pattern": "Routine notification pattern"
         },
         "matchTypeHints": {
           "exact_sender": "Matches the literal From header.",
@@ -1479,7 +1480,8 @@
           "recipient": "An address, or a domain, in To or Cc. Useful for aliases and shared addresses.",
           "account": "Only mail that arrived in this mailbox.",
           "sender_name_contains": "Case-insensitive match on the sender's display name.",
-          "has_attachment": "Matches emails with at least one attachment."
+          "has_attachment": "Matches emails with at least one attachment.",
+          "notification_pattern": "Matches a repeated subject prefix and skips operational warnings. Use github-pr for routine GitHub PR notices."
         },
         "matchTypeExamples": {
           "exact_sender": "name@example.com",
@@ -1492,7 +1494,8 @@
           "recipient": "team@example.com or example.com",
           "account": "",
           "sender_name_contains": "Northwind",
-          "has_attachment": ""
+          "has_attachment": "",
+          "notification_pattern": "Backup completed"
         },
         "customCategoryFallback": "Custom category",
         "ruleEnabled": "enabled",
@@ -1531,7 +1534,8 @@
           "recipient": "it was sent to “{value}”",
           "account": "it arrived in “{value}”",
           "sender_name_contains": "the sender's name contains “{value}”",
-          "has_attachment": "it has an attachment"
+          "has_attachment": "it has an attachment",
+          "notification_pattern": "it matches the notification pattern {value}"
         },
         "rulePlainExcept": "not when {condition}",
         "exceptWhen": "Except when",
@@ -3677,6 +3681,10 @@
       "diary-book": {
         "title": "Print a diary book",
         "body": "In a build that offers Diary, open its book view, select a date range and review the pages. Choose Print or, in the desktop app when available, save a PDF."
+      },
+      "notification-rule-proposals": {
+        "title": "Review a suggested notification rule",
+        "body": "When Inbox offers a rule, check the mailbox, sender, pattern and sample messages before approving. The rule handles future routine matches. Warnings and direct requests still go through regular triage."
       },
       "mail-accounts": {
         "title": "Connect a mailbox",
