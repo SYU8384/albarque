@@ -9,6 +9,229 @@ whichever one you open shows the same mail, notes and settings.
 | Preview | `0.2.0-beta.1` | GitHub pre-release (`release.yml`) | Copies on the Preview channel |
 | Dev | `0.2.1-dev.42` | GitHub pre-release (`dev-build.yml`) | Copies on the Dev channel. Recommended only for people who want to help develop Albarque |
 
+## Runbook: "build from main and release a new version"
+
+This section is written so that an agent starting with no other context can
+do a whole release. The rest of this page explains how the pieces work.
+
+**Ground rules**
+
+- Only the owner (`SYU8384`) starts workflow runs. Never dispatch
+  `release.yml` or `dev-build.yml`, and never re-run a failed release run, on
+  your own initiative. Do every check below, then ask the owner to approve
+  the exact command (version included) and dispatch it only after they say
+  yes in this conversation. Their request to "release a new version" covers
+  the merge-back pull request in step 6, but not a different version from
+  the one they approved.
+- Work in your own clone or a separate worktree made from `origin/main`.
+  Other sessions may share a checkout; never switch its branch.
+- `main` is protected: every change, including release-notes edits, lands
+  through a pull request with a passing `Type check, lint and tests` check.
+  Never push to `main` or force-push.
+- `gh pr`, `gh run` and `gh workflow` may be unavailable in some agent
+  environments. Each step gives a `gh api` (REST) form that works everywhere.
+
+Copy this checklist into your notes and tick it off:
+
+```text
+[ ] 1. main CI is green on the commit you will release
+[ ] 2. top release-notes entry is undated, is the version you propose, and lists only what stable shows
+[ ] 3. version chosen (see "Version numbers") and approved by the owner with the command
+[ ] 4. release run dispatched by the owner (or by you on their explicit yes) and watched to the end
+[ ] 5. published release and update feed verified
+[ ] 6. merge-back pull request merged with a merge commit
+[ ] 7. hidden-feature notes put back as the next undated entry (if any were taken out)
+[ ] 8. owner told the result; dated line for their plan document handed over
+```
+
+### 1. Check main
+
+```sh
+git fetch origin main
+git rev-parse origin/main
+gh api "repos/SYU8384/albarque/actions/workflows/ci.yml/runs?branch=main&per_page=5" \
+  --jq '.workflow_runs[] | [.head_sha[0:7], .event, .status, .conclusion] | @tsv'
+```
+
+The release waits for a successful CI run (a `push` or `workflow_dispatch`
+run) on the exact `main` commit it starts from, and fails if that run fails.
+
+- Newest `main` commit shows `success`: go on.
+- Still running: wait for it; a release started now would wait too.
+- Failed: stop. Find the failing job, fix it in a pull request, and start
+  again from the new `main` commit.
+- No run for the newest commit: the last push changed only Markdown, `docs/`
+  or `.agents/loops/`, which skip CI. Ask the owner to run
+  `gh workflow run ci.yml` on main (REST:
+  `gh api -X POST repos/SYU8384/albarque/actions/workflows/ci.yml/dispatches -f ref=main`).
+- Also check that no `release/v*` branch is left from an unfinished release
+  (`gh api "repos/SYU8384/albarque/branches?per_page=100" --jq '.[].name' | grep '^release/'`)
+  and that no merge-back pull request is still open. Finish that first.
+
+### 2. Check the release notes
+
+```sh
+node -e 'const l=require("./src/lib/release-notes/ledger.json");for(const r of l.releases.slice(0,2)){console.log(r.version,r.date,"-",r.title.en);for(const h of r.highlights)console.log("  ",h.kind,h.text.en.slice(0,100))}'
+grep -n "UNRELEASED" src/lib/server/extensions/catalog.ts
+```
+
+The top entry of `src/lib/release-notes/ledger.json` must:
+
+- have `"date": null` (it is the only undated entry);
+- have the version you are about to release (the run refuses anything else);
+- have at least one highlight, with English, Chinese and Japanese text;
+- announce nothing a stable build hides. Extensions listed in `UNRELEASED`
+  in `src/lib/server/extensions/catalog.ts` (Diary, for example) are hidden
+  in stable. Check the title too: an entry titled after a hidden feature
+  needs a new title in all three languages.
+
+If the entry needs changes, open a pull request with only the ledger edit.
+Move the hidden lines out and keep them (in the pull request description, so
+step 7 can put them back). If nothing releasable is left, stop and tell the
+owner: there is nothing to release yet. Wait for the pull request's CI, merge
+it, then go back to step 1 for the new `main` commit.
+
+To check what is in the release, compare with the previous tag:
+`git log --oneline v<previous>..origin/main`. Every user-visible change
+should have a line in the entry; a pull request that forgot its notes needs a
+ledger pull request now.
+
+### 3. Choose the version and ask
+
+Propose a version by the rules in "Version numbers" below. Then ask the owner,
+in one message, with:
+
+- the version and why (for example "0.1.9: patch, fixes and small features");
+- the `main` commit (short SHA) and its CI result;
+- the release notes title and highlight count, and any lines you moved out;
+- the exact command:
+
+```sh
+gh workflow run release.yml --ref main -f version=0.1.9
+# REST form:
+gh api -X POST repos/SYU8384/albarque/actions/workflows/release.yml/dispatches \
+  -f ref=main -f 'inputs[version]=0.1.9'
+```
+
+Do not dispatch before the owner says yes. To try the run first without
+publishing anything, the owner can add `-f publish=false` (REST:
+`-F 'inputs[publish]=false'`); a dry run works from any branch.
+
+### 4. Watch the run
+
+```sh
+gh api "repos/SYU8384/albarque/actions/workflows/release.yml/runs?per_page=1" \
+  --jq '.workflow_runs[0] | [.id, .status, .conclusion, .html_url] | @tsv'
+gh api "repos/SYU8384/albarque/actions/runs/<run id>/jobs" \
+  --jq '.jobs[] | [.name, .status, .conclusion] | @tsv'
+```
+
+(`gh run watch <run id> --exit-status` works where `gh run` does.) Releases have
+taken 12 to 30 minutes; the macOS packaging is the slowest job. Check
+every few minutes rather than in a tight loop. The jobs, in order: `prepare`
+(sets the version, dates the notes, pushes `release/vX`), `CI on main`
+(waits for CI), `Build the app`, packaging on Windows, macOS and Linux, then
+`release` (publishes and opens the merge-back pull request).
+
+If it fails, see "When a release fails" below, and tell the owner before
+anything is run again.
+
+### 5. Verify the release
+
+```sh
+gh api repos/SYU8384/albarque/releases/latest --jq '[.tag_name, .draft, .prerelease, .published_at] | @tsv'
+gh api repos/SYU8384/albarque/releases/tags/v0.1.9 --jq '.assets[].name'
+curl -fsSL https://github.com/SYU8384/albarque/releases/latest/download/latest.yml | head -3
+```
+
+- `releases/latest` is the new tag, not a draft, not a pre-release.
+- The assets include the Windows installer, the macOS images, the AppImage
+  and `.deb`, and the update files `latest.yml`, `latest-mac.yml` and
+  `latest-linux.yml` (a preview has `beta*.yml` instead).
+- Each `latest*.yml` names the new version: that is the update feed installed
+  copies read. `latest-linux.yml` ends with an `albarqueSignature` line when
+  the Linux update key is configured.
+- The release page shows the English notes from the ledger.
+
+### 6. Merge the release back into main
+
+The run opens a pull request "Release X back into main" from `release/vX`
+(or, if the repository doesn't allow that, links one for you to open). It
+holds only the version and the notes' date.
+
+```sh
+gh api "repos/SYU8384/albarque/pulls?head=SYU8384:release/v0.1.9&state=open" --jq '.[] | [.number, .mergeable_state] | @tsv'
+# If main moved since the release started (mergeable_state "behind"):
+gh api -X PUT repos/SYU8384/albarque/pulls/<number>/update-branch
+# When the required checks pass, merge with a MERGE COMMIT, never squash or rebase:
+gh api -X PUT repos/SYU8384/albarque/pulls/<number>/merge -f merge_method=merge
+```
+
+A merge commit keeps the tagged "Release X" commit in `main`'s history, so
+the next release and `git describe` find it. Merge it before anything else
+releases.
+
+### 7. Put hidden-feature notes back
+
+If step 2 moved lines out, open a pull request that adds them back as a new
+undated entry at the top of the ledger, for the next version (for example
+`0.1.10`), with a title that fits them. Merge it after CI.
+
+### 8. Report
+
+Tell the owner: the version, the release link, the merge-back pull request,
+and anything that went wrong. The owner keeps a plan document outside this
+repository; give them its line to add (or add it, if your setup can reach
+that document):
+
+```text
+    v0.1.9 released 2026-12-12 (<release commit short SHA>, merge-back PR <n>): <title of the notes>.
+```
+
+### When a release fails
+
+| Symptom | Cause | What to do |
+| --- | --- | --- |
+| `CI on main` fails: "CI hasn't passed on this main commit" | Main's CI failed or never ran on that commit | The run deletes `release/vX`. Fix main (or have CI run, step 1), then ask the owner to dispatch again. |
+| `prepare` fails at "Set the version" with "notes ... are missing" / "are not the newest entry" / "have no highlights" | The ledger's top entry doesn't match the version | Fix the ledger in a pull request (step 2), or propose the version the ledger has. |
+| `prepare` fails: "X is older than Y" | The version is lower than `package.json` on main | Choose a higher version. Never reuse one. |
+| `prepare` fails: "release/vX already exists with a different commit" | A failed earlier attempt left its branch on an older main commit | If `vX` isn't tagged, ask the owner to delete `release/vX`, then dispatch again. |
+| A step fails with a GitHub `502`/`500` or a timeout while polling | GitHub had a hiccup | Nothing is wrong with the release. Ask the owner to re-run the failed jobs (or the whole run): `prepare` reuses its own `release/vX` commit and `release` reuses its unpublished draft. |
+| `release` fails: "Tag already exists" | That version is already tagged | The version is used. Pick the next one. |
+| Merge-back pull request is "behind" or its checks are missing | Main moved during the release | `update-branch` (step 6), wait for CI, then merge. If CI didn't start on `release/vX`, ask the owner to run `gh workflow run ci.yml --ref release/vX`. |
+
+## Version numbers
+
+Versions are `MAJOR.MINOR.PATCH`, with `-beta.N` for previews and
+`-dev.N`/`-test.N` made by the workflows. Every version is greater than the
+one before it, and a version is never reused or skipped: the run refuses an
+older version, and a tag can't be published twice.
+
+While Albarque is `0.x`:
+
+- **Patch** (`0.1.8` to `0.1.9`): the default for every release, whether it
+  holds fixes, small or large features, or database migrations that only add
+  things (the app backs up the database before migrating, and an older build
+  warns before opening newer data). `0.1.1` to `0.1.8` were all patch
+  releases, including big ones such as `0.1.5` (extensions and Alba).
+  After `0.1.9` comes `0.1.10`, not `0.2.0`.
+- **Minor** (`0.1.x` to `0.2.0`): only when the owner names a milestone, such
+  as the public launch or a large feature leaving `UNRELEASED`, or for a data
+  change an older build can't safely open. Propose it; don't choose it alone.
+- **Major** (`1.0.0`): the owner decides.
+- **Preview** (`X.Y.Z-beta.N`): a beta of the next stable version `X.Y.Z`,
+  starting at `-beta.1` and counting up for each preview of that version. The
+  stable release that follows is the plain `X.Y.Z`. A beta needs the undated
+  ledger entry for `X.Y.Z`, the same as the stable release.
+- **Dev and test builds** need no choice: `dev-build.yml` uses the next patch
+  (or a beta's base) plus `-dev.<run>` or `-test.<run>`.
+
+Who decides: the agent proposes the version from the ledger and the commits
+since the last tag, with the reason, and the owner approves it with the
+dispatch command (step 3). The ledger's top entry carries the proposed
+version, so a different choice means renaming that entry in a pull request
+first.
+
 ## Choosing a channel
 
 Users pick a channel in **Settings > Desktop app > Updates > Update
@@ -100,7 +323,9 @@ lives in the shared data folder, so all channels share it).
    Take those lines out before the release (only one undated entry is allowed,
    and it must be the release's) and add them back as the next version's
    undated entry once the release is merged back into main.
-2. `gh workflow run release.yml -f version=0.2.0`
+2. Ask the owner to approve the version, then
+   `gh workflow run release.yml -f version=0.2.0` (the full checklist is in
+   the runbook above).
 
 One run does the rest, in about ten minutes even when started right after a
 merge:

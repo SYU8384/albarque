@@ -12,3 +12,11 @@ trust boundaries, and sensitive data flows.
   mitigations against the code and label planned controls as planned.
 - Preserve existing security requirements. Explicitly justify any removal.
 - Keep credentials, secrets, and private user data out of the threat model.
+
+## Releases
+
+To build and release a new version, follow the runbook at the top of
+[docs/maintenance/releases.md](docs/maintenance/releases.md). It covers the
+checks, how to choose the version number, and what to do after the run. Only
+the owner starts release and build workflow runs: prepare everything, then ask
+them to approve the exact command before anything is dispatched.
