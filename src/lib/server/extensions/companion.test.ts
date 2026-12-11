@@ -15,7 +15,7 @@ import { resolveView, type ExtensionContext } from "./runtime";
 import { proposalDay } from "./companion-records";
 import { ExtensionError, type StoredRecord } from "./store";
 import {
-  albaDay, answerPrompt, maybeRecap, maybeRemind, runCompanion, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
+  albaDay, answerPrompt, maybeRecap, maybeRemind, forgetShownReminders, runCompanion, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
   type CompanionDeps, type Extraction,
 } from "./companion";
 
@@ -324,7 +324,7 @@ describe("recaps", () => {
 });
 
 describe("daily reminder", () => {
-  beforeEach(() => { saved.calls = []; });
+  beforeEach(() => { saved.calls = []; forgetShownReminders(); });
 
   it("reminds once after the chosen time, without Alba, and mentions memories without content", async () => {
     const { records, context } = setup({ learning: false, reminder: true, reminderTime: "21:00" });
@@ -366,11 +366,21 @@ describe("daily reminder", () => {
     const d = deps();
     expect(await maybeRemind(quiet.context, d)).toBe(true);
     expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+    forgetShownReminders();
     const locked = setup({ reminder: true, reminderTime: "21:00" });
     (locked.context.install.settings as Record<string, unknown>).lock = { epoch: 1, minutes: 15 };
     await locked.records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
     const l = deps();
     expect(await maybeRemind(locked.context, l)).toBe(true);
     expect(l.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
+  it("doesn't show the same reminder twice when saving the day failed", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    // The day wasn't saved (the install still has no lastReminderDay), but the run remembers it.
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).toHaveBeenCalledOnce();
   });
 });

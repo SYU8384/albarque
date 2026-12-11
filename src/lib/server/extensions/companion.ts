@@ -645,6 +645,11 @@ const REMINDER: Record<string, { title: string; body: string; memories: string }
   ja: { title: "日記", body: "今日のページを1分だけ書きませんか？", memories: "あの日の今日の思い出もあります。" },
 };
 
+/** Reminders shown in this run of the app, by user, extension and day. */
+const remindedToday = new Set<string>();
+/** For tests: forget the reminders shown in this run. */
+export const forgetShownReminders = () => remindedToday.clear();
+
 /** The days "On this day" looks back on from today: a month and six months ago, then each earlier year. */
 function lookBackDays(today: string, years = 20) {
   const days = [monthsBefore(today, 1), monthsBefore(today, 6)];
@@ -675,7 +680,11 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
     }
   }
   const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
+  // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
+  const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
+  if (remindedToday.has(shownKey)) return false;
   if (!await deps.notify(copy.title, memories ? `${copy.body} ${copy.memories}` : copy.body, `/extensions/${context.manifest.toolPrefix}`)) return false;
+  remindedToday.add(shownKey);
   await done();
   return true;
 }
