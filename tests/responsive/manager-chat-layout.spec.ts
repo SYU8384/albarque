@@ -3,7 +3,6 @@ import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 let script: string;
 const menuCss = readFileSync("src/components/manager-workspace/message-reply-menu.css", "utf8");
-let welcomeCss: string;
 const css = readFileSync("src/components/manager-desk/manager-chat.css", "utf8") + menuCss + readFileSync("src/app/globals.css", "utf8") + readFileSync("src/components/manager-workspace/updates-highlight.css", "utf8") + readFileSync("src/components/manager-workspace/recurring-tasks.css", "utf8");
 test.beforeAll(async () => {
  const result = await build({ stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
@@ -51,47 +50,29 @@ function App(){const [active,setActive]=React.useState(sessionStorage.getItem("f
 let root=createRoot(document.getElementById("root"));const renderApp=()=>root.render(<NextIntlClientProvider locale={locale} messages={locale==="ja"?ja:locale==="zh-CN"?zh:en}><TodayProjectionHostContext.Provider value={attentionHost}><App/></TodayProjectionHostContext.Provider></NextIntlClientProvider>);renderApp();window.remountChat=()=>{root.unmount();root=createRoot(document.getElementById("root"));renderApp();};
 ` }, bundle: true, write: false, outdir: "out", loader: { ".css": "empty", ".module.css": "empty" }, platform: "browser", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"',},
  plugins: [{ name: "fixture", setup(b) {
- b.onLoad({filter:/manager-welcome-focus\.module\.css$/}, args => ({ contents: readFileSync(args.path, "utf8"), loader: "local-css" }));
  b.onResolve({filter:/ManagerWorkspaceProvider/},()=>({path:"provider",namespace:"fixture"}));
  b.onResolve({filter:/^next\/navigation$/},()=>({path:"navigation",namespace:"fixture"}));
  b.onResolve({filter:/^next\/link$/},()=>({path:"link",namespace:"fixture"}));
  b.onLoad({filter:/.*/,namespace:"fixture"},args=>({contents:args.path==="provider"?'export const useManagerWorkspace=()=>window.fixtureManager;':args.path==="navigation"?'export const usePathname=()=>"/en/manager";export const useRouter=()=>({replace:()=>{}});export const useSearchParams=()=>new URLSearchParams();':'import React from "react";export default function Link({href,children,...rest}){return React.createElement("a",{href,...rest},children)}',loader:"jsx",resolveDir:process.cwd()}));
  }}] });
  script = result.outputFiles.find(file => file.path.endsWith(".js"))!.text;
- welcomeCss = result.outputFiles.find(file => file.path.endsWith(".css"))!.text;
 });
 
 for (const width of [390, 1280]) {
-  test(`Manager welcome scrolls to the fifth request at ${width}px`, async ({ page }) => {
+  test(`New chat welcome leaves the to-do list to Today at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 520 });
     await page.route("https://reply.test/**", route => route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}${welcomeCss}</style><div id="root"></div>`,
+      body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><div id="root"></div>`,
     }));
     await page.goto("https://reply.test/?attention");
     await page.addScriptTag({ content: script });
 
-    const thread = page.locator(".manager-chat-modern .chat-thread:visible");
     const composer = page.getByRole("textbox", { name: "Message Alba" });
-    const list = page.getByRole("region", { name: "What needs you" });
-    const lastRequest = list.getByRole("button", { name: /Return the form/ });
-    await expect(list.getByRole("heading", { name: "5 things need you" })).toBeAttached();
-    await expect(list.getByRole("listitem")).toHaveCount(5);
-    await expect(lastRequest).not.toBeInViewport();
+    await expect(page.getByText("What would you like to work on?")).toBeVisible();
     await expect(composer).toBeInViewport();
-    const composerTop = (await composer.boundingBox())!.y;
-
-    await thread.hover();
-    const threadBounds = (await thread.boundingBox())!;
-    const requestBounds = (await lastRequest.boundingBox())!;
-    const threadCenter = threadBounds.y + threadBounds.height / 2;
-    const requestCenter = requestBounds.y + requestBounds.height / 2;
-    await page.mouse.wheel(0, Math.ceil(requestCenter - threadCenter));
-    await expect(lastRequest).toBeInViewport({ ratio: 1 });
-    expect((await composer.boundingBox())!.y).toBe(composerTop);
-    await expect(thread.locator(".jump-to-latest")).toHaveCount(0);
-    await lastRequest.click();
-    await expect(composer).toHaveValue(/Return the form/);
+    await expect(page.getByRole("region", { name: "What needs you" })).toHaveCount(0);
+    await expect(page.getByText(/things? needs? you/)).toHaveCount(0);
   });
 }
 

@@ -8,7 +8,6 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import "./mail-accounts.css";
 import { ChevronDown } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { noteMailboxConnected } from "@/lib/first-run-owed";
 import type { MailProvider } from "@/lib/email-accounts";
 import {
   mailProviderSetup,
@@ -70,10 +69,6 @@ export function MailAccountsPanel({
     document.addEventListener("visibilitychange", update);
     return () => { controller.abort(); stopPolling(); document.removeEventListener("visibilitychange", update); };
   }, [enabled, refresh]);
-  // The Google redirect lands here after a new connection; Manager then offers the first-run summary.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("mail_oauth") === "connected") noteMailboxConnected();
-  }, []);
   const [addressState, setAddressState] = useState<"checking" | "none" | "pending">("checking");
   useEffect(() => {
     if (!enabled) return;
@@ -375,7 +370,6 @@ export function MailAccountsPanel({
           ai={ai}
           onConnected={async (accountEnabled = true) => {
             setAdding(false);
-            if (!reconnecting && accountEnabled) noteMailboxConnected();
             setReconnecting(undefined);
             setNotice(
               text(
