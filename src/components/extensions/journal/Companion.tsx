@@ -115,21 +115,24 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const c = ctx.copy;
   // Saves go out one at a time, in order, so a quick second change can't be overwritten by an
-  // earlier reply. The page shows the server's settings once nothing is left to save.
+  // earlier reply. What the page shows is the last confirmed settings plus the changes still on
+  // their way, so a failed save drops only its own change.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const waiting = useRef(0);
+  const pending = useRef<Partial<CompanionSettings>[]>([]);
   const confirmed = useRef<CompanionSettings>(block.settings);
+  const shown = () => pending.current.reduce<CompanionSettings>((all, patch) => ({ ...all, ...patch }), confirmed.current);
   const save = (patch: Partial<CompanionSettings>) => {
-    setSettings((current) => ({ ...current, ...patch }));
+    pending.current.push(patch);
+    setSettings(shown());
     setStatus("saving");
-    waiting.current++;
     queue.current = queue.current.then(() => companionApi.settings(ctx.manifest.id, patch)).then((s) => {
       confirmed.current = s;
-      if (--waiting.current === 0) { setSettings(s); setStatus("saved"); }
+      pending.current = pending.current.filter((p) => p !== patch);
+      setSettings(shown());
+      if (!pending.current.length) setStatus("saved");
     }, () => {
-      waiting.current--;
-      const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, confirmed.current[k as keyof CompanionSettings]]));
-      setSettings((current) => ({ ...current, ...undo }));
+      pending.current = pending.current.filter((p) => p !== patch);
+      setSettings(shown());
       setStatus("failed");
     });
   };

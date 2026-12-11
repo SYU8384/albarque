@@ -134,32 +134,42 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
   if (error) throw new ExtensionError("unavailable");
 }
 
+/**
+ * Rewrite an install's settings from its current ones. The write only lands if nobody changed the
+ * install since it was read (compare-and-set on updated_at), and is retried on a fresh read, so a
+ * background run can't put back a lock the user just changed, or the other way round.
+ */
+async function updateSettings(userId: string, extensionId: string, db: SupabaseClient, build: (settings: ExtensionInstall["settings"]) => ExtensionInstall["settings"]) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: row, error: readError } = await db.from("extension_installs").select(`${INSTALL_COLUMNS},updated_at`).eq("user_id", userId).eq("extension_id", extensionId).maybeSingle();
+    if (readError) throw new ExtensionError("unavailable");
+    if (!row) throw new ExtensionError("not_installed");
+    const seen = (row as { updated_at: string }).updated_at;
+    const settings = build(installFromRow(row as InstallRow).settings);
+    const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("extension_id", extensionId).eq("updated_at", seen).select(INSTALL_COLUMNS);
+    if (error) throw new ExtensionError("unavailable");
+    if (data?.length) return installFromRow(data[0] as InstallRow);
+  }
+  throw new ExtensionError("unavailable");
+}
+
 /** Set, change or remove (null) an install's lock. */
 export async function saveLock(userId: string, extensionId: string, lock: ExtensionLock | null, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const { lock: _old, ...rest } = existing.settings;
-  void _old;
-  const settings = lock ? { ...rest, lock } : rest;
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return updateSettings(userId, extensionId, db, (current) => {
+    const { lock: _old, ...rest } = current;
+    void _old;
+    return lock ? { ...rest, lock } : rest;
+  });
 }
 
 /** Change the companion settings (patch) and the server's run state (state) of one install. */
 export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const settings = {
-    ...existing.settings,
-    ...(change.patch ? { companion: { ...companionSettings(existing.settings.companion), ...change.patch } } : {}),
-    ...(change.state ? { companionState: { ...existing.settings.companionState, ...change.state } } : {}),
-  };
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return updateSettings(userId, extensionId, db, (current) => ({
+    ...current,
+    ...(change.patch ? { companion: { ...companionSettings(current.companion), ...change.patch } } : {}),
+    ...(change.state ? { companionState: { ...current.companionState, ...change.state } } : {}),
+  }));
 }
 
 /** Remove the install. With deleteData, its records go too, at once. */
