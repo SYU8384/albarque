@@ -84,7 +84,13 @@ export async function startDesktopBackgroundOnce(): Promise<DesktopBackground> {
   // Updates notify this computer through the operating system (no web push). Registered before the
   // drain starts, so no job is judged against what an earlier start said this system could show.
   const [{ registerDesktopDevice }, { LOCAL_USER_ID }] = await Promise.all([import("../updates-notifications"), import("@/lib/local-user")]);
-  await registerDesktopDevice(LOCAL_USER_ID).catch(() => console.info("[desktop] notifications=unavailable"));
+  // A few tries: a device row left from a start without notification support would cancel due jobs.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ok = await registerDesktopDevice(LOCAL_USER_ID).then(() => true, () => false);
+    if (ok) break;
+    if (attempt === 2) console.info("[desktop] notifications=unavailable");
+    else await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+  }
   if (store.__albarqueBackgroundDrain) return store.__albarqueBackgroundDrain;
   const queues = onlyQueues(BACKGROUND_DRAIN_SCHEDULE, process.env.ALBARQUE_BACKGROUND_QUEUES);
   const background = startDesktopBackground({
