@@ -89,7 +89,7 @@ export async function sortCatchAll(context: ExtensionContext, block: TipsBlock, 
     "",
     ...lines,
   ].filter(Boolean).join("\n");
-  const cacheKey = createHash("sha256").update(JSON.stringify(["sort:v1", context.manifest.id, key, choices, entries.map((r) => [r.id, r.updatedAt])])).digest("hex");
+  const cacheKey = createHash("sha256").update(JSON.stringify(["sort:v2", context.manifest.id, key, choices, entries.map((r) => [r.id, r.updatedAt])])).digest("hex");
   let reply;
   try {
     reply = await model(context.records.userId, { prompt, schema: SCHEMA, key: cacheKey, validate: (r) => Boolean(parse(r)) });
