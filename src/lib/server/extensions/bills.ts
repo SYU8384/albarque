@@ -39,7 +39,8 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
   const groups = new Map<string, StoredRecord[]>();
   for (const r of expenses) {
     const merchant = matchText(r.data.merchant);
-    if (!merchant || !(Number(r.data.amount) > 0) || r.data.bill_id) continue;
+    // Income and moves between the user's own accounts (top-ups, card payments) are never bills.
+    if (!merchant || !(Number(r.data.amount) > 0) || r.data.bill_id || r.data.kind === "income" || r.data.kind === "transfer") continue;
     const group = groups.get(merchant) ?? [];
     group.push(r);
     groups.set(merchant, group);

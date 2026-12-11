@@ -32,7 +32,7 @@ export type ExtensionInstall = {
  * `extrasLocked`: locked statements found by an extras-only scan (older mail read only for
  * bill suggestions); reading them again must never save records.
  */
-export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null; dismissedSenders?: string[] };
 
 /**
  * A PIN lock on an extension's pages. `pin` and `recovery` are scrypt hashes;
@@ -213,15 +213,21 @@ export class ExtensionRecords {
     return existing.find((o) => o.key.toLowerCase() === lower || o.label.toLowerCase() === lower)?.key ?? wanted;
   }
 
-  /** The remembered value of the learn field for this record's key text, if any. */
+  /** The remembered values of the learned fields for this record's key text, by field. */
   private async learned(value: RecordData) {
     const learn = this.manifest.learn!;
     const match = matchText(value[learn.key]);
-    if (!match) return undefined;
-    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => [String(r.data.match), String(r.data.value)]));
-    const remembered = this.rules.get(match);
-    const field = this.collection(learn.collection).fields.find((f) => f.name === learn.field);
-    return remembered && field?.options?.includes(remembered) ? remembered : undefined;
+    if (!match) return {};
+    // A rule names its field; rules from before `also` existed are for the main field.
+    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT }))
+      .map((r) => [`${typeof r.data.field === "string" && r.data.field ? r.data.field : learn.field}\u0000${String(r.data.match)}`, String(r.data.value)]));
+    const found: RecordData = {};
+    for (const name of [learn.field, ...(learn.also ?? [])]) {
+      const remembered = this.rules.get(`${name}\u0000${match}`);
+      const field = this.collection(learn.collection).fields.find((f) => f.name === name);
+      if (remembered && field?.options?.includes(remembered)) found[name] = remembered;
+    }
+    return found;
   }
 
   collection(id: string): ExtensionCollection {
@@ -286,8 +292,7 @@ export class ExtensionRecords {
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
     const learn = this.manifest.learn;
     if (learn?.collection === collectionId && ["mail", "import"].includes(String(options.source?.kind))) {
-      const remembered = await this.learned(checked.value);
-      if (remembered) checked.value[learn.field] = remembered;
+      Object.assign(checked.value, await this.learned(checked.value));
     }
     const senders = this.manifest.mail?.senders;
     if (senders?.collection === collectionId) {
@@ -374,11 +379,16 @@ export class ExtensionRecords {
     await this.dropMedia(recordMedia(this.manifest, collectionId, current.data).filter((m) => !kept.has(m)));
     await this.afterWrite(collectionId);
     const learn = this.manifest.learn;
-    const changed = learn?.collection === collectionId ? checkedPatch.value[learn.field] : undefined;
-    if (learn && options.learn !== false && typeof changed === "string" && changed !== current.data[learn.field]) {
-      // A correction is remembered for this shop, so the next card email from it is filed the same way.
-      const match = matchText(merged.value[learn.key]);
-      if (match) await this.insert(learn.rules, { match, value: changed }, { key: `rule:${match}` }).catch(() => undefined);
+    if (learn?.collection === collectionId && options.learn !== false) {
+      for (const name of [learn.field, ...(learn.also ?? [])]) {
+        const changed = checkedPatch.value[name];
+        if (typeof changed !== "string" || changed === current.data[name]) continue;
+        // A correction is remembered for this shop, so the next card email from it is filed the same way.
+        const match = matchText(merged.value[learn.key]);
+        const main = name === learn.field;
+        if (match) await this.insert(learn.rules, { match, value: changed, ...(main ? {} : { field: name }) }, { key: main ? `rule:${match}` : `rule:${name}:${match}` }).catch(() => undefined);
+      }
+      this.rules = undefined;
     }
     return saved;
   }

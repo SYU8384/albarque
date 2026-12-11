@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
-import { addDays, cleanSender, localDate, matchText, type RecordData } from "@/lib/extensions/records";
+import { addDays, cleanSender, localDate, matchText, senderFor, type RecordData } from "@/lib/extensions/records";
 import { offeredOptions } from "@/lib/extensions/options";
 import { extensionHooks, type MailExtra } from "./hooks";
 
@@ -25,7 +25,7 @@ import { ExtensionError, getInstall, saveMailState, type ExtensionMailState } fr
 /** Messages one extension reads per run; the rest wait for the next run. */
 export const MAIL_BATCH = 15;
 /** Senders one extension may list. */
-export const MAIL_SENDER_LIMIT = 30;
+export const MAIL_SENDER_LIMIT = 80;
 const BODY_CHARS = 6000;
 /** Records one message or file chunk may produce; a monthly statement lists many charges. */
 export const MAX_RECORDS = 120;
@@ -213,8 +213,11 @@ export function findDuplicate(manifest: ExtensionManifest, data: RecordData, exi
   return existing.findIndex((r, i) => {
     if (used.has(i) || r.source?.sourceId === sourceId) return false;
     if (rule.kind && data[rule.kind] != null && data[rule.kind] === r.data[rule.kind]) return false;
-    const other = r.data[rule.amount], otherDate = r.data[dateField];
-    if (typeof other !== "number" || Math.abs(other - amount) > 0.005 || typeof otherDate !== "string") return false;
+    // A shared cost keeps its own share as the amount; the card charged what was paid in total.
+    const paid = manifest.split ? r.data[manifest.split.paid] : undefined;
+    const same = (v: unknown) => typeof v === "number" && Math.abs(v - amount) <= 0.005;
+    const otherDate = r.data[dateField];
+    if (!(same(r.data[rule.amount]) || same(paid)) || typeof otherDate !== "string") return false;
     if (Math.abs(Date.parse(`${otherDate}T00:00:00Z`) - day) > rule.days * 86_400_000) return false;
     const otherText = matchText(r.data[rule.text]);
     if (!text || !otherText) return true;
@@ -263,8 +266,10 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
 }
 
 /** Save one message's records. */
-async function saveRecords(context: ExtensionContext, row: MailRow, records: RecordData[], replace = false) {
-  const { saved } = await saveExtracted(context, records, { sourceId: `mail:${row.id}`, source: { kind: "mail", messageId: row.id }, defaultDate: localDate(context.timeZone, new Date(row.received_at)), replace });
+async function saveRecords(context: ExtensionContext, row: MailRow, records: RecordData[], senders: string[], replace = false) {
+  const sender = senderFor(row.normalized_from_email, senders);
+  const source = { kind: "mail", messageId: row.id, ...(sender ? { sender } : {}) };
+  const { saved } = await saveExtracted(context, records, { sourceId: `mail:${row.id}`, source, defaultDate: localDate(context.timeZone, new Date(row.received_at)), replace });
   return saved;
 }
 
@@ -294,11 +299,7 @@ export async function pdfText(bytes: Uint8Array, password?: string): Promise<str
   }
 }
 
-/** The sender entry a message matched, for per-sender settings such as a PDF password. */
-export function senderFor(address: string | null, senders: string[]) {
-  const from = (address ?? "").toLowerCase();
-  return senders.find((s) => s === from) ?? senders.find((s) => s.startsWith("@") && from.endsWith(s));
-}
+export { senderFor };
 
 /** PDF attachments of a message as text, unlocking them with the sender's saved password. */
 type Locked = Map<string, Set<string>>;
@@ -370,7 +371,7 @@ async function readRows(context: ExtensionContext, rows: MailRow[], extract: Ext
       result = await extract(context, row, attachments, detect);
     } catch { error = "failed"; break; }
     if (result === "unavailable") { error = "ai_unavailable"; break; }
-    if (!options.extrasOnly) imported += await saveRecords(context, row, Array.isArray(result) ? result : result.records, options.replace);
+    if (!options.extrasOnly) imported += await saveRecords(context, row, Array.isArray(result) ? result : result.records, senders, options.replace);
     // Re-check the setting, so an item read just as the user turned it off is dropped.
     if (extra && detect && !Array.isArray(result) && result.extras.length && await extra.since(context) === since) {
       const evidence = redactNumbers([row.subject, plainText(row), ...attachments.map(a => a.text)].join("\n")).replace(/\s+/g, " ");

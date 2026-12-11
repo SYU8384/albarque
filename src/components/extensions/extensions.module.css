@@ -282,3 +282,44 @@ form.callout p { margin: 0; }
   .optionRow { grid-template-columns: minmax(0, 1fr) auto; }
   .optionRow > .muted { display: none; }
 }
+
+/* Expense book: first-run setup, limit warnings, split costs, sources and sender suggestions. */
+.setup { border-color: var(--blue); background: var(--blue-soft); }
+.setupField { display: grid; gap: 4px; font-size: var(--text-sm); color: var(--muted); }
+.setupField input, .currencyInput { min-block-size: 36px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; }
+.setupField input { inline-size: 9rem; }
+.currencyInput { inline-size: 7rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.checkbox { inline-size: 18px; block-size: 18px; justify-self: start; accent-color: var(--green); }
+.limitWarnings { display: grid; gap: var(--space-2); }
+.iconButton[data-active] { opacity: 1; color: var(--blue); }
+.table tr:hover .iconButton[data-active]:hover, .iconButton[data-active]:hover { background: var(--blue-soft); color: var(--blue); }
+.splitRow td { padding: 0 0 var(--space-3); }
+.splitPanel { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--panel-soft); }
+.splitPanel p { margin: 0; font-size: var(--text-sm); color: var(--ink); }
+.sources, .suggestions { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.source { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.source[data-open] { border-color: var(--line-strong); }
+.sourceHead {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-3);
+  inline-size: 100%; padding: var(--space-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.sourceHead:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; border-radius: var(--radius-md); }
+.sourceIcon { display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); }
+.sourceName { display: grid; gap: 2px; min-inline-size: 0; }
+.sourceName strong, .sourceName small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sourceNumbers { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sourceTotal { color: var(--muted); }
+.sourceChevron { color: var(--muted); transition: transform var(--duration-fast) var(--ease-out); }
+.source[data-open] .sourceTotal { color: var(--muted); }
+.sourceChevron { transform: rotate(180deg); }
+.sourceBody { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
+.suggestion { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); cursor: pointer; }
+.suggestion:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
+.suggestion input { margin-block-start: 3px; accent-color: var(--green); }
+.suggestionSubject { color: var(--ink); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .sourceHead { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .sourceTotal { display: none; }
+}
+.setupRow { align-items: flex-end; }
+.rowActions { white-space: nowrap; }
