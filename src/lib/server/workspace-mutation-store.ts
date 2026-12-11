@@ -120,6 +120,10 @@ export async function applyWorkspaceMutationAction(
   }
   if (action.action === "approve") {
     await assertMutationBatchOpen(userId, action.mutationId, db);
+    if (canUseRpc(db)) {
+      const batched = await approvePendingMutationInBatch(userId, action.mutationId, db);
+      if (batched) return batched;
+    }
     const applied = await approvePendingMutation(userId, action.mutationId, db);
     return { appliedRefs: applied ? [applied] : [] };
   }
@@ -938,6 +942,30 @@ export async function approvePendingMutation(
   const applied = await applyApprovedWorkspaceMutation(userId, mutation, db, { source: options.source });
   await rejectPendingMutation(userId, mutationId, db);
   return applied;
+}
+
+// Approving one suggestion from a review batch writes it and moves the batch
+// status in one locked transaction. The transaction refuses a batch that was
+// already settled, and the status change settles a paired Memory suggestion.
+async function approvePendingMutationInBatch(userId: string, mutationId: string, db: SupabaseLike): Promise<WorkspaceMutationResult | undefined> {
+  const pending = await checkedSingle<PendingWorkspaceMutationRow>(
+    db.from("pending_workspace_mutations").select("*").eq("user_id", userId).eq("id", mutationId).single()
+  );
+  const batchId = pending.proposal_batch_id;
+  if (!batchId) return undefined;
+  if (pending.payload.contactReconciliation && pending.payload.contactReconciliation.classification !== "new_person") throw new Error("Answer the relationship question before approving this suggestion.");
+  const [others, knowledge] = await Promise.all([
+    checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).neq("id", mutationId)),
+    checked(db.from("canonical_memory_entries").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).eq("status", "suggested")),
+  ]);
+  const done = !(others as unknown[] | null)?.length && !(knowledge as unknown[] | null)?.length;
+  const mutation = { ...pending.payload, proposalBatchId: batchId, userEditedFields: pending.user_edited_fields ?? pending.payload.userEditedFields };
+  return applyWorkspaceMutationBatchTransaction(userId, [mutation], db, {
+    pendingDeleteIds: [mutationId],
+    sources: [{ proposalBatchId: batchId }],
+    packet: { id: batchId, status: done ? "approved" : "partially_approved", resolved: done },
+    audit: { sourceType: "review", sourceId: batchId, commandText: "Approve suggestion" },
+  });
 }
 
 // A suggestion settled elsewhere (for example kept in Memory instead) keeps its
