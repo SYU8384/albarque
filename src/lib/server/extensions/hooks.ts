@@ -3,6 +3,7 @@ import type { ExtensionField, ExtensionTool } from "@/lib/extensions/manifest";
 import type { RecordData } from "@/lib/extensions/records";
 import { billMailFields, billMailInstruction, billMailSince, billsQuery, isBillsQuery, maintainBills, saveMailBill } from "./bills";
 import type { ExtensionContext } from "./runtime";
+import { maintainLimitAlerts } from "./limit-alerts";
 
 /**
  * Extra items the mail model returns next to an extension's records, such as
@@ -38,7 +39,10 @@ const hooks: Record<string, ExtensionHooks> = {
   [EXPENSE_BOOK]: {
     query: (context, tool) => (isBillsQuery(tool) ? billsQuery(context) : undefined),
     mail: { key: "bills", fields: billMailFields, maxItems: 12, instruction: billMailInstruction, since: billMailSince, save: saveMailBill },
-    tick: maintainBills,
+    tick: async (context, signal) => {
+      await maintainBills(context, signal);
+      if (!signal?.aborted) await maintainLimitAlerts(context);
+    },
   },
 };
 

@@ -3,7 +3,7 @@
  * fields, the JSON Schemas the model sees for record tools, and date ranges.
  * Shared by the server (tools, API) and the client (forms).
  */
-import type { DateRange, ExtensionCollection, ExtensionField } from "./manifest";
+import type { DateRange, ExtensionCollection, ExtensionField, RecordFilter } from "./manifest";
 import { offeredOptions } from "./options";
 import { joinMediaIds, MEDIA_ID, MEDIA_LIMIT, parseRichText, RICH_LIMITS, serializeRichText } from "./journal";
 
@@ -57,6 +57,10 @@ function checkField(field: ExtensionField, raw: unknown): { value?: string | num
     case "text": {
       if (typeof raw !== "string" && typeof raw !== "number") return { problem: `${field.name} must be text` };
       const text = String(raw).trim();
+      if (field.format === "currency") {
+        const code = text.toUpperCase();
+        return !code ? { value: null } : /^[A-Z]{3}$/.test(code) ? { value: code } : { problem: `${field.name} must be a three-letter currency code such as EUR` };
+      }
       const max = field.maxLength ?? DEFAULT_MAX[field.type];
       return text.length > max ? { problem: `${field.name} must be at most ${max} characters` } : { value: text };
     }
@@ -208,4 +212,24 @@ export function cleanSender(value: unknown) {
   if (/^@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return v;
   if (/^[^\s@<>",;]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v)) return v;
   return undefined;
+}
+
+/** Whether a record passes every filter (see RecordFilter). */
+export function matchesWhere(data: RecordData, where?: RecordFilter[]) {
+  if (!where?.length) return true;
+  return where.every((f) => {
+    const raw = data[f.field];
+    const value = typeof raw === "string" ? raw.trim() : raw;
+    const empty = value === null || value === undefined || value === "";
+    if (f.set !== undefined) return f.set ? !empty : empty;
+    if (f.is) return !empty && f.is.includes(value as string | boolean);
+    if (f.not) return empty || !f.not.includes(value as string | boolean);
+    return true;
+  });
+}
+
+/** The sender entry a message matched, for per-sender settings such as a PDF password. */
+export function senderFor(address: string | null, senders: string[]) {
+  const from = (address ?? "").toLowerCase();
+  return senders.find((s) => s === from) ?? senders.find((s) => s.startsWith("@") && from.endsWith(s));
 }

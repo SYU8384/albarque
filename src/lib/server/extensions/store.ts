@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
+import type { DateRange, ExtensionCollection, ExtensionManifest, RecordFilter } from "@/lib/extensions/manifest";
 import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
 import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
@@ -32,7 +32,7 @@ export type ExtensionInstall = {
  * `extrasLocked`: locked statements found by an extras-only scan (older mail read only for
  * bill suggestions); reading them again must never save records.
  */
-export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null; dismissedSenders?: string[] };
 
 /**
  * A PIN lock on an extension's pages. `pin` and `recovery` are scrypt hashes;
@@ -97,6 +97,15 @@ export async function getInstall(userId: string, extensionId: string, db: Supaba
   return data ? installFromRow(data as InstallRow) : undefined;
 }
 
+const queues = new Map<string, Promise<unknown>>();
+/** Runs work for one key after the work queued before it, in this server process. */
+export function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(key, run);
+  void run.catch(() => undefined).finally(() => { if (queues.get(key) === run) queues.delete(key); });
+  return run;
+}
+
 /** Install, or re-grant after an update: records the permissions the user agreed to. */
 export async function installExtension(userId: string, manifest: ExtensionManifest, options: { timeZone?: string; pin?: boolean }, db: SupabaseClient = createSupabaseAdmin()) {
   const existing = await getInstall(userId, manifest.id, db);
@@ -130,8 +139,9 @@ export async function updateInstall(userId: string, extensionId: string, patch: 
 }
 
 /** Save the mail matcher's progress for one install. */
-export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState, db: SupabaseClient = createSupabaseAdmin()) {
-  await updateSettings(userId, extensionId, db, (current) => ({ ...current, mail: { ...current.mail, ...mail } }));
+export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState | ((current: ExtensionMailState) => ExtensionMailState), db: SupabaseClient = createSupabaseAdmin()) {
+  // An updater sees the mail state as it is at write time (a revision-checked write), so dismissals merge.
+  await updateSettings(userId, extensionId, db, (current) => ({ ...current, mail: { ...current.mail, ...(typeof mail === "function" ? mail(current.mail ?? {}) : mail) } }));
 }
 
 /**
@@ -232,15 +242,26 @@ export class ExtensionRecords {
     return existing.find((o) => o.key.toLowerCase() === lower || o.label.toLowerCase() === lower)?.key ?? wanted;
   }
 
-  /** The remembered value of the learn field for this record's key text, if any. */
+  /** What an imported record will look like once remembered corrections apply (for duplicate checks). */
+  async withLearned(collectionId: string, value: RecordData) {
+    return this.manifest.learn?.collection === collectionId ? { ...value, ...(await this.learned(value)) } : value;
+  }
+
+  /** The remembered values of the learned fields for this record's key text, by field. */
   private async learned(value: RecordData) {
     const learn = this.manifest.learn!;
     const match = matchText(value[learn.key]);
-    if (!match) return undefined;
-    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => [String(r.data.match), String(r.data.value)]));
-    const remembered = this.rules.get(match);
-    const field = this.collection(learn.collection).fields.find((f) => f.name === learn.field);
-    return remembered && field?.options?.includes(remembered) ? remembered : undefined;
+    if (!match) return {};
+    // A rule names its field; rules from before `also` existed are for the main field.
+    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT }))
+      .map((r) => [`${typeof r.data.field === "string" && r.data.field ? r.data.field : learn.field}\u0000${String(r.data.match)}`, String(r.data.value)]));
+    const found: RecordData = {};
+    for (const name of [learn.field, ...(learn.also ?? [])]) {
+      const remembered = this.rules.get(`${name}\u0000${match}`);
+      const field = this.collection(learn.collection).fields.find((f) => f.name === name);
+      if (remembered && field?.options?.includes(remembered)) found[name] = remembered;
+    }
+    return found;
   }
 
   collection(id: string): ExtensionCollection {
@@ -287,7 +308,13 @@ export class ExtensionRecords {
    * so a retried chat turn does not log a meal twice.
    */
   async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
+    // A single record is read, merged and written whole, so its saves run one at a time.
+    if (this.collection(collectionId).single) return (await this.singleWrite(collectionId, () => this.insertInternal(collectionId, input, options)))!;
     return (await this.insertInternal(collectionId, input, options))!;
+  }
+
+  private singleWrite<T>(collectionId: string, work: () => Promise<T>) {
+    return oneAtATime(`single:${this.userId}:${this.manifest.id}:${collectionId}`, work);
   }
 
   private async insertInternal(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData; ignoreDuplicate?: boolean }) {
@@ -301,12 +328,15 @@ export class ExtensionRecords {
       prepared = { hidden: false, ...(prepared as RecordData), key };
       options = { ...options, key: `option:${key.toLowerCase()}` };
     }
+    // A single record (settings) keeps fields a save leaves out, so saving the currency from a
+    // chat can't quietly turn limit alerts back on.
+    const current = collection.single ? await this.single(collectionId) : undefined;
+    if (current && prepared && typeof prepared === "object" && !Array.isArray(prepared)) prepared = { ...current.data, ...(prepared as RecordData) };
     const checked = checkRecord(collection, prepared, { defaults: options.defaults });
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
     const learn = this.manifest.learn;
     if (learn?.collection === collectionId && ["mail", "import"].includes(String(options.source?.kind))) {
-      const remembered = await this.learned(checked.value);
-      if (remembered) checked.value[learn.field] = remembered;
+      Object.assign(checked.value, await this.learned(checked.value));
     }
     const senders = this.manifest.mail?.senders;
     if (senders?.collection === collectionId) {
@@ -315,10 +345,7 @@ export class ExtensionRecords {
       checked.value[senders.field] = address;
     }
     await this.checkPatchRules(collectionId, checked.value, checked.value);
-    if (collection.single) {
-      const current = await this.single(collectionId);
-      if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
-    }
+    if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
     const count = await this.scoped().select("id", { count: "exact", head: true }).eq("user_id", this.userId).eq("extension_id", this.manifest.id);
     if ((count.count ?? 0) >= RECORD_LIMIT) throw new ExtensionError("limit");
     const id = options.key
@@ -380,6 +407,11 @@ export class ExtensionRecords {
   }
 
   async update(collectionId: string, id: string, patch: unknown, options: { learn?: boolean } = {}) {
+    if (this.collection(collectionId).single) return this.singleWrite(collectionId, () => this.updateInternal(collectionId, id, patch, options));
+    return this.updateInternal(collectionId, id, patch, options);
+  }
+
+  private async updateInternal(collectionId: string, id: string, patch: unknown, options: { learn?: boolean }) {
     const collection = this.collection(collectionId);
     const current = typeof id === "string" ? await this.get(collectionId, id) : undefined;
     if (!current) throw new ExtensionError("not_found");
@@ -393,11 +425,16 @@ export class ExtensionRecords {
     await this.dropMedia(recordMedia(this.manifest, collectionId, current.data).filter((m) => !kept.has(m)));
     await this.afterWrite(collectionId);
     const learn = this.manifest.learn;
-    const changed = learn?.collection === collectionId ? checkedPatch.value[learn.field] : undefined;
-    if (learn && options.learn !== false && typeof changed === "string" && changed !== current.data[learn.field]) {
-      // A correction is remembered for this shop, so the next card email from it is filed the same way.
-      const match = matchText(merged.value[learn.key]);
-      if (match) await this.insert(learn.rules, { match, value: changed }, { key: `rule:${match}` }).catch(() => undefined);
+    if (learn?.collection === collectionId && options.learn !== false) {
+      for (const name of [learn.field, ...(learn.also ?? [])]) {
+        const changed = checkedPatch.value[name];
+        if (typeof changed !== "string" || changed === current.data[name]) continue;
+        // A correction is remembered for this shop, so the next card email from it is filed the same way.
+        const match = matchText(merged.value[learn.key]);
+        const main = name === learn.field;
+        if (match) await this.insert(learn.rules, { match, value: changed, ...(main ? {} : { field: name }) }, { key: main ? `rule:${match}` : `rule:${name}:${match}` }).catch(() => undefined);
+      }
+      this.rules = undefined;
     }
     return saved;
   }
@@ -433,13 +470,23 @@ export class ExtensionRecords {
   }
 
   /** Records in a date range (by the collection's date field), newest first. */
-  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; oldestFirst?: boolean; match?: { field: string; values: string[] } } = {}) {
+  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; oldestFirst?: boolean; match?: { field: string; values: string[] }; where?: RecordFilter[] } = {}) {
     const collection = this.collection(collectionId);
     let query = this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId);
     // Only records whose text field is one of the values (the foods of chosen saved meals).
     if (options.match) {
       if (!collection.fields.some((f) => f.name === options.match!.field && (f.type === "string" || f.type === "enum"))) throw new ExtensionError("invalid", [`cannot match on ${options.match.field}`]);
       query = query.in(`data->>${options.match.field}`, options.match.values);
+    }
+    // Filters applied before the read cap; callers still check every filter in memory.
+    for (const f of options.where ?? []) {
+      if (!collection.fields.some((x) => x.name === f.field)) continue;
+      if (f.set === true) query = query.not(`data->>${f.field}`, "is", null).neq(`data->>${f.field}`, "");
+      else if (f.is && f.set === undefined) query = query.in(`data->>${f.field}`, f.is.map(String));
+      // "not" keeps empty values, so a missing field (an entry that isn't income) still passes.
+      else if (f.not?.length && f.set === undefined && !f.is && f.not.every((v) => /^[\w-]+$/.test(String(v)))) {
+        query = query.or(`data->>${f.field}.is.null,data->>${f.field}.not.in.(${f.not.map(String).join(",")})`);
+      }
     }
     const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
     if (collection.dateField && from) query = query.gte("record_date", from);
