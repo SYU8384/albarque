@@ -46,7 +46,8 @@ export function addressOf(value: string | undefined | null) {
 
 /** The display name in `"Name" <a@b>`, or nothing when the value is a bare address. */
 export function displayNameOf(value: string | undefined | null) {
-  const name = (value ?? "").replace(/<[^>]*>/g, "").replace(/["']/g, "").trim();
+  // The name is whatever precedes the angle-bracketed address; no markup characters survive.
+  const name = (value ?? "").split("<")[0].replace(/["'<>]/g, "").trim();
   return name && !name.includes("@") ? name.replace(/\s+/g, " ").slice(0, 120) : "";
 }
 
