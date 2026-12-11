@@ -31,11 +31,13 @@ export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
   const providerCode = error instanceof MailAccountError && /^MAIL_PROVIDER_HTTP_[45][0-9]{2}(?:_(?:INSUFFICIENT_PERMISSIONS|RATE_LIMIT|USER_RATE_LIMIT|DAILY_LIMIT|QUOTA|API_DISABLED|FORBIDDEN|ACCESS_DENIED|INVALID_AUTHENTICATION_TOKEN))?$/.test(error.code ?? "") ? error.code : undefined;
   // A refused token refresh (mailAccessToken) names its HTTP status and OAuth error code.
   const oauthCode = error instanceof MailAccountError && /^(?:OAUTH_CLIENT_MISSING|OAUTH_REFRESH_HTTP_[1-5][0-9]{2}(?:_[A-Z_]{1,40})?)$/.test(error.code ?? "") ? error.code : undefined;
-  const transportTimeoutCodes = ["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "ETIMEOUT", "ETIMEDOUT"];
-  const transportFailureCodes = ["NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText", "ECONNRESET", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "DEPTH_ZERO_SELF_SIGNED_CERT"];
-  const candidateCode = error instanceof Error && "code" in error ? error.code : undefined;
-  const transportCode = typeof candidateCode === "string" && [...transportTimeoutCodes, ...transportFailureCodes].includes(candidateCode) ? candidateCode : undefined;
+  const transportTimeoutCodes = ["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "ETIMEOUT", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"];
+  const transportFailureCodes = ["NoConnection", "ClosedAfterConnectTLS", "ClosedAfterConnectText", "ECONNRESET", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ENETDOWN", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "UND_ERR_SOCKET", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "DEPTH_ZERO_SELF_SIGNED_CERT"];
   const message = error instanceof Error ? error.message : "";
+  // fetch() reports a dropped or unreachable connection as TypeError("fetch failed") with the code on its cause.
+  const fetchFailed = error instanceof TypeError && message === "fetch failed";
+  const transportCode = (fetchFailed ? errorCodes(error) : [error instanceof Error && "code" in error ? error.code : undefined])
+    .find((code): code is string => typeof code === "string" && [...transportTimeoutCodes, ...transportFailureCodes].includes(code));
   const knownErrors: Record<string, string> = {
     "Mailbox owner mismatch.": "MAILBOX_OWNER_MISMATCH",
     "Mailbox lease expired.": "MAILBOX_LEASE_EXPIRED",
@@ -57,7 +59,7 @@ export function mailSyncFailureMetadata(phase: MailSyncPhase, error: unknown) {
     : oauthCode === "OAUTH_CLIENT_MISSING" ? "setup"
     : providerCode || oauthCode ? "provider"
     : transportCode && transportTimeoutCodes.includes(transportCode) ? "timeout"
-    : transportCode ? "transport"
+    : transportCode || fetchFailed ? "transport"
     : (error instanceof Error || error instanceof DOMException) && ["TimeoutError", "AbortError"].includes(error.name) ? "timeout"
     : message === "Mailbox lease expired." || message === "Mailbox batch commit rejected." ? "lease_or_commit"
     : message === "Message MIME missing." ? "mime_missing"

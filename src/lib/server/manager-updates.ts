@@ -169,7 +169,7 @@ async function sourcesForJob(job: Pick<ProactiveJob, "user_id" | "message_id">, 
 
 async function automatedNoticeGateFor(job: ProactiveJob, messageId: string, db: DB) {
   const row = await checked<Parameters<typeof automatedNoticeUpdateGate>[0]>(db.from("email_messages")
-    .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at")
+    .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at,triage_decision_evidence")
     .eq("user_id", job.user_id).eq("id", messageId).maybeSingle());
   if (!row) return "allow" as const;
   const labels = (await hydrateEmailLabelsForMessages(job.user_id, [messageId], db)).get(messageId) ?? [];

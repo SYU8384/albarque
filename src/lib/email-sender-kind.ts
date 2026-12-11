@@ -82,18 +82,26 @@ export const AUTOMATED_UPDATE_TRIAGE_WAIT_MS = 24 * 60 * 60 * 1000;
  * Whether an incoming email may become an Update. People and lists pass (the Updates policy
  * judges them). An automated notice passes only when final triage shows a deadline with a
  * consequence, or it concerns scheduling (a dated booking can become a calendar event);
- * until triage is final it waits.
+ * until triage is final it waits. Rule-based triage that settled bulk mail without AI on purpose
+ * is final: no AI pass will follow, so waiting for one would only hold the Updates queue.
  */
 export function automatedNoticeUpdateGate(row: Parameters<typeof senderFieldsFromRow>[0] & {
   triage_disposition?: string | null; triage_queue?: string | null; triage_source?: string | null; triage_priority?: string | null; triage_due_at?: string | null;
+  triage_decision_evidence?: unknown;
 }, labelSlugs: readonly string[], waitedMs: number): "allow" | "defer" | "skip" {
   if (emailSenderKind(senderFieldsFromRow(row)) !== "automated") return "allow";
-  if (!row.triage_queue || row.triage_source === "fallback") return waitedMs < AUTOMATED_UPDATE_TRIAGE_WAIT_MS ? "defer" : "skip";
+  const awaitingAi = row.triage_source === "fallback" && !fallbackTriageIsFinal(row.triage_decision_evidence);
+  if (!row.triage_queue || awaitingAi) return waitedMs < AUTOMATED_UPDATE_TRIAGE_WAIT_MS ? "defer" : "skip";
   if (row.triage_disposition && row.triage_disposition !== "inbox") return "skip";
   if (row.triage_queue === "fyi") return "skip";
   if (labelSlugs.includes("scheduling")) return "allow";
   return pressingNotice({ verificationMatched: Boolean(row.verification_matched),
     triage: { priority: row.triage_priority, flags: row.triage_flags, dueAt: row.triage_due_at } }) ? "allow" : "skip";
+}
+
+/** A fallback triage marked "not_required" was settled without AI on purpose; none will follow. */
+function fallbackTriageIsFinal(evidence: unknown) {
+  return typeof evidence === "object" && evidence !== null && (evidence as { reviewState?: unknown }).reviewState === "not_required";
 }
 
 /**
