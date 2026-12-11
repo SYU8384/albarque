@@ -24,7 +24,7 @@ import { addDays, localDate, type RecordData } from "@/lib/extensions/records";
 import type { ProposedWorkspaceMutation } from "@/lib/types";
 import { extensionCatalog, catalogExtension } from "./catalog";
 import { openExtension, extensionState, type ExtensionContext } from "./runtime";
-import { ExtensionError, saveCompanion, type StoredRecord } from "./store";
+import { ExtensionError, getInstall, saveCompanion, type StoredRecord } from "./store";
 import { isAlbaEntry, isPendingAlba, mentionsOf, proposalDay } from "./companion-records";
 
 export { isPendingAlba, mentionsOf };
@@ -680,6 +680,11 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
     }
   }
   const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
+  // A PIN may have been set while this ran: read the lock again, last, and if it can't be read, assume it is locked.
+  if (memories) {
+    const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
+    if (!now || now.settings.lock) memories = false;
+  }
   // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
   const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
   if (remindedToday.has(shownKey)) return false;

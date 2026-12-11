@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/server/supabase-admin", () => ({ createSupabaseAdmin: () => ({}) }));
-const saved = vi.hoisted(() => ({ calls: [] as unknown[] }));
+const saved = vi.hoisted(() => ({ calls: [] as unknown[], install: undefined as unknown }));
 vi.mock("./store", async (original) => ({
   ...(await original<typeof import("./store")>()),
   saveCompanion: vi.fn(async (_user: string, _id: string, change: unknown) => { saved.calls.push(change); }),
+  getInstall: vi.fn(async () => saved.install),
 }));
 import { diaryExtension } from "@/lib/extensions/bundled/diary";
 import { validateManifest, type ExtensionManifest } from "@/lib/extensions/manifest";
@@ -13,7 +14,7 @@ import type { CompanionSettings, CompanionState } from "@/lib/extensions/compani
 import { serializeRichText } from "@/lib/extensions/journal";
 import { resolveView, type ExtensionContext } from "./runtime";
 import { proposalDay } from "./companion-records";
-import { ExtensionError, type StoredRecord } from "./store";
+import { ExtensionError, saveCompanion, type StoredRecord } from "./store";
 import {
   albaDay, answerPrompt, maybeRecap, maybeRemind, forgetShownReminders, runCompanion, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
   type CompanionDeps, type Extraction,
@@ -62,6 +63,7 @@ function setup(settings: Partial<CompanionSettings> = { learning: true }, state:
     install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, reminder: false, reminderTime: "21:00", ...settings }, companionState: state }, installedAt: "" },
     records: records as never, today: TODAY, timeZone: "Asia/Tokyo",
   };
+  saved.install = context.install;
   return { rows, records, context };
 }
 
@@ -375,10 +377,20 @@ describe("daily reminder", () => {
     expect(l.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
   });
 
+  it("drops the memories sentence when a PIN is set while the reminder runs", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    saved.install = { ...context.install, settings: { ...context.install.settings, lock: { epoch: 1, minutes: 15 } } };
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
   it("doesn't show the same reminder twice when saving the day failed", async () => {
     const { context } = setup({ reminder: true, reminderTime: "21:00" });
     const d = deps();
-    expect(await maybeRemind(context, d)).toBe(true);
+    vi.mocked(saveCompanion).mockRejectedValueOnce(new Error("database down"));
+    await expect(maybeRemind(context, d)).rejects.toThrow("database down");
     // The day wasn't saved (the install still has no lastReminderDay), but the run remembers it.
     expect(await maybeRemind(context, d)).toBe(false);
     expect(d.notify).toHaveBeenCalledOnce();
