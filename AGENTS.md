@@ -13,6 +13,10 @@ trust boundaries, and sensitive data flows.
 - Preserve existing security requirements. Explicitly justify any removal.
 - Keep credentials, secrets, and private user data out of the threat model.
 
+## Feature registry and Help
+
+Before completing a feature addition, change or removal, follow [registry and Help maintenance](docs/feature-registry/README.md). Update the affected records and localized Help guides in the implementation commit, including local-only work. Preserve retired IDs, run `npm run check:feature-registry`, and report the affected IDs or the reason no guide changes were needed.
+
 ## Releases
 
 To build and release a new version, follow the runbook at the top of

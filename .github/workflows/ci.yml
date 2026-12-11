@@ -61,6 +61,8 @@ jobs:
           NODE
       - uses: ./.github/actions/setup
       # Route types come from the build; a fresh checkout has to generate them.
+      - name: Check feature registry and Help guides
+        run: npm run check:feature-registry
       - name: Type check
         run: npx next typegen && npx tsc --noEmit
       - name: Lint
