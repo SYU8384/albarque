@@ -114,6 +114,12 @@ describe("income, transfers and shared costs", () => {
     const shared = { data: { date: "2026-12-06", amount: 40, paid: 120, merchant: "Bistro", source: "email" }, source: { sourceId: "mail:a" } };
     expect(findDuplicate(expensesExtension, { date: "2026-12-07", amount: 120, merchant: "BISTRO TOKYO", source: "statement" }, [shared], "mail:b")).toBe(0);
   });
+
+  it("never treats income as a copy of a purchase", () => {
+    const bought = { data: { date: "2026-12-06", amount: 10, merchant: "Acme", source: "statement" }, source: { sourceId: "file:a" } };
+    expect(findDuplicate(expensesExtension, { date: "2026-12-06", amount: 10, merchant: "Acme", source: "email", kind: "income" }, [bought], "mail:b")).toBe(-1);
+    expect(findDuplicate(expensesExtension, { date: "2026-12-06", amount: 10, merchant: "Acme", source: "email", kind: "spend" }, [bought], "mail:b")).toBe(0);
+  });
 });
 
 describe("currency setup", () => {
@@ -155,6 +161,17 @@ describe("category limits", () => {
     const off = vi.fn();
     await maintainLimitAlerts(context({ ...rows, settings: [{ currency: "JPY", limit_alerts: false }] }), { notify: off, locale: "en" });
     expect(off).not.toHaveBeenCalled();
+  });
+
+  it("names every category it marks as sent", async () => {
+    const many = {
+      settings: [{ currency: "JPY" }],
+      budgets: ["a", "b", "c", "d"].map((category) => ({ category, monthly: 10 })),
+      expenses: ["a", "b", "c", "d"].map((category) => ({ date: "2026-12-02", amount: 20, merchant: "Shop", category })) as Row[],
+    };
+    const notify = vi.fn();
+    await maintainLimitAlerts(context(many), { notify, locale: "en" });
+    for (const name of ["a", "b", "c", "d"]) expect(notify.mock.calls[0][0].body).toContain(`${name} is over its limit`);
   });
 });
 

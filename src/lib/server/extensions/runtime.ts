@@ -79,6 +79,12 @@ export function toolParameters(manifest: ExtensionManifest, tool: ExtensionTool)
 }
 
 /** Records that pass a block's or tool's filters. */
+/** The part of a filter the database can apply: "is" lists and "set: true". */
+export function pushableWhere(where?: RecordFilter[]) {
+  const pushed = (where ?? []).filter((f) => f.set === true || (f.is && f.set === undefined));
+  return pushed.length ? pushed : undefined;
+}
+
 export const filtered = (records: StoredRecord[], where?: RecordFilter[]) => (where?.length ? records.filter((r) => matchesWhere(r.data, where)) : records);
 
 const round = (value: number, places = 1) => Math.round(value * 10 ** places) / 10 ** places;
@@ -115,24 +121,27 @@ function trendPerWeek(points: [string, number][]) {
 }
 
 /** Records of a dated collection in a range; `excludeToday` leaves out the unfinished day. */
-type Lister = (collection: string, range: DateRange, excludeToday?: boolean) => Promise<StoredRecord[]>;
+type Lister = (collection: string, range: DateRange, excludeToday?: boolean, where?: RecordFilter[]) => Promise<StoredRecord[]>;
 
 function lister(context: ExtensionContext): Lister {
   const cache = new Map<string, Promise<StoredRecord[]>>();
-  return (collection, range, excludeToday) => {
-    const key = `${collection}:${range}:${excludeToday ? 1 : 0}`;
+  return (collection, range, excludeToday, where) => {
+    // Filters the database can apply narrow the read before its cap, so an old unsettled split
+    // isn't pushed out by newer entries; the rest are applied in memory by filtered().
+    const pushed = pushableWhere(where);
+    const key = `${collection}:${range}:${excludeToday ? 1 : 0}:${pushed ? JSON.stringify(pushed) : ""}`;
     if (!cache.has(key)) {
       const base = excludeToday ? addDays(context.today, -1) : context.today;
       const from = rangeStart(range, base, context.period);
       const to = rangeEnd(range, base, context.period) ?? (excludeToday ? base : undefined);
-      cache.set(key, context.records.list(collection, { from, to }));
+      cache.set(key, context.records.list(collection, { from, to, where: pushed }));
     }
     return cache.get(key)!;
   };
 }
 
 async function aggregate(context: ExtensionContext, list: Lister, spec: Aggregate): Promise<number | undefined> {
-  const records = filtered(await list(spec.collection, spec.range, spec.excludeToday), spec.where);
+  const records = filtered(await list(spec.collection, spec.range, spec.excludeToday, spec.where), spec.where);
   if (spec.op === "days_within") {
     const bound = async (b?: { compute: string; output: string }) => {
       if (!b) return undefined;
@@ -354,7 +363,7 @@ const SOURCE_ROWS = 40;
  */
 async function resolveSources(context: ExtensionContext, block: Extract<ViewBlock, { type: "sources" }>, list: Lister,
   text: (value: { en: string } & Record<string, string | undefined>) => string, unit?: string): Promise<ResolvedBlock> {
-  const records = filtered(await list(block.collection, block.range), block.where);
+  const records = filtered(await list(block.collection, block.range, undefined, block.where), block.where);
   const monthStart = rangeStart("month", context.today)!;
   const mail = context.manifest.mail!;
   const senders = (await context.records.list(mail.senders.collection, { limit: 200 }))
@@ -396,7 +405,10 @@ async function resolveSources(context: ExtensionContext, block: Extract<ViewBloc
 async function senderLookup(context: ExtensionContext, records: StoredRecord[], senders: string[]) {
   const pick = (address: unknown) => (typeof address === "string" ? senderFor(address, senders) : undefined);
   const byMessage = new Map<string, string | undefined>();
-  const unknown = [...new Set(records.filter((r) => r.source?.kind === "mail" && typeof r.source.messageId === "string" && typeof r.source.sender !== "string").map((r) => String(r.source!.messageId)))];
+  // A stored sender that is no longer listed (say a domain replaced by one address) falls back
+  // to the message's own address.
+  const listed = (r: StoredRecord) => typeof r.source?.sender === "string" && senders.includes(r.source.sender);
+  const unknown = [...new Set(records.filter((r) => r.source?.kind === "mail" && typeof r.source.messageId === "string" && !listed(r)).map((r) => String(r.source!.messageId)))];
   for (let i = 0; i < unknown.length && senders.length; i += 100) {
     const ids = unknown.slice(i, i + 100);
     const { data } = await context.records.db.from("email_messages").select("id,normalized_from_email").eq("user_id", context.records.userId).in("id", ids)
@@ -405,7 +417,7 @@ async function senderLookup(context: ExtensionContext, records: StoredRecord[], 
   }
   return (r: StoredRecord) => {
     if (r.source?.kind !== "mail") return undefined;
-    if (typeof r.source.sender === "string") return pick(r.source.sender) ?? (senders.includes(r.source.sender) ? r.source.sender : undefined);
+    if (listed(r)) return r.source.sender as string;
     return typeof r.source.messageId === "string" ? byMessage.get(r.source.messageId) : undefined;
   };
 }
@@ -549,8 +561,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     }
     const collection = context.records.collection(binding.collection);
     const records = collection.single
-      ? [await context.records.single(binding.collection)].filter((r): r is StoredRecord => Boolean(r))
-      : filtered(await list(binding.collection, binding.range ?? "all", binding.excludeToday), binding.where);
+      ? filtered([await context.records.single(binding.collection)].filter((r): r is StoredRecord => Boolean(r)), binding.where)
+      : filtered(await list(binding.collection, binding.range ?? "all", binding.excludeToday, binding.where), binding.where);
     if (binding.op === "count") return records.length;
     if (binding.op === "daily_avg") {
       const days = perDay(context, binding.collection, records, binding.field!, "sum");
@@ -589,7 +601,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit, decimals: block.decimals, goal, ...range };
       }
       case "chart": {
-        const records = filtered(await list(block.collection, block.range, block.excludeToday), block.where);
+        const records = filtered(await list(block.collection, block.range, block.excludeToday, block.where), block.where);
         const points = perDay(context, block.collection, records, block.field, block.perDay ?? "latest").map(([date, v]) => ({ date, value: round(v) }));
         const base = block.excludeToday ? addDays(context.today, -1) : context.today;
         const from = rangeStart(block.range, base, context.period) ?? points[0]?.date ?? base;
@@ -599,7 +611,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           ...(reference ? { reference: { value: reference, label: text(block.reference!.label) } } : {}) };
       }
       case "list": {
-        const records = filtered(await list(block.collection, block.range), block.where).slice(0, block.limit ?? 50);
+        const records = filtered(await list(block.collection, block.range, undefined, block.where), block.where).slice(0, block.limit ?? 50);
         if (block.hideEmpty && !records.length) return null;
         return { type: "list", label: text(block.label), collection: block.collection, columns: block.columns,
           rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.edit?.length ? { edit: block.edit } : {}),
@@ -659,9 +671,9 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       }
       case "breakdown": {
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
-        const sums = sumBy(filtered(await list(block.collection, block.range), block.where), block.by, block.field, by);
+        const sums = sumBy(filtered(await list(block.collection, block.range, undefined, block.where), block.where), block.by, block.field, by);
         const limits = block.limits ? await limitsOf(context, block.limits) : new Map<string, number>();
-        const before = block.compare ? sumBy(filtered(await list(block.collection, "prev_period"), block.where), block.by, block.field, by) : new Map<string, number>();
+        const before = block.compare ? sumBy(filtered(await list(block.collection, "prev_period", undefined, block.where), block.where), block.by, block.field, by) : new Map<string, number>();
         const keys = new Set([...sums.keys(), ...limits.keys(), ...before.keys()]);
         const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null,
           ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}) }))
@@ -691,7 +703,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       }
       case "limits": {
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
-        const sums = sumBy(filtered(await list(block.collection, block.range), block.where), block.by, block.field, by);
+        const sums = sumBy(filtered(await list(block.collection, block.range, undefined, block.where), block.where), block.by, block.field, by);
         const rows = [...await limitsOf(context, block.limits)].filter(([, limit]) => limit > 0)
           .map(([key, limit]) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit }))
           .filter((r) => r.value >= r.limit * block.near)
@@ -702,7 +714,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();
-        for (const r of filtered(await list(block.collection, block.range), block.where)) {
+        for (const r of filtered(await list(block.collection, block.range, undefined, block.where), block.where)) {
           const raw = r.data[block.field];
           if (typeof raw !== "string" || !raw.trim()) continue;
           const key = raw.trim().toLowerCase();

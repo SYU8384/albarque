@@ -149,6 +149,7 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
   };
   // Only an extension Alba can use sends anything to the AI provider.
   const sensitive = Boolean(manifest.dataTags?.length) && manifest.permissions.includes("ai");
+  const suggests = manifest.views.some((v) => v.blocks.some((b) => b.type === "suggestSenders"));
   return (
     <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="extension-detail-title">
@@ -167,16 +168,20 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
         <h3 className={styles.detailSubhead}><ShieldCheck size={16} aria-hidden="true" />{copy("What it can do", "它可以做什么", "できること")}</h3>
         <ul className={styles.permissions}>
           {manifest.permissions.map((p) => {
-            const c = permissionCopy(p, copy);
+            const c = permissionCopy(p, copy, suggests);
             return <li key={p}><strong>{c.title}</strong><span>{c.detail}</span></li>;
           })}
           <li><strong>{copy("Keeps its own records on this computer", "在这台电脑上保存自己的记录", "このコンピューターに独自の記録を保存")}</strong><span>{copy("Only this extension can read them. You can export or delete them at any time.", "只有这个扩展能读取。你可以随时导出或删除。", "この拡張機能だけが読み取れます。いつでも書き出しや削除ができます。")}</span></li>
         </ul>
-        <p className={styles.note}>{[(manifest.permissions as string[]).includes("mail.match") ? copy(
+        <p className={styles.note}>{[(manifest.permissions as string[]).includes("mail.match") ? (suggests ? copy(
+          "It can't open any other mail, your passwords or keys, or other extensions' data. Sender suggestions only look at who recent mail is from and its subject.",
+          "它无法打开其他邮件、你的密码或密钥，也无法读取其他扩展的数据。推荐发件人时只会查看近期邮件的发件人和主题。",
+          "それ以外のメール、パスワードやキー、他の拡張機能のデータは開けません。送信元の候補は、最近のメールの差出人と件名だけから探します。",
+        ) : copy(
           "It can't read any other mail, your passwords or keys, or other extensions' data.",
           "它无法读取其他邮件、你的密码或密钥，也无法读取其他扩展的数据。",
           "それ以外のメール、パスワードやキー、他の拡張機能のデータは読み取れません。",
-        ) : copy(
+        )) : copy(
           "It can't read your mail, passwords or keys, or other extensions' data.",
           "它无法读取你的邮件、密码或密钥，也无法读取其他扩展的数据。",
           "メール、パスワードやキー、他の拡張機能のデータは読み取れません。",

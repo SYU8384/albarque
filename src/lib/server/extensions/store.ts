@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
+import type { DateRange, ExtensionCollection, ExtensionManifest, RecordFilter } from "@/lib/extensions/manifest";
 import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
 import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
@@ -424,13 +424,19 @@ export class ExtensionRecords {
   }
 
   /** Records in a date range (by the collection's date field), newest first. */
-  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; match?: { field: string; values: string[] } } = {}) {
+  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; match?: { field: string; values: string[] }; where?: RecordFilter[] } = {}) {
     const collection = this.collection(collectionId);
     let query = this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId);
     // Only records whose text field is one of the values (the foods of chosen saved meals).
     if (options.match) {
       if (!collection.fields.some((f) => f.name === options.match!.field && (f.type === "string" || f.type === "enum"))) throw new ExtensionError("invalid", [`cannot match on ${options.match.field}`]);
       query = query.in(`data->>${options.match.field}`, options.match.values);
+    }
+    // Filters applied before the read cap; callers still check every filter in memory.
+    for (const f of options.where ?? []) {
+      if (!collection.fields.some((x) => x.name === f.field)) continue;
+      if (f.set === true) query = query.not(`data->>${f.field}`, "is", null).neq(`data->>${f.field}`, "");
+      else if (f.is && f.set === undefined) query = query.in(`data->>${f.field}`, f.is.map(String));
     }
     const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
     if (collection.dateField && from) query = query.gte("record_date", from);

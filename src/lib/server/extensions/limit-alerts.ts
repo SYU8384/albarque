@@ -45,8 +45,6 @@ export async function maintainLimitAlerts(c: ExtensionContext, deps: { notify?: 
   for (const alert of await categoriesNearLimit(c)) {
     const key = `limit-alert:${month}:${alert.category}:${alert.level}`;
     if (!await claimReminder(c, key)) continue;
-    // Going straight past the limit also settles the 80% alert.
-    if (alert.level === 100) await c.records.insertOnce("bill_activity", { date: c.today }, `limit-alert:${month}:${alert.category}:80:sent`).catch(() => undefined);
     fresh.push(alert);
   }
   if (!fresh.length) return;
@@ -67,8 +65,12 @@ export async function maintainLimitAlerts(c: ExtensionContext, deps: { notify?: 
     : localizedCopy(loc, `${name(a.category)} has used ${Math.round((a.spent / a.limit) * 100)}% of its limit: ${money(a.limit - a.spent)} left.`, `${name(a.category)}已用掉上限的 ${Math.round((a.spent / a.limit) * 100)}%，还剩 ${money(a.limit - a.spent)}。`, `${name(a.category)}は上限の ${Math.round((a.spent / a.limit) * 100)}% を使いました。残り ${money(a.limit - a.spent)}。`);
   notify({
     title: localizedCopy(loc, "Expense book", "记账本", "家計簿"),
-    body: fresh.length === 1 ? line(fresh[0]) : fresh.slice(0, 3).map(line).join(" "),
+    body: fresh.map(line).join(" "),
     url: "/extensions/expenses",
   });
-  for (const a of fresh) await c.records.insertOnce("bill_activity", { date: c.today }, `limit-alert:${month}:${a.category}:${a.level}:sent`).catch(() => undefined);
+  for (const a of fresh) {
+    await c.records.insertOnce("bill_activity", { date: c.today }, `limit-alert:${month}:${a.category}:${a.level}:sent`).catch(() => undefined);
+    // Going straight past the limit also settles the 80% alert.
+    if (a.level === 100) await c.records.insertOnce("bill_activity", { date: c.today }, `limit-alert:${month}:${a.category}:80:sent`).catch(() => undefined);
+  }
 }

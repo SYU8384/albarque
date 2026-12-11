@@ -100,7 +100,10 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
   const links = new Map<string, { date: string; amount: number; period: string }>();
   const charges: BillOverview["charges"] = [];
   for (const exp of expenses) {
-    const { merchant, date, amount, bill_id: explicit } = exp.data;
+    const { merchant, date, bill_id: explicit, kind, paid } = exp.data;
+    // Income and transfers never pay a bill; a split payment matches on what was paid in total.
+    if (kind === "income" || kind === "transfer") continue;
+    const amount = typeof paid === "number" ? paid : exp.data.amount;
     if (typeof amount !== "number" || amount <= 0 || typeof date !== "string") continue;
     const matches = explicit ? tracked.filter(b => b.id === explicit) : tracked.filter(b =>
       matchesMerchant(b.data, merchant) &&

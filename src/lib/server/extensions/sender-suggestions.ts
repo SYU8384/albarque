@@ -103,17 +103,15 @@ export async function suggestSenders(context: ExtensionContext, options: { db?: 
   const skip = (address: string) => dismissed.has(address) || Boolean(senderFor(address, listed));
   const since = new Date((options.now ?? new Date()).getTime() - SUGGEST_DAYS * 864e5).toISOString();
   const rows: Row[] = [];
-  let before: string | undefined;
   for (let page = 0; page < PAGES; page++) {
-    let query = db.from("email_messages").select("normalized_from_email,sender,subject,received_at").eq("user_id", context.records.userId)
-      .eq("direction", "incoming").gte("received_at", since);
-    if (before) query = query.lt("received_at", before);
-    const { data, error } = await query.order("received_at", { ascending: false }).limit(PAGE);
+    // Ordered by time and id so messages sharing a timestamp at a page edge aren't skipped.
+    const { data, error } = await db.from("email_messages").select("normalized_from_email,sender,subject,received_at").eq("user_id", context.records.userId)
+      .eq("direction", "incoming").gte("received_at", since)
+      .order("received_at", { ascending: false }).order("id", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new ExtensionError("unavailable");
     const batch = (data ?? []) as Row[];
     rows.push(...batch);
     if (batch.length < PAGE) break;
-    before = batch[batch.length - 1].received_at;
   }
   return { days: SUGGEST_DAYS, listed: listed.length, room: Math.max(0, MAIL_SENDER_LIMIT - listed.length), suggestions: rankSuggestions(tallySenders(rows, skip)) };
 }
@@ -123,12 +121,16 @@ export async function addSuggestedSenders(context: ExtensionContext, picked: { a
   const mail = context.manifest.mail;
   if (!mail || !Array.isArray(picked)) throw new ExtensionError("invalid");
   const listed = await listedSenders(context);
-  let added = 0;
+  // Check the whole selection fits before adding any, so a failure never leaves part of it on.
+  const fresh = new Map<string, string>();
   for (const p of picked.slice(0, MAIL_SENDER_LIMIT)) {
     const address = cleanSender(p?.address);
-    if (!address || listed.includes(address)) continue;
-    if (listed.length >= MAIL_SENDER_LIMIT) throw new ExtensionError("limit");
-    const label = typeof p.label === "string" ? p.label.trim().slice(0, 60) : "";
+    if (!address || listed.includes(address) || fresh.has(address)) continue;
+    fresh.set(address, typeof p.label === "string" ? p.label.trim().slice(0, 60) : "");
+  }
+  if (listed.length + fresh.size > MAIL_SENDER_LIMIT) throw new ExtensionError("limit");
+  let added = 0;
+  for (const [address, label] of fresh) {
     await context.records.insert(mail.senders.collection, { [mail.senders.field]: address, ...(label ? { label } : {}) }, { key: `sender:${address}` });
     listed.push(address);
     added++;

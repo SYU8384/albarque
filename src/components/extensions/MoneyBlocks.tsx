@@ -99,19 +99,30 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
   const [people, setPeople] = useState("2");
   const [share, setShare] = useState(() => String(Math.round((total / 2) * 100) / 100));
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const mine = Number(share);
   const valid = Number.isFinite(mine) && mine >= 0 && mine <= total;
   const money = (v: number) => formatNumber(v, ctx.locale, 2);
   const save = async (data: Record<string, unknown>) => {
     setBusy(true);
-    await extensionsApi.updateRecord(ctx.manifest.id, collection, row.id, data).catch(() => undefined);
+    setFailed(false);
+    try {
+      await extensionsApi.updateRecord(ctx.manifest.id, collection, row.id, data);
+    } catch {
+      // Keep the panel open with what was typed so the user can try again.
+      setFailed(true);
+      setBusy(false);
+      return;
+    }
     announceExtensionsChanged();
     ctx.reload();
     onDone();
   };
+  const failure = failed ? <p className={styles.error} role="alert">{ctx.copy("Couldn't save. Try again.", "保存失败，请重试。", "保存できませんでした。もう一度お試しください。")}</p> : null;
   if (already) {
     return (
       <div className={styles.splitPanel}>
+        {failure}
         <p>{ctx.copy(`Paid ${money(total)} in total; your share is ${money(Number(row.data[split.amount]) || 0)}.`, `共支付 ${money(total)}，你的部分是 ${money(Number(row.data[split.amount]) || 0)}。`, `合計 ${money(total)} を支払い、自分の分は ${money(Number(row.data[split.amount]) || 0)} です。`)}</p>
         <div className={styles.formActions}>
           <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={() => save({ [split.amount]: total, [split.paid]: null, [split.owed]: null, [split.settled]: null })}>{ctx.copy("Undo the split", "取消分摊", "割り勘をやめる")}</button>
@@ -135,6 +146,7 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
           <input type="number" min={0} max={total} step="any" value={share} onChange={(e) => setShare(e.target.value)} />
         </label>
       </div>
+      {failure}
       {valid ? <p className={styles.muted}>{ctx.copy(`Others owe you ${money(total - mine)}.`, `别人欠你 ${money(total - mine)}。`, `立て替え分は ${money(total - mine)} です。`)}</p> : null}
       <div className={styles.formActions}>
         <button type="submit" className="om-button om-button-primary" disabled={busy || !valid}>{ctx.copy("Split", "分摊", "割り勘にする")}</button>
@@ -261,6 +273,8 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
       setMessage((error as { status?: number }).status === 409
         ? ctx.copy("That's more senders than the book can read. Remove some first.", "超过了可读取的发件人数量，请先移除一些。", "読める送信元の数を超えています。先にいくつか削除してください。")
         : ctx.copy("Couldn't add them. Try again.", "添加失败，请重试。", "追加できませんでした。もう一度お試しください。"));
+      // Show whatever did get saved before the failure.
+      announceExtensionsChanged(); ctx.reload(); setRefresh((n) => n + 1);
     }
     setBusy(false);
   };

@@ -11,7 +11,8 @@ export function text(value: Localized | undefined, locale: string) {
 }
 
 /** What each permission means, in the words the consent sheet uses. */
-export function permissionCopy(permission: ExtensionPermission | string, copy: Copy) {
+/** `suggests`: the extension offers senders to add, found from recent senders and subjects. */
+export function permissionCopy(permission: ExtensionPermission | string, copy: Copy, suggests = false) {
   switch (permission) {
     case "ai": return {
       title: copy("Uses your AI provider", "使用你的 AI 服务", "あなたの AI プロバイダーを使用"),
@@ -31,7 +32,9 @@ export function permissionCopy(permission: ExtensionPermission | string, copy: C
     };
     case "mail.match": return {
       title: copy("Reads only the mail you choose", "只读取你选择的邮件", "選んだメールだけを読み取り"),
-      detail: copy("Mail from the senders you pick, read-only. It never sees any other mail, and can't send, move or delete anything.", "只读取你挑选的发件人的邮件，且只读。它看不到其他邮件，也不能发送、移动或删除任何邮件。", "選んだ差出人からのメールだけを読み取り専用で扱います。他のメールは見えず、送信・移動・削除はできません。"),
+      detail: suggests
+        ? copy("Mail from the senders you pick, read-only, and it can't send, move or delete anything. To suggest senders, Albarque checks the sender and subject of recent mail on this computer, without AI; it never opens other mail.", "只读取你挑选的发件人的邮件，且只读，也不能发送、移动或删除任何邮件。为了推荐发件人，Albarque 会在这台电脑上查看近期邮件的发件人和主题，不使用 AI；不会打开其他邮件。", "選んだ差出人からのメールだけを読み取り専用で扱い、送信・移動・削除はできません。送信元の候補を出すため、Albarque はこのパソコン上で最近のメールの差出人と件名だけを AI を使わずに確認します。他のメールは開きません。")
+        : copy("Mail from the senders you pick, read-only. It never sees any other mail, and can't send, move or delete anything.", "只读取你挑选的发件人的邮件，且只读。它看不到其他邮件，也不能发送、移动或删除任何邮件。", "選んだ差出人からのメールだけを読み取り専用で扱います。他のメールは見えず、送信・移動・削除はできません。"),
     };
     case "media": return {
       title: copy("Keeps photos and drawings you add", "保存你添加的照片和手绘", "追加した写真や絵を保存"),
