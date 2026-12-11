@@ -157,7 +157,7 @@ jobs:
           # the release run built and published those installers itself.
           if [[ "$BRANCH" == release/v* ]] &&
             ! grep -vxE 'package\.json|package-lock\.json|src/lib/release-notes/ledger\.json' <<< "$files" &&
-            ! git diff -U0 "$range" -- package.json package-lock.json | grep -E '^[-+]([^-+]|$)' | grep -vE '^[-+][[:space:]]*"version": "[^"]*",?$'; then
+            ! git diff -U0 "$range" -- package.json package-lock.json src/lib/release-notes/ledger.json | grep -E '^[-+]([^-+]|$)' | grep -vE '^[-+][[:space:]]*"(version|date)": ("[^"]*"|null),?$'; then
             echo "Only the version and the release notes' date changed: skipping the desktop builds."
             echo "desktop=false" >> "$GITHUB_OUTPUT"
           # Everything outside prose, docs and the website can reach the app.
