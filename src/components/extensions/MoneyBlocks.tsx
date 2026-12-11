@@ -35,8 +35,11 @@ export function SetupCard({ block, ctx }: { block: Extract<ResolvedBlock, { type
   })));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Saved, but the page hasn't refreshed yet: offer a refresh rather than a second save.
+  const [saved, setSaved] = useState(false);
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (saved) { ctx.reload(); return; }
     setBusy(true); setProblem(null);
     try {
       // Only the fields asked here: the store keeps the rest as saved now, not as this card saw them.
@@ -46,7 +49,7 @@ export function SetupCard({ block, ctx }: { block: Extract<ResolvedBlock, { type
       setBusy(false);
       return;
     }
-    setBusy(false);
+    setBusy(false); setSaved(true);
     announceExtensionsChanged();
     ctx.reload();
   };
@@ -67,7 +70,7 @@ export function SetupCard({ block, ctx }: { block: Extract<ResolvedBlock, { type
             </label>
           );
         })}
-        <button type="submit" className="om-button om-button-primary" disabled={busy || block.fields.some((f) => !values[f]?.trim())}>{ctx.copy("Save", "保存", "保存")}</button>
+        <button type="submit" className="om-button om-button-primary" disabled={busy || (!saved && block.fields.some((f) => !values[f]?.trim()))}>{saved ? ctx.copy("Refresh", "刷新", "再読み込み") : ctx.copy("Save", "保存", "保存")}</button>
       </div>
       {problem ? <p className={styles.error} role="alert">{problem}</p> : null}
     </form>
@@ -298,10 +301,13 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
     try {
       const chosen = list.filter((s) => picked.has(s.address)).map((s) => ({ address: s.address, label: s.name }));
       const result = await extensionsApi.senders(ctx.manifest.id, { action: "addSenders", senders: chosen });
-      setMessage(ctx.copy(
+      const done = ctx.copy(
         `Added ${result.added ?? 0}. New emails from them become expenses within a few minutes. To bring in older ones, use Import older emails above.`,
         `已添加 ${result.added ?? 0} 个。它们的新邮件会在几分钟内变成支出；如需导入更早的邮件，请使用上方的“导入更早的邮件”。`,
-        `${result.added ?? 0} 件を追加しました。新しいメールは数分で支出になります。過去のメールは上の「過去のメールを取り込む」から取り込めます。`));
+        `${result.added ?? 0} 件を追加しました。新しいメールは数分で支出になります。過去のメールは上の「過去のメールを取り込む」から取り込めます。`);
+      setMessage(done);
+      // Kept before the reload remounts this block, so the message is there when it comes back.
+      suggestMemory.set(ctx.manifest.id, { started: true, message: done });
       setPicked(new Set());
       announceExtensionsChanged(); ctx.reload(); setRefresh((n) => n + 1);
     } catch (error) {
