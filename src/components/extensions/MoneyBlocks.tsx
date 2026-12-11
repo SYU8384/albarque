@@ -261,7 +261,13 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let active = true;
-    extensionsApi.senderSuggestions(ctx.manifest.id).then((r) => { if (active) { setState(r); setFailed(false); } }).catch(() => { if (active) setFailed(true); });
+    extensionsApi.senderSuggestions(ctx.manifest.id).then((r) => {
+      if (!active) return;
+      setState(r); setFailed(false);
+      // Drop ticks for senders that are no longer suggested (saved, or dismissed elsewhere).
+      const shown = new Set(r.suggestions.map((s) => s.address));
+      setPicked((p) => (Array.from(p).every((a) => shown.has(a)) ? p : new Set(Array.from(p).filter((a) => shown.has(a)))));
+    }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [ctx.manifest.id, refresh]);
   const list = useMemo(() => state?.suggestions ?? [], [state]);
