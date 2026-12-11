@@ -18,6 +18,8 @@ import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from ".
 import type { BillOverview } from "@/lib/extensions/bills";
 import { billOverview } from "./bills";
 import { extensionHooks } from "./hooks";
+import { resolveTips, type ResolvedTips } from "./option-tips";
+import { findDuplicate, findLookalike, mergePatch } from "./dedupe";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -237,6 +239,31 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
     case "insert": {
       const collection = context.records.collection(tool.collection);
       const defaults: RecordData = collection.dateField && !(collection.dateField in args) ? { [collection.dateField]: context.today } : {};
+      const dedupe = context.manifest.mail?.into === tool.collection ? context.manifest.mail.dedupe : undefined;
+      if (dedupe && collection.dateField) {
+        // A receipt or a purchase told in chat may already be here from the card email (or the other
+        // way round): fill in that entry instead of adding the purchase twice.
+        const data = await context.records.withLearned(tool.collection, { ...defaults, ...args } as RecordData);
+        const date = data[collection.dateField];
+        if (typeof date === "string") {
+          // Only entries that came from mail or a file: two coffees told in chat are two coffees,
+          // and a retried call must find its own earlier write, not merge into it.
+          const own = context.records.keyedId(callKey);
+          const nearby = (await context.records.list(tool.collection, { from: addDays(date, -dedupe.days), to: addDays(date, dedupe.days) }))
+            .filter((r) => r.id !== own && ["mail", "import"].includes(String(r.source?.kind)));
+          const match = findDuplicate(context.manifest, data, nearby, `chat:${callKey}`);
+          if (match >= 0) {
+            const patch = mergePatch(context.manifest, nearby[match].data, data);
+            const kept = Object.keys(patch).length ? await context.records.update(tool.collection, nearby[match].id, patch, { learn: false }) : nearby[match];
+            return { merged: view(kept), note: "This purchase was already in the book (from another source), so its details were added to that entry instead of a second one. Tell the user." };
+          }
+          const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
+          const lookalike = findLookalike(context.manifest, record.data, nearby);
+          return lookalike
+            ? { saved: view(record), possibleDuplicate: view(lookalike), note: "An entry with the same amount and date has another name. Ask the user whether it is the same purchase; if so, copy the new entry's details onto the older one and delete the new one." }
+            : { saved: view(record) };
+        }
+      }
       const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
       return { saved: view(record) };
     }
@@ -469,6 +496,7 @@ export type ResolvedBlock =
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
   | { type: "suggestSenders"; label: string }
+  | ResolvedTips
   | { type: "options"; label: string; collection: string; field: string; store: string; empty?: string;
       rows: { key: string; label: string; builtIn: boolean; hidden: boolean; renamed: boolean; recordId: string | null; count: number }[] }
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
@@ -737,6 +765,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return rows.length ? { type: "limits", unit, rows } : null;
       }
       case "sources": return await resolveSources(context, block, text, unit);
+      case "optionTips": return await resolveTips(context, block, text, unit);
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();

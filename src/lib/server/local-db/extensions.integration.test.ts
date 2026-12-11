@@ -7,12 +7,14 @@ import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { openExtension, resolveView, runExtensionTool, toolParameters } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, saveMailState, uninstallExtension, updateInstall } from "../extensions/store";
-import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
+import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, saveExtracted, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
 import { decryptSecret } from "../secret-crypto";
 import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
 import { knownCancellationPage, nextBillDate } from "@/lib/extensions/bills";
 import { officialHelp } from "../extensions/bill-discovery";
+import { actOnTips, tipsBlockOf } from "../extensions/option-tips";
+import { applySort, sortCatchAll, type SortModel } from "../extensions/category-sort";
 
 const user = "00000000-0000-4000-8000-0000000000e1";
 const other = "00000000-0000-4000-8000-0000000000e2";
@@ -195,7 +197,7 @@ describe("categories the user owns", () => {
     expect(schema.properties.category.description).toContain("dining = Food & drinks");
 
     const vet = await context.records.insert("expenses", { date: "2026-12-08", amount: 60, merchant: "Vet clinic", category: "Pets" });
-    const view = await resolveView(context, "categories", "en");
+    const view = await resolveView(context, "budgets", "en");
     const options = view.blocks.find((b) => b.type === "options");
     if (options?.type !== "options") throw new Error("no options block");
     const pets = options.rows.find((r) => r.key === "Pets")!;
@@ -335,7 +337,7 @@ describe("recurring bills", () => {
     const id = await mail("billing@shop.example", "Your statement", new Date(Date.now() - 40 * 86400000).toISOString(), notice, other);
     await saveMailState(other, expensesExtension.id, { extrasLocked: [{ sender: "@shop.example", messages: [id] }] }, db as never);
     const context = await openExtension(other, expensesExtension.id, {}, db as never);
-    const mailBlock = await resolveView(context, "mail", "en");
+    const mailBlock = await resolveView(context, "sources", "en");
     expect(JSON.stringify(mailBlock)).toContain("\"count\":1");
     const extract = async (_: unknown, __: unknown, ___: unknown, detect: boolean) => ({
       records: [{ merchant: "Old Shop Charge", amount: 9, category: "shopping", source: "email" }],
@@ -400,5 +402,143 @@ describe("expense filters and single records", () => {
     const saved = await context.records.list("settings");
     expect(saved).toHaveLength(1);
     expect(saved[0].data).toMatchObject({ currency: "EUR", limit_alerts: false });
+  });
+});
+
+describe("category suggestions", () => {
+  const tipsUser = "00000000-0000-4000-8000-0000000000e3";
+  const now = new Date("2026-12-11T12:00:00Z");
+  const open = () => openExtension(tipsUser, expensesExtension.id, { now }, db as never);
+
+  it("hides unused categories, offers Other for sorting and shows the card once a month", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [tipsUser, "e3@example.test"]);
+    await installExtension(tipsUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await open();
+    await context.records.insert("expenses", { date: "2026-06-01", amount: 5, merchant: "Long ago", category: "groceries" });
+    for (let i = 0; i < 24; i++) await context.records.insert("expenses", { date: `2026-12-${String(1 + (i % 9)).padStart(2, "0")}`, amount: 20, merchant: `Market ${i % 4}`, category: i % 2 ? "groceries" : "dining" });
+    for (let i = 0; i < 5; i++) await context.records.insert("expenses", { date: `2026-11-${String(10 + i)}`, amount: 12, merchant: "Ichiran", category: "other" });
+    await context.records.insert("expenses", { date: "2026-12-02", amount: 3000, merchant: "Pay", kind: "income" });
+
+    const view = async () => (await resolveView(await open(), "budgets", "en")).blocks.find((b) => b.type === "optionTips");
+    const card = await view();
+    expect(card?.type === "optionTips" && card.tips.map((t) => t.kind)).toEqual(["unused", "catchAll"]);
+
+    // Keep Other as it is: that suggestion goes, the rest of this month's card stays.
+    await actOnTips(await open(), { action: "keep", ids: ["catchAll:other"] });
+    const left = await view();
+    expect(left?.type === "optionTips" && left.tips.map((t) => t.kind)).toEqual(["unused"]);
+    const keys = left?.type === "optionTips" && left.tips[0].kind === "unused" ? left.tips[0].options.map((o) => o.key) : [];
+    expect(keys).toContain("education");
+    await actOnTips(await open(), { action: "hide", keys: ["education"] });
+    const field = (await open()).records.collection("expenses").fields.find((f) => f.name === "category")!;
+    expect(field.hiddenOptions).toContain("education");
+
+    // Not now puts the card away for the rest of the month.
+    await actOnTips(await open(), { action: "later" });
+    expect(await view()).toBeUndefined();
+    expect((await getInstall(tipsUser, expensesExtension.id, db as never))?.settings.tips).toMatchObject({ month: "2026-12", ids: [], dismissed: { "catchAll:other": "2026-12", "unused:education": "2026-12" } });
+  }, 60_000);
+
+  it("refuses to sort a category that isn't on offer", async () => {
+    await expect(actOnTips(await open(), { action: "sort", key: "dining" })).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("sort with Alba", () => {
+  const sortUser = "00000000-0000-4000-8000-0000000000e4";
+  const now = new Date("2026-12-11T12:00:00Z");
+
+  it("proposes a category per entry, leaves unclear ones, and applies only what the user kept", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [sortUser, "e4@example.test"]);
+    await installExtension(sortUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
+    for (let i = 0; i < 20; i++) await context.records.insert("expenses", { date: "2026-12-01", amount: 10, merchant: `Market ${i}`, category: "groceries" });
+    const book = await context.records.insert("expenses", { date: "2026-12-03", amount: 30, merchant: "Amazon", item: "Paperback novel", category: "other" });
+    const pills = await context.records.insert("expenses", { date: "2026-12-04", amount: 25, merchant: "Amazon", item: "Vitamins", category: "other" });
+    const bare = await context.records.insert("expenses", { date: "2026-12-05", amount: 80, merchant: "AMAZON.CO.JP", category: "other" });
+    const block = tipsBlockOf(context)!;
+    let prompt = "";
+    const model: SortModel = async (_user, request) => {
+      prompt = request.prompt;
+      // Newest first: the bare charge, vitamins, the novel.
+      return JSON.stringify({ entries: [{ n: 0, category: null }, { n: 1, category: "health" }, { n: 2, category: "education" }, { n: 3, category: "made-up" }] });
+    };
+    const result = await sortCatchAll(context, block, "other", model);
+    expect(prompt).toContain("Paperback novel");
+    expect(result.read).toBe(3);
+    expect(result.unsure).toBe(1);
+    expect(result.proposals.map((p) => [p.id, p.to])).toEqual([[pills.id, "health"], [book.id, "education"]]);
+
+    // The user unticks the novel and keeps the vitamins; a stale change for another category is ignored.
+    const applied = await applySort(context, block, "other", [{ id: pills.id, to: "health" }, { id: bare.id, to: "other" }, { id: "rec_missing", to: "health" }]);
+    expect(applied).toEqual({ moved: 1 });
+    expect((await context.records.get("expenses", pills.id))?.data.category).toBe("health");
+    expect((await context.records.get("expenses", book.id))?.data.category).toBe("other");
+    // Sorted per purchase: nothing is remembered for the shop.
+    expect((await context.records.list("category_rules")).some((r) => r.data.match === "amazon")).toBe(false);
+  }, 60_000);
+
+  it("records this month's card once a sort is applied", async () => {
+    const applyUser = "00000000-0000-4000-8000-0000000000e6";
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [applyUser, "e6@example.test"]);
+    await installExtension(applyUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(applyUser, expensesExtension.id, { now }, db as never);
+    for (let i = 0; i < 20; i++) await context.records.insert("expenses", { date: "2026-12-01", amount: 10, merchant: `Market ${i}`, category: "groceries" });
+    const first = await context.records.insert("expenses", { date: "2026-12-02", amount: 30, merchant: "Amazon", item: "Vitamins", category: "other" });
+    for (let i = 0; i < 4; i++) await context.records.insert("expenses", { date: "2026-12-03", amount: 15, merchant: "Amazon", category: "other" });
+    expect(await actOnTips(context, { action: "apply", key: "other", changes: [{ id: first.id, to: "health" }] })).toEqual({ moved: 1 });
+    expect((await getInstall(applyUser, expensesExtension.id, db as never))?.settings.tips).toMatchObject({ month: "2026-12", ids: ["catchAll:other"] });
+  }, 60_000);
+
+  it("says so when no AI provider is connected", async () => {
+    const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
+    expect(await sortCatchAll(context, tipsBlockOf(context)!, "other", async () => "unavailable")).toMatchObject({ error: "ai_unavailable" });
+  });
+});
+
+describe("one purchase from two places", () => {
+  const mergeUser = "00000000-0000-4000-8000-0000000000e5";
+  const now = new Date("2026-12-11T12:00:00Z");
+  const add = expensesExtension.tools.find((t) => t.name === "add_expense")!;
+  const mailEntry = (context: Awaited<ReturnType<typeof openExtension>>, id: string, data: Record<string, unknown>) =>
+    context.records.insert("expenses", data, { key: `mail:${id}:0`, source: { kind: "mail", messageId: id, sourceId: `mail:${id}` } });
+
+  it("adds an order email's items to the card charge instead of a second entry", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [mergeUser, "e5@example.test"]);
+    await installExtension(mergeUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(mergeUser, expensesExtension.id, { now }, db as never);
+    const charge = await mailEntry(context, "alert-1", { date: "2026-12-05", amount: 4980, merchant: "AMAZON.CO.JP", card: "Visa 1234", category: "shopping", source: "email" });
+    const result = await saveExtracted(context, [{ date: "2026-12-04", amount: 4980, merchant: "Amazon", item: "Paperback novel", category: "education", source: "order" }],
+      { sourceId: "mail:order-1", source: { kind: "mail", messageId: "order-1" } });
+    expect(result).toMatchObject({ saved: 0, merged: 1 });
+    expect((await context.records.get("expenses", charge.id))?.data).toMatchObject({ item: "Paperback novel", category: "education", card: "Visa 1234" });
+    expect((await context.records.list("expenses")).filter((r) => r.data.amount === 4980)).toHaveLength(1);
+  });
+
+  it("merges a receipt into the card email, flags a lookalike, and keeps two coffees told in chat", async () => {
+    const context = await openExtension(mergeUser, expensesExtension.id, { now }, db as never);
+    const card = await mailEntry(context, "alert-2", { date: "2026-12-08", amount: 3210, merchant: "SEIJO ISHII", card: "Visa 1234", category: "groceries", source: "email" });
+    const merged = await runExtensionTool(context, add, { date: "2026-12-08", amount: 3210, merchant: "Seijo Ishii Shibuya", item: "Groceries for the week", category: "groceries", source: "receipt" }, "receipt-1") as Record<string, unknown>;
+    expect(merged.merged).toMatchObject({ id: card.id, item: "Groceries for the week", card: "Visa 1234" });
+    expect(merged.saved).toBeUndefined();
+
+    await mailEntry(context, "alert-3", { date: "2026-12-09", amount: 1500, merchant: "AEON", card: "Visa 1234", source: "email" });
+    const look = await runExtensionTool(context, add, { date: "2026-12-09", amount: 1500, merchant: "イオン", item: "Snacks", category: "groceries", source: "receipt" }, "receipt-2") as Record<string, unknown>;
+    expect(look.saved).toBeTruthy();
+    expect(look.possibleDuplicate).toMatchObject({ merchant: "AEON" });
+
+    // A bill link told in chat is kept (and checked) when the purchase merges into the card email.
+    const bill = await context.records.insert("bills", { service: "Music", biller: "Tunes", amount: 980, currency: "JPY", cycle: "monthly", anchor: "2026-12-07", status: "active" });
+    const tunes = await mailEntry(context, "alert-4", { date: "2026-12-07", amount: 980, merchant: "TUNES", card: "Visa 1234", category: "entertainment", source: "email" });
+    const linked = await runExtensionTool(context, add, { date: "2026-12-07", amount: 980, merchant: "Tunes", bill_id: bill.id, source: "chat" }, "tunes-1") as Record<string, unknown>;
+    expect(linked.merged).toMatchObject({ id: tunes.id, bill_id: bill.id });
+    await mailEntry(context, "alert-5", { date: "2026-12-07", amount: 700, merchant: "OTHER", source: "email" });
+    await expect(runExtensionTool(context, add, { date: "2026-12-07", amount: 700, merchant: "Other", bill_id: "rec_missing", source: "chat" }, "other-1")).rejects.toMatchObject({ code: "invalid" });
+
+    const first = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-1") as Record<string, unknown>;
+    const second = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2") as Record<string, unknown>;
+    expect(first.saved && second.saved).toBeTruthy();
+    // A retried call finds its own write instead of merging into it.
+    expect(await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2")).toHaveProperty("saved");
   });
 });

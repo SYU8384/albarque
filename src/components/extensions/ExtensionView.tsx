@@ -20,6 +20,7 @@ import { MapBlock } from "./journal/PlacesMap";
 import { RecurringBills } from "./RecurringBills";
 import { CurrencyInput, LimitWarnings, SetupCard, SourcesBlock, SplitPanel, SuggestSenders } from "./MoneyBlocks";
 import { lastAdded, pendingBatches } from "./pending-writes";
+import { OptionTips } from "./OptionTips";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -51,6 +52,7 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "add": return <Add block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "options": return <Options block={block} ctx={ctx} />;
+    case "optionTips": return <OptionTips block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
     case "suggestSenders": return <SuggestSenders block={block} ctx={ctx} />;

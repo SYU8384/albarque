@@ -24,7 +24,7 @@ describe("validateManifest", () => {
   it("ties mail.match to a mail section", () => {
     const noSection = clone(expensesExtension) as ExtensionManifest;
     delete noSection.mail;
-    noSection.views = noSection.views.filter((v) => v.id !== "mail");
+    noSection.views = noSection.views.filter((v) => v.id !== "sources");
     expect(problems(noSection)).toContain("mail.match and the mail section go together");
     const noPermission = clone(expensesExtension);
     noPermission.permissions = ["ai"];
