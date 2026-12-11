@@ -85,7 +85,7 @@ function Stat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "stat" }>;
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{block.label}</span>
-      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
+      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.to !== undefined && block.to !== null ? <>–{formatNumber(block.to, ctx.locale, block.decimals)}</> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
       {block.caption ? <span className={styles.statCaption}>{block.caption}</span> : null}
     </div>
   );

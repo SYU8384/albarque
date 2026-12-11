@@ -448,7 +448,7 @@ export function lockedCounts(state: { locked?: { sender: string; messages: strin
 export type ResolvedBlock =
   | { type: "bills"; overview: BillOverview }
   | { type: "row"; blocks: ResolvedBlock[] }
-  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null }
+  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null; to?: number | null }
   | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string; decimals?: number; goal: "target" | "range" | "min" | "max"; low?: number | null; high?: number | null }
   | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
   | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string; edit?: string[]; split?: true }
@@ -608,7 +608,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     const unit = "unit" in block ? await unitOf(block.unit) : undefined;
     switch (block.type) {
       case "row": return { type: "row", blocks: (await Promise.all(block.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b)) };
-      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
+      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, to: block.to ? await value(block.to) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
       case "ring": {
         const goal = block.goal ?? "target";
         const range = goal === "range" && block.low && block.high ? { low: await value(block.low), high: await value(block.high) } : {};

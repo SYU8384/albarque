@@ -20,7 +20,7 @@ export type TrendInsight =
   | { kind: "energy"; highMood: number; lowMood: number };
 export type Trends = {
   from: string; to: string; weeks: TrendWeek[]; weekdays: { day: number; mood: number | null; days: number }[];
-  insights: TrendInsight[]; written: { thisMonth: number; daysInMonth: number }; moodScale: { key: string; score: number }[];
+  insights: TrendInsight[]; written: { thisMonth: number; daysSoFar: number }; moodScale: { key: string; score: number }[];
 };
 
 /** A mood option's score: the first option is the best (5), the last the worst (1), spread evenly. */
@@ -82,11 +82,10 @@ export function computeTrends(days: TrendDay[], today: string, busy?: Map<string
   }
 
   const month = today.slice(0, 7);
-  const [y, m] = month.split("-").map(Number);
   return {
     from: firstWeek, to: today, weeks, weekdays, insights, moodScale,
-    // A quiet count, never a streak to break.
-    written: { thisMonth: new Set(days.filter((d) => d.date.startsWith(month) && d.date <= today).map((d) => d.date)).size, daysInMonth: new Date(Date.UTC(y, m, 0)).getUTCDate() },
+    // A quiet count, never a streak to break: days written out of the days of this month so far.
+    written: { thisMonth: new Set(days.filter((d) => d.date.startsWith(month) && d.date <= today).map((d) => d.date)).size, daysSoFar: Number(today.slice(8, 10)) },
   };
 }
 

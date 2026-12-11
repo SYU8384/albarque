@@ -18,7 +18,7 @@ export const nutritionExtension: ExtensionManifest = {
     "zh-CN": "告诉 Alba 你的身高、体重、年龄和想要的速度，营养记录会算出每日热量以及蛋白质、脂肪和碳水目标。拍营养标签可得到准确数值，拍餐食可得到估算，Alba 会帮你记下来。记录体重两周后，目标会根据你体重的实际变化调整。常吃的食物和整套餐食可以保存，一键记录；昨天的午餐也能一键再记一次；还能记录喝水和运动；还可以让 Alba 根据今天剩余的目标和你所在地区能买到的食物推荐饮食。不构成医疗建议。",
     ja: "身長・体重・年齢と目指すペースを Alba に伝えると、1日のカロリーとたんぱく質・脂質・炭水化物の目標を計算します。栄養成分表示の写真なら正確に、料理の写真なら推定で Alba が記録します。体重を記録すると、2週間後から実際の体重の変化に合わせて目標が調整されます。よく食べる食品や食事のセットは保存してワンタップで記録でき、昨日の昼食をもう一度記録したり、水分や運動を記録したりもできます。今日の残りの目標や地域で買える食品に合わせた献立も提案します。医療上の助言ではありません。",
   },
-  version: "0.2.0",
+  version: "0.2.1",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -369,6 +369,7 @@ Safety
             { type: "ring", goal: "min", label: { en: "Fibre", "zh-CN": "膳食纤维", ja: "食物繊維" }, unit: "g", value: { collection: "food_entries", op: "sum", field: "fibre_g", range: "today" }, target: { compute: "targets", output: "fibre_g" } },
             { type: "ring", goal: "max", decimals: 1, label: { en: "Salt", "zh-CN": "盐", ja: "食塩相当量" }, unit: "g", value: { collection: "food_entries", op: "sum", field: "salt_g", range: "today" }, target: { compute: "targets", output: "salt_max_g" } },
             { type: "ring", goal: "min", label: { en: "Water", "zh-CN": "饮水", ja: "水分" }, unit: "ml", value: { collection: "water", op: "sum", field: "ml", range: "today" }, target: { compute: "daily_goals", output: "water_ml" } },
+            { type: "ring", goal: "min", label: { en: "Exercise, 7 days", "zh-CN": "运动（7 天）", ja: "運動（7日間）" }, unit: "min", value: { collection: "exercise", op: "sum", field: "minutes", range: "7d" }, target: { compute: "exercise_week", output: "exercise_aim_min" } },
           ],
         },
         { type: "add", label: { en: "Add water", "zh-CN": "记录喝水", ja: "水分を追加" }, collection: "water", field: "ml", amounts: [150, 250, 500] },
@@ -380,6 +381,8 @@ Safety
             { label: { en: "Healthy groceries near me", "zh-CN": "附近的健康食材", ja: "近くで買える健康的な食品" }, ask: { en: "Suggest healthy, affordable foods I can buy where I live that fit my targets this week.", "zh-CN": "推荐一些我所在地区能买到、价格合适、符合我本周目标的健康食物。", ja: "住んでいる地域で手頃に買えて、今週の目標に合う健康的な食品を提案してください。" } },
           ],
         },
+        { type: "list", label: { en: "Meals today", "zh-CN": "今天的饮食", ja: "今日の食事" }, collection: "food_entries", range: "today", columns: ["meal", "item", "grams", "kcal", "protein_g", "source"],
+          empty: { en: "Nothing logged yet today. Send Alba a photo of your meal or its label.", "zh-CN": "今天还没有记录。把餐食或营养标签的照片发给 Alba 吧。", ja: "今日はまだ記録がありません。食事や成分表示の写真を Alba に送ってください。" } },
         { type: "quick", label: { en: "Usual foods", "zh-CN": "常吃食物", ja: "いつもの食品" }, from: "saved_foods", into: "food_entries", title: "name",
           map: { item: "name", grams: "grams", kcal: "kcal", protein_g: "protein_g", fat_g: "fat_g", carbs_g: "carbs_g", fibre_g: "fibre_g", salt_g: "salt_g" },
           scale: ["grams", "kcal", "protein_g", "fat_g", "carbs_g", "fibre_g", "salt_g"], choose: ["meal"],
@@ -392,41 +395,10 @@ Safety
           copy: ["item", "grams", "kcal", "protein_g", "fat_g", "carbs_g", "fibre_g", "salt_g", "source", "confidence"],
           save: { collection: "saved_meals", name: "name", map: { item: "item", grams: "grams", kcal: "kcal", protein_g: "protein_g", fat_g: "fat_g", carbs_g: "carbs_g", fibre_g: "fibre_g", salt_g: "salt_g" } },
           empty: { en: "Meals you logged in the last 7 days appear here, to log again in one tap or save as a meal.", "zh-CN": "近 7 天记录的餐会出现在这里，可一键再记一次或保存为套餐。", ja: "過去7日間に記録した食事がここに表示され、ワンタップでもう一度記録したり、セットとして保存したりできます。" } },
-        { type: "list", label: { en: "Meals today", "zh-CN": "今天的饮食", ja: "今日の食事" }, collection: "food_entries", range: "today", columns: ["meal", "item", "grams", "kcal", "protein_g", "source"],
-          empty: { en: "Nothing logged yet today. Send Alba a photo of your meal or its label.", "zh-CN": "今天还没有记录。把餐食或营养标签的照片发给 Alba 吧。", ja: "今日はまだ記録がありません。食事や成分表示の写真を Alba に送ってください。" } },
         { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "food_entries", fields: ["meal", "item", "grams", "kcal", "protein_g", "fat_g", "carbs_g", "fibre_g", "salt_g"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
         { type: "list", label: { en: "Exercise today", "zh-CN": "今天的运动", ja: "今日の運動" }, collection: "exercise", range: "today", columns: ["activity", "minutes", "intensity", "kcal"],
           empty: { en: "No exercise logged today. Tell Alba what you did, or add it below.", "zh-CN": "今天还没有运动记录。告诉 Alba 你做了什么，或在下方添加。", ja: "今日の運動はまだ記録されていません。Alba に伝えるか、下で追加してください。" } },
         { type: "form", label: { en: "Add exercise", "zh-CN": "添加运动", ja: "運動を追加" }, collection: "exercise", fields: ["activity", "minutes", "intensity", "kcal"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
-      ],
-    },
-    {
-      id: "trends",
-      label: { en: "Trends", "zh-CN": "趋势", ja: "推移" },
-      blocks: [
-        {
-          type: "row",
-          blocks: [
-            { type: "stat", label: { en: "Calories, 7-day average", "zh-CN": "热量（7 天平均）", ja: "カロリー（7日平均）" }, unit: "kcal", value: { collection: "food_entries", op: "daily_avg", field: "kcal", range: "7d", excludeToday: true }, caption: { en: "Per logged day, not counting today", "zh-CN": "按有记录的天计算，不含今天", ja: "記録のある日の平均（今日を除く）" } },
-            { type: "stat", label: { en: "Protein, 7-day average", "zh-CN": "蛋白质（7 天平均）", ja: "たんぱく質（7日平均）" }, unit: "g", value: { collection: "food_entries", op: "daily_avg", field: "protein_g", range: "7d", excludeToday: true } },
-            { type: "stat", label: { en: "Weight trend", "zh-CN": "体重趋势", ja: "体重の傾向" }, unit: "kg/wk", decimals: 2, signed: true, value: { compute: "targets", output: "trend_kg_week" }, caption: { en: "Fitted over the last 30 days", "zh-CN": "根据近 30 天拟合", ja: "過去30日から算出" } },
-          ],
-        },
-        {
-          type: "row",
-          blocks: [
-            { type: "ring", goal: "min", label: { en: "Exercise, last 7 days", "zh-CN": "近 7 天运动", ja: "過去7日間の運動" }, unit: "min", value: { collection: "exercise", op: "sum", field: "minutes", range: "7d" }, target: { compute: "exercise_week", output: "exercise_aim_min" } },
-            { type: "stat", label: { en: "Water, 7-day average", "zh-CN": "饮水（7 天平均）", ja: "水分（7日平均）" }, unit: "ml", value: { collection: "water", op: "daily_avg", field: "ml", range: "7d", excludeToday: true }, caption: { en: "Per logged day, not counting today", "zh-CN": "按有记录的天计算，不含今天", ja: "記録のある日の平均（今日を除く）" } },
-          ],
-        },
-        { type: "chart", chart: "bar", label: { en: "Exercise minutes, last 30 days", "zh-CN": "近 30 天运动分钟", ja: "過去30日の運動時間" }, collection: "exercise", field: "minutes", range: "30d", perDay: "sum", unit: "min" },
-        { type: "chart", chart: "line", label: { en: "Weight, last 90 days", "zh-CN": "近 90 天体重", ja: "過去90日の体重" }, collection: "body_stats", field: "weight_kg", range: "90d", perDay: "latest", unit: "kg",
-          reference: { label: { en: "Goal", "zh-CN": "目标", ja: "目標" }, value: { collection: "profile", op: "latest", field: "goal_weight_kg" } } },
-        { type: "chart", chart: "bar", label: { en: "Calories per day, last 30 days", "zh-CN": "近 30 天每日热量", ja: "過去30日の1日あたりカロリー" }, collection: "food_entries", field: "kcal", range: "30d", perDay: "sum", unit: "kcal",
-          reference: { label: { en: "Target", "zh-CN": "目标", ja: "目標" }, value: { compute: "targets", output: "kcal" } } },
-        { type: "form", label: { en: "Log a weigh-in", "zh-CN": "记录体重", ja: "体重を記録" }, collection: "body_stats", fields: ["date", "weight_kg", "note"], submit: { en: "Save", "zh-CN": "保存", ja: "保存" } },
-        { type: "list", label: { en: "Weigh-ins", "zh-CN": "体重记录", ja: "体重の記録" }, collection: "body_stats", range: "90d", columns: ["date", "weight_kg", "note"], limit: 20,
-          empty: { en: "No weigh-ins yet. Tell Alba your weight, or log it above.", "zh-CN": "还没有体重记录。告诉 Alba 你的体重，或在上方记录。", ja: "体重の記録はまだありません。Alba に伝えるか、上で記録してください。" } },
       ],
     },
     {
@@ -460,54 +432,16 @@ Safety
             { type: "stat", label: { en: "Days with exercise", "zh-CN": "有运动的天数", ja: "運動した日" }, value: { compute: "report", output: "exercise_days" } },
           ],
         },
-        { type: "chart", chart: "bar", label: { en: "Calories per day", "zh-CN": "每日热量", ja: "1日あたりのカロリー" }, collection: "food_entries", field: "kcal", range: "period", excludeToday: true, perDay: "sum", unit: "kcal",
-          reference: { label: { en: "Target", "zh-CN": "目标", ja: "目標" }, value: { compute: "targets", output: "kcal" } } },
-        { type: "top", label: { en: "Most logged foods", "zh-CN": "记录最多的食物", ja: "よく記録した食品" }, collection: "food_entries", field: "item", range: "period" },
-        { type: "prompts", items: [
+        { type: "prompts", label: { en: "Advice from Alba", "zh-CN": "Alba 的建议", ja: "Alba のアドバイス" }, items: [
           { label: { en: "Write my weekly report", "zh-CN": "写我的周报", ja: "週間レポートを書いて" }, ask: { en: "Write my Nutrition report for the last 7 days: how it went against my targets and weight goal, what went well, and one concrete thing to try next week.", "zh-CN": "写一份我近 7 天的营养报告：对照目标和体重目标的情况、做得好的地方，以及下周可以尝试的一件具体的事。", ja: "過去7日間の栄養レポートを書いてください。目標と目標体重に対してどうだったか、良かった点、来週試せる具体的なことを一つ。" } },
           { label: { en: "Write my monthly report", "zh-CN": "写我的月报", ja: "月間レポートを書いて" }, ask: { en: "Write my Nutrition report for the last 30 days: trends in calories, protein, fibre and salt, how my weight moved against my plan, and two concrete suggestions.", "zh-CN": "写一份我近 30 天的营养报告：热量、蛋白质、膳食纤维和盐的趋势，体重与计划的对比，以及两条具体建议。", ja: "過去30日間の栄養レポートを書いてください。カロリー・たんぱく質・食物繊維・塩分の傾向、計画に対する体重の推移、具体的な提案を二つ。" } },
         ] },
-      ],
-    },
-    {
-      id: "goals",
-      label: { en: "Goals", "zh-CN": "目标", ja: "目標" },
-      blocks: [
-        { type: "callout", value: { compute: "targets", output: "adaptive" }, cases: [
-          { below: 0.5, tone: "info", text: { en: "Targets use a standard formula for now. After two weeks of logged meals and four weigh-ins, they adjust to how your weight actually changes.", "zh-CN": "目前目标按标准公式计算。记录两周饮食并称重四次后，会根据你体重的实际变化自动调整。", ja: "現在の目標は標準的な式によるものです。2週間分の食事と4回の体重記録がたまると、実際の体重の変化に合わせて調整されます。" } },
-          { tone: "good", text: { en: "Targets now follow your real results: they blend the formula with what you ate and how your weight moved over the last 30 days.", "zh-CN": "目标已根据你的实际结果调整：综合了公式与近 30 天的饮食和体重变化。", ja: "目標は実際の結果に合わせて調整されています。式と、過去30日の食事と体重の変化を組み合わせています。" } },
-        ] },
-        { type: "callout", show: { compute: "targets", output: "pace_known" }, value: { compute: "targets", output: "pace_gap" }, cases: [
-          { below: -0.3, tone: "warn", text: { en: "Your weight is going down faster than your plan. Targets rise to match as more weigh-ins come in; if you feel tired or hungry, eat up to your target.", "zh-CN": "你的体重下降得比计划快。随着称重增多，目标会相应提高；如果感到疲倦或饥饿，请吃到目标量。", ja: "体重が計画より速く減っています。体重の記録が増えると目標も上がります。疲れや空腹を感じたら、目標まで食べてください。" } },
-          { below: 0.3, tone: "good", text: { en: "You're on pace with your plan.", "zh-CN": "你的进度符合计划。", ja: "計画どおりのペースです。" } },
-          { tone: "warn", text: { en: "Your weight is going up faster than your plan. Targets come down a little as more weigh-ins arrive; portions estimated by eye and unlogged drinks are the usual reasons.", "zh-CN": "你的体重上升得比计划快。随着称重增多，目标会略微下调；常见原因是目测分量和漏记饮品。", ja: "体重が計画より速く増えています。記録が増えると目標が少し下がります。目分量の推定や記録漏れの飲み物がよくある原因です。" } },
-        ] },
-        {
-          type: "row",
-          blocks: [
-            { type: "stat", label: { en: "Daily calories", "zh-CN": "每日热量", ja: "1日のカロリー" }, unit: "kcal", value: { compute: "targets", output: "kcal" } },
-            { type: "stat", label: { en: "Protein", "zh-CN": "蛋白质", ja: "たんぱく質" }, unit: "g", value: { compute: "targets", output: "protein_g" } },
-            { type: "stat", label: { en: "Carbs", "zh-CN": "碳水", ja: "炭水化物" }, unit: "g", value: { compute: "targets", output: "carbs_g" } },
-            { type: "stat", label: { en: "Fat", "zh-CN": "脂肪", ja: "脂質" }, unit: "g", value: { compute: "targets", output: "fat_g" } },
-          ],
-        },
-        {
-          type: "row",
-          blocks: [
-            { type: "stat", label: { en: "Maintenance", "zh-CN": "维持热量", ja: "維持カロリー" }, unit: "kcal", value: { compute: "targets", output: "maintenance_kcal" }, caption: { en: "What keeps your weight steady", "zh-CN": "保持体重所需的热量", ja: "体重を保つためのカロリー" } },
-            { type: "stat", label: { en: "Planned pace", "zh-CN": "计划速度", ja: "計画のペース" }, unit: "kg/wk", decimals: 2, signed: true, value: { compute: "targets", output: "goal_rate_kg_week" } },
-            { type: "stat", label: { en: "Weeks to goal", "zh-CN": "距目标周数", ja: "目標までの週数" }, value: { compute: "targets", output: "weeks_to_goal" }, caption: { en: "At the planned pace, if you set a goal weight", "zh-CN": "按计划速度，需设置目标体重", ja: "計画のペースで（目標体重の設定時）" } },
-          ],
-        },
-        { type: "form", label: { en: "Your profile", "zh-CN": "你的资料", ja: "プロフィール" }, collection: "profile", fields: ["sex", "age", "height_cm", "weight_kg", "activity", "goal", "goal_weight_kg", "region", "diet_notes"], submit: { en: "Save profile", "zh-CN": "保存资料", ja: "プロフィールを保存" } },
-        {
-          type: "markdown",
-          text: {
-            en: "Targets start from the Mifflin-St Jeor formula with an activity factor, then move toward your goal pace (at most 25% below or 15% above maintenance), never below 1,200 kcal (female) or 1,500 kcal (male). With enough logs they blend in your real results. On Today, calories, carbs and fat show a range to stay inside, protein and fibre a minimum, and salt the WHO limit of 5 g. They are estimates, not medical advice. If you have a health condition, are pregnant, or have had an eating disorder, ask a doctor or dietitian first. Your region is only used for food ideas and is never looked up automatically.",
-            "zh-CN": "目标从 Mifflin-St Jeor 公式乘以活动系数开始，再按目标速度调整（最多比维持热量低 25% 或高 15%），且不低于 1200 千卡（女）或 1500 千卡（男）。记录足够后会结合你的实际结果。“今天”页中，热量、碳水和脂肪显示为范围，蛋白质和膳食纤维为最低量，盐为世界卫生组织建议的上限 5 克。这些只是估算，不构成医疗建议。如有健康问题、正在怀孕或曾有饮食障碍，请先咨询医生或营养师。地区只用于饮食建议，绝不会被自动定位。",
-            ja: "目標は Mifflin-St Jeor 式に活動係数を掛けた値から始まり、目標のペースに合わせて調整されます（維持カロリーの最大25%減または15%増）。1,200 kcal（女性）・1,500 kcal（男性）を下回ることはありません。記録が十分にたまると実際の結果も反映されます。「今日」では、カロリー・炭水化物・脂質は範囲、たんぱく質と食物繊維は最低量、塩分は WHO の上限 5g で表示されます。推定値であり、医療上の助言ではありません。持病がある方、妊娠中の方、摂食障害の経験がある方は、まず医師や管理栄養士に相談してください。地域は食品の提案にのみ使われ、自動で取得されることはありません。",
-          },
-        },
+        { type: "chart", chart: "bar", label: { en: "Calories per day", "zh-CN": "每日热量", ja: "1日あたりのカロリー" }, collection: "food_entries", field: "kcal", range: "period", excludeToday: true, perDay: "sum", unit: "kcal",
+          reference: { label: { en: "Target", "zh-CN": "目标", ja: "目標" }, value: { compute: "targets", output: "kcal" } } },
+        { type: "chart", chart: "bar", label: { en: "Exercise minutes per day", "zh-CN": "每日运动分钟", ja: "1日あたりの運動時間" }, collection: "exercise", field: "minutes", range: "period", excludeToday: true, perDay: "sum", unit: "min" },
+        { type: "top", label: { en: "Most logged foods", "zh-CN": "记录最多的食物", ja: "よく記録した食品" }, collection: "food_entries", field: "item", range: "period" },
+        { type: "chart", chart: "line", label: { en: "Weight, last 90 days", "zh-CN": "近 90 天体重", ja: "過去90日の体重" }, collection: "body_stats", field: "weight_kg", range: "90d", perDay: "latest", unit: "kg",
+          reference: { label: { en: "Goal", "zh-CN": "目标", ja: "目標" }, value: { collection: "profile", op: "latest", field: "goal_weight_kg" } } },
       ],
     },
     {
@@ -523,6 +457,58 @@ Safety
         { type: "prompts", items: [
           { label: { en: "Save my most frequent foods", "zh-CN": "保存我最常吃的食物", ja: "よく食べる食品を保存" }, ask: { en: "Look at what I've logged most in the last 30 days and offer to save the ones I eat often as usual foods.", "zh-CN": "看看我近 30 天记录最多的食物，提议把常吃的保存为常吃食物。", ja: "過去30日でよく記録した食品を確認し、よく食べるものを「いつもの食品」として保存するよう提案してください。" } },
         ] },
+      ],
+    },
+    {
+      id: "goals",
+      label: { en: "Goals & weight", "zh-CN": "目标与体重", ja: "目標と体重" },
+      blocks: [
+        { type: "callout", value: { compute: "targets", output: "adaptive" }, cases: [
+          { below: 0.5, tone: "info", text: { en: "Targets use a standard formula for now. After two weeks of logged meals and four weigh-ins, they adjust to how your weight actually changes.", "zh-CN": "目前目标按标准公式计算。记录两周饮食并称重四次后，会根据你体重的实际变化自动调整。", ja: "現在の目標は標準的な式によるものです。2週間分の食事と4回の体重記録がたまると、実際の体重の変化に合わせて調整されます。" } },
+          { tone: "good", text: { en: "Targets now follow your real results: they blend the formula with what you ate and how your weight moved over the last 30 days.", "zh-CN": "目标已根据你的实际结果调整：综合了公式与近 30 天的饮食和体重变化。", ja: "目標は実際の結果に合わせて調整されています。式と、過去30日の食事と体重の変化を組み合わせています。" } },
+        ] },
+        { type: "callout", show: { compute: "targets", output: "pace_known" }, value: { compute: "targets", output: "pace_gap" }, cases: [
+          { below: -0.3, tone: "warn", text: { en: "Your weight is going down faster than your plan. Targets rise to match as more weigh-ins come in; if you feel tired or hungry, eat up to your target.", "zh-CN": "你的体重下降得比计划快。随着称重增多，目标会相应提高；如果感到疲倦或饥饿，请吃到目标量。", ja: "体重が計画より速く減っています。体重の記録が増えると目標も上がります。疲れや空腹を感じたら、目標まで食べてください。" } },
+          { below: 0.3, tone: "good", text: { en: "You're on pace with your plan.", "zh-CN": "你的进度符合计划。", ja: "計画どおりのペースです。" } },
+          { tone: "warn", text: { en: "Your weight is going up faster than your plan. Targets come down a little as more weigh-ins arrive; portions estimated by eye and unlogged drinks are the usual reasons.", "zh-CN": "你的体重上升得比计划快。随着称重增多，目标会略微下调；常见原因是目测分量和漏记饮品。", ja: "体重が計画より速く増えています。記録が増えると目標が少し下がります。目分量の推定や記録漏れの飲み物がよくある原因です。" } },
+        ] },
+        {
+          type: "row",
+          blocks: [
+            { type: "stat", label: { en: "Daily calories", "zh-CN": "每日热量", ja: "1日のカロリー" }, unit: "kcal", value: { compute: "targets", output: "kcal_low" }, to: { compute: "targets", output: "kcal_high" }, caption: { en: "A range to stay inside", "zh-CN": "保持在这个范围内即可", ja: "この範囲に収まればOK" } },
+            { type: "stat", label: { en: "Carbs", "zh-CN": "碳水", ja: "炭水化物" }, unit: "g", value: { compute: "targets", output: "carbs_low" }, to: { compute: "targets", output: "carbs_high" }, caption: { en: "A range to stay inside", "zh-CN": "保持在这个范围内即可", ja: "この範囲に収まればOK" } },
+            { type: "stat", label: { en: "Fat", "zh-CN": "脂肪", ja: "脂質" }, unit: "g", value: { compute: "targets", output: "fat_low" }, to: { compute: "targets", output: "fat_high" }, caption: { en: "A range to stay inside", "zh-CN": "保持在这个范围内即可", ja: "この範囲に収まればOK" } },
+          ],
+        },
+        {
+          type: "row",
+          blocks: [
+            { type: "stat", label: { en: "Protein", "zh-CN": "蛋白质", ja: "たんぱく質" }, unit: "g", value: { compute: "targets", output: "protein_g" }, caption: { en: "At least", "zh-CN": "至少", ja: "最低" } },
+            { type: "stat", label: { en: "Fibre", "zh-CN": "膳食纤维", ja: "食物繊維" }, unit: "g", value: { compute: "targets", output: "fibre_g" }, caption: { en: "At least", "zh-CN": "至少", ja: "最低" } },
+            { type: "stat", label: { en: "Salt", "zh-CN": "盐", ja: "食塩相当量" }, unit: "g", value: { compute: "targets", output: "salt_max_g" }, caption: { en: "At most", "zh-CN": "最多", ja: "最大" } },
+          ],
+        },
+        {
+          type: "row",
+          blocks: [
+            { type: "stat", label: { en: "Maintenance", "zh-CN": "维持热量", ja: "維持カロリー" }, unit: "kcal", value: { compute: "targets", output: "maintenance_kcal" }, caption: { en: "What keeps your weight steady", "zh-CN": "保持体重所需的热量", ja: "体重を保つためのカロリー" } },
+            { type: "stat", label: { en: "Planned pace", "zh-CN": "计划速度", ja: "計画のペース" }, unit: "kg/wk", decimals: 2, signed: true, value: { compute: "targets", output: "goal_rate_kg_week" } },
+            { type: "stat", label: { en: "Weight trend", "zh-CN": "体重趋势", ja: "体重の傾向" }, unit: "kg/wk", decimals: 2, signed: true, value: { compute: "targets", output: "trend_kg_week" }, caption: { en: "Fitted over the last 30 days", "zh-CN": "根据近 30 天拟合", ja: "過去30日から算出" } },
+            { type: "stat", label: { en: "Weeks to goal", "zh-CN": "距目标周数", ja: "目標までの週数" }, value: { compute: "targets", output: "weeks_to_goal" }, caption: { en: "At the planned pace, if you set a goal weight", "zh-CN": "按计划速度，需设置目标体重", ja: "計画のペースで（目標体重の設定時）" } },
+          ],
+        },
+        { type: "form", label: { en: "Log a weigh-in", "zh-CN": "记录体重", ja: "体重を記録" }, collection: "body_stats", fields: ["date", "weight_kg", "note"], submit: { en: "Save", "zh-CN": "保存", ja: "保存" } },
+        { type: "list", label: { en: "Weigh-ins", "zh-CN": "体重记录", ja: "体重の記録" }, collection: "body_stats", range: "90d", columns: ["date", "weight_kg", "note"], limit: 10,
+          empty: { en: "No weigh-ins yet. Tell Alba your weight, or log it above.", "zh-CN": "还没有体重记录。告诉 Alba 你的体重，或在上方记录。", ja: "体重の記録はまだありません。Alba に伝えるか、上で記録してください。" } },
+        { type: "form", label: { en: "Your profile", "zh-CN": "你的资料", ja: "プロフィール" }, collection: "profile", fields: ["sex", "age", "height_cm", "weight_kg", "activity", "goal", "goal_weight_kg", "region", "diet_notes"], submit: { en: "Save profile", "zh-CN": "保存资料", ja: "プロフィールを保存" } },
+        {
+          type: "markdown",
+          text: {
+            en: "Targets start from the Mifflin-St Jeor formula with an activity factor, then move toward your goal pace (at most 25% below or 15% above maintenance), never below 1,200 kcal (female) or 1,500 kcal (male). With enough logs they blend in your real results. On Today, calories, carbs and fat show a range to stay inside, protein and fibre a minimum, and salt the WHO limit of 5 g. They are estimates, not medical advice. If you have a health condition, are pregnant, or have had an eating disorder, ask a doctor or dietitian first. Your region is only used for food ideas and is never looked up automatically.",
+            "zh-CN": "目标从 Mifflin-St Jeor 公式乘以活动系数开始，再按目标速度调整（最多比维持热量低 25% 或高 15%），且不低于 1200 千卡（女）或 1500 千卡（男）。记录足够后会结合你的实际结果。“今天”页中，热量、碳水和脂肪显示为范围，蛋白质和膳食纤维为最低量，盐为世界卫生组织建议的上限 5 克。这些只是估算，不构成医疗建议。如有健康问题、正在怀孕或曾有饮食障碍，请先咨询医生或营养师。地区只用于饮食建议，绝不会被自动定位。",
+            ja: "目標は Mifflin-St Jeor 式に活動係数を掛けた値から始まり、目標のペースに合わせて調整されます（維持カロリーの最大25%減または15%増）。1,200 kcal（女性）・1,500 kcal（男性）を下回ることはありません。記録が十分にたまると実際の結果も反映されます。「今日」では、カロリー・炭水化物・脂質は範囲、たんぱく質と食物繊維は最低量、塩分は WHO の上限 5g で表示されます。推定値であり、医療上の助言ではありません。持病がある方、妊娠中の方、摂食障害の経験がある方は、まず医師や管理栄養士に相談してください。地域は食品の提案にのみ使われ、自動で取得されることはありません。",
+          },
+        },
       ],
     },
   ],

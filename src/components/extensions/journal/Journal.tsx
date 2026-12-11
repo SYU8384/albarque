@@ -563,8 +563,8 @@ export function PixelsBlock({ block, ctx }: { block: Block<"pixels">; ctx: Journ
   return (
     <section className={styles.section}>
       <header className={styles.sectionHead}>
-        <h2 className={styles.dayTitle}>{block.year}</h2>
-        <span className={styles.muted}>{ctx.copy(`${block.days.length} days written`, `写了 ${block.days.length} 天`, `${block.days.length}日分`)}</span>
+        <h2 className={styles.dayTitle}>{block.label}</h2>
+        <span className={styles.muted}>{ctx.copy(`${block.year} · ${block.days.length} days written`, `${block.year} 年 · 写了 ${block.days.length} 天`, `${block.year}年 · ${block.days.length}日分`)}</span>
         <span className={styles.toolGap} />
         <MonthNav ctx={ctx} at={`${block.year}-01-01`} step={(n) => `${year + n}-01-01`} unit="year" />
       </header>
