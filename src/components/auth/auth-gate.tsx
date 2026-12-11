@@ -11,6 +11,7 @@ import type { User } from "@supabase/supabase-js";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { isLocalMode, localUser } from "@/lib/local-user";
 import { AuthSessionContext, type ChangePasswordInput } from "./auth-session-context";
+import { forgetPendingWritesUnlessOwnedBy } from "@/components/extensions/pending-writes";
 
 const AUTH_SESSION_CHECK_TIMEOUT_MS = 10_000;
 function clearStudioRecovery(owner?: string) {
@@ -59,6 +60,8 @@ function HostedAuthSessionGate({ children, sessionTimeoutMessage }: AuthSessionG
     }
   }, []);
   const [user, setUser] = useState<User | null>(null);
+  // Extension writes kept across reloads belong to one account; drop them when another signs in.
+  useEffect(() => { forgetPendingWritesUnlessOwnedBy(user?.id ?? null); }, [user]);
   const [loading, setLoading] = useState(true);
   const [inviteToken, setInviteToken] = useState("");
   const [email, setEmail] = useState("");

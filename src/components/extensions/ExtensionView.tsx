@@ -18,6 +18,7 @@ import { TrendsBlock } from "./journal/Trends";
 import { BookBlock } from "./journal/Book";
 import { MapBlock } from "./journal/PlacesMap";
 import { RecurringBills } from "./RecurringBills";
+import { lastAdded, pendingBatches } from "./pending-writes";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -392,7 +393,7 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
     });
     const ok = await batch.write(block.into, items, JSON.stringify([entry.id, choices, factor]));
     setBusy(false);
-    if (ok) {
+    if (ok !== false) {
       setSaved(entry.title);
       setPicked(null);
       setTimeout(() => setSaved(null), 2500);
@@ -444,8 +445,6 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   );
 }
 
-/** Batches still being written, by block, kept outside the blocks so a retry after the reload keeps its batch id. */
-const pendingBatches = new Map<string, { key: string; id: string; items: Record<string, unknown>[]; problem: string | null }>();
 
 /**
  * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
@@ -455,7 +454,8 @@ const pendingBatches = new Map<string, { key: string; id: string; items: Record<
 function useBatchWrite(ctx: Ctx, slot: string) {
   const where = `${ctx.manifest.id}:${slot}`;
   const [problem, setProblem] = useState<string | null>(() => pendingBatches.get(where)?.problem ?? null);
-  const write = async (collection: string, items: Record<string, unknown>[], key: string) => {
+  /** Resolves to how many records the batch held, or false when it failed. */
+  const write = async (collection: string, items: Record<string, unknown>[], key: string): Promise<number | false> => {
     const pending = pendingBatches.get(where);
     // A retry sends the very items of the first try: the server keys each write by its place in the
     // batch, and after a partial write the reloaded source (today's meal) may already hold some of them.
@@ -465,11 +465,15 @@ function useBatchWrite(ctx: Ctx, slot: string) {
     try {
       await extensionsApi.addRecords(ctx.manifest.id, collection, batch.items, batch.id);
       pendingBatches.delete(where);
-      return true;
+      return batch.items.length;
     } catch (error) {
-      const body = (error as { body?: { problems?: string[] } }).body;
-      batch.problem = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
-      setProblem(batch.problem);
+      const { body } = error as { body?: { problems?: string[]; nothingSaved?: boolean } };
+      // Rejected before anything was written: a corrected try starts afresh with its own items.
+      const rejected = body?.nothingSaved === true;
+      if (rejected) pendingBatches.delete(where);
+      const message = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
+      if (!rejected) batch.problem = message;
+      setProblem(message);
       return false;
     }
   };
@@ -511,9 +515,9 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
       for (const f of block.copy) if (item.data[f] !== undefined && item.data[f] !== null) data[f] = item.data[f];
       return data;
     });
-    const ok = await batch.write(block.collection, items, JSON.stringify(["again", keyOf(group), as]));
+    const count = await batch.write(block.collection, items, JSON.stringify(["again", keyOf(group), as]));
     setBusy(false);
-    finish(ok, ctx.copy(`Logged ${group.items.length === 1 ? "1 item" : `${group.items.length} items`} for today`, `已为今天记录 ${group.items.length} 项`, `今日の分として${group.items.length}件記録しました`));
+    finish(count !== false, ctx.copy(`Logged ${count === 1 ? "1 item" : `${count} items`} for today`, `已为今天记录 ${count} 项`, `今日の分として${count}件記録しました`));
   };
   const save = async () => {
     const title = name.trim();
@@ -527,8 +531,8 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
     });
     const ok = await batch.write(target.collection, items, JSON.stringify(["save", keyOf(group), title]));
     setBusy(false);
-    if (ok) setName("");
-    finish(ok, ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
+    if (ok !== false) setName("");
+    finish(ok !== false, ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
   };
   return (
     <section className={styles.panel}>
@@ -570,7 +574,6 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
 }
 
 /** The last amount each add block added, kept outside the block so its Undo survives the reload that follows. */
-const lastAdded = new Map<string, { id: string; amount: number }>();
 
 /** Buttons that each add a fixed amount for today (a glass of water), with undo for the last one. */
 function Add({ block, ctx }: { block: Extract<ResolvedBlock, { type: "add" }>; ctx: Ctx }) {
