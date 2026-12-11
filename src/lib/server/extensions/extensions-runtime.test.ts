@@ -21,9 +21,11 @@ function context(manifest: ExtensionManifest, rows: Record<string, RecordData[]>
     userId: "user",
     collection: (id: string) => manifest.collections.find((c) => c.id === id)!,
     single: async (id: string) => stored(id)[0],
-    list: async (id: string, options: { from?: string; to?: string } = {}) => {
+    list: async (id: string, options: { from?: string; to?: string; limit?: number; match?: { field: string; values: string[] } } = {}) => {
       const field = manifest.collections.find((c) => c.id === id)!.dateField;
       return stored(id).filter((r) => !field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to)))
+        .filter((r) => !options.match || options.match.values.includes(String(r.data[options.match.field])))
+        .slice(0, options.limit ?? Infinity)
         .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
     },
   };
@@ -134,6 +136,58 @@ describe("mail matching", () => {
   it("drops fields outside the schema and null values", () => {
     expect(parseMailRecords(expensesExtension, JSON.stringify({ records: [{ amount: 12, merchant: "Café", category: null, password: "x" }] }))).toEqual([{ amount: 12, merchant: "Café" }]);
     expect(parseMailRecords(expensesExtension, "not json")).toBeUndefined();
+  });
+});
+
+describe("nutrition meals, water and exercise", () => {
+  const meal = (offset: number, slot: string, item: string, kcal: number) => ({ date: addDays(TODAY, offset), meal: slot, item, kcal, source: "text" });
+
+  it("groups past meals by day and meal, newest first, with their calories", async () => {
+    const food = [meal(-1, "lunch", "Rice", 300), meal(-1, "lunch", "Chicken", 250), meal(-1, "breakfast", "Oats", 200), meal(-3, "dinner", "Soup", 180), meal(-9, "lunch", "Too old", 500)];
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], food_entries: food }), "today", "en");
+    const repeat = view.blocks.find((b) => b.type === "repeat");
+    if (repeat?.type !== "repeat") throw new Error("no repeat block");
+    expect(repeat.groups.map((g) => [g.date, g.key, g.items.length, g.total])).toEqual([
+      [addDays(TODAY, -1), "breakfast", 1, 200], [addDays(TODAY, -1), "lunch", 2, 550], [addDays(TODAY, -3), "dinner", 1, 180],
+    ]);
+    expect(repeat.save?.collection).toBe("saved_meals");
+  });
+
+  it("counts today's water against a goal from the profile, and offers saved meals as groups", async () => {
+    const water = [{ date: TODAY, ml: 250 }, { date: TODAY, ml: 500 }, { date: addDays(TODAY, -1), ml: 1000 }];
+    const meals = [{ name: "Usual breakfast", item: "Oats", kcal: 150 }, { name: "Usual breakfast", item: "Milk", kcal: 120 }];
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], water, saved_meals: meals }), "today", "en");
+    const rings = view.blocks.flatMap((b) => (b.type === "row" ? b.blocks : [])).filter((b) => b.type === "ring");
+    expect(rings.find((r) => r.type === "ring" && r.label === "Water")).toMatchObject({ goal: "min", value: 750, target: 1850 });
+    expect(view.blocks.find((b) => b.type === "add")).toMatchObject({ total: 750, amounts: [150, 250, 500] });
+    expect(view.blocks.find((b) => b.type === "quick" && b.group === "name")).toMatchObject({ items: [{ data: { item: "Oats" } }, { data: { item: "Milk" } }] });
+  });
+
+  it("shows a saved meal whole even when its older foods are past the read limit", async () => {
+    const filler = Array.from({ length: 2000 }, (_, i) => ({ name: "Snack box", item: `Nut ${i}`, kcal: 1 }));
+    const meals = [{ name: "Usual breakfast", item: "Oats", kcal: 150 }, ...filler, { name: "Usual breakfast", item: "Milk", kcal: 120 }];
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], saved_meals: meals }), "today", "en");
+    const quick = view.blocks.find((b) => b.type === "quick" && b.group === "name");
+    if (quick?.type !== "quick") throw new Error("no grouped quick block");
+    expect(quick.items.filter((i) => i.data.name === "Usual breakfast").map((i) => i.data.item)).toEqual(["Oats", "Milk"]);
+  });
+
+  it("reports water and exercise for the period", async () => {
+    const exercise = [{ date: addDays(TODAY, -1), activity: "Run", minutes: 30 }, { date: addDays(TODAY, -2), activity: "Walk", minutes: 45 }, { date: TODAY, activity: "Swim", minutes: 20 }];
+    const water = [{ date: addDays(TODAY, -1), ml: 1500 }, { date: addDays(TODAY, -2), ml: 2100 }];
+    const ctx = { ...context(nutritionExtension, { profile: [profile], exercise, water }), period: 7 as const };
+    const report = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "report") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const result = await compute(ctx, report);
+    if (!result.ok) throw new Error("missing inputs");
+    expect(result.outputs).toMatchObject({ exercise_min: 75, exercise_days: 2, avg_water: 1800 });
+    const goals = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "daily_goals") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const daily = await compute(ctx, goals);
+    if (!daily.ok) throw new Error("missing inputs");
+    expect(daily.outputs).toMatchObject({ water_ml: 1850 });
+    const week = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "exercise_week") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const noProfile = await compute({ ...context(nutritionExtension, { exercise }), period: 7 as const }, week);
+    if (!noProfile.ok) throw new Error("the exercise aim needs no profile");
+    expect(noProfile.outputs).toMatchObject({ exercise_week_min: 95, exercise_aim_min: 150 });
   });
 });
 

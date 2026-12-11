@@ -75,6 +75,10 @@ export type EmailTransport = {
   threadPage(id: string, query: { offset: number; images?: "show" | "hide" }, fallbacks: { request: string; missingMessage: string }, init?: { signal?: AbortSignal }): Promise<InboxMessageDetail>;
   /** "Always show images from this sender". Absent where senders can't be remembered. */
   alwaysShowSenderImages?(id: string, fallback: string): Promise<{ sender: string }>;
+  /** "Read mail from this sender with AI": their bulk mail gets AI triage and can become an Update. */
+  readSenderWithAi?(id: string, fallback: string): Promise<{ sender: string; retriaged: boolean }>;
+  readWithAiSenders?(fallback: string): Promise<string[]>;
+  stopReadingSenderWithAi?(address: string, fallback: string): Promise<void>;
 };
 
 /** The operations an API module exports (its constants and types are not operations). */

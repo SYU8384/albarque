@@ -89,12 +89,13 @@ export const AUTOMATED_UPDATE_TRIAGE_WAIT_MS = 24 * 60 * 60 * 1000;
  * consequence, or it concerns scheduling (a dated booking can become a calendar event);
  * until triage is final it waits. Rule-based triage that settled bulk mail without AI on purpose
  * is final: no AI pass will follow, so waiting for one would only hold the Updates queue.
+ * A sender the user chose to have read with AI passes like a person.
  */
 export function automatedNoticeUpdateGate(row: Parameters<typeof senderFieldsFromRow>[0] & {
   triage_disposition?: string | null; triage_queue?: string | null; triage_source?: string | null; triage_priority?: string | null; triage_due_at?: string | null;
-  triage_decision_evidence?: unknown;
+  triage_decision_evidence?: unknown; sender_reads_with_ai?: boolean;
 }, labelSlugs: readonly string[], waitedMs: number): "allow" | "defer" | "skip" {
-  if (emailSenderKind(senderFieldsFromRow(row)) !== "automated") return "allow";
+  if (row.sender_reads_with_ai || emailSenderKind(senderFieldsFromRow(row)) !== "automated") return "allow";
   const awaitingAi = row.triage_source === "fallback" && !fallbackTriageIsFinal(row.triage_decision_evidence);
   if (!row.triage_queue || awaitingAi) return waitedMs < AUTOMATED_UPDATE_TRIAGE_WAIT_MS ? "defer" : "skip";
   if (row.triage_disposition && row.triage_disposition !== "inbox") return "skip";
