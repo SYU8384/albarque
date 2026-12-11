@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BookHeart, MessageCircleQuestion, Sparkles } from "lucide-react";
 import type { CompanionSettings } from "@/lib/extensions/companion";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
@@ -114,11 +114,24 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
   const [settings, setSettings] = useState<CompanionSettings>(block.settings);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const c = ctx.copy;
+  // Saves go out one at a time, in order, so a quick second change can't be overwritten by an
+  // earlier reply. The page shows the server's settings once nothing is left to save.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const waiting = useRef(0);
+  const confirmed = useRef<CompanionSettings>(block.settings);
   const save = (patch: Partial<CompanionSettings>) => {
-    const previous = settings;
-    setSettings({ ...settings, ...patch });
+    setSettings((current) => ({ ...current, ...patch }));
     setStatus("saving");
-    companionApi.settings(ctx.manifest.id, patch).then((s) => { setSettings(s); setStatus("saved"); }).catch(() => { setSettings(previous); setStatus("failed"); });
+    waiting.current++;
+    queue.current = queue.current.then(() => companionApi.settings(ctx.manifest.id, patch)).then((s) => {
+      confirmed.current = s;
+      if (--waiting.current === 0) { setSettings(s); setStatus("saved"); }
+    }, () => {
+      waiting.current--;
+      const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, confirmed.current[k as keyof CompanionSettings]]));
+      setSettings((current) => ({ ...current, ...undo }));
+      setStatus("failed");
+    });
   };
   const on = settings.learning === true;
   return (

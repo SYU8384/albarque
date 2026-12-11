@@ -75,7 +75,7 @@ function deps(overrides: Partial<CompanionDeps> = {}): CompanionDeps & { model: 
     remember: vi.fn(async () => ({ proposal: "proposal-memory", memory: "mem_1" })),
     forget: vi.fn(async () => undefined),
     locale: vi.fn(async () => "en"),
-    notify: vi.fn(),
+    notify: vi.fn(async () => true),
     ...overrides,
   } as never;
 }
@@ -356,5 +356,21 @@ describe("daily reminder", () => {
     const d = deps({ locale: vi.fn(async () => "ja") });
     expect(await maybeRemind(context, d)).toBe(true);
     expect(d.notify).toHaveBeenCalledWith("日記", "今日のページを1分だけ書きませんか？", "/extensions/diary");
+  });
+
+  it("keeps the day when no notification could be shown, and says nothing of memories on a locked diary", async () => {
+    const quiet = setup({ reminder: true, reminderTime: "21:00" });
+    await quiet.records.insert("entries", { date: "2026-11-10", author: "you", body: body("A month ago") });
+    expect(await maybeRemind(quiet.context, deps({ notify: vi.fn(async () => false) }))).toBe(false);
+    expect(saved.calls).toEqual([]);
+    const d = deps();
+    expect(await maybeRemind(quiet.context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+    const locked = setup({ reminder: true, reminderTime: "21:00" });
+    (locked.context.install.settings as Record<string, unknown>).lock = { epoch: 1, minutes: 15 };
+    await locked.records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const l = deps();
+    expect(await maybeRemind(locked.context, l)).toBe(true);
+    expect(l.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
   });
 });

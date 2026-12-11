@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { companionSettings, localTime, minutesOf, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
-import { joinMediaIds, lookBack, mediaIds, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
+import { joinMediaIds, mediaIds, monthsBefore, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
 import type { ExtensionCompanion } from "@/lib/extensions/manifest";
 import { addDays, localDate, type RecordData } from "@/lib/extensions/records";
 import type { ProposedWorkspaceMutation } from "@/lib/types";
@@ -207,7 +207,8 @@ export type CompanionDeps = {
   /** Undo what one entry taught Alba. */
   forget: (userId: string, memoryIds: string[]) => Promise<void>;
   locale: (userId: string) => Promise<string>;
-  notify: (title: string, body: string, url: string) => void;
+  /** Show a desktop notification; resolves to whether one could be shown. */
+  notify: (title: string, body: string, url: string) => Promise<boolean>;
 };
 
 export const defaultDeps: CompanionDeps = {
@@ -259,8 +260,11 @@ export const defaultDeps: CompanionDeps = {
     const { data } = await createSupabaseAdmin().from("workspace_settings").select("locale_preference").eq("user_id", userId).maybeSingle();
     return resolveLocale(isLocalePreference(data?.locale_preference) ? data.locale_preference : "auto");
   },
-  notify(title, body, url) {
-    void import("@/lib/server/updates-notifications").then(({ desktopNotifier }) => desktopNotifier()?.({ title, body, url })).catch(() => undefined);
+  async notify(title, body, url) {
+    const show = await import("@/lib/server/updates-notifications").then(({ desktopNotifier }) => desktopNotifier()).catch(() => undefined);
+    if (!show) return false;
+    show({ title, body, url });
+    return true;
   },
 };
 
@@ -444,7 +448,7 @@ export async function maybeAsk(context: ExtensionContext, deps: CompanionDeps = 
     question = String(JSON.parse(reply).question).trim().slice(0, 300);
   }
   const asked = await context.records.insert(companion.prompts, { date: today, question, state: "asked" }, { key: `prompt:${today}` });
-  if (context.manifest.permissions.includes("notifications")) deps.notify(context.manifest.name.en, question, `/extensions/${context.manifest.toolPrefix}`);
+  if (context.manifest.permissions.includes("notifications")) void deps.notify(context.manifest.name.en, question, `/extensions/${context.manifest.toolPrefix}`).catch(() => false);
   return done(asked);
 }
 
@@ -641,10 +645,18 @@ const REMINDER: Record<string, { title: string; body: string; memories: string }
   ja: { title: "日記", body: "今日のページを1分だけ書きませんか？", memories: "あの日の今日の思い出もあります。" },
 };
 
+/** The days "On this day" looks back on from today: a month and six months ago, then each earlier year. */
+function lookBackDays(today: string, years = 20) {
+  const days = [monthsBefore(today, 1), monthsBefore(today, 6)];
+  for (let n = 1; n <= years; n++) days.push(monthsBefore(today, 12 * n));
+  return days.filter((d): d is string => d !== undefined);
+}
+
 /**
  * Send the daily reminder when it is due: at or after the reminder time, once a day, and only when
- * the user hasn't written today (Alba's entries don't count). It names no entry, so it reveals
- * nothing on a locked diary. Works without Alba. Returns whether a reminder was sent.
+ * the user hasn't written today (Alba's entries don't count). It names no entry, and on a diary with
+ * a PIN lock it doesn't even say that memories exist. Works without Alba. The day is only marked done
+ * once a notification was shown, so a missing notifier doesn't use it up. Returns whether one was sent.
  */
 export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps = defaultDeps) {
   const companion = companionOf(context);
@@ -655,11 +667,16 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db);
   const written = (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
   if (written) { await done(); return false; }
-  const earlier = await context.records.list(companion.collection, { from: addDays(today, -400 * 20), to: addDays(today, -1) });
-  const memories = earlier.some((r) => !isPendingAlba(companion, r.data) && lookBack(today, dayOf(companion, context, r)) !== undefined);
+  let memories = false;
+  if (!context.install.settings.lock) {
+    for (const day of lookBackDays(today)) {
+      memories = (await context.records.list(companion.collection, { from: day, to: day })).some((r) => !isPendingAlba(companion, r.data));
+      if (memories) break;
+    }
+  }
   const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
+  if (!await deps.notify(copy.title, memories ? `${copy.body} ${copy.memories}` : copy.body, `/extensions/${context.manifest.toolPrefix}`)) return false;
   await done();
-  deps.notify(copy.title, memories ? `${copy.body} ${copy.memories}` : copy.body, `/extensions/${context.manifest.toolPrefix}`);
   return true;
 }
 
