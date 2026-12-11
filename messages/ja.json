@@ -1111,7 +1111,27 @@
         "noInteractions": "やり取りはまだありません",
         "noMatches": "一致する連絡先がありません",
         "ordering": "フォローアップ日・最近の活動順",
-        "openCalendar": "カレンダーを開く"
+        "openCalendar": "カレンダーを開く",
+        "emptyPeopleTitle": "関係者はまだいません",
+        "emptyPeopleDescription": "大切な人を、所属・連絡先・個人的なメモと一緒に追加しましょう。",
+        "emptyOrganizationsTitle": "組織はまだありません",
+        "emptyOrganizationsDescription": "組織には、その人たち・連絡先・関連メールがまとまります。"
+      },
+      "suggestions": {
+        "title": "よくメールする相手",
+        "description": "メールから見つけました。関係者に加えたい人にチェックを入れてください。",
+        "youWrote": "あなたから {count} 通",
+        "theyWrote": "相手から {count} 通",
+        "last": "最終 {date}",
+        "dismiss": "今後表示しない",
+        "dismissPerson": "{name} を今後表示しない",
+        "selectAll": "すべて選択",
+        "clearAll": "選択を解除",
+        "showMore": "あと {count} 人を表示",
+        "showFewer": "表示を減らす",
+        "add": "{count} 人を追加",
+        "addNone": "追加",
+        "saveError": "保存できませんでした。"
       },
       "tags": {
         "filter": "関係タグで絞り込む",

@@ -1108,7 +1108,27 @@
         "noInteractions": "No interactions yet",
         "noMatches": "No matching contacts",
         "ordering": "Ordered by follow-up date, then recent activity",
-        "openCalendar": "Open Calendar"
+        "openCalendar": "Open Calendar",
+        "emptyPeopleTitle": "No relationships yet",
+        "emptyPeopleDescription": "Add important people with their organization, contact details, and private context.",
+        "emptyOrganizationsTitle": "No organizations yet",
+        "emptyOrganizationsDescription": "Organizations bring together their people, contact details, and email context."
+      },
+      "suggestions": {
+        "title": "People you write to",
+        "description": "Found in your mail. Tick the people you want to keep in Relationships.",
+        "youWrote": "{count, plural, one {You wrote once} other {You wrote # times}}",
+        "theyWrote": "{count, plural, one {they wrote once} other {they wrote # times}}",
+        "last": "last {date}",
+        "dismiss": "Don't suggest again",
+        "dismissPerson": "Don't suggest {name} again",
+        "selectAll": "Select all",
+        "clearAll": "Clear all",
+        "showMore": "Show {count} more",
+        "showFewer": "Show fewer",
+        "add": "{count, plural, one {Add # person} other {Add # people}}",
+        "addNone": "Add people",
+        "saveError": "Could not save these people."
       },
       "tags": {
         "filter": "Filter by relationship tag",

@@ -8,6 +8,7 @@ import { normalizeLocalizedLabels } from "@/lib/contact-names";
 import { relationshipFollowUpDate } from "@/lib/relationship-follow-ups";
 import type { RelationshipActivity, RelationshipTag, RelationshipTagSuggestion, WorkspaceContact } from "@/lib/types";
 import { SavedRelationshipGrid } from "./SavedRelationshipGrid";
+import { RelationshipPeopleSuggestions } from "./RelationshipPeopleSuggestions";
 import { getRelationshipCardPresentation } from "./relationship-card-model";
 
 export type RelationshipsObjectListProps = {
@@ -23,6 +24,8 @@ export type RelationshipsObjectListProps = {
   selectedTagId?: string;
   onClearTag?: () => void;
   onTagSuggestionResolved?: () => Promise<void> | void;
+  /** Offers the people the owner writes to; called with the saved Relationships after adding. */
+  onPeopleAdded?: (relationships: WorkspaceContact[] | undefined) => void;
 };
 
 export function RelationshipsObjectList({
@@ -38,6 +41,7 @@ export function RelationshipsObjectList({
   selectedTagId,
   onClearTag,
   onTagSuggestionResolved,
+  onPeopleAdded,
 }: RelationshipsObjectListProps) {
   const { relationships } = useProductTransport();
   const locale = useLocale();
@@ -104,6 +108,7 @@ export function RelationshipsObjectList({
         <div><strong>{selectedTag.label}</strong><span>{tTags("peopleCount", { count: filtered.length })}</span></div>
         {onClearTag ? <button type="button" className="om-button om-button-quiet om-button-small" onClick={onClearTag}>{tTags("clearFilter")}</button> : null}
       </div> : null}
+      {onPeopleAdded && !key && !selectedTag ? <RelationshipPeopleSuggestions onAdded={onPeopleAdded} /> : null}
       <SavedRelationshipGrid
         contacts={filtered}
         activityByContact={activityByContact}
