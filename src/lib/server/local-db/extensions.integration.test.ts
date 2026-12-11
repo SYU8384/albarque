@@ -7,7 +7,7 @@ import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { openExtension, resolveView, runExtensionTool, toolParameters } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, saveMailState, uninstallExtension, updateInstall } from "../extensions/store";
-import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, saveExtracted, setStatementPassword } from "../extensions/mail-matcher";
+import { backfillExtensionMail, estimateBackfill, importStatementFile, mailJsonSchema, matchNewMail, saveExtracted, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
 import { decryptSecret } from "../secret-crypto";
 import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
@@ -551,5 +551,11 @@ describe("tags inside categories", () => {
     const byCategory = month.blocks.find((b) => b.type === "breakdown" && b.label === "By category");
     const row = byCategory?.type === "breakdown" ? byCategory.rows.find((r) => r.key === "entertainment") : undefined;
     expect(row?.subs).toEqual([{ label: "games", value: 3980 }, { label: "movies", value: 3290 }]);
+
+    // Card emails and files see the tags in use too, and a later order email's tag is kept on merge.
+    expect(JSON.stringify(mailJsonSchema((await open()).manifest))).toContain("Already in use (reuse one when it fits): games, movies.");
+    const alert = await context.records.insert("expenses", { date: "2026-12-07", amount: 2600, merchant: "AMAZON.CO.JP", category: "shopping", source: "email" }, { key: "mail:tag-alert:0", source: { kind: "mail", sourceId: "mail:tag-alert" } });
+    await saveExtracted(await open(), [{ date: "2026-12-07", amount: 2600, merchant: "Amazon", item: "Textbook", category: "education", tag: "books", source: "order" }], { sourceId: "mail:tag-order", source: { kind: "mail" } });
+    expect((await context.records.get("expenses", alert.id))?.data).toMatchObject({ item: "Textbook", category: "education", tag: "books" });
   }, 60_000);
 });

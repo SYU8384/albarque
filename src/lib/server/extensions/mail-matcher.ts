@@ -91,7 +91,9 @@ function fieldSchema(field: ExtensionField): Record<string, unknown> {
     case "enum": return { type: ["string", "null"], enum: [...offeredOptions(field), null], ...base,
       ...(field.custom ? { description: [field.description, `Names: ${offeredOptions(field).map((o) => `${o} = ${field.optionLabels?.[o]?.en ?? o}`).join("; ")}.`].filter(Boolean).join(" ") } : {}) };
     case "date": return { type: ["string", "null"], description: `YYYY-MM-DD.${field.description ? ` ${field.description}` : ""}` };
-    default: return { type: ["string", "null"], ...base };
+    default: return { type: ["string", "null"], ...base,
+      // Tags already in use, so an email or a file doesn't start "gaming" next to "games".
+      ...(field.vocabulary && field.used?.length ? { description: [field.description, `Already in use (reuse one when it fits): ${field.used.join(", ")}.`].filter(Boolean).join(" ") } : {}) };
   }
 }
 
