@@ -180,9 +180,6 @@ jobs:
     name: Build the app
     needs: prepare
     runs-on: ubuntu-latest
-    # The same protected environment as the packaging jobs: this job runs the
-    # release commit's code with the build caches. It reads no secrets.
-    environment: ${{ inputs.publish && 'release-signing' || '' }}
     timeout-minutes: 30
     env:
       # The packaging jobs download Electron; the build doesn't need it.
