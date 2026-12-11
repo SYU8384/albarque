@@ -119,6 +119,7 @@ export async function applyWorkspaceMutationAction(
     return { appliedRefs: [] };
   }
   if (action.action === "approve") {
+    await assertMutationBatchOpen(userId, action.mutationId, db);
     const applied = await approvePendingMutation(userId, action.mutationId, db);
     return { appliedRefs: applied ? [applied] : [] };
   }
@@ -937,6 +938,19 @@ export async function approvePendingMutation(
   const applied = await applyApprovedWorkspaceMutation(userId, mutation, db, { source: options.source });
   await rejectPendingMutation(userId, mutationId, db);
   return applied;
+}
+
+// A suggestion settled elsewhere (for example kept in Memory instead) keeps its
+// mutation rows for de-duplication, so they must not be approvable one by one.
+async function assertMutationBatchOpen(userId: string, mutationId: string, db: SupabaseLike) {
+  const pending = await checkedSingle<{ proposal_batch_id: string | null }>(
+    db.from("pending_workspace_mutations").select("proposal_batch_id").eq("user_id", userId).eq("id", mutationId).single()
+  );
+  if (!pending.proposal_batch_id) return;
+  const batch = await checkedSingle<{ status: string }>(
+    db.from("workspace_proposal_batches").select("status").eq("user_id", userId).eq("id", pending.proposal_batch_id).single()
+  );
+  if (batch.status !== "pending" && batch.status !== "partially_approved") throw new Error("This suggestion was already settled.");
 }
 
 async function rejectPendingMutation(userId: string, mutationId: string, db: SupabaseLike = createSupabaseAdmin()) {

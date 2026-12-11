@@ -1248,6 +1248,8 @@ export type AgentRequestPayload = {
   activeSessionId?: string;
   /** A persistent Manager conversation. The server derives the OpenClaw session key; clients never send it. */
   conversationId?: string;
+  /** Server-derived recent message bodies of this conversation, used to keep earlier-named Relationship cards in context. */
+  recentConversation?: string[];
   /** Server-derived signal to return a short title for a newly created Manager chat. */
   conversationTitleRequested?: boolean;
   replyToMessageId?: string;

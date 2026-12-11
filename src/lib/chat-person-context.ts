@@ -8,6 +8,22 @@ export function personChatContext(message:string,contacts:readonly WorkspaceCont
  const groups=new Map<string,WorkspaceContact[]>();for(const contact of matches)for(const name of names(contact).filter(name=>mentioned(message,name))){const group=groups.get(key(name))??[];if(!group.some(row=>row.id===contact.id))group.push(contact);groups.set(key(name),group);}
  return {matches:matches.slice(0,12).map(c=>({...c,notes:c.notes.slice(0,3000),relationshipSummary:c.relationshipSummary?.slice(0,1500)})),ambiguous:[...groups].filter(([,rows])=>rows.length>1).map(([name,rows])=>({name,ids:rows.map(row=>row.id)})),notice:"Saved person cards are owner-scoped context across all chats. Use exact card IDs and evidenced aliases. Ask which person for ambiguous names; never silently merge them. Only current-user facts may propose enrichment. Pending suggestions are not saved facts."};
 }
+const trimCard=(c:WorkspaceContact)=>({...c,notes:c.notes.slice(0,3000),relationshipSummary:c.relationshipSummary?.slice(0,1500)});
+/**
+ * Saved cards for a chat turn without the user asking: people named in the
+ * current message (personChatContext), organizations named in it, and cards
+ * named earlier in the conversation, so "him" or "that office" still has its card.
+ */
+export function relationshipChatContext(message:string,contacts:readonly WorkspaceContact[],earlier:readonly string[]=[]){
+ const people=personChatContext(message,contacts);
+ const live=contacts.filter(contact=>contact.status!=="archived");
+ const named=(text:string,contact:WorkspaceContact)=>names(contact).some(name=>mentioned(text,name));
+ const organizations=live.filter(contact=>contact.entityType==="organization"&&named(message,contact)).slice(0,6);
+ const current=new Set([...people.matches,...organizations].map(contact=>contact.id));
+ const history=earlier.join("\n");
+ const earlierInConversation=history.trim()?live.filter(contact=>!current.has(contact.id)&&named(history,contact)).slice(0,6):[];
+ return {...people,organizations:organizations.map(trimCard),earlierInConversation:earlierInConversation.map(trimCard)};
+}
 export function isPersonCardCommand(message:string,contacts:readonly WorkspaceContact[]){
  if(/\b(?:do not|don't|maybe|perhaps|should)\b|[>"“]|不要|別|别|しない/i.test(message))return false;
  if(/^(?:请|請|帮我|幫我|更新|修改|记住|記住|保存|追加|登録|変更)/.test(message)&&(/人物|联系人|聯絡人|連絡先|カード/.test(message)||personChatContext(message,contacts).matches.length===1))return true;

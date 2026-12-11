@@ -267,10 +267,9 @@ export function ChatSurface({
       {shouldShowReminder && !reminderDismissed ? (
         <div className="reminder-banner" role="status">
           <div>
-            <strong>Your chat has grown long.</strong>
+            <strong>{localizedCopy(locale, "Your chat has grown long.", "这段对话已经很长了。", "チャットが長くなりました。")}</strong>
             <p>
-              Compaction keeps important context safe. Start fresh if this
-              thread feels stale.
+              {localizedCopy(locale, "Compaction keeps important context safe. Start fresh if this thread feels stale.", "压缩会保留重要的上下文。如果对话显得过时，可以重新开始。", "要約で大切な文脈は保たれます。話がかみ合わなくなったら新しく始めてください。")}
             </p>
           </div>
           <div className="mutation-actions">
@@ -282,7 +281,7 @@ export function ChatSurface({
                 type="button"
               >
                 <RotateCcw size={14} aria-hidden />
-                Start new session
+                {localizedCopy(locale, "Start new session", "开始新对话", "新しいセッションを開始")}
               </button>
             ) : null}
             <button
@@ -290,7 +289,7 @@ export function ChatSurface({
               onClick={() => setReminderDismissed(true)}
               type="button"
             >
-              Dismiss
+              {localizedCopy(locale, "Dismiss", "关闭", "閉じる")}
             </button>
           </div>
         </div>
@@ -487,7 +486,7 @@ function ChatBubble({
         </div>
       ) : null}
       {memoryEntries.length > 0 && onInlineMemoryAction ? (
-        <div className="inline-memory-list" aria-label="Memory updates">
+        <div className="inline-memory-list" aria-label={localizedCopy(locale, "Memory updates", "记忆更新", "メモリの更新")}>
           {memoryEntries.map((entry) => (
             <InlineMemoryCard
               busy={busy}
@@ -505,8 +504,8 @@ function ChatBubble({
             <p>{message.inlineProposal.routingInstructions || message.inlineProposal.description}</p>
           </div>
           <div className="inline-message-action">
-            <button className="approve-action" onClick={() => onInlineProposalAction(message.id, "approve")} type="button">Create category</button>
-            <button className="reject-action" onClick={() => onInlineProposalAction(message.id, "reject")} type="button">Reject</button>
+            <button className="approve-action" onClick={() => onInlineProposalAction(message.id, "approve")} type="button">{localizedCopy(locale, "Create category", "创建分类", "カテゴリを作成")}</button>
+            <button className="reject-action" onClick={() => onInlineProposalAction(message.id, "reject")} type="button">{localizedCopy(locale, "Reject", "拒绝", "却下")}</button>
           </div>
         </div>
       ) : null}
@@ -528,6 +527,9 @@ function InlineMemoryCard({
     >,
   ) => void | Promise<void>;
 }) {
+  const locale = useLocale();
+  const lc = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
+  const memoryLabel = lc("Memory", "记忆", "メモリ");
   const [editing, setEditing] = useState(false);
   const [bodyMd, setBodyMd] = useState(entry.bodyMd);
   const [topicTitle, setTopicTitle] = useState(entry.topicTitle ?? "Memory");
@@ -551,12 +553,12 @@ function InlineMemoryCard({
   const isSuggested = entry.status === "suggested";
   const isActive = entry.status === "active";
   const title = isSuggested
-    ? "Remember this?"
+    ? lc("Remember this?", "要记住这个吗？", "これを覚えておきますか？")
     : isActive
       ? entry.lastReviewedAt
-        ? "Remembered"
-        : "Saved to Memory"
-      : "Not saved";
+        ? lc("Remembered", "已记住", "覚えました")
+        : lc("Saved to Memory", "已保存到记忆", "メモリに保存しました")
+      : lc("Not saved", "未保存", "保存されていません");
 
   return (
     <article
@@ -565,7 +567,7 @@ function InlineMemoryCard({
       <div className="inline-memory-heading">
         <div>
           <span className="inline-memory-kicker">
-            {isSuggested ? "Proposed memory" : (entry.topicTitle ?? "Memory")}
+            {isSuggested ? lc("Proposed memory", "建议的记忆", "メモリの提案") : (entry.topicTitle ?? memoryLabel)}
           </span>
           <strong>{title}</strong>
         </div>
@@ -575,18 +577,18 @@ function InlineMemoryCard({
       {editing ? (
         <div className="inline-memory-editor">
           <label>
-            Topic
+            {lc("Topic", "主题", "トピック")}
             <input
-              aria-label="Memory topic"
+              aria-label={lc("Memory topic", "记忆主题", "メモリのトピック")}
               disabled={busy}
               onChange={(event) => setTopicTitle(event.target.value)}
               value={topicTitle}
             />
           </label>
           <label>
-            Summary
+            {lc("Summary", "摘要", "要約")}
             <textarea
-              aria-label="Memory wording"
+              aria-label={lc("Memory wording", "记忆内容", "メモリの内容")}
               disabled={busy}
               onChange={(event) => setBodyMd(event.target.value)}
               rows={3}
@@ -603,7 +605,7 @@ function InlineMemoryCard({
           </div>
           {isSuggested ? (
             <span className="inline-memory-section">
-              {entry.topicTitle ?? "Memory"}
+              {entry.topicTitle ?? memoryLabel}
             </span>
           ) : null}
         </>
@@ -619,7 +621,7 @@ function InlineMemoryCard({
                 onClick={() => void saveEdit()}
                 type="button"
               >
-                Save
+                {lc("Save", "保存", "保存")}
               </button>
               <button
                 className="secondary-action"
@@ -627,7 +629,7 @@ function InlineMemoryCard({
                 onClick={() => setEditing(false)}
                 type="button"
               >
-                Cancel
+                {lc("Cancel", "取消", "キャンセル")}
               </button>
             </>
           ) : isSuggested ? (
@@ -638,7 +640,7 @@ function InlineMemoryCard({
                 onClick={() => void onPatch(entry.id, { status: "active" })}
                 type="button"
               >
-                Remember
+                {lc("Remember", "记住", "覚える")}
               </button>
               <button
                 className="secondary-action"
@@ -646,7 +648,7 @@ function InlineMemoryCard({
                 onClick={beginEdit}
                 type="button"
               >
-                <Pencil size={14} aria-hidden /> Edit
+                <Pencil size={14} aria-hidden /> {lc("Edit", "编辑", "編集")}
               </button>
               <button
                 className="reject-action"
@@ -654,7 +656,7 @@ function InlineMemoryCard({
                 onClick={() => void onPatch(entry.id, { status: "deleted" })}
                 type="button"
               >
-                Don’t save
+                {lc("Don’t save", "不保存", "保存しない")}
               </button>
             </>
           ) : (
@@ -665,7 +667,7 @@ function InlineMemoryCard({
                 onClick={beginEdit}
                 type="button"
               >
-                <Pencil size={14} aria-hidden /> Edit
+                <Pencil size={14} aria-hidden /> {lc("Edit", "编辑", "編集")}
               </button>
               <button
                 className="reject-action"
@@ -673,7 +675,7 @@ function InlineMemoryCard({
                 onClick={() => void onPatch(entry.id, { status: "archived" })}
                 type="button"
               >
-                <RotateCcw size={14} aria-hidden /> Undo
+                <RotateCcw size={14} aria-hidden /> {lc("Undo", "撤销", "元に戻す")}
               </button>
             </>
           )}

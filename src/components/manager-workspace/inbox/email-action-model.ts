@@ -3,6 +3,7 @@ import type { EmailTriageV2, EmailMessageCommand, InboxMessageListItem, RoutedEm
 import { inboxMessageDrafts, inboxMessageDraft, getMessageTriage } from "./inbox-fallback-projection";
 import { formatTriageLabel, formatShortDate } from "./inbox-format";
 import { mailStatusFor } from "@/lib/triage-decision";
+import { localizedCopy } from "@/lib/preferences";
 
 export function shouldWarnMissingAttachment(message: InboxMessageListItem) {
   const draftText = inboxMessageDrafts(message)
@@ -188,84 +189,86 @@ export function buildForwardPreview(message: InboxMessageListItem, fullBody?: st
 export function getEmailMessageActionModelV2(
   message: InboxMessageListItem,
   triage: EmailTriageV2,
+  locale?: string,
 ): EmailMessageActionModel {
+  const lc = (en: string, zh: string, ja: string) => localizedCopy(locale, en, zh, ja);
   const detailsAction: EmailOutcomeAction = {
     kind: "details",
-    label: "Triage details",
+    label: lc("Triage details", "分类详情", "仕分けの詳細"),
   };
   const openAction: EmailOutcomeAction = {
     kind: "open",
-    label: "Open",
-    ariaLabel: "Open message",
-    helpText: "Open full message",
+    label: lc("Open", "打开", "開く"),
+    ariaLabel: lc("Open message", "打开邮件", "メールを開く"),
+    helpText: lc("Open full message", "打开完整邮件", "メール全文を開く"),
   };
   const moveToDoneAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Done",
+    label: lc("Done", "已归档", "アーカイブ"),
     command: "archive",
   };
   const moveToFyiAction: EmailOutcomeAction = {
     kind: "command",
-    label: "FYI",
+    label: lc("FYI", "FYI", "参考情報"),
     command: "mark_fyi",
   };
   const moveToSuggestionsAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Suggestions",
+    label: lc("Suggestions", "需要行动", "アクションが必要"),
     command: "mark_suggestions",
   };
   const moveToImportantAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Important",
+    label: lc("Important", "待查看", "レビューが必要"),
     command: "mark_important",
   };
   const spamAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Mark as spam",
+    label: lc("Mark as spam", "标记为垃圾邮件", "スパムにする"),
     command: "mark_spam",
   };
   const deleteAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Delete",
+    label: lc("Delete", "删除", "削除"),
     command: "mark_trash",
-    helpText: "Moves this email to Trash.",
+    helpText: lc("Moves this email to Trash.", "将这封邮件移到回收站。", "このメールをごみ箱に移動します。"),
   };
   const permanentDeleteAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Delete forever",
+    label: lc("Delete forever", "永久删除", "完全に削除"),
     command: "permanent_delete",
     helpText:
-      "Permanently deletes this email from your Gmail trash. This cannot be undone.",
+      lc("Permanently deletes this email from your Gmail trash. This cannot be undone.", "从 Gmail 回收站中永久删除这封邮件。此操作无法撤销。", "Gmail のごみ箱からこのメールを完全に削除します。元に戻せません。"),
   };
   const replyDraft = inboxMessageDraft(message, "reply");
   const forwardDraft = inboxMessageDraft(message, "forward");
   const writeReplyAction: EmailOutcomeAction = {
     kind: "manual_reply",
-    label: "Write reply",
+    label: lc("Write reply", "写回复", "返信を書く"),
   };
   const autoDraftAction: EmailOutcomeAction = {
     kind: "auto_draft",
-    label: "Ask Albarque to draft",
+    label: lc("Ask Albarque to draft", "让 Albarque 起草", "Albarque に下書きを依頼"),
   };
   const forwardAction: EmailOutcomeAction = forwardDraft
     ? {
         kind: "open_draft",
-        label: "Open forward draft",
+        label: lc("Open forward draft", "打开转发草稿", "転送の下書きを開く"),
         draftId: forwardDraft.id,
       }
-    : { kind: "forward", label: "Forward" };
+    : { kind: "forward", label: lc("Forward", "转发", "転送") };
   const openReviewAction: EmailOutcomeAction = {
     kind: "review_route",
-    label: "Open in Proposals",
+    label: lc("Open in Proposals", "在提案中打开", "提案で開く"),
   };
   const restoreAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Return to Important",
+    label: lc("Return to Important", "移回待查看", "レビューに戻す"),
     command: "restore",
   };
   const notSpamAction: EmailOutcomeAction = {
     kind: "command",
-    label: "Not spam",
+    label: lc("Not spam", "不是垃圾邮件", "スパムではない"),
     command: "not_spam",
   };
   const canDraft = triage.disposition === "inbox";
@@ -284,7 +287,7 @@ export function getEmailMessageActionModelV2(
       ? [
           {
             kind: "open_draft",
-            label: "Open reply draft",
+            label: lc("Open reply draft", "打开回复草稿", "返信の下書きを開く"),
             draftId: replyDraft.id,
           },
         ]
@@ -304,7 +307,7 @@ export function getEmailMessageActionModelV2(
     if (!currentDestination) return [];
     const current = currentDestination === "suggestions" || currentDestination === "important" ? "attention" : currentDestination;
     return [
-      { destination: "attention", action: { ...moveToImportantAction, label: "For review" } },
+      { destination: "attention", action: { ...moveToImportantAction, label: lc("For review", "待查看", "レビューが必要") } },
       { destination: "fyi", action: moveToFyiAction },
       { destination: "done", action: moveToDoneAction },
     ].filter(({ destination }) => destination !== current).map(({ action }) => action);

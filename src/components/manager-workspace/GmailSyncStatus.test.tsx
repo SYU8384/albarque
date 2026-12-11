@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("next-intl", () => ({ useLocale: () => "en" }));
 import { GmailSyncStatus } from "./GmailSyncStatus";
 
 const defaults = { lastSuccessfulSyncLabel: "September 13, 2026, 01:46", busy: false, connected: true, onSync: vi.fn() };

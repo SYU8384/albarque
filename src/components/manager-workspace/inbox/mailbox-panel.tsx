@@ -830,7 +830,7 @@ export function StandaloneMailboxPanel({
               <fieldset className={styles.editFields + " om-composer"} disabled={composeLocked}>
               {mailAccounts.enabled ? <div className="om-compose-from"><UnifiedFromPicker accounts={mailAccounts.accounts} accountId={accountId} fromEmail={fromEmail} smtpIdentityId={smtpIdentityId} nativeTransportLocked={Boolean(draft && !draft.smtpIdentityId)} ownerId={manager.userId} lockedAccountId={draft?.accountId ?? undefined} requiredSenderEmail={draft && !draft.accountId && draft.draftKind !== "new" ? draft.senderEmail ?? draft.fromEmail : undefined} disabled={busy || Boolean(draft?.smtpIdentityId || (draft?.accountId && draft.draftKind !== "new"))} onChange={(id, email, identityId) => { senderEdited.current = true; senderInitialized.current = true; setAccountId(id); setFromEmail(email); setSmtpIdentityId(identityId); }} /></div> : null}
               <div className="om-reply-recipient-row">
-                <RecipientInput label={localizedCopy(interfaceLocale, "To", "收件人", "宛先")} recipients={toRecipients} onChange={value => { suggestionEdited.current.to = true; setToRecipients(value); }} flushRef={toFlushRef}
+                <RecipientInput locale={interfaceLocale} label={localizedCopy(interfaceLocale, "To", "收件人", "宛先")} recipients={toRecipients} onChange={value => { suggestionEdited.current.to = true; setToRecipients(value); }} flushRef={toFlushRef}
                   suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} />
                 <div className="om-reply-recipient-actions">
                   <button type="button" className={styles.recipientDisclosure} aria-expanded={ccVisible || bccVisible}
@@ -850,9 +850,9 @@ export function StandaloneMailboxPanel({
                   </button>
                 </div>
               </div>
-              <div hidden={!ccVisible}><RecipientInput label="Cc" recipients={ccRecipients} onChange={value => { suggestionEdited.current.cc = true; setCcRecipients(value); }} flushRef={ccFlushRef}
+              <div hidden={!ccVisible}><RecipientInput locale={interfaceLocale} label="Cc" recipients={ccRecipients} onChange={value => { suggestionEdited.current.cc = true; setCcRecipients(value); }} flushRef={ccFlushRef}
                 suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} /></div>
-              <div hidden={!bccVisible}><RecipientInput label="Bcc" recipients={bccRecipients} onChange={setBccRecipients} flushRef={bccFlushRef}
+              <div hidden={!bccVisible}><RecipientInput locale={interfaceLocale} label="Bcc" recipients={bccRecipients} onChange={setBccRecipients} flushRef={bccFlushRef}
                 suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} /></div>
               {mailAccounts.enabled && draft && !draft.accountId && !draft.smtpIdentityId ? <p role="status">{(ja ? `元の送信アカウント ${draft.senderEmail ?? draft.fromEmail} を関連付けてください。選べるアカウントがない場合は、設定で接続して有効にしてください。` : zh ? `请关联原发件邮箱 ${draft.senderEmail ?? draft.fromEmail}。如果没有可选邮箱，请先在设置中连接并启用该邮箱。` : `Link the original sending account ${draft.senderEmail ?? draft.fromEmail}. If none is available, connect and enable it in Settings.`)}</p> : null}
               {mailAccounts.enabled && !draft && !accountId && !smtpIdentityId ? <p role="status">{mailAccounts.loaded === false
