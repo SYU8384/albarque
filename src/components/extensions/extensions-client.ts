@@ -7,6 +7,7 @@ import { isPrimaryWorkspaceHref, navigateClient } from "@/lib/client-navigation"
 import type { ExtensionListing } from "@/lib/server/extensions/api";
 
 export type { ExtensionListing };
+export type SenderSuggestion = { address: string; name: string; kind: "card" | "bank" | "subscription" | "shop"; count: number; subject: string; last: string };
 
 const CHANGED = "albarque:extensions-changed";
 
@@ -62,6 +63,11 @@ export const extensionsApi = {
   mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean; until?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }).then((r) => json<{ read: number; imported: number; next?: string; until?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" | "scope_changed" }>(r)),
+  senderSuggestions: (id: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?suggest=1`, { cache: "no-store" })
+    .then((r) => json<{ days: number; listed: number; room: number; suggestions: SenderSuggestion[] }>(r)),
+  senders: (id: string, body: { action: "addSenders"; senders: { address: string; label?: string }[] } | { action: "dismissSenders"; addresses: string[] }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).then((r) => json<{ added?: number; dismissed?: number }>(r)),
   importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename, text }),
   }).then((r) => json<{ rows: number; imported: number; skipped: number; truncated: boolean; error?: "ai_unavailable" | "failed" }>(r)),

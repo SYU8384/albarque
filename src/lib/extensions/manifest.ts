@@ -56,7 +56,17 @@ export type ExtensionField = {
   custom?: { collection: string; fallback?: string };
   /** Set by the host, never in a manifest: options still valid for old records but not offered. */
   hiddenOptions?: string[];
+  /** A text field holding an ISO 4217 code: forms offer common currencies and guess one from the device. */
+  format?: "currency";
+  /** What a form shows for a boolean the user has never set (the host treats empty the same way). */
+  defaultValue?: boolean;
 };
+
+/**
+ * Keeps records whose `field` is one of `is`, or is none of `not` (an empty value passes `not`),
+ * or with `set`, has any value (true) or none (false). A list of filters must all match.
+ */
+export type RecordFilter = { field: string; is?: (string | boolean)[]; not?: (string | boolean)[]; set?: boolean };
 
 export type ExtensionCollection = {
   id: string;
@@ -116,9 +126,9 @@ export type ExtensionTool =
   | { kind: "delete"; name: string; description: string; collection: string }
   | { kind: "query"; name: string; description: string; collection: string; limit?: number }
   /** Totals per day, or with `by` per value of that field (spending per category). */
-  | { kind: "summary"; name: string; description: string; collection: string; sum: string[]; by?: string }
+  | { kind: "summary"; name: string; description: string; collection: string; sum: string[]; by?: string; where?: RecordFilter[] }
   /** The most common values of a field over a range, with counts: "foods you eat most". */
-  | { kind: "frequent"; name: string; description: string; collection: string; field: string; range: DateRange }
+  | { kind: "frequent"; name: string; description: string; collection: string; field: string; range: DateRange; where?: RecordFilter[] }
   | {
       kind: "compute";
       name: string;
@@ -146,11 +156,12 @@ export type ExtensionTool =
 /** `days_within` counts days whose total of `field` is between `low` and `high`, taken from another compute tool. */
 export type Aggregate = {
   collection: string; op: "sum" | "count" | "daily_avg" | "trend_per_week" | "days" | "span_days" | "latest" | "days_within"; field?: string; range: DateRange; excludeToday?: boolean;
+  where?: RecordFilter[];
   low?: { compute: string; output: string }; high?: { compute: string; output: string };
 };
 
 export type Binding =
-  | { collection: string; op: "sum" | "avg" | "count" | "latest" | "min" | "max" | "daily_avg"; field?: string; range?: DateRange; excludeToday?: boolean }
+  | { collection: string; op: "sum" | "avg" | "count" | "latest" | "min" | "max" | "daily_avg"; field?: string; range?: DateRange; excludeToday?: boolean; where?: RecordFilter[] }
   | { compute: string; output: string };
 
 /** A block `unit` is literal text, or "=collection.field" to read it from a single-record collection, such as "=settings.currency". */
@@ -163,9 +174,12 @@ export type ViewBlock =
    * `low` and `high`; `target` is the middle), "min" (at least) or "max" (at most).
    */
   | { type: "ring"; label: Localized; value: Binding; target: Binding; unit?: string; decimals?: number; goal?: "target" | "range" | "min" | "max"; low?: Binding; high?: Binding }
-  | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized }; excludeToday?: boolean }
-  /** `edit` names enum columns the user can change in place. */
-  | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized; edit?: string[] }
+  | { type: "chart"; label: Localized; chart: "line" | "bar"; collection: string; field: string; range: DateRange; perDay?: "sum" | "latest"; unit?: string; reference?: { value: Binding; label: Localized }; excludeToday?: boolean; where?: RecordFilter[] }
+  /**
+   * `edit` names enum or boolean columns the user can change in place. `split` adds a row action that
+   * splits a cost with others, using the manifest's `split` section.
+   */
+  | { type: "list"; label: Localized; collection: string; columns: string[]; range: DateRange; limit?: number; empty?: Localized; edit?: string[]; where?: RecordFilter[]; split?: boolean; hideEmpty?: boolean }
   | { type: "form"; label: Localized; collection: string; fields: string[]; submit?: Localized }
   | { type: "markdown"; text: Localized }
   /** A note picked by a value: the first case whose `below` is above the value, else the last. Hidden when `show` is 0 or less. */
@@ -186,12 +200,28 @@ export type ViewBlock =
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
   /** With `compare` (range "period"), each row also shows the period before. */
-  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean }
+  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean; where?: RecordFilter[] }
+  /**
+   * Warnings for options of `by` whose total of `field` over `range` has used at least `near` (0-1)
+   * of their limit, and for those over it. Shows nothing while every option is below `near`.
+   */
+  | { type: "limits"; collection: string; field: string; by: string; range: DateRange; unit?: string; limits: { collection: string; key: string; field: string }; near: number; where?: RecordFilter[] }
+  /**
+   * Records grouped by where they came from: each mail sender the user listed (needs the mail
+   * section, with `into` as the collection) and each value of the text field `by` (a card or
+   * account). Each group shows its total of `field` this month and over `range`, and its records.
+   */
+  | { type: "sources"; label: Localized; collection: string; field: string; by: string; range: DateRange; columns: string[]; unit?: string; where?: RecordFilter[]; empty?: Localized }
   /** The most frequent values of a text field over a range, with counts. */
-  | { type: "top"; label: Localized; collection: string; field: string; range: DateRange; limit?: number; empty?: Localized }
+  | { type: "top"; label: Localized; collection: string; field: string; range: DateRange; limit?: number; empty?: Localized; where?: RecordFilter[] }
   /** The mail-matching panel: chosen senders, last check, and "check now". Needs the manifest's `mail` section. */
   | { type: "mail"; label: Localized }
   | { type: "import"; label: Localized }
+  /**
+   * Senders in the user's mail that look like cards, banks, shops or subscriptions, found from the
+   * sender and subject only (no AI), for the user to tick. Needs the mail section.
+   */
+  | { type: "suggestSenders"; label: Localized }
   /** Add, rename, hide or delete the options of an enum field that has `custom`. */
   | { type: "options"; label: Localized; collection: string; field: string; empty?: Localized }
   /** Write and edit records of a dated collection: a quick mark, rich text on a template, photos and drawings. */
@@ -250,7 +280,24 @@ export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[];
  * value is remembered for its `key` text (the shop) in `rules` (fields match, value), and records
  * that arrive from mail or a file later get it.
  */
-export type ExtensionLearn = { collection: string; key: string; field: string; rules: string };
+export type ExtensionLearn = {
+  collection: string; key: string; field: string; rules: string;
+  /** More enum fields remembered the same way; their rules name the field in the rules' `field`. */
+  also?: string[];
+};
+
+/**
+ * Sharing a cost: `amount` becomes the user's own share, `paid` keeps what was paid in total,
+ * `owed` what the others still owe, and `settled` marks it paid back. Spending totals then count
+ * only the user's share.
+ */
+export type ExtensionSplit = { collection: string; amount: string; paid: string; owed: string; settled: string };
+
+/**
+ * Values the extension needs before it is useful, such as the home currency. Every view starts
+ * with a short form for them until they are saved in the single-record `collection`.
+ */
+export type ExtensionSetup = { collection: string; fields: string[]; label: Localized; text: Localized };
 
 export type ExtensionManifest = {
   id: string;
@@ -281,6 +328,8 @@ export type ExtensionManifest = {
   views: ExtensionView[];
   mail?: ExtensionMail;
   learn?: ExtensionLearn;
+  split?: ExtensionSplit;
+  setup?: ExtensionSetup;
   /** Tags that change how data is treated, such as "health". `personal` marks private writing such as a diary. */
   dataTags?: ("health" | "money" | "personal")[];
   /** Page looks for the composer. */
@@ -383,6 +432,8 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(FIELD_TYPES.has(f.type), `field ${where} has an unknown type`);
         need(localized(f.label), `field ${where} needs a label`);
         if (f.type === "enum") need(Array.isArray(f.options) && f.options.length > 0 && f.options.every((o) => typeof o === "string" && NAME.test(o)), `enum field ${where} needs options`);
+        if (f.format !== undefined) need(f.format === "currency" && f.type === "string", `field ${where} format currency needs a text field`);
+        if (f.defaultValue !== undefined) need(f.type === "boolean" && typeof f.defaultValue === "boolean", `field ${where} defaultValue is only for booleans`);
         if (f.optionIcons !== undefined) need(f.type === "enum" && Object.entries(f.optionIcons).every(([o, icon]) => f.options?.includes(o) && typeof icon === "string" && icon.length > 0 && icon.length <= 8), `field ${where} optionIcons must give short text for options of an enum`);
       }
       if (c.dateField !== undefined) {
@@ -393,6 +444,18 @@ export function validateManifest(input: unknown): ExtensionManifest {
   }
   const fieldOf = (collection: string, field: string) => collections.get(collection)?.fields.find((f) => f.name === field);
   const hasDate = (collection: string) => Boolean(collections.get(collection)?.dateField);
+  const checkWhere = (collection: string, where: RecordFilter[] | undefined, label: string) => {
+    if (where === undefined) return;
+    if (!need(Array.isArray(where) && where.length > 0 && where.length <= 4, `${label} where must list 1-4 filters`)) return;
+    for (const f of where) {
+      const type = f && typeof f.field === "string" ? fieldOf(collection, f.field)?.type : undefined;
+      const values = (v: unknown) => v === undefined || (Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every((x) => typeof x === (type === "boolean" ? "boolean" : "string")));
+      need(type && ["enum", "string", "boolean", "number", "integer"].includes(type) && values(f.is) && values(f.not)
+        && (f.set === undefined || typeof f.set === "boolean") && [f.is, f.not, f.set].filter((x) => x !== undefined).length === 1
+        && (f.set !== undefined || type === "enum" || type === "string" || type === "boolean"),
+        `${label} where needs a field of ${collection} and one of is, not or set`);
+    }
+  };
 
   const tools = new Map<string, ExtensionTool>();
   if (need(Array.isArray(m.tools) && m.tools.length <= MAX.tools, `tools must be a list of at most ${MAX.tools}`)) {
@@ -425,6 +488,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
             need(Boolean(aggregate.low || aggregate.high), `${where} needs a low or a high bound`);
           }
           need(hasDate(aggregate.collection) && RANGES.has(aggregate.range), `${where} needs a dated collection and a range`);
+          checkWhere(aggregate.collection, aggregate.where, where);
           if (!["days", "span_days", "count"].includes(aggregate.op)) need(["number", "integer"].includes(fieldOf(aggregate.collection, aggregate.field ?? "")?.type ?? ""), `${where} needs a number field`);
           known.add(name);
         }
@@ -445,11 +509,13 @@ export function validateManifest(input: unknown): ExtensionManifest {
       }
       if (t.kind === "frequent") {
         need(hasDate(t.collection) && RANGES.has(t.range) && ["string", "enum"].includes(fieldOf(t.collection, t.field)?.type ?? ""), `frequent tool ${t.name} needs a text field of a dated collection`);
+        checkWhere(t.collection, t.where, `frequent tool ${t.name}`);
       }
       if (t.kind === "summary") {
         need(hasDate(t.collection), `summary tool ${t.name} needs a collection with a dateField`);
         for (const f of t.sum ?? []) need(["number", "integer"].includes(fieldOf(t.collection, f)?.type ?? ""), `summary tool ${t.name} can only sum number fields (${f})`);
         if (t.by !== undefined) need(["string", "enum"].includes(fieldOf(t.collection, t.by)?.type ?? ""), `summary tool ${t.name} groups by a text or enum field`);
+        checkWhere(t.collection, t.where, `summary tool ${t.name}`);
       }
     }
   }
@@ -470,6 +536,20 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(l.collection) && fieldOf(l.collection, l.key)?.type === "string" && fieldOf(l.collection, l.field)?.type === "enum"
       && fieldOf(l.rules, "match")?.type === "string" && fieldOf(l.rules, "value")?.type === "string" && !collections.get(l.rules)?.dateField,
       "learn needs a dated collection, a text key, an enum field and a rules collection with match and value");
+    need(l.also === undefined || (Array.isArray(l.also) && l.also.length <= 3 && l.also.every((f) => f !== l.field && fieldOf(l.collection, f)?.type === "enum") && fieldOf(l.rules, "field")?.type === "string"),
+      "learn also needs enum fields of the learn collection, and a field text field in the rules collection");
+  }
+
+  if (m.split) {
+    const sp = m.split;
+    const num = (name: string) => ["number", "integer"].includes(fieldOf(sp.collection, name)?.type ?? "");
+    need(hasDate(sp.collection) && num(sp.amount) && num(sp.paid) && num(sp.owed) && fieldOf(sp.collection, sp.settled)?.type === "boolean",
+      "split needs a dated collection with amount, paid and owed number fields and a settled boolean");
+  }
+  if (m.setup) {
+    const su = m.setup;
+    need(collections.get(su.collection)?.single && Array.isArray(su.fields) && su.fields.length > 0 && su.fields.length <= 4 && su.fields.every((f) => fieldOf(su.collection, f) && !COMPOSER_ONLY.has(fieldOf(su.collection, f)!.type))
+      && localized(su.label) && localized(su.text), "setup needs a single-record collection, 1-4 of its fields, a label and text");
   }
 
   const hasMailPermission = Array.isArray(m.permissions) && m.permissions.includes("mail.match");
@@ -496,6 +576,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
     if (b.op === "daily_avg") need(hasDate(b.collection), `${where} daily_avg needs a dated collection`);
     if (b.op !== "count") need(b.field && fieldOf(b.collection, b.field), `${where} needs a field`);
     if (b.range && b.range !== "all") need(hasDate(b.collection), `${where} uses a date range on a collection without a dateField`);
+    checkWhere(b.collection, b.where, where);
     return true;
   };
   const checkUnit = (unit: unknown, where: string) => {
@@ -563,12 +644,15 @@ export function validateManifest(input: unknown): ExtensionManifest {
         need(["line", "bar"].includes(block.chart) && RANGES.has(block.range) && block.range !== "today", `${where} needs line or bar over 7d, 30d, 90d or all`);
         need(hasDate(block.collection) && ["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} charts a number field of a dated collection`);
         if (block.reference) { need(localized(block.reference.label), `${where} reference needs a label`); checkBinding(block.reference.value, `${where} reference`); }
+        checkWhere(block.collection, block.where, where);
         return 1;
       case "list":
         need(localized(block.label), `${where} needs a label`);
         need(collections.has(block.collection) && Array.isArray(block.columns) && block.columns.every((c) => fieldOf(block.collection, c)), `${where} lists unknown columns`);
         need(RANGES.has(block.range) && (block.range === "all" || hasDate(block.collection)), `${where} has a bad range`);
-        need((block.edit ?? []).every((c) => block.columns.includes(c) && fieldOf(block.collection, c)?.type === "enum"), `${where} can only edit enum columns it shows`);
+        need((block.edit ?? []).every((c) => block.columns.includes(c) && ["enum", "boolean"].includes(fieldOf(block.collection, c)?.type ?? "")), `${where} can only edit enum or boolean columns it shows`);
+        need(!block.split || m.split?.collection === block.collection, `${where} split needs the manifest's split section for this collection`);
+        checkWhere(block.collection, block.where, where);
         return 1;
       case "form":
         need(localized(block.label), `${where} needs a label`);
@@ -654,15 +738,34 @@ export function validateManifest(input: unknown): ExtensionManifest {
           const key = fieldOf(block.limits.collection, block.limits.key);
           need(key?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
         }
+        checkWhere(block.collection, block.where, where);
+        return 1;
+      }
+      case "limits": {
+        need(hasDate(block.collection) && RANGES.has(block.range) && ["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? "")
+          && fieldOf(block.collection, block.by)?.type === "enum", `${where} sums a number field of a dated collection by an enum field`);
+        need(block.limits && fieldOf(block.limits.collection, block.limits.key)?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
+        need(typeof block.near === "number" && block.near > 0 && block.near <= 1, `${where} near must be between 0 and 1`);
+        checkWhere(block.collection, block.where, where);
+        return 1;
+      }
+      case "sources": {
+        need(localized(block.label) && m.mail?.into === block.collection, `${where} needs a label and the mail section's collection`);
+        need(hasDate(block.collection) && RANGES.has(block.range) && ["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? "")
+          && fieldOf(block.collection, block.by)?.type === "string", `${where} sums a number field of a dated collection and groups by a text field`);
+        need(Array.isArray(block.columns) && block.columns.length > 0 && block.columns.every((c) => fieldOf(block.collection, c)), `${where} lists unknown columns`);
+        checkWhere(block.collection, block.where, where);
         return 1;
       }
       case "top":
         need(localized(block.label) && hasDate(block.collection) && RANGES.has(block.range) && ["string", "enum"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} counts a text field of a dated collection`);
+        checkWhere(block.collection, block.where, where);
         return 1;
       case "mail":
         need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
         return 1;
       case "import":
+      case "suggestSenders":
         need(localized(block.label) && m.mail, `${where} needs a label and the manifest's mail section`);
         return 1;
       case "options":

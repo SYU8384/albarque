@@ -51,6 +51,9 @@ describe("record rules", () => {
     expect(billProblems("bills", { status: "review", currency: "usd" })).toHaveLength(1);
     expect(billProblems("bills", { status: "review", domain: "localhost" })).toHaveLength(1);
     expect(billProblems("expenses", { status: "active" })).toEqual([]);
+    expect(billProblems("expenses", { bill_id: "b1", kind: "income" })).toHaveLength(1);
+    expect(billProblems("expenses", { bill_id: "b1", kind: "spend" })).toEqual([]);
+    expect(paymentLinkProblem({ amount: 10, kind: "transfer" }, undefined, { id: "b1", data: { status: "active" } })).toBeTruthy();
     expect(paymentLinkProblem({ amount: 5 }, undefined, { id: "b1", data: { status: "active" } })).toBeUndefined();
     expect(paymentLinkProblem({ amount: -5 }, undefined, { id: "b1", data: { status: "active" } })).toBeDefined();
     expect(paymentLinkProblem({ amount: 5 }, "b2", { id: "b1", data: { status: "active" } })).toBeDefined();
@@ -65,6 +68,9 @@ describe("record rules", () => {
     await expect(rules.checkPatch!("expenses", { amount: 5 }, { amount: -5, bill_id: "b1" }, active)).resolves.toHaveLength(1);
     await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: -5 }, active)).resolves.toHaveLength(1);
     await expect(rules.checkPatch!("expenses", { amount: 5, bill_id: "b1" }, { amount: 6 }, active)).resolves.toEqual([]);
+    // A split payment is checked by its total: a share of 0 is fine, a total of 0 isn't.
+    await expect(rules.checkPatch!("expenses", { amount: 40, paid: 120, bill_id: "b1" }, { amount: 0 }, active)).resolves.toEqual([]);
+    await expect(rules.checkPatch!("expenses", { amount: 40, paid: 120, bill_id: "b1" }, { paid: 0 }, active)).resolves.toHaveLength(1);
     // An unlinked payment is stored without bill_id, so version 0.1.7 can still edit it.
     expect(rules.prepare!("expenses", { amount: 5, bill_id: null })).toEqual({ amount: 5 });
     expect(rules.prepare!("expenses", { amount: 5, bill_id: "b1" })).toEqual({ amount: 5, bill_id: "b1" });

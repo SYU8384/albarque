@@ -4,6 +4,7 @@ import { openForPage } from "@/lib/server/extensions/lock";
 import { extensionErrorResponse, noStore } from "@/lib/server/extensions/api";
 import { backfillExtensionMail, estimateBackfill, matchNewMail, setStatementPassword } from "@/lib/server/extensions/mail-matcher";
 import { ExtensionError } from "@/lib/server/extensions/store";
+import { addSuggestedSenders, dismissSenders, suggestSenders } from "@/lib/server/extensions/sender-suggestions";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -17,9 +18,19 @@ async function mailExtension(request: NextRequest, userId: string, id: string) {
   return extension;
 }
 
-/** How many older messages a backfill would read: `?days=7|30|90`. */
+/**
+ * How many older messages a backfill would read: `?days=7|30|90`. With `?suggest=1`, senders that
+ * look like cards, banks, shops or subscriptions, from senders and subjects only.
+ */
 export const GET = withRouteAuth(async (user, request: NextRequest, context: Context) => {
   const { id } = await context.params;
+  if (request.nextUrl.searchParams.get("suggest") === "1") {
+    try {
+      return NextResponse.json(await suggestSenders(await mailExtension(request, user.id, id)), noStore);
+    } catch (error) {
+      return extensionErrorResponse(error);
+    }
+  }
   const days = Number(request.nextUrl.searchParams.get("days"));
   if (!DAYS.has(days)) return NextResponse.json({ error: "invalid" }, { status: 400 });
   try {
@@ -35,6 +46,8 @@ export const GET = withRouteAuth(async (user, request: NextRequest, context: Con
  * reads one batch of older mail; the page calls again with `next` until it is gone.
  * `{ action: "password", sender, password }` saves the password that opens a sender's
  * PDF statements (empty forgets it) and reads the locked ones again.
+ * `{ action: "addSenders", senders: [{ address, label }] }` adds suggested senders the user ticked;
+ * `{ action: "dismissSenders", addresses }` stops suggesting them.
  */
 export const POST = withRouteAuth(async (user, request: NextRequest, context: Context) => {
   const { id } = await context.params;
@@ -49,6 +62,12 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
     }
     if (body?.action === "password" && typeof body.sender === "string" && typeof body.password === "string") {
       return NextResponse.json(await setStatementPassword(extension, body.sender, body.password), noStore);
+    }
+    if (body?.action === "addSenders" && Array.isArray(body.senders)) {
+      return NextResponse.json(await addSuggestedSenders(extension, body.senders as { address: string; label?: string }[]), noStore);
+    }
+    if (body?.action === "dismissSenders" && Array.isArray(body.addresses)) {
+      return NextResponse.json(await dismissSenders(extension, body.addresses.slice(0, 100)), noStore);
     }
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   } catch (error) {

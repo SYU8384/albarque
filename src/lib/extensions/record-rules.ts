@@ -17,14 +17,22 @@ export type RecordRules = {
   checkPatch?(collection: string, current: RecordData, patch: RecordData, get: Lookup): Promise<string[]>;
 };
 
+/** Fields added after 0.1.7, per Expense book collection. */
+const NEWER_FIELDS: Record<string, string[]> = {
+  expenses: ["bill_id", "kind", "paid", "owed", "settled"],
+  settings: ["limit_alerts"],
+  category_rules: ["field"],
+};
+
 const rules: Record<string, RecordRules> = {
   [EXPENSE_BOOK]: {
-    // Version 0.1.7 rejects an edit to an expense that holds a field it doesn't know, so an
-    // unlinked payment is stored without bill_id and stays editable after a downgrade.
+    // Older versions reject an edit to a record that holds a field they don't know, so empty
+    // newer fields (an unlinked payment's bill_id, an entry that isn't income or shared) are
+    // left out and the record stays editable after a downgrade.
     prepare: (collection, data) => {
-      if (collection !== "expenses" || data.bill_id != null || !("bill_id" in data)) return data;
-      const { bill_id: _unlinked, ...rest } = data;
-      return rest;
+      const newer = NEWER_FIELDS[collection];
+      if (!newer?.some((f) => f in data && data[f] == null)) return data;
+      return Object.fromEntries(Object.entries(data).filter(([k, v]) => !(newer.includes(k) && v == null)));
     },
     check: billProblems,
     async checkPatch(collection, current, patch, get) {
@@ -32,8 +40,12 @@ const rules: Record<string, RecordRules> = {
       // Check the payment as it will be saved: a new link, or an amount change on a linked payment.
       const next = { ...current, ...patch };
       if (typeof patch.bill_id !== "string") {
-        // An amount edit on a linked payment (whose bill may have ended since) only has to stay a payment.
-        return current.bill_id && "amount" in patch && !(Number(next.amount) > 0) ? ["A linked payment must stay positive."] : [];
+        // An amount edit on a linked payment (whose bill may have ended since) only has to stay a
+        // payment. A split payment counts by what was paid in total, even with a share of 0.
+        const total = typeof next.paid === "number" ? next.paid : Number(next.amount);
+        // Reclassifying a linked payment as income or a transfer would leave a link nothing reads.
+        if (next.bill_id && "kind" in patch && (next.kind === "income" || next.kind === "transfer")) return ["Unlink the bill payment before marking it as income or a transfer."];
+        return next.bill_id && ("amount" in patch || "paid" in patch) && !(total > 0) ? ["A linked payment must stay positive."] : [];
       }
       const problem = paymentLinkProblem(next, current.bill_id, await get("bills", patch.bill_id));
       return problem ? [problem] : [];

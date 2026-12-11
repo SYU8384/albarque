@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
-import { MessageCircle, Trash2 } from "lucide-react";
+import { MessageCircle, Trash2, Users } from "lucide-react";
 import type { ExtensionCollection, ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import type { RecordData } from "@/lib/extensions/records";
@@ -10,7 +10,7 @@ import { offeredOptions } from "@/lib/extensions/options";
 import { announceExtensionsChanged, askAlbaHref, extensionsApi, useGo } from "./extensions-client";
 import { text, type Copy } from "./copy";
 import styles from "./extensions.module.css";
-import { mediaIds, richTextPlain } from "@/lib/extensions/journal";
+import { formatNumber, formatValue } from "./format";
 import { ComposerBlock, MonthBlock, OnThisDayBlock, PixelsBlock, TimelineBlock } from "./journal/Journal";
 import { CompanionBlock, CompanionSettingsBlock } from "./journal/Companion";
 import { LockSettingsBlock } from "./Lock";
@@ -18,6 +18,7 @@ import { TrendsBlock } from "./journal/Trends";
 import { BookBlock } from "./journal/Book";
 import { MapBlock } from "./journal/PlacesMap";
 import { RecurringBills } from "./RecurringBills";
+import { CurrencyInput, LimitWarnings, SetupCard, SourcesBlock, SplitPanel, SuggestSenders } from "./MoneyBlocks";
 import { lastAdded, pendingBatches } from "./pending-writes";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
@@ -27,24 +28,6 @@ function collectionOf(manifest: ExtensionManifest, id: string) {
 }
 function fieldOf(collection: ExtensionCollection, name: string) {
   return collection.fields.find((f) => f.name === name)!;
-}
-
-function formatNumber(value: number, locale: string, decimals?: number, signed?: boolean) {
-  const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: decimals ?? (Math.abs(value) >= 100 ? 0 : 1), signDisplay: signed ? "exceptZero" : "auto" }).format(value);
-  return formatted.replace(/^-/, "\u2212");
-}
-
-function formatValue(field: ExtensionField, value: RecordData[string], locale: string) {
-  if (value === null || value === undefined || value === "") return "";
-  if (field.type === "enum") return [field.optionIcons?.[String(value)], text(field.optionLabels?.[String(value)], locale) || String(value)].filter(Boolean).join(" ");
-  if (field.type === "richtext") return richTextPlain(value, 160);
-  if (field.type === "media") { const n = mediaIds(value).length; return n ? `📷 ${n}` : ""; }
-  if (typeof value === "number") return `${formatNumber(value, locale)}${field.unit ? ` ${field.unit}` : ""}`;
-  if (field.type === "date" && typeof value === "string") {
-    return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
-  }
-  if (typeof value === "boolean") return value ? "✓" : "";
-  return String(value);
 }
 
 export function Blocks({ blocks, ctx }: { blocks: ResolvedBlock[]; ctx: Ctx }) {
@@ -70,6 +53,10 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "options": return <Options block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
+    case "suggestSenders": return <SuggestSenders block={block} ctx={ctx} />;
+    case "sources": return <SourcesBlock block={block} ctx={ctx} />;
+    case "limits": return <LimitWarnings block={block} ctx={ctx} />;
+    case "setup": return <SetupCard block={block} ctx={ctx} />;
     case "composer": return <ComposerBlock block={block} ctx={ctx} />;
     case "month": return <MonthBlock block={block} ctx={ctx} />;
     case "pixels": return <PixelsBlock block={block} ctx={ctx} />;
@@ -226,10 +213,19 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
     announceExtensionsChanged();
     ctx.reload();
   };
-  const change = async (id: string, field: string, value: string) => {
-    await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value }).catch(() => undefined);
+  const [changeFailed, setChangeFailed] = useState<string | null>(null);
+  const change = async (id: string, field: string, value: string | boolean) => {
+    setChangeFailed(null);
+    try {
+      await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value });
+    } catch {
+      setChangeFailed(id);
+      return;
+    }
+    announceExtensionsChanged();
     ctx.reload();
   };
+  const [splitting, setSplitting] = useState<string | null>(null);
   return (
     <section className={styles.panel}>
       <h3 className={styles.panelTitle}>{block.label}</h3>
@@ -241,9 +237,17 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
               return <th key={c} className={field.type === "number" || field.type === "integer" ? styles.num : undefined}>{text(field.label, ctx.locale)}</th>;
             })}<th aria-label={ctx.copy("Actions", "操作", "操作")} /></tr></thead>
             <tbody>{block.rows.map((row) => (
-              <tr key={row.id}>
+              <Fragment key={row.id}>
+              <tr>
                 {block.columns.map((c) => {
                   const field = fieldOf(collection, c);
+                  if (block.edit?.includes(c) && field.type === "boolean") {
+                    return (
+                      <td key={c}>
+                        <input type="checkbox" checked={row.data[c] === true} aria-label={text(field.label, ctx.locale)} onChange={(e) => change(row.id, c, e.target.checked)} />
+                      </td>
+                    );
+                  }
                   if (block.edit?.includes(c)) {
                     const current = typeof row.data[c] === "string" ? String(row.data[c]) : "";
                     const choices = offeredOptions(field);
@@ -258,8 +262,21 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
                   }
                   return <td key={c} className={field.type === "number" || field.type === "integer" ? styles.num : undefined}>{formatValue(field, row.data[c], ctx.locale)}</td>;
                 })}
-                <td className={styles.rowActions}><button type="button" className={styles.iconButton} onClick={() => remove(row.id)} aria-label={ctx.copy("Delete", "删除", "削除")} title={ctx.copy("Delete", "删除", "削除")}><Trash2 size={14} /></button></td>
+                <td className={styles.rowActions}>
+                  {block.split ? (
+                    <button type="button" className={styles.iconButton} data-active={typeof row.data[ctx.manifest.split?.paid ?? ""] === "number" || undefined} aria-expanded={splitting === row.id}
+                      onClick={() => setSplitting(splitting === row.id ? null : row.id)} aria-label={ctx.copy("Split with others", "与他人分摊", "割り勘")} title={ctx.copy("Split with others", "与他人分摊", "割り勘")}><Users size={14} /></button>
+                  ) : null}
+                  <button type="button" className={styles.iconButton} onClick={() => remove(row.id)} aria-label={ctx.copy("Delete", "删除", "削除")} title={ctx.copy("Delete", "删除", "削除")}><Trash2 size={14} /></button>
+                </td>
               </tr>
+              {splitting === row.id ? (
+                <tr className={styles.splitRow}><td colSpan={block.columns.length + 1}><SplitPanel row={row} ctx={ctx} collection={block.collection} onDone={() => setSplitting(null)} /></td></tr>
+              ) : null}
+              {changeFailed === row.id ? (
+                <tr><td colSpan={block.columns.length + 1}><p className={styles.error} role="alert">{ctx.copy("Couldn't save that change. Try again.", "无法保存这项更改，请重试。", "変更を保存できませんでした。もう一度お試しください。")}</p></td></tr>
+              ) : null}
+              </Fragment>
             ))}</tbody>
           </table>
         </div>
@@ -270,7 +287,12 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
 
 function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>; ctx: Ctx }) {
   const collection = collectionOf(ctx.manifest, block.collection);
-  const blank = () => Object.fromEntries(block.fields.map((f) => [f, block.initial?.[f] === null || block.initial?.[f] === undefined ? "" : String(block.initial[f])]));
+  const blank = () => Object.fromEntries(block.fields.map((f) => {
+    const field = fieldOf(collection, f);
+    const v = block.initial?.[f];
+    if (field.type === "boolean") return [f, String(v === null || v === undefined ? field.defaultValue ?? false : v)];
+    return [f, v === null || v === undefined ? "" : String(v)];
+  }));
   const [values, setValues] = useState<Record<string, string>>(blank);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [problems, setProblems] = useState<string[]>([]);
@@ -288,7 +310,7 @@ function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>;
     try {
       await extensionsApi.addRecord(ctx.manifest.id, block.collection, data);
       setState("saved");
-      if (!block.single) setValues(Object.fromEntries(block.fields.map((f) => [f, ""])));
+      if (!block.single) setValues(Object.fromEntries(block.fields.map((f) => [f, fieldOf(collection, f).type === "boolean" ? String(fieldOf(collection, f).defaultValue ?? false) : ""])));
       announceExtensionsChanged();
       ctx.reload();
       setTimeout(() => setState("idle"), 1800);
@@ -308,7 +330,11 @@ function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>;
           return (
             <label key={name} htmlFor={id} className={field.type === "text" ? styles.wide : undefined}>
               <span>{label}{field.required ? <span aria-hidden="true"> *</span> : null}</span>
-              {field.type === "enum" ? (
+              {field.type === "boolean" ? (
+                <input id={id} type="checkbox" className={styles.checkbox} checked={values[name] === "true"} onChange={(e) => setValues({ ...values, [name]: String(e.target.checked) })} />
+              ) : field.format === "currency" ? (
+                <CurrencyInput id={id} value={values[name]} required={field.required} onChange={(v) => setValues({ ...values, [name]: v })} />
+              ) : field.type === "enum" ? (
                 <select id={id} value={values[name]} required={field.required} onChange={(e) => setValues({ ...values, [name]: e.target.value })}>
                   <option value="">{ctx.copy("Choose…", "请选择…", "選択…")}</option>
                   {offeredOptions(field).map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}

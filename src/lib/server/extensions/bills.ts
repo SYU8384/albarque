@@ -39,7 +39,8 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
   const groups = new Map<string, StoredRecord[]>();
   for (const r of expenses) {
     const merchant = matchText(r.data.merchant);
-    if (!merchant || !(Number(r.data.amount) > 0) || r.data.bill_id) continue;
+    // Income and moves between the user's own accounts (top-ups, card payments) are never bills.
+    if (!merchant || !(Number(typeof r.data.paid === "number" ? r.data.paid : r.data.amount) > 0) || r.data.bill_id || r.data.kind === "income" || r.data.kind === "transfer") continue;
     const group = groups.get(merchant) ?? [];
     group.push(r);
     groups.set(merchant, group);
@@ -51,7 +52,9 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
     const [a, b, d] = last.map(r => String(r.data.date));
     const gap = (end: string, start: string) => (Date.parse(end) - Date.parse(start)) / 86400000;
     if ([gap(a, b), gap(b, d)].some(days => days < 26 || days > 35)) continue;
-    const [amount, ...rest] = last.map(r => Number(r.data.amount));
+    // A split payment repeats as what was paid in total, not the user's share.
+    const charged = (r: StoredRecord) => Number(typeof r.data.paid === "number" ? r.data.paid : r.data.amount);
+    const [amount, ...rest] = last.map(charged);
     if (rest.some(value => Math.abs(value - amount) > amount * .15)) continue;
     const merchant = last[0].data.merchant;
     if (knownBill(bills, merchant, null)) continue;
@@ -63,7 +66,7 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
     const anchor = next && next.slice(8) === latestDay.slice(8) ? next : latestDay;
     // A statement merchant doesn't establish who manages a subscription.
     found.push({ data: { service: merchant, amount, currency: currency || null, anchor, cycle: "monthly", estimated: true },
-      evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${r.data.amount}`).join(" · ") } });
+      evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${charged(r)}`).join(" · ") } });
   }
   return found;
 }
@@ -105,7 +108,10 @@ export async function billOverview(c: ExtensionContext, findPatterns = false): P
   const links = new Map<string, { date: string; amount: number; period: string }>();
   const charges: BillOverview["charges"] = [];
   for (const exp of expenses) {
-    const { merchant, date, amount, bill_id: explicit } = exp.data;
+    const { merchant, date, bill_id: explicit, kind, paid } = exp.data;
+    // Income and transfers never pay a bill; a split payment matches on what was paid in total.
+    if (kind === "income" || kind === "transfer") continue;
+    const amount = typeof paid === "number" ? paid : exp.data.amount;
     if (typeof amount !== "number" || amount <= 0 || typeof date !== "string") continue;
     const matches = explicit ? tracked.filter(b => b.id === explicit) : tracked.filter(b =>
       matchesMerchant(b.data, merchant) &&
