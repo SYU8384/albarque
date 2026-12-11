@@ -23,3 +23,13 @@ it("omits desktop-only destinations in a hosted build", () => {
   expect(screen.queryByRole("link", { name: "Find your desktop data folder" })).toBeNull();
   expect(screen.getByRole("link", { name: "Create a saved reply" })).toHaveAttribute("href", "/settings/email/drafting");
 });
+
+it.each([
+  ["en", "Find mail across folders"],
+  ["ja", "メールを検索する"],
+  ["zh-CN", "搜索邮件"],
+] as const)("opens the Inbox workflow from search in %s", (locale, title) => {
+  renderWithIntl(<HelpPage />, { locale });
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: title } });
+  expect(screen.getByRole("link", { name: title })).toHaveAttribute("href", "/inbox");
+});

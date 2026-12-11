@@ -3324,6 +3324,350 @@
     "search": "Search guides",
     "empty": "No guides match your search.",
     "topics": {
+      "today-focus": {
+        "title": "Review today’s work",
+        "body": "Pick a day and open a task or email to inspect its source. Mark completed work done. Reopen it from Done if needed."
+      },
+      "daily-briefing": {
+        "title": "Read a briefing",
+        "body": "Open a briefing and expand a group to see the items behind it. Open the source email before acting on a summary."
+      },
+      "activity-history": {
+        "title": "Find an earlier update",
+        "body": "Open Activity history and select an earlier item. Follow its linked context to inspect the message or event that prompted it."
+      },
+      "assistant-chat": {
+        "title": "Start or resume a conversation",
+        "body": "Start a chat with Alba and enter your request. You can switch conversations while a request runs and return to the original chat for its result."
+      },
+      "proposal-review": {
+        "title": "Review a proposed change",
+        "body": "Open the proposal attached to Alba’s message or the affected workspace item. Check the proposed edits and source before choosing the review action."
+      },
+      "agent-tasks": {
+        "title": "Check an assistant task",
+        "body": "Open Tasks in Alba and select a one-time task. Follow it back to its conversation for context, or cancel a task that is still running."
+      },
+      "recurring-tasks": {
+        "title": "Manage recurring tasks",
+        "body": "In Alba’s Tasks view, switch to recurring tasks. Open the task to inspect its instructions and schedule before saving changes."
+      },
+      "mail-search": {
+        "title": "Find mail across folders",
+        "body": "Select the mailbox or folder to search, enter your terms and narrow the results with the available filters. Open a result to read the thread."
+      },
+      "mail-reader": {
+        "title": "Read and reply within a thread",
+        "body": "Open a conversation and expand the individual message you want to answer. Use that message’s reply or forward action and check the recipients in the draft."
+      },
+      "compose-send": {
+        "title": "Compose and send email",
+        "body": "Start a message or open a draft. Check the sending identity, recipients, attachments and text before sending. To send later, choose a scheduled time and verify it before confirming."
+      },
+      "mail-bulk": {
+        "title": "Act on several messages",
+        "body": "Select the messages in the list. Check the selection count and choose the action from the bulk toolbar. Available actions depend on the selection."
+      },
+      "mail-attention": {
+        "title": "Mute or snooze mail",
+        "body": "Open the message actions. Mute a conversation to quiet its updates, or choose a snooze time to return to it later."
+      },
+      "mail-follow-up": {
+        "title": "Track a follow-up",
+        "body": "Open the message you need to follow up on and use its follow-up action. Check the due date so the task appears when you need it."
+      },
+      "mail-invites": {
+        "title": "Respond to a calendar invitation",
+        "body": "Open the invitation in its email, inspect the date and organizer, then choose an available RSVP response on the invitation card."
+      },
+      "mailing-lists": {
+        "title": "Manage mailing lists",
+        "body": "Scan a connected, supported account and review the detected lists. Select a list to check the unsubscribe method before confirming a request."
+      },
+      "mail-routing": {
+        "title": "Set categories and routing rules",
+        "body": "Choose the category and define the conditions for a rule. Check which messages match. Apply it to existing mail explicitly if you want earlier messages updated too."
+      },
+      "mail-drafting": {
+        "title": "Set drafting preferences",
+        "body": "Choose shared settings or a specific account before adjusting the writing preferences. Review the account’s tone, language and formatting when a draft looks unexpected."
+      },
+      "sender-identities": {
+        "title": "Configure a sending identity",
+        "body": "If your installation offers independent outgoing mail settings, open them, select the identity and configure its sending service. Complete any verification requested before using the address as the sender."
+      },
+      "mail-sync": {
+        "title": "Diagnose mailbox sync",
+        "body": "Find the affected account and inspect its connection and sync status. Reconnect if authorization has expired. Check the account’s automatic AI setting separately when sorting has stopped."
+      },
+      "project-history": {
+        "title": "Organize project correspondence",
+        "body": "Open a project and review suggested email matches. Select only the relevant messages before saving. Use the timeline to revisit milestones, replies and their attachments."
+      },
+      "project-lifecycle": {
+        "title": "Manage a project",
+        "body": "Open the projects list to create a project or select an existing one. Use the project menu for lifecycle actions and check the project name before confirming a change."
+      },
+      "project-chat": {
+        "title": "Discuss a project with Alba",
+        "body": "Open the project first, then ask your question in its chat. Return to the same project to continue the discussion with its correspondence in context."
+      },
+      "project-objectives": {
+        "title": "Review project objectives",
+        "body": "Open the project and inspect its objectives alongside recent correspondence. Review proposed status changes before saving them to the project."
+      },
+      "calendar-events": {
+        "title": "Manage calendar events",
+        "body": "Select a date and open an event to inspect or edit its details. If removing an event, verify the event and calendar in the confirmation before continuing."
+      },
+      "calendar-intake": {
+        "title": "Review events found in mail",
+        "body": "Open a suggested event and compare the proposed time and details with the source email. Resolve differences before adding or updating the event."
+      },
+      "calendar-colors": {
+        "title": "Organize calendar colors",
+        "body": "Open the calendar color scheme and check the category-to-color assignments. Review the proposed color against the event before accepting a suggested change."
+      },
+      "calendar-chat": {
+        "title": "Ask Alba about your schedule",
+        "body": "Open chat from Calendar and describe the date or event you mean. Inspect the event details returned before acting on a suggested change."
+      },
+      "calendar-connector": {
+        "title": "Connect an external calendar",
+        "body": "Open the calendar connector and inspect its status. Follow the authorization prompt to connect or renew access when the page requests additional permissions."
+      },
+      "connector-picker": {
+        "title": "Choose a mail or calendar connection",
+        "body": "Choose Mail to manage mailbox accounts or Calendar to configure calendar access. Check the connection status in the corresponding panel."
+      },
+      "relationship-directory": {
+        "title": "Manage people and organizations",
+        "body": "Open Relationships, select a person or organization and inspect its profile. Update details or tags on the relevant record and review the interaction history for context."
+      },
+      "relationship-map": {
+        "title": "Explore relationship links",
+        "body": "Switch to the map in Relationships. Select a person or organization to inspect its connected records, then open the profile for details."
+      },
+      "knowledge-notes": {
+        "title": "Write and edit a note",
+        "body": "In Knowledge, choose Notes. Create a note or select one from the list, edit its contents and verify the saved text before closing."
+      },
+      "knowledge-files": {
+        "title": "Find a workspace file",
+        "body": "Switch to Files in Knowledge and select a file to inspect its details or preview. Use the download action when you need a separate copy."
+      },
+      "memory-review": {
+        "title": "Check what Alba remembers",
+        "body": "Switch to Memory in Knowledge and open the relevant topic. Inspect the supporting evidence, then correct an outdated fact or resolve a reported conflict."
+      },
+      "notes-recovery": {
+        "title": "Restore a notes backup",
+        "body": "When the recovery option is shown in Notes, inspect the available backup before restoring it. Check the recovered notes after the operation finishes."
+      },
+      "profile": {
+        "title": "Edit your display name",
+        "body": "Open Profile, edit the display name and save the change. The account panel shows which identity is active."
+      },
+      "account-security": {
+        "title": "Manage account security",
+        "body": "In the hosted account settings, open the password or two-factor authentication controls. Follow the verification prompts and confirm that the new security status is shown."
+      },
+      "manager-preferences": {
+        "title": "Personalize Alba and the start page",
+        "body": "Open Alba settings to edit the personal details you want the assistant to use. Under the start-page setting, choose which workspace opens at launch."
+      },
+      "appearance": {
+        "title": "Change the workspace appearance",
+        "body": "Choose a theme, color palette and density. Use the keyboard shortcuts setting on the same page to enable or disable shortcut actions."
+      },
+      "language": {
+        "title": "Change interface and content languages",
+        "body": "Choose English, Japanese, Simplified Chinese or automatic selection. Review the separate content-language preference if generated updates should follow the source language."
+      },
+      "updates-preferences": {
+        "title": "Choose activity sources and notifications",
+        "body": "Select which sources contribute to future updates, then save. Review notification options on this page and grant device permission only if you want notifications."
+      },
+      "ai-capabilities": {
+        "title": "See which features use AI",
+        "body": "Check the connection status and compare the rows for working with and without AI. Follow the provider settings link if you want to enable AI assistance."
+      },
+      "web-search": {
+        "title": "Search the web from Alba",
+        "body": "Check the search provider in AI settings. In chat, enter /search followed by the exact query to share, or /open followed by a public URL to read."
+      },
+      "workspace-export": {
+        "title": "Export workspace data",
+        "body": "Choose Export in Data & reset. Review the description and download the ZIP containing approved notes, canonical files and redacted workspace data."
+      },
+      "workspace-reset": {
+        "title": "Reset workspace data",
+        "body": "Read the reset dialog to see what will be removed. Preserve any data you need before entering the requested confirmation and starting the reset."
+      },
+      "hosted-plan": {
+        "title": "Check hosted plan access",
+        "body": "Open Plan & subscription to see the current plan and source of access. Use the subscription link if one is offered for your account."
+      },
+      "desktop-updates": {
+        "title": "Check for a desktop update",
+        "body": "Read the installed version and update status. On supported installs, check for updates and restart when the download is ready. Package-managed installs show their own update instructions."
+      },
+      "desktop-startup": {
+        "title": "Set desktop startup and tray behavior",
+        "body": "Under Desktop app, choose whether closing the window keeps Albarque running in the tray. Set launch at login if that option is available on your system."
+      },
+      "background-status": {
+        "title": "Check background work",
+        "body": "Refresh Background work when mail sync, scheduled sends or recurring tasks appear stalled. Check the queue status and last successful run to identify which job needs attention."
+      },
+      "extensions-store": {
+        "title": "Install and manage extensions",
+        "body": "Select an extension in the store and read its permissions before installing. Use Installed to open it, change its pin or remove it."
+      },
+      "expense-book": {
+        "title": "Record expenses and recurring bills",
+        "body": "Install Expense book and open it from Installed. Add a transaction with its amount and date. Use the recurring bills view to track repeated payments."
+      },
+      "nutrition-log": {
+        "title": "Keep a nutrition log",
+        "body": "Install Nutrition and open it to record a meal or activity. Review the serving size and estimated nutrients before using the entry in your daily log."
+      },
+      "diary": {
+        "title": "Keep a diary",
+        "body": "In a development or preview build that offers Diary, install it and open the day you want to record. Write, draw or add photos, then use the monthly view or searchable timeline to revisit an entry."
+      },
+      "diary-companion": {
+        "title": "Choose Alba’s diary access",
+        "body": "In a build that offers Diary, open its companion settings to choose whether Alba can use eligible entries. Mark an entry private to keep it out of companion processing."
+      },
+      "feedback-local": {
+        "title": "Contact support or report an issue",
+        "body": "Choose email to open a message to support, or the issue tracker for a public report. Add only the details you want to share."
+      },
+      "feedback-hosted": {
+        "title": "Send hosted feedback",
+        "body": "Open Feedback, describe the issue or suggestion and review the information in the form before submitting it."
+      },
+      "help-search": {
+        "title": "Find a guide",
+        "body": "Type a feature name or a word from the task in the search box. Select a matching heading to open that workflow."
+      },
+      "product-tour": {
+        "title": "Practice with the interactive guide",
+        "body": "Open the product guide when offered during setup. Follow the sample workspace through the steps and use the next or back control to revisit an example."
+      },
+      "workspace-onboarding": {
+        "title": "Set up a new workspace",
+        "body": "Follow the setup prompts to enter personal details and choose the connections you want to configure. Revisit mail accounts and AI providers in Settings when you are ready to connect them."
+      },
+      "mail-downloads": {
+        "title": "Find a downloaded attachment",
+        "body": "Start the download from the attachment and check the download notification. When it finishes, use the available open action to inspect the saved file."
+      },
+      "relationship-suggestions": {
+        "title": "Review suggested workspace records",
+        "body": "Open suggestions on the relevant workspace page. Inspect the evidence, check that the proposed record refers to the right person or item, and choose whether to keep it."
+      },
+      "retained-reports": {
+        "title": "Revisit an earlier report",
+        "body": "Open Activity history and select the saved report. Earlier reports remain readable after retirement of the scheduled-briefing controls."
+      },
+      "writing-style-learning": {
+        "title": "Choose writing-style learning sources",
+        "body": "In Drafting, choose which mail accounts Alba can learn your writing style from. Paused accounts and accounts with automatic AI disabled supply no new examples."
+      },
+      "conversation-graph": {
+        "title": "Trace a conversation’s branches",
+        "body": "Open the conversation graph in a thread and select a message to inspect the sequence of replies. Use the message details to check participants and context."
+      },
+      "mail-project-links": {
+        "title": "Link a message to a project",
+        "body": "Open the project picker on a message and choose the intended project. Open that project to see the correspondence alongside its other mail."
+      },
+      "mail-classification": {
+        "title": "Correct a message classification",
+        "body": "Open the message’s classification controls and select the appropriate category or action state. Check the new placement before applying similar routing to other messages."
+      },
+      "workspace-access": {
+        "title": "Request access for someone",
+        "body": "In Profile, enter the recipient’s email address in the access-request form. Submit it and check the confirmation that the request was received."
+      },
+      "account-deletion": {
+        "title": "Delete a hosted account",
+        "body": "In Data & reset, choose Delete account and read the permanent-deletion details. Preserve needed data first. Enter the requested confirmation only when ready to delete the account."
+      },
+      "hosted-sign-in": {
+        "title": "Sign in to a hosted workspace",
+        "body": "Use the sign-in page for your hosted workspace. Once signed in, open Profile to check the account address or sign out before switching users."
+      },
+      "release-notes": {
+        "title": "Read release notes",
+        "body": "Open the release-notes bell in the top bar. Find your version and read its changes and close the sheet to return to your work."
+      },
+      "today-discussion": {
+        "title": "Ask about an item on Today",
+        "body": "Open an item’s conversation from Today. Check the linked source before asking Alba a follow-up question about that specific item."
+      },
+      "mail-reply-review": {
+        "title": "Review a reply prepared in chat",
+        "body": "Open the pending-send card, check the recipients and message, and edit the draft if needed. Confirm the send only after reviewing the final text."
+      },
+      "expense-bill-review": {
+        "title": "Review a recurring bill candidate",
+        "body": "In Expense book, open recurring bills and inspect the candidate’s merchant, amount and source. Confirm the bills you recognize before tracking future payments."
+      },
+      "memory-conflicts": {
+        "title": "Resolve conflicting memories",
+        "body": "In Knowledge → Memory, open a conflict and compare the competing facts with their sources. Answer the clarification using the information you want Alba to retain."
+      },
+      "note-history": {
+        "title": "Organize notes and inspect older versions",
+        "body": "In Knowledge → Notes, use a note’s menu to move it to a folder, export Markdown or open version history. Select a version to read the text saved at that time."
+      },
+      "knowledge-upload": {
+        "title": "Add reference files",
+        "body": "In Knowledge → Files, use the upload control and choose a PDF or DOCX file. Select the new item in the list to check its preview or retrieve the original."
+      },
+      "expense-capture": {
+        "title": "Capture receipts and set a budget",
+        "body": "In Expense book, select the senders whose payment alerts may be processed, or give Alba a receipt. Check the recorded amount and category against your monthly budget."
+      },
+      "diary-media": {
+        "title": "Add media to a diary entry",
+        "body": "If your build offers Diary, open an entry and choose photos, drawing or voice. Review any microphone or external photo permissions before adding the media."
+      },
+      "desktop-channel": {
+        "title": "Choose an update channel",
+        "body": "If your installation offers a channel selector, open Desktop app settings and read the channel descriptions. Select stable for released versions, then check the displayed update status."
+      },
+      "older-mail-review": {
+        "title": "Revisit older mail that went quiet",
+        "body": "Open the older mail review on Today. Read the saved request and deadline, then open the original message before deciding whether it is done."
+      },
+      "auto-closed-mail": {
+        "title": "See why mail was automatically closed",
+        "body": "In Today’s Done view, open the automatically closed mail list. Read the recorded reason and open the original email if you need its context."
+      },
+      "suggested-tasks": {
+        "title": "Choose which suggested tasks to add",
+        "body": "Open the task suggestions attached to an update. Check the tasks you want to keep and review their details before adding the selection."
+      },
+      "inbox-shortcuts": {
+        "title": "Look up Inbox shortcuts",
+        "body": "Select the keyboard icon on the Inbox toolbar to see the available keys. If shortcuts are disabled, turn them on under Settings → Appearance."
+      },
+      "newsletter-ai": {
+        "title": "Choose newsletters for AI reading",
+        "body": "Open a newsletter and choose to read mail from its sender with AI. In Categories & Rules, review the sender list and remove a sender to return it to rule-based sorting."
+      },
+      "extension-lock": {
+        "title": "Set an extension PIN",
+        "body": "Open the lock settings in an extension that offers them. Set a PIN, keep the recovery code and choose the inactivity timeout. Use the PIN when the extension locks."
+      },
+      "diary-book": {
+        "title": "Print a diary book",
+        "body": "In a build that offers Diary, open its book view, select a date range and review the pages. Choose Print or, in the desktop app when available, save a PDF."
+      },
       "mail-accounts": {
         "title": "Connect a mailbox",
         "body": "Choose Add account, select your provider and follow the sign-in or server setup steps. Return to the account list to check the connection."

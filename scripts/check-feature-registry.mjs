@@ -34,3 +34,22 @@ for (const file of readdirSync(new URL("messages/", root)).filter(name => name.e
   }
 }
 console.log(`Checked ${active.length} active Help topics and ${ids.size} feature IDs.`);
+
+// Pages that redirect, resolve a selected item, or share their parent's guide.
+const related = json("docs/feature-registry/related-routes.json");
+const app = new URL("src/app/[locale]/(app)/", root);
+function pageRoutes(directory, prefix = "") {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    if (entry.isDirectory()) return pageRoutes(new URL(entry.name + "/", directory), prefix + "/" + entry.name);
+    return entry.name === "page.tsx" ? [prefix] : [];
+  });
+}
+const destinations = new Set(features.filter(feature => feature.status === "active").map(feature => feature.route));
+for (const [route, id] of Object.entries(related)) {
+  assert(!destinations.has(route), `Redundant related route: ${route}`);
+  assert(active.includes(id), `Missing guide for ${route}: ${id}`);
+}
+const routes = pageRoutes(app).sort();
+assert.deepEqual([...destinations, ...Object.keys(related)].sort(), routes,
+  "Account for each workspace page with a feature or a related route");
+console.log(`Accounted for ${routes.length} workspace page routes.`);
