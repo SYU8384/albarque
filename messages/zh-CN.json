@@ -1399,6 +1399,8 @@
         "confirmFailure": "无法基于此定义构建策略，请补充细节后重试。",
         "directTitle": "直接匹配",
         "directHint": "跳过 Alba，直接选一个能涵盖此分类的匹配条件。",
+        "directSenderHint": "请选择 {name} 的发件人域名：使用建议的域名或自行输入，然后保存。",
+        "directAfterClarifyHint": "Alba 仍无法根据你的回答生成规则。请改用直接匹配，或编辑描述。",
         "directLooking": "正在查找直接匹配...",
         "directSuggested": "{count} 封邮件匹配此域名",
         "directUseDomain": "使用 {domain}",

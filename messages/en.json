@@ -1399,6 +1399,8 @@
         "confirmFailure": "Could not build a policy from this definition. Add more detail and retry.",
         "directTitle": "Direct match",
         "directHint": "Skip Alba and pick a direct condition that captures this category.",
+        "directSenderHint": "Pick the sender domain for {name}: use a suggestion or type it, then save.",
+        "directAfterClarifyHint": "Alba still couldn't turn your answer into a rule. Set a direct match instead, or edit the description.",
         "directLooking": "Looking for direct matches...",
         "directSuggested": "{count, plural, one {# message matches this domain} other {# messages match this domain}}",
         "directUseDomain": "Use {domain}",

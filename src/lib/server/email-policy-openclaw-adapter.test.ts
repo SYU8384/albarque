@@ -242,4 +242,32 @@ describe("createOpenClawMailPolicyAdapter", () => {
       errorClass: "runtime_contract_failure"
     }), expect.anything());
   });
+
+  it("accepts semantic-only clauses and more than three OR clauses for a plain category name", async () => {
+    const clauses = [
+      { conditions: [], semanticCondition: "Mail about Waseda University" },
+      { conditions: [{ type: "text_contains", value: "Waseda" }], semanticCondition: null },
+      { conditions: [], semanticCondition: "Mail from Waseda staff or students" },
+      { conditions: [{ type: "body_contains", value: "Waseda" }], semanticCondition: null }
+    ];
+    mocks.run.mockResolvedValueOnce({ emailLabelIntentProposal: { clauses, vetoes: [], explanation: ["Waseda mail"] } });
+    const proposal = await createOpenClawMailPolicyAdapter("user-1", {} as never).compile({
+      definition: "Waseda", target: { kind: "category", id: "label-1" }
+    });
+    expect(proposal.clarification).toBeUndefined();
+    expect(proposal.clauses).toHaveLength(4);
+  });
+
+  it("fails as an invalid policy instead of asking again when a condition is malformed", async () => {
+    mocks.run.mockResolvedValueOnce({
+      emailLabelIntentProposal: {
+        clauses: [{ conditions: [{ type: "exact_sender", value: "Waseda" }], semanticCondition: null }],
+        vetoes: [],
+        explanation: []
+      }
+    });
+    await expect(createOpenClawMailPolicyAdapter("user-1", {} as never).compile({
+      definition: "Only mail from Waseda", target: { kind: "category", id: "label-1" }
+    })).rejects.toMatchObject({ code: "invalid_policy" });
+  });
 });

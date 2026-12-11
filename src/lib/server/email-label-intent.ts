@@ -10,7 +10,9 @@ import { normalizeEmailDomain as normalizeDomain } from "./email-domain";
 
 export type EmailLabelIntentValidationResult =
   | { ok: true; policy: CompiledEmailLabelIntentV1 }
-  | { ok: false; clarification: string };
+  | { ok: false; clarification: string; structural?: true };
+
+export const EMAIL_LABEL_INTENT_V1_LIMITS = { groups: 3, conditionsPerGroup: 4 } as const;
 
 export type EmailLabelIntentMessage = EmailRecipientFields & {
   sender: string;
@@ -34,15 +36,16 @@ export function validateEmailLabelIntentProposal(input: {
   definition: string;
   counterexamples: string;
   proposal: EmailLabelIntentModelProposal;
+  limits?: { groups: number; conditionsPerGroup: number };
 }): EmailLabelIntentValidationResult {
   if (input.proposal.clarification?.trim()) {
     return { ok: false, clarification: input.proposal.clarification.trim().slice(0, 500) };
   }
 
-  const hardGroups = normalizeConditionGroups(input.proposal.hardGroups);
+  const hardGroups = normalizeConditionGroups(input.proposal.hardGroups, input.limits ?? EMAIL_LABEL_INTENT_V1_LIMITS);
   const vetoes = normalizeConditions(input.proposal.vetoes, 8);
   if (!hardGroups || !vetoes) {
-    return { ok: false, clarification: "The category definition produced unsupported or ambiguous Boolean logic. Please simplify it." };
+    return { ok: false, structural: true, clarification: "The category definition produced unsupported or ambiguous Boolean logic. Please simplify it." };
   }
 
   for (const condition of hardGroups.flatMap((group) => group.conditions)) {
@@ -159,10 +162,10 @@ function parseConditionGroups(value: unknown) {
   return groups.some((group) => !group) ? undefined : groups as EmailLabelIntentConditionGroup[];
 }
 
-function normalizeConditionGroups(value: EmailLabelIntentConditionGroup[]) {
-  if (!Array.isArray(value) || value.length > 3) return undefined;
+function normalizeConditionGroups(value: EmailLabelIntentConditionGroup[], limits: { groups: number; conditionsPerGroup: number }) {
+  if (!Array.isArray(value) || value.length > limits.groups) return undefined;
   const groups = value.map((group) => {
-    const conditions = normalizeConditions(group?.conditions, 4);
+    const conditions = normalizeConditions(group?.conditions, limits.conditionsPerGroup);
     return conditions && conditions.length > 0 ? { conditions } : undefined;
   });
   return groups.some((group) => !group) ? undefined : groups as EmailLabelIntentConditionGroup[];

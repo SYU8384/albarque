@@ -1402,6 +1402,8 @@
         "confirmFailure": "この定義からポリシーを作成できませんでした。詳細を追加して再試行してください。",
         "directTitle": "直接マッチ",
         "directHint": "Albaをスキップして、このカテゴリをキャプチャする直接条件を選択します。",
+        "directSenderHint": "{name}の送信者ドメインを選んでください。候補を使うか入力してから保存します。",
+        "directAfterClarifyHint": "Albaはあなたの回答からまだルールを作れませんでした。直接マッチを設定するか、説明を編集してください。",
         "directLooking": "直接マッチを探す中...",
         "directSuggested": "{count, plural, one {# メッセージがこのドメインと一致} other {# メッセージがこのドメインと一致}}",
         "directUseDomain": "{domain}を使用",
