@@ -171,7 +171,7 @@ export async function settleEmailTriage(input: {
     : {};
   if (candidate?.copy) decision.copy = candidate.copy;
   if (personalRule) decision.personalRule = excluded?.placement ?? personalRule.placement;
-  if (personalRule?.matchedNotificationPattern === githubNotificationPattern &&
+  if (personalRule?.matchedNotificationPatterns?.includes(githubNotificationPattern) &&
       personalRule.placement.queue === "fyi") {
     const notice = notificationGithubNotice(stored);
     if (notice?.routine) {

@@ -18,7 +18,13 @@ export function notificationGithubNotice(message: EmailMessageTriageRow) {
   });
 }
 
+function hasBoundedNotificationContent(message: EmailMessageTriageRow) {
+  return Buffer.byteLength(message.subject) <= 2048 &&
+    Buffer.byteLength(message.text_body ?? "") + Buffer.byteLength(message.html_body ?? "") <= 8192;
+}
+
 export function notificationPatternFor(message: EmailMessageTriageRow) {
+  if (!hasBoundedNotificationContent(message)) return undefined;
   if (extractEmailAddress(message.sender).toLowerCase() === "notifications@github.com") {
     return notificationGithubNotice(message)?.routine ? githubNotificationPattern : undefined;
   }
@@ -29,7 +35,7 @@ export function notificationPatternFor(message: EmailMessageTriageRow) {
 
 export function matchesNotificationPattern(message: EmailMessageTriageRow, pattern: string) {
   if (!message.account_id || message.direction === "outgoing" ||
-      message.dmarc_result === "fail") return false;
+      message.dmarc_result === "fail" || !hasBoundedNotificationContent(message)) return false;
   if (pattern === githubNotificationPattern) return Boolean(notificationGithubNotice(message)?.routine);
   if (/^(?:re|fw|fwd):/i.test(message.subject) ||
       (Array.isArray(message.attachment_summaries) && message.attachment_summaries.length > 0)) return false;

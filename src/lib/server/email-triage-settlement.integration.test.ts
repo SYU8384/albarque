@@ -194,6 +194,8 @@ describe("triage settlement precedence", () => {
     })));
     const warning = await message({ ...source, subject: "Backup failed · Atlas", text_body: "The scheduled backup failed.", triage_queue: "review" });
     const other = await message({ ...source, account_id: otherMailbox });
+    const oversized = await message({ ...source, text_body: "Completed. ".repeat(800) });
+    expect(await readNotificationRuleProposal(oversized as never, db)).toBeUndefined();
 
     const proposal = await readNotificationRuleProposal(samples[0] as never, db);
     expect(proposal).toMatchObject({ mailbox: "work@example.com", pattern: "Backup completed", excluded: { id: warning.id } });
@@ -221,7 +223,8 @@ describe("triage settlement precedence", () => {
         const request = await message({ ...source, text_body });
         await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: request.id, db, classify });
       }
-      expect(classify).toHaveBeenCalledTimes(5);
+      await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: oversized.id, db, classify });
+      expect(classify).toHaveBeenCalledTimes(6);
     } finally {
       await database.pg.query("delete from public.email_triage_rule_sets where id = $1", [approval.id]);
     }

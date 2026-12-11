@@ -18,7 +18,7 @@ export async function readNotificationRuleProposal(
   if (!sender || Date.now() - Date.parse(message.received_at) > 24 * 60 * 60 * 1000) return;
 
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await db.from("email_messages")
+  const { data, error } = await db.from("email_notification_rule_samples")
     .select("id,account_id,sender,subject,text_body,html_body,direction,received_at,dmarc_result,attachment_summaries,triage_queue,triage_disposition")
     .eq("user_id", message.user_id)
     .eq("account_id", message.account_id)
@@ -26,10 +26,15 @@ export async function readNotificationRuleProposal(
     .eq("direction", "incoming")
     .gte("received_at", cutoff)
     .order("received_at", { ascending: false })
-    .limit(100);
+    .limit(30);
   if (error) return;
   const rows = (data ?? []) as EmailMessageTriageRow[];
-  const matches = rows.filter(row => matchesNotificationPattern(row, pattern));
+  const matches: EmailMessageTriageRow[] = [];
+  let excluded: EmailMessageTriageRow | undefined;
+  for (const row of rows) {
+    if (matchesNotificationPattern(row, pattern)) matches.push(row);
+    else excluded ??= row;
+  }
   if (!matches.some(row => row.id === message.id) || matches.length < 5 ||
       (!github && matches.some(row => row.triage_queue !== "fyi" || row.triage_disposition !== "inbox"))) return;
 
@@ -49,7 +54,6 @@ export async function readNotificationRuleProposal(
       !saved.negated && saved.matchType === condition.matchType && saved.matchValue === condition.matchValue
     ))
   ))) return;
-  const excluded = rows.find(row => !matchesNotificationPattern(row, pattern));
   return {
     mailbox: account.data.email,
     sender,

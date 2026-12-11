@@ -367,7 +367,7 @@ export type PersonalTriageRuleMatch = {
   matched: true;
   rule: EmailTriageRuleSummary;
   rules: EmailTriageRuleSummary[];
-  matchedNotificationPattern?: string;
+  matchedNotificationPatterns?: string[];
   claimedFields: EmailTriageUserLockedField[];
   neverSpam: boolean;
   /** The rule claims queue or disposition, so it settles where the message stands. */
@@ -575,7 +575,7 @@ export async function evaluatePersonalTriageRules(
   return {
     matched: true,
     rule: mapEmailTriageRuleRow(primary.rule),
-    matchedNotificationPattern: workflowRule?.rule.matched_notification_pattern,
+    matchedNotificationPatterns: workflowRule?.rule.matched_notification_patterns,
     rules: applied.map((candidate) => mapEmailTriageRuleRow(candidate.rule)),
     claimedFields,
     neverSpam,
@@ -1777,7 +1777,9 @@ async function matchingEmailTriageRuleSetRows(
       const matchedGroups = grouped.filter((_, index) => matched.has(`${set.id}:${index}`));
       if (matchedGroups.length === 0) return [];
       const matchedConditions = matchedGroups.flatMap((group) => group.conditions);
-      const notification = matchedConditions.find(condition => condition.matchType === "notification_pattern");
+      const notificationPatterns = matchedConditions
+        .filter(condition => condition.matchType === "notification_pattern" && !condition.negated)
+        .map(condition => condition.matchValue);
       const representative = matchedConditions
         .sort(
           (left, right) =>
@@ -1808,7 +1810,7 @@ async function matchingEmailTriageRuleSetRows(
           created_at: set.created_at,
           updated_at: set.updated_at,
           rule_set_id: set.id,
-          matched_notification_pattern: notification?.matchValue,
+          matched_notification_patterns: notificationPatterns,
           legacy_rule_id: set.legacy_rule_id,
           rule_set_condition_count: Math.max(
             ...matchedGroups.map((group) => group.conditions.length),
