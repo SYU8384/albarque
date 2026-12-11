@@ -21,6 +21,14 @@
         {
           "kind": "feature",
           "text": {
+            "en": "Diary: an optional daily reminder at a time you pick, only on days you haven't written, and On this day also shows the same day a month and six months ago.",
+            "zh-CN": "日记：可选的每日提醒，时间由你定，只在当天还没写时提醒；“那年今日”也会显示一个月前和半年前的同一天。",
+            "ja": "日記：好きな時刻に毎日のリマインダーを設定でき（まだ書いていない日だけ通知）、「あの日の今日」に1か月前と半年前の同じ日も表示されます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
             "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
             "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
             "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
