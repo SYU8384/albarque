@@ -10,7 +10,7 @@ import { diaryExtension } from "@/lib/extensions/bundled/diary";
 import { compute, resolveView, type ExtensionContext } from "./runtime";
 import { extensionHooks } from "./hooks";
 import { findDuplicate, pdfText, mailJsonSchema, mailPrompt, matchText, parseMailRecords, redactNumbers, splitStatementFile } from "./mail-matcher";
-import type { StoredRecord } from "./store";
+import { RECORD_READ_LIMIT, type StoredRecord } from "./store";
 
 const TODAY = "2026-12-09";
 
@@ -25,7 +25,7 @@ function context(manifest: ExtensionManifest, rows: Record<string, RecordData[]>
       const field = manifest.collections.find((c) => c.id === id)!.dateField;
       return stored(id).filter((r) => !field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to)))
         .filter((r) => !options.match || options.match.values.includes(String(r.data[options.match.field])))
-        .slice(0, options.limit ?? Infinity)
+        .slice(0, options.limit ?? RECORD_READ_LIMIT)
         .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
     },
   };
@@ -170,6 +170,8 @@ describe("nutrition meals, water and exercise", () => {
     const quick = view.blocks.find((b) => b.type === "quick" && b.group === "name");
     if (quick?.type !== "quick") throw new Error("no grouped quick block");
     expect(quick.items.filter((i) => i.data.name === "Usual breakfast").map((i) => i.data.item)).toEqual(["Oats", "Milk"]);
+    // A group too big for one read is left out rather than shown with foods missing.
+    expect(quick.items.some((i) => i.data.name === "Snack box")).toBe(false);
   });
 
   it("reports water and exercise for the period", async () => {

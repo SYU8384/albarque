@@ -7,6 +7,7 @@ import type { WorkspaceTask } from "@/lib/types";
 import type { TodayReviewConversation } from "@/lib/today-review-conversation";
 import type { RelationshipTag, RelationshipTagSuggestion } from "@/lib/types";
 import type { RelationshipDetailResponse, RelationshipUpdate } from "@/lib/relationships-client";
+import type { PersonSuggestion } from "@/lib/relationship-people-suggestions";
 import type { NoteBackup, RestoredNote } from "@/lib/workspace-ops-client";
 import type { SavedCalendarScheme, SchemeReview } from "@/lib/calendar-scheme";
 import type { CalendarIntakeResult } from "@/lib/calendar-intake";
@@ -149,6 +150,7 @@ export type MemoryTransportSeed = {
     activity?: Record<string, unknown[]>;
     tags?: RelationshipTag[];
     tagSuggestions?: RelationshipTagSuggestion[];
+    peopleSuggestions?: PersonSuggestion[];
   };
   /** Today items: conversations by `kind:id`, archived email sources by key, task notes, the focus assessment, chat note text. */
   todayActions?: {
@@ -710,6 +712,10 @@ export function createMemoryTransport(seed: MemoryTransportSeed = {}): MemoryTra
         create: (label, contactId) => serve("relationships.tags.create", [label, contactId], () => undefined),
         add: (contactId, tagId) => serve("relationships.tags.add", [contactId, tagId], () => undefined),
         remove: (contactId, tagId) => serve("relationships.tags.remove", [contactId, tagId], () => undefined),
+      },
+      suggestions: {
+        list: signal => serve("relationships.suggestions.list", [signal], () => ({ suggestions: structuredClone(seed.relationships?.peopleSuggestions ?? []) })),
+        decide: body => serve("relationships.suggestions.decide", [body], () => (body.undo ? { undone: true } : { added: body.add?.length ?? 0, dismissed: body.dismiss?.length ?? 0, contacts: [], nameMatches: [] })),
       },
     },
     todayActions: {

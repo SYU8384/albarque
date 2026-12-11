@@ -7699,6 +7699,38 @@ h3 {
 .om-relationship-tag-suggestion.is-open > button { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--green); }
 .om-relationship-tag-suggestion.is-open > button:last-child { color: var(--muted); }
 .om-relationship-tag-suggestion-error { color: var(--red); font-size: var(--text-xs); }
+/* People you write to: suggestions above the Relationships directory. */
+.om-people-suggestions { margin-bottom: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); overflow: hidden; }
+.om-people-suggestions-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-2) var(--space-3); }
+.om-people-suggestions-head p { margin: 0; color: var(--muted); font-size: var(--text-xs); }
+.om-people-suggestions-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.om-people-suggestions-toggle svg { align-self: center; color: var(--muted); }
+.om-people-suggestions-toggle strong { font-size: var(--text-sm); }
+.om-people-suggestions-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--panel-soft); color: var(--muted); font-size: var(--text-xs); text-align: center; }
+.om-people-suggestions-list { margin: 0; padding: 0; list-style: none; }
+.om-people-suggestions-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; border-top: 1px solid var(--line); }
+.om-people-suggestions-list > li[data-picked] { background: var(--panel-soft); }
+.om-people-suggestions-list label { display: grid; grid-template-columns: auto 32px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; padding: 8px var(--space-3); cursor: pointer; }
+.om-people-suggestions-list input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--green); }
+.om-people-suggestions-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--panel-soft); color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.om-people-suggestions-list li[data-picked] .om-people-suggestions-avatar { background: var(--panel); }
+.om-people-suggestions-who { display: grid; min-width: 0; }
+.om-people-suggestions-who strong, .om-people-suggestions-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.om-people-suggestions-who strong { font-size: var(--text-sm); font-weight: 600; }
+.om-people-suggestions-who span, .om-people-suggestions-counts { color: var(--muted); font-size: var(--text-xs); }
+.om-people-suggestions-counts { text-align: right; white-space: nowrap; }
+.om-people-suggestions-dismiss { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--muted); cursor: pointer; }
+.om-people-suggestions-dismiss:hover:not(:disabled) { background: var(--panel-soft); color: var(--ink); }
+.om-people-suggestions-error { margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--red); font-size: var(--text-xs); }
+.om-people-suggestions-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; padding: 6px var(--space-3); border-top: 1px solid var(--line); background: var(--panel-soft); font-size: var(--text-sm); }
+.om-people-suggestions-notice .om-button { display: inline-flex; align-items: center; gap: 4px; }
+.om-people-suggestions-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); }
+.om-people-suggestions-foot > div { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.om-people-suggestions-foot .om-button-primary { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) {
+  .om-people-suggestions-list label { grid-template-columns: auto 32px minmax(0, 1fr); }
+  .om-people-suggestions-counts { grid-column: 3; text-align: left; white-space: normal; }
+}
 .om-relationship-tag-context { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); padding: 0 2px; }
 .om-relationship-tag-context > div { display: flex; align-items: baseline; gap: var(--space-2); }
 .om-relationship-tag-context strong { font-size: var(--text-md); }
