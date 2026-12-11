@@ -76,6 +76,26 @@ it("keeps people the owner changed after adding them, instead of undoing the add
   await database.pg.query("delete from public.workspace_contacts where id = $1", [id]);
 });
 
+it("keeps a person who got a task or a chosen photo after the add", async () => {
+  for (const change of [
+    (id: string) => database.pg.query("insert into public.workspace_tasks(user_id, title, contact_id) values ($1, 'Call Ana', $2)", [user, id]),
+    (id: string) => database.pg.query("update public.workspace_contacts set avatar_mode = 'initials' where id = $1", [id]),
+  ]) {
+    const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }]);
+    const id = result.contacts[0]!.id;
+    await change(id);
+    await expect(undoAddedPeople(user, result.undoToken!)).resolves.toEqual({ undone: false, reason: "changed" });
+    await database.pg.query("delete from public.workspace_tasks where contact_id = $1", [id]);
+    await database.pg.query("delete from public.workspace_contacts where id = $1", [id]);
+  }
+});
+
+it("reports an add that was already undone", async () => {
+  const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }]);
+  await expect(undoAddedPeople(user, result.undoToken!)).resolves.toEqual({ undone: true });
+  await expect(undoAddedPeople(user, result.undoToken!)).resolves.toEqual({ undone: false, reason: "already_undone" });
+});
+
 it("hands back a person whose name matches a saved person with no address, and saves the rest", async () => {
   await database.pg.query("insert into public.workspace_contacts(user_id, label, kind, status) values ($1, 'Dr. Ana Ruiz', 'other', 'active')", [user]);
   await mail("outgoing", "Me <me@example.com>", ["Lee <o'lee@x.example>"]);

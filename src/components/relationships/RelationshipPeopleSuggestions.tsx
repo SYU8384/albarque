@@ -62,7 +62,7 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved, hidden = fal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relationships]);
 
-  if (hidden || (!suggestions.length && !lastAdd)) return null;
+  if (hidden || (!suggestions.length && !lastAdd && !error)) return null;
 
   const toggleCollapsed = () => {
     const next = !collapsed;
