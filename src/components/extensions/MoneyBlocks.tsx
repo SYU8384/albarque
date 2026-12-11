@@ -100,7 +100,8 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
   const [share, setShare] = useState(() => String(Math.round((total / 2) * 100) / 100));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const mine = Number(share);
+  // Kept at the record's precision (3 places) so share + owed adds back to the total exactly.
+  const mine = Math.round(Number(share) * 1000) / 1000;
   // An emptied field isn't a share of 0; 0 has to be typed.
   const valid = share.trim() !== "" && Number.isFinite(mine) && mine >= 0 && mine <= total;
   const money = (v: number) => formatNumber(v, ctx.locale, 2);
@@ -133,7 +134,7 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
     );
   }
   return (
-    <form className={styles.splitPanel} onSubmit={(e) => { e.preventDefault(); if (valid) void save({ [split.amount]: mine, [split.paid]: total, [split.owed]: total - mine > 0 ? Math.round((total - mine) * 100) / 100 : null, [split.settled]: total - mine > 0 ? false : null }); }}>
+    <form className={styles.splitPanel} onSubmit={(e) => { e.preventDefault(); if (valid) void save({ [split.amount]: mine, [split.paid]: total, [split.owed]: total - mine > 0 ? Math.round((total - mine) * 1000) / 1000 : null, [split.settled]: total - mine > 0 ? false : null }); }}>
       <p>{ctx.copy(`Split ${money(total)} with others. Only your share counts as your spending; the rest shows under Owed to you until it's paid back.`, `与他人分摊 ${money(total)}。只有你的部分计入支出，其余显示在“别人欠你的”里，直到对方还钱。`, `${money(total)} を割り勘にします。自分の分だけが支出になり、残りは返してもらうまで「立て替えて返してもらう分」に表示されます。`)}</p>
       <div className={styles.formActions}>
         <label className={styles.setupField}><span>{ctx.copy("People, including you", "人数（含你）", "人数（自分を含む）")}</span>
@@ -295,9 +296,15 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
   };
   const dismiss = async () => {
     setBusy(true);
+    setMessage(null);
     const rest = list.filter((s) => !picked.has(s.address)).map((s) => s.address);
-    await extensionsApi.senders(ctx.manifest.id, { action: "dismissSenders", addresses: rest }).catch(() => undefined);
-    setBusy(false); setRefresh((n) => n + 1);
+    try {
+      await extensionsApi.senders(ctx.manifest.id, { action: "dismissSenders", addresses: rest });
+      setRefresh((n) => n + 1);
+    } catch {
+      setMessage(ctx.copy("Couldn't hide them. Try again.", "隐藏失败，请重试。", "非表示にできませんでした。もう一度お試しください。"));
+    }
+    setBusy(false);
   };
   const day = (d: string) => new Intl.DateTimeFormat(ctx.locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
   return (

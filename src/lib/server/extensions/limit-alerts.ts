@@ -19,8 +19,10 @@ export async function categoriesNearLimit(c: ExtensionContext): Promise<LimitAle
   const limits = new Map<string, number>();
   for (const r of await c.records.list("budgets", { limit: 200 })) {
     const key = r.data.category, v = r.data.monthly;
-    if (typeof key === "string" && typeof v === "number" && v > 0 && !limits.has(key)) limits.set(key, v);
+    // The newest limit wins, even 0 (no limit), as in the limits banner.
+    if (typeof key === "string" && typeof v === "number" && !limits.has(key)) limits.set(key, v);
   }
+  for (const [key, v] of limits) if (v <= 0) limits.delete(key);
   if (!limits.size) return [];
   const spent = new Map<string, number>();
   for (const r of await c.records.list("expenses", { from, to: c.today })) {

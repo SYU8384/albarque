@@ -8,7 +8,7 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { cleanSender, senderFor } from "@/lib/extensions/records";
 import { MAIL_SENDER_LIMIT, redactNumbers } from "./mail-matcher";
 import type { ExtensionContext } from "./runtime";
-import { ExtensionError, saveMailState } from "./store";
+import { ExtensionError, getInstall, saveMailState } from "./store";
 
 export type SenderKind = "card" | "bank" | "subscription" | "shop";
 export type SenderSuggestion = { address: string; name: string; kind: SenderKind; count: number; subject: string; last: string };
@@ -121,10 +121,25 @@ export async function suggestSenders(context: ExtensionContext, options: { db?: 
   return { days: SUGGEST_DAYS, listed: listed.length, room: Math.max(0, MAIL_SENDER_LIMIT - listed.length), suggestions: rankSuggestions(tallySenders(rows, skip)) };
 }
 
+// Sender changes for one install run one at a time (the app runs one server), so two windows can't
+// both pass the limit check or overwrite each other's dismissals.
+const queues = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(context: ExtensionContext, work: () => Promise<T>): Promise<T> {
+  const key = `${context.records.userId}:${context.manifest.id}`;
+  const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(key, run);
+  void run.finally(() => { if (queues.get(key) === run) queues.delete(key); }).catch(() => undefined);
+  return run;
+}
+
 /** Add the senders the user ticked, up to the sender limit. Returns how many were added. */
 export async function addSuggestedSenders(context: ExtensionContext, picked: { address: string; label?: string }[]) {
   const mail = context.manifest.mail;
   if (!mail || !Array.isArray(picked)) throw new ExtensionError("invalid");
+  return oneAtATime(context, () => addSenders(context, mail, picked));
+}
+
+async function addSenders(context: ExtensionContext, mail: NonNullable<ExtensionContext["manifest"]["mail"]>, picked: { address: string; label?: string }[]) {
   const listed = await listedSenders(context);
   // Check the whole selection fits before adding any, so a failure never leaves part of it on.
   const fresh = new Map<string, string>();
@@ -146,7 +161,11 @@ export async function addSuggestedSenders(context: ExtensionContext, picked: { a
 /** Stop suggesting these senders. */
 export async function dismissSenders(context: ExtensionContext, addresses: unknown[]) {
   const clean = addresses.map(cleanSender).filter((s): s is string => Boolean(s));
-  const kept = [...new Set([...(context.install.settings.mail?.dismissedSenders ?? []), ...clean])].slice(-DISMISSED_LIMIT);
-  await saveMailState(context.records.userId, context.manifest.id, { dismissedSenders: kept }, context.records.db);
-  return { dismissed: clean.length };
+  return oneAtATime(context, async () => {
+    // Merged with the saved list as it is now, not as it was when this request started.
+    const current = await getInstall(context.records.userId, context.manifest.id, context.records.db);
+    const kept = [...new Set([...(current?.settings.mail?.dismissedSenders ?? []), ...clean])].slice(-DISMISSED_LIMIT);
+    await saveMailState(context.records.userId, context.manifest.id, { dismissedSenders: kept }, context.records.db);
+    return { dismissed: clean.length };
+  });
 }

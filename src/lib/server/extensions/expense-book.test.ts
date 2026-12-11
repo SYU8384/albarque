@@ -163,6 +163,11 @@ describe("category limits", () => {
     expect(view.blocks.find((b) => b.type === "limits")).toMatchObject({ unit: "JPY", rows: [{ key: "transport", value: 60, limit: 50 }, { key: "dining", value: 85, limit: 100 }] });
   });
 
+  it("takes a newer limit of 0 as no limit, like the banner", async () => {
+    const cleared = { ...rows, budgets: [{ category: "dining", monthly: 0 }, ...rows.budgets] };
+    expect((await categoriesNearLimit(context(cleared))).map((a) => a.category)).toEqual(["transport"]);
+  });
+
   it("notifies once per category and level a month, unless turned off", async () => {
     const ctx = context(rows);
     const notify = vi.fn();

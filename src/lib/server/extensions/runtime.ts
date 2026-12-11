@@ -361,9 +361,13 @@ const SOURCE_ROWS = 40;
  * Group a dated collection by mail sender and by a card or account field. A record from mail knows
  * its message; records saved before senders were noted on them are matched through the message.
  */
-async function resolveSources(context: ExtensionContext, block: Extract<ViewBlock, { type: "sources" }>, list: Lister,
+async function resolveSources(context: ExtensionContext, block: Extract<ViewBlock, { type: "sources" }>,
   text: (value: { en: string } & Record<string, string | undefined>) => string, unit?: string): Promise<ResolvedBlock> {
-  const records = filtered(await list(block.collection, block.range, undefined, block.where), block.where);
+  // Totals so far: a future-dated entry doesn't count, and isn't read in place of a past one.
+  const to = rangeEnd(block.range, context.today, context.period) ?? context.today;
+  const records = filtered(await context.records.list(block.collection, {
+    from: rangeStart(block.range, context.today, context.period), to: to < context.today ? to : context.today, where: pushableWhere(block.where),
+  }), block.where);
   const monthStart = rangeStart("month", context.today)!;
   const mail = context.manifest.mail!;
   const senders = (await context.records.list(mail.senders.collection, { limit: 200 }))
@@ -711,7 +715,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           .sort((a, b) => b.value / b.limit - a.value / a.limit);
         return rows.length ? { type: "limits", unit, rows } : null;
       }
-      case "sources": return await resolveSources(context, block, list, text, unit);
+      case "sources": return await resolveSources(context, block, text, unit);
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();
