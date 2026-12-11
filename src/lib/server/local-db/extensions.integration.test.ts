@@ -544,12 +544,12 @@ describe("one purchase from two places", () => {
 });
 
 describe("tags inside categories", () => {
-  const tagUser = "00000000-0000-4000-8000-0000000000e6";
+  const tagUser = "00000000-0000-4000-8000-0000000000e7";
   const now = new Date("2026-12-11T12:00:00Z");
   const open = () => openExtension(tagUser, expensesExtension.id, { now }, db as never);
 
   it("reuses tags in use, remembers a corrected tag per shop, and totals tags within a category", async () => {
-    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [tagUser, "e6@example.test"]);
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [tagUser, "e7@example.test"]);
     await installExtension(tagUser, expensesExtension, { timeZone: "UTC" }, db as never);
     let context = await open();
     await context.records.insert("expenses", { date: "2026-12-01", amount: 1800, merchant: "Cinema", category: "entertainment", tag: "Movies " });
