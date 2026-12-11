@@ -121,11 +121,12 @@ describe("triage settlement precedence", () => {
     const footer = "\n\n--\nReply to this email directly or view it on GitHub:\nhttps://github.com/example/project/pull/42";
     const source = {
       account_id: mailbox, sender: "review-worker[bot] <notifications@github.com>",
-      normalized_from_email: "notifications@github.com", subject: "Re: [example/project] Fix API (PR #42)",
+      normalized_from_email: "notifications@github.com", dmarc_result: "pass", subject: "Re: [example/project] Fix API (PR #42)",
     };
     const summary = "The earlier review still requires a timeout fix.";
     const prior = await message({
       ...source, text_body: "Changes requested.\n[P1] Fix the timeout." + footer,
+      id: "00000000-0000-4000-8000-000000000010",
       received_at: "2026-12-01T09:00:00Z", triage_summary: summary, llm_called: true,
       triage_decision_evidence: { githubPrSummaryKey: "example/project#42" },
     });
@@ -141,11 +142,13 @@ describe("triage settlement precedence", () => {
         { matchType: "account", matchValue: mailbox },
         { matchType: "exact_sender", matchValue: source.normalized_from_email },
         { matchType: "notification_pattern", matchValue: "github-pr" },
+        { matchType: "authenticated_sender", matchValue: source.normalized_from_email },
       ] }],
     }, db);
     try {
       const next = await message({
-        ...source, text_body: "No security issues found." + footer, received_at: "2026-12-01T09:02:00Z",
+        ...source, id: "00000000-0000-4000-8000-000000000020",
+        text_body: "No security issues found." + footer, received_at: "2026-12-01T09:00:00Z",
       });
       const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: next.id, db, classify });
       expect(result.settledBy).toBe("rules");
@@ -154,6 +157,15 @@ describe("triage settlement precedence", () => {
         triage_decision_evidence: { githubPrSummarySourceId: prior.id },
       });
       expect(classify).toHaveBeenCalledOnce();
+      await database.pg.query("update public.email_messages set triage_queue = 'fyi', triage_user_locked_fields = array['queue'] where id = $1", [next.id]);
+      const later = await message({
+        ...source, text_body: "No security issues found." + footer, received_at: "2026-12-01T09:03:00Z",
+      });
+      const laterResult = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: later.id, db, classify });
+      expect(laterResult.message).toMatchObject({
+        triage_queue: "fyi", triage_summary: summary, llm_called: false,
+        triage_decision_evidence: { githubPrSummarySourceId: prior.id },
+      });
       const finding = await message({ ...source, text_body: "Changes requested.\n[P1] Fix new error." + footer });
       await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: finding.id, db, classify });
       expect(classify).toHaveBeenCalledTimes(2);

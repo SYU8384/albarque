@@ -206,6 +206,7 @@ export type EmailTriageRuleRow = {
   updated_at?: string;
   rule_set_id?: string;
   rule_set_condition_count?: number;
+  matched_notification_pattern?: string;
   legacy_rule_id?: string | null;
 };
 

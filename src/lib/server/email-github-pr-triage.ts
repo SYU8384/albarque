@@ -86,7 +86,7 @@ export async function previousGithubPullRequestSummary(
   function inMailbox<Columns extends string>(columns: Columns) {
     const query = db.from("email_messages").select(columns)
       .eq("user_id", message.user_id)
-      .lt("received_at", message.received_at)
+      .or(`received_at.lt.${message.received_at},and(received_at.eq.${message.received_at},id.lt.${message.id})`)
       .order("received_at", { ascending: false })
       .order("id", { ascending: false });
     if (message.account_id) return query.eq("account_id", message.account_id);
@@ -123,10 +123,17 @@ export async function previousGithubPullRequestSummary(
   const summary = row?.triage_summary?.trim();
   if (!row || !summary) return undefined;
   const evidence = row.triage_decision_evidence as { githubPrFingerprint?: string } | null;
-  const queue = row.triage_queue;
-  const needsAttention = row.triage_disposition === "inbox" &&
+  // A routine copy can carry a newer workflow state, including a user correction,
+  // while the substantive message remains the source of the summary.
+  const { data: copies, error: copyError } = await inMailbox("triage_queue,triage_priority,triage_disposition")
+    .eq("triage_decision_evidence->>githubPrSummarySourceId", row.id)
+    .limit(1);
+  if (copyError) throw new Error(copyError.message);
+  const attention = copies?.[0] ?? row;
+  const queue = attention.triage_queue;
+  const needsAttention = attention.triage_disposition === "inbox" &&
     (queue === "review" || queue === "needs_reply" || queue === "to_do");
-  const priority = row.triage_priority;
+  const priority = attention.triage_priority;
   return {
     messageId: row.id,
     summary,
