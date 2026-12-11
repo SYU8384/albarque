@@ -47,26 +47,23 @@ describe("category suggestions", () => {
   });
 
   it("needs enough entries before it talks about shares", () => {
-    const records = Array.from({ length: 8 }, () => rec("other", "Amazon", 30));
+    const records = Array.from({ length: 8 }, () => rec("shopping", "Amazon", 30));
     expect(findTips(input(records)).some((t) => t.kind === "catchAll")).toBe(false);
   });
 
-  it("suggests a category for a shop that keeps landing in Other", () => {
-    const records = [...usual(), ...Array.from({ length: 5 }, () => rec("other", "Ichiran", 12)), ...Array.from({ length: 3 }, () => rec("other", "Rare", 12))];
-    const shops = findTips(input(records)).filter((t) => t.kind === "shop");
-    expect(shops).toEqual([{ id: "shop:ichiran", kind: "shop", key: "other", label: "Other", shop: { match: "ichiran", text: "Ichiran", count: 5, total: 60 } }]);
-  });
-
-  it("leaves shops to the entry-by-entry sort when Other itself is offered for sorting, and skips ones turned down", () => {
-    const big = [...usual(), ...Array.from({ length: 12 }, () => rec("other", "Amazon", 30))];
-    expect(findTips(input(big)).some((t) => t.kind === "shop")).toBe(false);
-    const small = [...usual(), ...Array.from({ length: 5 }, () => rec("other", "Ichiran", 12))];
-    expect(findTips(input(small, { dismissed: new Set(["shop:ichiran"]) })).some((t) => t.kind === "shop")).toBe(false);
+  it("offers to sort Other once a few entries land there, even as a small share, and never suggests a shop as a category", () => {
+    const records = [...usual(), ...Array.from({ length: 5 }, () => rec("other", "Ichiran", 12))];
+    const tips = findTips(input(records));
+    expect(tips.find((t) => t.kind === "catchAll")).toMatchObject({ key: "other", count: 5, share: 0.09 });
+    expect(tips.map((t) => t.kind)).not.toContain("shop");
+    expect(findTips(input(records, { dismissed: new Set(["catchAll:other"]) })).some((t) => t.kind === "catchAll")).toBe(false);
+    // A few entries in Shopping are normal; only Other is sorted at a small share.
+    expect(findTips(input([...usual(), ...Array.from({ length: 5 }, () => rec("shopping", "Uniqlo", 12))])).some((t) => t.kind === "catchAll")).toBe(false);
   });
 
   it("leaves out records outside the 90 days", () => {
     const records = [...usual(), ...Array.from({ length: 5 }, () => rec("other", "Ichiran", 12, "2026-08-01"))];
-    expect(findTips(input(records)).some((t) => t.kind === "shop")).toBe(false);
+    expect(findTips(input(records)).some((t) => t.kind === "catchAll")).toBe(false);
   });
 });
 
@@ -80,10 +77,10 @@ describe("once a month", () => {
   });
 
   it("after the first action, keeps only what was on offer then and isn't handled", () => {
-    const state = nextTipsState(undefined, TODAY, tips, { handled: ["shop:ichiran"] });
+    const state = nextTipsState(undefined, TODAY, tips, { handled: ["catchAll:other"] });
     expect(state.month).toBe("2026-12");
-    expect(state.dismissed).toEqual({ "shop:ichiran": "2026-12" });
-    const more = [...tips, { id: "shop:new", kind: "shop" as const, key: "other", label: "Other", shop: { match: "new", text: "New", count: 4, total: 1 } }];
+    expect(state.dismissed).toEqual({ "catchAll:other": "2026-12" });
+    const more = [...tips, { id: "catchAll:shopping", kind: "catchAll" as const, key: "shopping", label: "Shopping", share: 0.3, total: 1, count: 9, shops: [] }];
     const shown = tipsToShow(more, state, TODAY);
     expect(shown.map((t) => t.id)).toEqual(["unused"]);
   });
@@ -101,7 +98,7 @@ describe("once a month", () => {
   });
 
   it("lets a dismissal lapse after six months", () => {
-    const state = { dismissed: { "shop:ichiran": "2026-06", "unused:gifts": "2026-07" } };
+    const state = { dismissed: { "catchAll:other": "2026-06", "unused:gifts": "2026-07" } };
     expect([...activeDismissals(state, TODAY)]).toEqual(["unused:gifts"]);
   });
 });

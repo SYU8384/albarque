@@ -1,7 +1,8 @@
 /**
  * Suggestions for tidying an enum field's options from how they are actually used (Expense book
  * categories): hide ones unused for 90 days, split a catch-all that holds too much, and give a
- * frequent shop in the fallback option a category of its own. Plain counting, no AI.
+ * and sort what keeps landing in the fallback option. Counting here; the sorting itself is the AI's
+ * (category-sort.ts), one purchase at a time, since a category is a kind of spending, never a shop.
  */
 import { addDays, matchText } from "./records";
 
@@ -11,11 +12,10 @@ export const TIP_DAYS = 90;
 export const CATCH_ALL_SHARE = 0.25;
 /** Entries in the window before shares mean anything. */
 export const MIN_ENTRIES = 20;
-/** Visits in the window before a shop in the fallback option gets its own suggestion. */
-export const SHOP_VISITS = 4;
+/** Entries in the fallback option (Other) worth sorting even when it is a small share. */
+export const FALLBACK_ENTRIES = 5;
 /** A dismissed suggestion may come back after this many months. */
 export const DISMISS_MONTHS = 6;
-const SHOP_TIPS = 2;
 const CATCH_ALL_SHOPS = 4;
 /** Hiding never leaves fewer options than this to choose from. */
 const KEEP_VISIBLE = 3;
@@ -26,8 +26,8 @@ export type TipShop = { match: string; text: string; count: number; total: numbe
 
 export type OptionTip =
   | { id: string; kind: "unused"; options: { key: string; label: string }[] }
-  | { id: string; kind: "catchAll"; key: string; label: string; share: number; total: number; count: number; shops: TipShop[] }
-  | { id: string; kind: "shop"; key: string; label: string; shop: TipShop };
+  | { id: string; kind: "catchAll"; key: string; label: string; share: number; total: number; count: number; shops: TipShop[] };
+
 
 /** What the user has done with suggestions: the month they last dealt with the card and what they turned down. */
 export type TipsState = { month?: string; ids?: string[]; dismissed?: Record<string, string> };
@@ -50,7 +50,6 @@ export type TipInput = {
 
 export const unusedId = (key: string) => `unused:${key}`;
 export const catchAllId = (key: string) => `catchAll:${key}`;
-export const shopId = (match: string) => `shop:${match}`;
 
 /** The ids a suggestion stands for when it is dismissed (an "unused" one stands for each option in it). */
 export function tipIds(tip: OptionTip) {
@@ -95,28 +94,17 @@ export function findTips(input: TipInput): OptionTip[] {
     if (offered.length) tips.push({ id: "unused", kind: "unused", options: offered.map((o) => ({ key: o.key, label: o.label })) });
   }
 
-  // 2. A catch-all holding too much of the spending, with the shops that fill it. It is sorted
-  // entry by entry (by what was bought), since a shop like Amazon sells everything.
+  // 2. A catch-all holding too much of the spending, or a fallback (Other) that keeps filling up,
+  // sorted entry by entry by what was bought: Amazon sells everything, so a shop says little.
   const spend = records.filter((r) => r.amount > 0);
   const total = spend.reduce((a, r) => a + r.amount, 0);
-  if (spend.length >= MIN_ENTRIES && total > 0) {
-    for (const key of input.catchAll) {
-      if (dismissed.has(catchAllId(key)) || options.find((o) => o.key === key)?.hidden) continue;
-      const inside = spend.filter((r) => r.key === key);
-      const sum = inside.reduce((a, r) => a + r.amount, 0);
-      if (sum / total <= CATCH_ALL_SHARE) continue;
-      const shops = shopsOf(inside).slice(0, CATCH_ALL_SHOPS);
-      tips.push({ id: catchAllId(key), kind: "catchAll", key, label: label(key), share: Math.round((sum / total) * 100) / 100, total: money(sum), count: inside.length, shops });
-    }
-  }
-
-  // 3. A shop that keeps landing in the fallback option, unless that option is offered for
-  // sorting entry by entry already.
-  if (fallback && !tips.some((t) => t.kind === "catchAll" && t.key === fallback)) {
-    const shops = shopsOf(spend.filter((r) => r.key === fallback))
-      .filter((s) => s.count >= SHOP_VISITS && !dismissed.has(shopId(s.match)))
-      .slice(0, SHOP_TIPS);
-    for (const shop of shops) tips.push({ id: shopId(shop.match), kind: "shop", key: fallback, label: label(fallback), shop });
+  for (const key of input.catchAll) {
+    if (dismissed.has(catchAllId(key)) || options.find((o) => o.key === key)?.hidden) continue;
+    const inside = spend.filter((r) => r.key === key);
+    const sum = inside.reduce((a, r) => a + r.amount, 0);
+    const big = spend.length >= MIN_ENTRIES && total > 0 && sum / total > CATCH_ALL_SHARE;
+    if (!big && !(key === fallback && inside.length >= FALLBACK_ENTRIES)) continue;
+    tips.push({ id: catchAllId(key), kind: "catchAll", key, label: label(key), share: total > 0 ? Math.round((sum / total) * 100) / 100 : 0, total: money(sum), count: inside.length, shops: shopsOf(inside).slice(0, CATCH_ALL_SHOPS) });
   }
   return tips;
 }

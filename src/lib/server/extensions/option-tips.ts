@@ -4,7 +4,7 @@
  */
 import type { ViewBlock } from "@/lib/extensions/manifest";
 import { addDays, matchesWhere, matchText, type RecordData } from "@/lib/extensions/records";
-import { activeDismissals, findTips, nextTipsState, shopId, tipIds, tipsToShow, TIP_DAYS, unusedId, type OptionTip, type TipOption } from "@/lib/extensions/option-tips";
+import { activeDismissals, findTips, nextTipsState, tipIds, tipsToShow, TIP_DAYS, unusedId, type OptionTip, type TipOption } from "@/lib/extensions/option-tips";
 import type { ExtensionContext } from "./runtime";
 import { ExtensionError, RECORD_READ_LIMIT, saveTips } from "./store";
 import { applySort, sortCatchAll } from "./category-sort";
@@ -81,13 +81,12 @@ export async function resolveTips(context: ExtensionContext, block: TipsBlock, t
 
 export type TipAction =
   | { action: "hide"; keys: string[] }
-  | { action: "move"; from: string; shop: string; to?: string; name?: string }
   | { action: "sort"; key: string }
   | { action: "apply"; key: string; changes: { id: string; to: string }[] }
   | { action: "keep"; ids: string[] }
   | { action: "later" };
 
-/** Act on the card: hide unused options, move a shop's entries, sort a catch-all with the AI, keep things as they are, or put it off to next month. */
+/** Act on the card: hide unused options, sort a catch-all with the AI, keep things as they are, or put it off to next month. */
 export async function actOnTips(context: ExtensionContext, input: TipAction) {
   const block = tipsBlockOf(context);
   if (!block) throw new ExtensionError("not_found");
@@ -121,31 +120,5 @@ export async function actOnTips(context: ExtensionContext, input: TipAction) {
     await save(keys.map(unusedId));
     return { hidden: keys.length };
   }
-  // move: a frequent shop's entries from the fallback into another option, or into a new one named after it.
-  const tip = shown.find((t) => t.kind === "shop" && t.key === input.from && t.shop.match === input.shop);
-  if (!tip) throw new ExtensionError("invalid", ["that suggestion is no longer offered"]);
-  let to = input.to;
-  if (typeof input.name === "string" && input.name.trim()) {
-    const created = await context.records.insert(store, { name: input.name.trim().slice(0, 40) });
-    // Saving an option reloads the option list, so the new key is valid for the moves below.
-    to = String(created.data.key);
-  } else if (!to || !opts.some((o) => o.key === to && !o.hidden)) {
-    throw new ExtensionError("invalid", ["choose a category"]);
-  }
-  if (to === input.from) throw new ExtensionError("invalid", ["choose another category"]);
-  const fallback = field.custom?.fallback;
-  const entries = (await context.records.list(block.collection, { match: { field: block.field, values: [input.from] }, limit: RECORD_READ_LIMIT }))
-    .filter((r) => matchText(r.data[block.text]) === input.shop);
-  // Entries with no category count as the fallback; they move too when that is the one being split.
-  const unset = input.from === fallback
-    ? (await context.records.list(block.collection, { limit: RECORD_READ_LIMIT })).filter((r) => !r.data[block.field] && matchText(r.data[block.text]) === input.shop)
-    : [];
-  let moved = 0;
-  for (const r of [...entries, ...unset]) {
-    // The first change is remembered for the shop, so its next card email lands in the new place.
-    await context.records.update(block.collection, r.id, { [block.field]: to }, { learn: moved === 0 });
-    moved++;
-  }
-  await save([shopId(input.shop)]);
-  return { moved, to };
+  throw new ExtensionError("invalid");
 }

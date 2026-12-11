@@ -22,16 +22,12 @@ function tipAction(body: Record<string, unknown> | null): TipAction | null {
     const changes = body.changes.filter((c): c is { id: string; to: string } => Boolean(c) && typeof (c as { id?: unknown }).id === "string" && typeof (c as { to?: unknown }).to === "string").slice(0, 150);
     return { action: "apply", key: body.key, changes: changes.map((c) => ({ id: c.id, to: c.to })) };
   }
-  if (body?.action === "move" && typeof body.from === "string" && typeof body.shop === "string") {
-    return { action: "move", from: body.from, shop: body.shop, ...(typeof body.to === "string" ? { to: body.to } : {}), ...(typeof body.name === "string" ? { name: body.name } : {}) };
-  }
   return null;
 }
 
 /**
  * The category suggestions card: `{ action: "hide", keys }` hides unused categories,
- * `{ action: "move", from, shop, to | name }` moves one shop's entries to another category
- * (or a new one called `name`) and remembers it, `{ action: "sort", key }` asks the AI for a
+ * `{ action: "sort", key }` asks the AI for a
  * category per entry of a catch-all, `{ action: "apply", key, changes }` saves the ones the user
  * kept, `{ action: "keep", ids }` stops suggesting
  * those, and `{ action: "later" }` puts the card away until next month.

@@ -58,8 +58,7 @@ export function OptionTips({ block, ctx }: { block: Block; ctx: Ctx }) {
         {block.tips.map((tip) => (
           <li key={tip.id} className={styles.tip}>
             {tip.kind === "unused" ? <Unused tip={tip} ctx={ctx} busy={busy} act={act} />
-              : tip.kind === "catchAll" ? <CatchAll tip={tip} block={block} ctx={ctx} busy={busy} act={act} money={money} labelOf={labelOf} />
-              : <Shop tip={tip} ctx={ctx} busy={busy} act={act} money={money} />}
+              : <CatchAll tip={tip} block={block} ctx={ctx} busy={busy} act={act} money={money} labelOf={labelOf} />}
           </li>
         ))}
       </ul>
@@ -121,7 +120,11 @@ function CatchAll({ tip, block, ctx, busy, act, money, labelOf }: { tip: Extract
   const changes = result ? result.proposals.filter((p) => chosen[p.id]).map((p) => ({ id: p.id, to: chosen[p.id] })) : [];
   return (
     <>
-      <p className={styles.tipText}>{ctx.copy(
+      <p className={styles.tipText}>{share <= 25 ? ctx.copy(
+        `${tip.count} entries landed in ${name} in the last 90 days (${money(tip.total)}), mostly ${shops}. Alba can look at what each purchase was and suggest a category for each one; you check the list before anything changes.`,
+        `近 90 天有 ${tip.count} 笔归到了“${name}”（${money(tip.total)}），主要是 ${shops}。Alba 可以逐笔查看买了什么，并为每一笔推荐类别；你确认后才会更改。`,
+        `過去90日で ${tip.count} 件（${money(tip.total)}）が「${name}」に入りました。主に ${shops} です。Alba が1件ずつ何を買ったかを見てカテゴリを提案します。確認するまで何も変わりません。`,
+      ) : ctx.copy(
         `${name} is ${share}% of your spending (${money(tip.total)}, ${tip.count} entries), so the report can't say much about it. Most of it is ${shops}. Alba can look at what each purchase was and suggest a category for each one; you check the list before anything changes.`,
         `“${name}”占你支出的 ${share}%（${money(tip.total)}，${tip.count} 笔），报告很难看出钱花在哪里。主要来自 ${shops}。Alba 可以逐笔查看买了什么，并为每一笔推荐类别；你确认后才会更改。`,
         `「${name}」が支出の ${share}%（${money(tip.total)}、${tip.count} 件）を占めていて、レポートから内訳が見えにくくなっています。主に ${shops} です。Alba が1件ずつ何を買ったかを見てカテゴリを提案します。確認するまで何も変わりません。`,
@@ -170,32 +173,6 @@ function CatchAll({ tip, block, ctx, busy, act, money, labelOf }: { tip: Extract
         </>
       )}
       {failed ? <p className={styles.error} role="alert">{failed}</p> : null}
-    </>
-  );
-}
-
-function Shop({ tip, ctx, busy, act, money }: { tip: Extract<OptionTip, { kind: "shop" }>; ctx: Ctx; busy: boolean; act: Act; money: (v: number) => string }) {
-  const [name, setName] = useState(tip.shop.text.slice(0, 40));
-  return (
-    <>
-      <p className={styles.tipText}>{ctx.copy(
-        `You paid ${tip.shop.text} ${tip.shop.count} times (${money(tip.shop.total)}), and it lands in ${tip.label}. Give it a category of its own?`,
-        `你在 ${tip.shop.text} 付款 ${tip.shop.count} 次（${money(tip.shop.total)}），都归到了“${tip.label}”。要给它单独建一个类别吗？`,
-        `${tip.shop.text} で ${tip.shop.count} 回（${money(tip.shop.total)}）支払い、「${tip.label}」に入っています。専用のカテゴリを作りますか？`,
-      )}</p>
-      <div className={styles.optionEdit}>
-        <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={ctx.copy("Category name", "类别名称", "カテゴリ名")} />
-        <button type="button" className="om-button om-button-primary" disabled={busy || !name.trim()}
-          onClick={() => void act({ action: "move", from: tip.key, shop: tip.shop.match, name: name.trim() }, (r) => ctx.copy(
-            `Added ${name.trim()} and moved ${r.moved ?? 0} there. Its next card emails go there too.`,
-            `已添加“${name.trim()}”，并移入 ${r.moved ?? 0} 笔。之后来自它的刷卡邮件也会归到这里。`,
-            `「${name.trim()}」を追加し、${r.moved ?? 0} 件を移しました。次からのカードのメールもここに入ります。`))}>
-          {ctx.copy("Add category", "添加类别", "カテゴリを追加")}
-        </button>
-        <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => void act({ action: "keep", ids: [tip.id] })}>
-          {ctx.copy(`Keep in ${tip.label}`, `留在“${tip.label}”`, `「${tip.label}」のままにする`)}
-        </button>
-      </div>
     </>
   );
 }

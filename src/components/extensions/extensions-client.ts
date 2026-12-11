@@ -69,7 +69,7 @@ export const extensionsApi = {
   senders: (id: string, body: { action: "addSenders"; senders: { address: string; label?: string }[] } | { action: "dismissSenders"; addresses: string[] }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }).then((r) => json<{ added?: number; dismissed?: number }>(r)),
-  tips: (id: string, body: { action: "hide"; keys: string[] } | { action: "move"; from: string; shop: string; to?: string; name?: string } | { action: "sort"; key: string } | { action: "apply"; key: string; changes: { id: string; to: string }[] } | { action: "keep"; ids: string[] } | { action: "later" }) => fetch(`/api/extensions/${encodeURIComponent(id)}/tips`, {
+  tips: (id: string, body: { action: "hide"; keys: string[] } | { action: "sort"; key: string } | { action: "apply"; key: string; changes: { id: string; to: string }[] } | { action: "keep"; ids: string[] } | { action: "later" }) => fetch(`/api/extensions/${encodeURIComponent(id)}/tips`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, timeZone: deviceTimeZone() }),
   }).then((r) => json<{ hidden?: number; moved?: number; to?: string; ok?: boolean; read?: number; proposals?: SortProposal[]; unsure?: number; error?: "ai_unavailable" | "failed" }>(r)),
   importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {
