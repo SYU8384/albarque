@@ -60,7 +60,8 @@ export async function readSenderWithAi(userId: string, messageId: string, db: DB
   if (error) throw new Error(error.message);
   if (!data) throw new EmailServiceNotFoundError("Email message not found.");
   const sender = senderProfileAddress(data);
-  if (!sender) throw new EmailServiceNotFoundError("This email has no sender address.");
+  // Settings can only stop a sender up to this length (an email address is at most 320 characters).
+  if (!sender || sender.length > 320) throw new EmailServiceNotFoundError("This email has no sender address.");
   await saveReadWithAi(userId, sender, true, db);
   const { enqueueEmailTriageJob } = await import("./email-triage");
   const { enqueued, duplicate } = await enqueueEmailTriageJob(userId, messageId, "inbound", db);

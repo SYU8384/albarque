@@ -823,7 +823,7 @@ function MailPanel({ block, ctx }: { block: Extract<ResolvedBlock, { type: "mail
   const [days, setDays] = useState(30);
   const [estimate, setEstimate] = useState<{ messages: number; tokens: number } | null>(null);
   const [progress, setProgress] = useState<{ read: number; imported: number } | null>(null);
-  const failure = (error?: "ai_unavailable" | "failed") => error === "ai_unavailable"
+  const failure = (error?: "ai_unavailable" | "failed" | "scope_changed") => error === "ai_unavailable"
     ? ctx.copy("Connect an AI provider in Settings to read card emails.", "请先在设置中连接 AI 服务，才能读取刷卡邮件。", "カードのメールを読むには、設定で AI プロバイダーを接続してください。")
     : ctx.copy("Some emails couldn't be read. They'll be tried again on the next check.", "部分邮件读取失败，下次检查时会重试。", "一部のメールを読めませんでした。次回の確認で再試行します。");
   const check = async () => {

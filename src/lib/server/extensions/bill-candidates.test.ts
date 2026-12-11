@@ -27,3 +27,9 @@ it("counts locked statements per sender across ordinary reads and bills-only sca
     extrasLocked: [{ sender: "a@bank.example", messages: ["m2", "m3"] }, { sender: "@shop.example", messages: ["m4"] }],
   })).toEqual([{ sender: "a@bank.example", count: 3 }, { sender: "@shop.example", count: 1 }]);
 });
+
+it("keeps the 31st as the payment day when the next month is shorter", () => {
+  const expenses = [charge("Streamly", "2027-03-31", 10), charge("Streamly", "2027-02-28", 10), charge("Streamly", "2027-01-31", 10)];
+  const [found] = repeatingCandidates(expenses, [], "USD");
+  expect(found.data.anchor).toBe("2027-03-31");
+});
