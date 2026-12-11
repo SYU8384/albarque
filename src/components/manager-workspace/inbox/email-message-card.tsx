@@ -42,6 +42,7 @@ import { Sparkles } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ActionMenu } from "./action-menu";
 import { MoveToFolderDialog, moveTargets } from "./move-to-folder-dialog";
+import { NotificationRuleSuggestion } from "./notification-rule-suggestion";
 import { useMailFolders } from "@/lib/mail-folders-client";
 import { EmailFormatEditor } from "./email-format-editor";
 import { savedReplyRecipientName } from "@/lib/email-saved-replies";
@@ -2109,6 +2110,10 @@ export function EmailMessageCard({
             )}
           </>
         )}
+
+        {isReadingPane && !responseOnly && !hideToolbarActions && messageDetail?.notificationRuleProposal ? (
+          <NotificationRuleSuggestion key={message.id} proposal={messageDetail.notificationRuleProposal} />
+        ) : null}
 
         {draftingUnavailable ? (
           <div

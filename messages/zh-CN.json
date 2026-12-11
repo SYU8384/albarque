@@ -1466,7 +1466,8 @@
           "recipient": "收件人包含",
           "account": "收件账户是",
           "sender_name_contains": "发件人名称包含",
-          "has_attachment": "有附件"
+          "has_attachment": "有附件",
+          "notification_pattern": "常规通知模式"
         },
         "matchTypeHints": {
           "exact_sender": "匹配原始 From 头。",
@@ -1479,7 +1480,8 @@
           "recipient": "收件人或抄送中的地址或域名，适用于别名和共享地址。",
           "account": "仅限收到此邮箱的邮件。",
           "sender_name_contains": "匹配发件人显示名称（不区分大小写）。",
-          "has_attachment": "匹配至少带有一个附件的邮件。"
+          "has_attachment": "匹配至少带有一个附件的邮件。",
+          "notification_pattern": "匹配重复出现的主题开头，并排除警告。github-pr 匹配 GitHub PR 常规通知。"
         },
         "matchTypeExamples": {
           "exact_sender": "name@example.com",
@@ -1492,7 +1494,8 @@
           "recipient": "team@example.com 或 example.com",
           "account": "",
           "sender_name_contains": "Northwind",
-          "has_attachment": ""
+          "has_attachment": "",
+          "notification_pattern": "备份已完成"
         },
         "customCategoryFallback": "自定义分类",
         "ruleEnabled": "已启用",
@@ -1531,7 +1534,8 @@
           "recipient": "发送给“{value}”",
           "account": "收件账户是“{value}”",
           "sender_name_contains": "发件人名称包含“{value}”",
-          "has_attachment": "带有附件"
+          "has_attachment": "带有附件",
+          "notification_pattern": "符合通知模式 {value}"
         },
         "rulePlainExcept": "但不包括 {condition} 的邮件",
         "exceptWhen": "排除条件",
@@ -3320,6 +3324,16 @@
     }
   },
   "featureHelp": {
+    "browse": "浏览指南分类",
+    "matches": "找到 {count} 篇指南",
+    "open": "在 Albarque 中打开",
+    "groups": {
+      "mail": "邮件",
+      "assistant": "Alba 与今天",
+      "workspace": "工作区",
+      "extensions": "扩展",
+      "settings": "应用与帐户"
+    },
     "title": "帮助",
     "search": "搜索指南",
     "empty": "没有找到匹配的指南。",
@@ -3550,7 +3564,7 @@
       },
       "help-search": {
         "title": "查找指南",
-        "body": "在搜索框中输入功能名称或任务关键词。选择匹配的标题即可打开对应工作流程。"
+        "body": "按类别浏览或搜索所有指南。展开指南查看步骤，并在 Albarque 中打开相关页面。"
       },
       "product-tour": {
         "title": "用互动指南练习",
@@ -3667,6 +3681,10 @@
       "diary-book": {
         "title": "打印日记册",
         "body": "在提供日记的版本中打开成册视图，选择日期范围并核对页面。可以打印，桌面版提供相应选项时也可保存 PDF。"
+      },
+      "notification-rule-proposals": {
+        "title": "审核建议的通知规则",
+        "body": "收件箱提供规则建议时，先核对邮箱、发件人、匹配条件和示例邮件，再决定是否批准。规则适用于今后匹配的常规通知，警告和直接请求仍按常规流程分类。"
       },
       "mail-accounts": {
         "title": "连接邮箱",

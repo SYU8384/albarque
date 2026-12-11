@@ -48,6 +48,7 @@ export function mathematicalRuleDescription(draft: PresentationDraft, names: Nam
       case "account": return `account(email) = ${value}`;
       case "sender_name_contains": return `containsIgnoreCase(senderName(email), ${value})`;
       case "has_attachment": return "hasAttachment(email)";
+      case "notification_pattern": return `matchesNotificationPattern(email, ${value})`;
       case "semantic_matches": return `means(email, ${value})`;
     }
   };

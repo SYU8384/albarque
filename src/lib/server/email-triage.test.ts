@@ -3884,6 +3884,73 @@ describe("label assignment state machine", () => {
     expect(result.priority).toBe("high");
   });
 
+  it.each(["legacy", "evidence"])("reuses PR review context with an approved mailbox rule without the runtime in %s mode", async (mode) => {
+    vi.stubEnv("ALBARQUE_INBOX_TRIAGE_MODE", mode);
+    try {
+      const message = makeMessageRow({
+        account_id: "mailbox-1",
+        sender: "review-worker[bot] <notifications@github.com>",
+        normalized_from_email: "notifications@github.com",
+        subject: "Re: [owner/project] Fix API (PR #42)",
+        text_body: "No security issues found.\n\n--\nReply to this email directly or view it on GitHub:\nhttps://github.com/owner/project/pull/42#issuecomment-123",
+        triage_queue: "fyi",
+        triage_disposition: "inbox",
+      });
+      const summary = "Earlier review finding still needs attention.";
+      const { db, rpc } = makeTriageRuleDb({ message, ruleSets: [{
+        id: "approved-github", user_id: "user-1", target_kind: "workflow", target_workflow_view: "fyi",
+        enabled: true, source: "user_explicit",
+        email_triage_rule_conditions: [
+          { group_index: 0, condition_index: 0, match_type: "account", match_value: "mailbox-1" },
+          { group_index: 0, condition_index: 1, match_type: "exact_sender", match_value: "notifications@github.com" },
+          { group_index: 0, condition_index: 2, match_type: "notification_pattern", match_value: "github-pr" },
+        ],
+      }] });
+      const firstFrom = db.from;
+      const eq = vi.fn();
+      const query = {
+        eq, or: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValueOnce({
+          data: [{ id: "earlier-review", triage_summary: summary, triage_queue: "review", triage_priority: "medium", triage_disposition: "inbox" }],
+          error: null,
+        }),
+      };
+      eq.mockReturnValue(query);
+      query.or.mockReturnValue(query);
+      query.limit.mockResolvedValueOnce({ data: [], error: null });
+      query.order.mockReturnValue(query);
+      // The production lookup uses a PostgREST JSON path.
+      const scopedDb = {
+        ...db,
+        from(table: string) {
+          const base = firstFrom(table);
+          if (table !== "email_messages") return base;
+          const select = base.select.bind(base);
+          return { ...base, select(columns?: string) {
+            return columns?.startsWith("id,triage_summary,triage_decision_evidence,") || columns === "triage_queue,triage_priority,triage_disposition" ? query : select(columns);
+          } };
+        },
+      };
+
+      const settled = await reclassifyEmailMessage("user-1", message.id, "job", scopedDb as never);
+
+      expect(runtimeRunMock).not.toHaveBeenCalled();
+      expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+      expect(eq).toHaveBeenCalledWith("account_id", "mailbox-1");
+      expect(eq).toHaveBeenCalledWith("triage_decision_evidence->>githubPrSummaryKey", "owner/project#42");
+      expect(eq).toHaveBeenCalledWith("triage_decision_evidence->>githubPrSummarySourceId", "earlier-review");
+      expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
+        p_patch: expect.objectContaining({ personalRule: expect.objectContaining({ queue: "review" }) }),
+      }));
+      expect(settled).toMatchObject({
+        triage_summary: summary,
+        llm_called: false,
+        triage_decision_evidence: { skippedLlm: true, githubPrSummarySourceId: "earlier-review", githubPrSummaryKey: null },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each(["legacy", "evidence"])("reclassifies an FYI sign-in link without the runtime in %s mode", async (mode) => {
     vi.stubEnv("ALBARQUE_INBOX_TRIAGE_MODE", mode);
     try {

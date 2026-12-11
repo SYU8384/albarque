@@ -100,7 +100,8 @@ export type EmailTriageRuleMatchType =
   | "recipient"
   | "account"
   | "sender_name_contains"
-  | "has_attachment";
+  | "has_attachment"
+  | "notification_pattern";
 
 export type EmailTriageRuleAction =
   | "always_spam"
@@ -685,6 +686,16 @@ export type InboxMessageBody = {
 export type InboxMessageDetail = InboxMessageListItem & InboxMessageBody & {
   thread: EmailThreadItem[];
   conversation?: EmailConversationPage;
+  notificationRuleProposal?: NotificationRuleProposal;
+};
+
+export type NotificationRuleProposal = {
+  mailbox: string;
+  sender: string;
+  pattern: string;
+  groups: EmailTriageRuleConditionGroup[];
+  matches: Array<{ id: string; subject: string; receivedAt: string }>;
+  excluded?: { id: string; subject: string };
 };
 
 export type EmailConversationMessage = EmailThreadItem & {
