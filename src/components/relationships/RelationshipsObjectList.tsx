@@ -111,7 +111,7 @@ export function RelationshipsObjectList({
         <div><strong>{selectedTag.label}</strong><span>{tTags("peopleCount", { count: filtered.length })}</span></div>
         {onClearTag ? <button type="button" className="om-button om-button-quiet om-button-small" onClick={onClearTag}>{tTags("clearFilter")}</button> : null}
       </div> : null}
-      {onPeopleAdded && !key && !selectedTag ? <RelationshipPeopleSuggestions onAdded={onPeopleAdded} onRemoved={ids => onPeopleRemoved?.(ids)} /> : null}
+      {onPeopleAdded ? <RelationshipPeopleSuggestions hidden={Boolean(key || selectedTag)} onAdded={onPeopleAdded} onRemoved={ids => onPeopleRemoved?.(ids)} /> : null}
       <SavedRelationshipGrid
         contacts={filtered}
         activityByContact={activityByContact}

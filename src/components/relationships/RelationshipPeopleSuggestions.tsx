@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { ChevronDown, ChevronRight, Undo2, UserPlus, X } from "lucide-react";
 import { useProductTransport } from "@/lib/product-transport/context";
 import { navigateClient } from "@/lib/client-navigation";
+import { contextualReviewChangedEvent } from "@/lib/contextual-review-events";
 import type { PersonSuggestion } from "@/lib/relationship-people-suggestions";
 import type { WorkspaceContact } from "@/lib/types";
 import { relationshipInitials } from "./RelationshipAvatar";
@@ -29,9 +30,11 @@ function shortDate(value: string, locale: string) {
  */
 type NameMatch = { email: string; name: string; contactId: string; contactLabel: string };
 
-export function RelationshipPeopleSuggestions({ onAdded, onRemoved }: {
+export function RelationshipPeopleSuggestions({ onAdded, onRemoved, hidden = false }: {
   onAdded: (contacts: WorkspaceContact[]) => void;
   onRemoved: (contactIds: string[]) => void;
+  /** Kept mounted while the directory is filtered, so a pending Undo survives a search. */
+  hidden?: boolean;
 }) {
   const { relationships } = useProductTransport();
   const t = useTranslations("route.relationships.suggestions");
@@ -59,7 +62,7 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relationships]);
 
-  if (!suggestions.length && !lastAdd) return null;
+  if (hidden || (!suggestions.length && !lastAdd)) return null;
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -87,8 +90,13 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved }: {
       if (body.add?.length) {
         setNameMatches(result.nameMatches ?? []);
         const contacts = result.contacts ?? [];
-        if (contacts.length) onAdded(contacts);
-        setLastAdd(result.undoToken && contacts.length ? { token: result.undoToken, contactIds: contacts.map(contact => contact.id), count: contacts.length } : undefined);
+        if (contacts.length) {
+          onAdded(contacts);
+          // The directory reloads linked mail so new cards show their latest interaction.
+          window.dispatchEvent(new Event(contextualReviewChangedEvent));
+        }
+        // An add that saved nobody (only same-name matches) keeps the previous Undo.
+        if (result.undoToken && contacts.length) setLastAdd({ token: result.undoToken, contactIds: contacts.map(contact => contact.id), count: contacts.length });
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("saveError"));
@@ -105,6 +113,7 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved }: {
       await relationships.suggestions.decide({ undo: lastAdd.token });
       onRemoved(lastAdd.contactIds);
       setLastAdd(undefined);
+      window.dispatchEvent(new Event(contextualReviewChangedEvent));
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("saveError"));

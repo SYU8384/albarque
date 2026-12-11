@@ -49,12 +49,17 @@ export function comparableName(value: string | undefined | null) {
 // The local part may hold an apostrophe (o'connor@…); a quote around a bare address is trimmed.
 const ADDRESS = /[^\s<>",;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/;
 
+/** Longer than any real "Name <address>" header value. */
+export const MAX_ADDRESS_TEXT = 1000;
+
 export function addressOf(value: string | undefined | null) {
-  const match = ADDRESS.exec(value ?? "");
+  // The pattern is unanchored, so it only ever sees a header-sized string.
+  const text = (value ?? "").slice(0, MAX_ADDRESS_TEXT);
+  const match = ADDRESS.exec(text);
   if (!match) return "";
   let address = match[0].replace(/^mailto:/i, "");
   // Only a quote that also closes after the address wraps it ('a@b'); otherwise it is part of the local part.
-  if (address.startsWith("'") && (value ?? "")[match.index + match[0].length] === "'") address = address.replace(/^'+/, "");
+  if (address.startsWith("'") && text[match.index + match[0].length] === "'") address = address.replace(/^'+/, "");
   return address.toLowerCase();
 }
 
@@ -114,7 +119,9 @@ export function suggestPeopleFromMail(
     const email = addressOf(row.normalized_from_email || row.sender);
     if (!email || own.has(email)) continue;
     const person = tally(email);
-    if (emailSenderKind(senderFieldsFromRow({ ...row, normalized_from_email: email })) !== "person") {
+    // A role address (support@) writing back is a personal reply here whatever its Inbox queue;
+    // list, bulk, marketing and no-reply mail still is not.
+    if (emailSenderKind(senderFieldsFromRow({ ...row, normalized_from_email: email, triage_queue: "needs_reply" })) !== "person") {
       person.automated = true;
       continue;
     }

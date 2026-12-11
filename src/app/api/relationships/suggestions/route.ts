@@ -5,6 +5,8 @@ import { withRouteAuth } from "@/lib/server/route-envelope";
 export const runtime = "nodejs";
 
 const MAX_CHOICES = 100;
+/** The longest an email address can be. */
+const MAX_EMAIL = 320;
 
 export const GET = withRouteAuth(async (user) => {
   return NextResponse.json({ suggestions: await listPeopleSuggestions(user.id) });
@@ -24,9 +26,9 @@ export const POST = withRouteAuth(async (user, request: NextRequest) => {
   }
   const choices: PeopleSuggestionChoice[] = add.flatMap(item => {
     const value = item as { email?: unknown; name?: unknown };
-    return typeof value?.email === "string" ? [{ email: value.email, name: typeof value.name === "string" ? value.name : undefined }] : [];
+    return typeof value?.email === "string" && value.email.length <= MAX_EMAIL ? [{ email: value.email, name: typeof value.name === "string" ? value.name : undefined }] : [];
   });
-  const emails = dismiss.filter((item): item is string => typeof item === "string");
+  const emails = dismiss.filter((item): item is string => typeof item === "string" && item.length <= MAX_EMAIL);
   const dismissed = await dismissSuggestedPeople(user.id, emails);
   const added = choices.length ? await addSuggestedPeople(user.id, choices) : { added: 0 };
   return NextResponse.json({ ...dismissed, ...added });

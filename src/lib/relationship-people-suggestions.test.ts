@@ -70,6 +70,22 @@ describe("broadcasts, role addresses and apostrophes", () => {
     expect(people.map(person => [person.email, person.name, person.sent, person.received])).toEqual([["o'connor@uni.example", "O'Connor", 1, 1]]);
   });
 
+  it("counts a personal reply from a role address, but not its newsletter", () => {
+    const people = suggestPeopleFromMail([
+      sent(["support@vendor.example"], "2026-12-01T00:00:00Z"),
+      got("Mia <support@vendor.example>", "2026-12-02T00:00:00Z", { triage_queue: "review" }),
+      sent(["info@club.example"], "2026-12-01T00:00:00Z"),
+      got("Club <info@club.example>", "2026-12-02T00:00:00Z", { list_unsubscribe: "<https://club.example/u>" }),
+    ], options);
+    expect(people.map(person => [person.email, person.received])).toEqual([["support@vendor.example", 1]]);
+  });
+
+  it("reads only a header-sized string", () => {
+    const started = performance.now();
+    expect(addressOf("a".repeat(50_000) + "@x")).toBe("");
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   it("compares names the way saved-record matching does", () => {
     expect(comparableName("Dr. Ana  Ruiz")).toBe(comparableName("ana ruiz"));
     expect(comparableName("ＡＮＡ")).toBe("ana");
