@@ -196,7 +196,7 @@ describe("categories the user owns", () => {
     expect(schema.properties.category.description).toContain("dining = Food & drinks");
 
     const vet = await context.records.insert("expenses", { date: "2026-12-08", amount: 60, merchant: "Vet clinic", category: "Pets" });
-    const view = await resolveView(context, "categories", "en");
+    const view = await resolveView(context, "budgets", "en");
     const options = view.blocks.find((b) => b.type === "options");
     if (options?.type !== "options") throw new Error("no options block");
     const pets = options.rows.find((r) => r.key === "Pets")!;
@@ -336,7 +336,7 @@ describe("recurring bills", () => {
     const id = await mail("billing@shop.example", "Your statement", new Date(Date.now() - 40 * 86400000).toISOString(), notice, other);
     await saveMailState(other, expensesExtension.id, { extrasLocked: [{ sender: "@shop.example", messages: [id] }] }, db as never);
     const context = await openExtension(other, expensesExtension.id, {}, db as never);
-    const mailBlock = await resolveView(context, "mail", "en");
+    const mailBlock = await resolveView(context, "sources", "en");
     expect(JSON.stringify(mailBlock)).toContain("\"count\":1");
     const extract = async (_: unknown, __: unknown, ___: unknown, detect: boolean) => ({
       records: [{ merchant: "Old Shop Charge", amount: 9, category: "shopping", source: "email" }],
@@ -418,7 +418,7 @@ describe("category suggestions", () => {
     for (let i = 0; i < 5; i++) await context.records.insert("expenses", { date: `2026-11-${String(10 + i)}`, amount: 12, merchant: "Ichiran", category: "other" });
     await context.records.insert("expenses", { date: "2026-12-02", amount: 3000, merchant: "Pay", kind: "income" });
 
-    const view = async () => (await resolveView(await open(), "categories", "en")).blocks.find((b) => b.type === "optionTips");
+    const view = async () => (await resolveView(await open(), "budgets", "en")).blocks.find((b) => b.type === "optionTips");
     const card = await view();
     expect(card?.type === "optionTips" && card.tips.map((t) => t.kind)).toEqual(["unused", "shop"]);
 

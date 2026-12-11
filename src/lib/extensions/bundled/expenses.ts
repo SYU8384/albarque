@@ -83,7 +83,7 @@ Logging
 
 Card emails
 - Albarque reads mail only from senders listed in mail senders, and turns those emails into expenses by itself. To add a sender, ask for the exact address the alerts come from (or "@bank-domain.com" for every address of that domain) and save it with expenses_add_sender. Never add a sender the user did not confirm.
-- Older emails are imported only from the Mail tab, after the user sees how many messages it covers.
+- Older emails are imported only from the Cards & mail tab, after the user sees how many messages it covers.
 
 Categories
 - Every spend entry gets a category and, when you know it, a short "item" saying what it was for ("Dinner with Ana", "Winter coat"). The category field lists the keys with the user's own names; use the user's names when talking.
@@ -304,7 +304,7 @@ Safety
           type: "row",
           blocks: [
             { type: "stat", label: { en: "Spent this month", "zh-CN": "本月支出", ja: "今月の支出" }, value: { compute: "month_status", output: "spent_month" }, decimals: 0, unit: "=settings.currency" },
-            { type: "stat", label: { en: "Purchases", "zh-CN": "笔数", ja: "件数" }, value: { compute: "month_status", output: "count" }, show: { compute: "month_status", output: "no_budget" }, caption: { en: "Set a budget on the Budgets tab to see what's left", "zh-CN": "在“预算”页设置预算即可查看剩余", ja: "「予算」タブで予算を設定すると残りが表示されます" } },
+            { type: "stat", label: { en: "Purchases", "zh-CN": "笔数", ja: "件数" }, value: { compute: "month_status", output: "count" }, show: { compute: "month_status", output: "no_budget" }, caption: { en: "Set a budget on the Budgets & categories tab to see what's left", "zh-CN": "在“预算与类别”页设置预算即可查看剩余", ja: "「予算とカテゴリ」タブで予算を設定すると残りが表示されます" } },
             { type: "stat", label: { en: "Left of budget", "zh-CN": "预算剩余", ja: "予算の残り" }, value: { compute: "month_status", output: "left" }, decimals: 0, unit: "=settings.currency", show: { compute: "month_status", output: "has_budget" } },
             { type: "stat", label: { en: "Can spend per day", "zh-CN": "每日可用", ja: "1日に使える額" }, value: { compute: "month_status", output: "left_per_day" }, decimals: 0, unit: "=settings.currency", show: { compute: "month_status", output: "has_budget" }, caption: { en: "For the rest of the month", "zh-CN": "本月剩余天数", ja: "今月の残りの日数で" } },
             { type: "stat", label: { en: "Heading for", "zh-CN": "预计月底", ja: "月末の見込み" }, value: { compute: "month_status", output: "projected" }, decimals: 0, unit: "=settings.currency", caption: { en: "If the month continues like this", "zh-CN": "按目前的速度", ja: "このペースが続いた場合" } },
@@ -326,7 +326,7 @@ Safety
         },
         { type: "chart", chart: "bar", label: { en: "Spending per day, last 30 days", "zh-CN": "近 30 天每日支出", ja: "過去30日の1日あたりの支出" }, collection: "expenses", field: "amount", range: "30d", perDay: "sum", unit: "=settings.currency", where: SPEND },
         { type: "list", label: { en: "This month", "zh-CN": "本月明细", ja: "今月の明細" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "category", "kind", "amount", "card"], edit: ["category", "kind"], limit: 100, where: SPEND, split: true,
-          empty: { en: "No expenses yet this month. Tell Alba what you spent, send a receipt, or add a card email sender on the Mail tab.", "zh-CN": "本月还没有支出。告诉 Alba 你花了多少、发一张小票，或在“邮件”页添加刷卡邮件的发件人。", ja: "今月の支出はまだありません。Alba に使った金額を伝えるか、レシートを送るか、「メール」タブでカードの通知メールの送信元を追加してください。" } },
+          empty: { en: "No expenses yet this month. Tell Alba what you spent, send a receipt, or add a card email sender on the Cards & mail tab.", "zh-CN": "本月还没有支出。告诉 Alba 你花了多少、发一张小票，或在“卡与邮件”页添加刷卡邮件的发件人。", ja: "今月の支出はまだありません。Alba に使った金額を伝えるか、レシートを送るか、「カードとメール」タブでカードの通知メールの送信元を追加してください。" } },
         { type: "list", label: { en: "Owed to you", "zh-CN": "别人欠你的", ja: "立て替えて返してもらう分" }, collection: "expenses", range: "all", columns: ["date", "merchant", "paid", "amount", "owed", "settled"], edit: ["settled"], limit: 50, where: OWED, hideEmpty: true },
         { type: "list", label: { en: "Income and transfers this month", "zh-CN": "本月收入与转账", ja: "今月の収入と振替" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "kind", "amount", "card"], edit: ["kind"], limit: 100, where: NOT_SPEND, hideEmpty: true },
         { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "expenses", fields: ["date", "amount", "merchant", "item", "category", "kind", "note"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
@@ -373,25 +373,6 @@ Safety
         },
         { type: "chart", chart: "bar", label: { en: "Spending per day", "zh-CN": "每日支出", ja: "1日あたりの支出" }, collection: "expenses", field: "amount", range: "period", perDay: "sum", unit: "=settings.currency", where: SPEND },
         { type: "top", label: { en: "Where you went most", "zh-CN": "去得最多的地方", ja: "よく使ったお店" }, collection: "expenses", field: "merchant", range: "period", limit: 6, where: SPEND },
-      ],
-    },
-    {
-      id: "sources",
-      label: { en: "Cards & senders", "zh-CN": "卡与发件人", ja: "カードと送信元" },
-      blocks: [
-        { type: "sources", label: { en: "Where your spending comes from", "zh-CN": "支出来自哪里", ja: "支出の出どころ" }, collection: "expenses", field: "amount", by: "card", range: "90d",
-          columns: ["date", "merchant", "item", "category", "amount"], unit: "=settings.currency", where: SPEND,
-          empty: {
-            en: "Nothing to group yet. Entries show up here by the card or account they were paid with, and by the email sender they came from. Add senders on the Mail & files tab.",
-            "zh-CN": "还没有可以分组的记录。记录会按支付用的卡或账户，以及来自哪个邮件发件人显示在这里。可在“邮件与文件”页添加发件人。",
-            ja: "まだまとめられる記録がありません。支払ったカードや口座、届いたメールの送信元ごとにここへ表示されます。送信元は「メールとファイル」タブで追加できます。",
-          } },
-      ],
-    },
-    {
-      id: "trends",
-      label: { en: "Trends", "zh-CN": "趋势", ja: "推移" },
-      blocks: [
         {
           type: "row",
           blocks: [
@@ -405,39 +386,16 @@ Safety
       ],
     },
     {
-      id: "budgets",
-      label: { en: "Budgets", "zh-CN": "预算", ja: "予算" },
+      id: "sources",
+      label: { en: "Cards & mail", "zh-CN": "卡与邮件", ja: "カードとメール" },
       blocks: [
-        { type: "form", label: { en: "Monthly budget", "zh-CN": "每月预算", ja: "月の予算" }, collection: "settings", fields: ["currency", "month_budget", "limit_alerts"], submit: { en: "Save", "zh-CN": "保存", ja: "保存" } },
-        { type: "list", label: { en: "Category limits", "zh-CN": "分类上限", ja: "カテゴリの上限" }, collection: "budgets", range: "all", columns: ["category", "monthly"],
-          empty: { en: "No category limits. Add one below, or ask Alba to suggest limits from your last three months.", "zh-CN": "还没有分类上限。在下方添加，或让 Alba 根据近三个月的支出推荐。", ja: "カテゴリの上限はありません。下で追加するか、過去3か月の支出から Alba に提案してもらえます。" } },
-        { type: "form", label: { en: "Add a category limit", "zh-CN": "添加分类上限", ja: "カテゴリの上限を追加" }, collection: "budgets", fields: ["category", "monthly"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
-        { type: "prompts", items: [
-          { label: { en: "Suggest budgets", "zh-CN": "推荐预算", ja: "予算を提案" }, ask: { en: "Suggest a monthly budget and category limits based on my last three months of spending.", "zh-CN": "根据我近三个月的支出，推荐每月预算和分类上限。", ja: "過去3か月の支出をもとに、月の予算とカテゴリの上限を提案してください。" } },
-        ] },
-      ],
-    },
-    {
-      id: "categories",
-      label: { en: "Categories", "zh-CN": "类别", ja: "カテゴリ" },
-      blocks: [
-        { type: "optionTips", label: { en: "Tidy your categories", "zh-CN": "整理你的类别", ja: "カテゴリの見直し" }, collection: "expenses", field: "category",
-          amount: "amount", text: "merchant", unit: "=settings.currency", catchAll: ["other", "shopping"], where: SPEND,
-          limits: { collection: "budgets", key: "category", field: "monthly" } },
-        { type: "options", label: { en: "Your categories", "zh-CN": "你的类别", ja: "カテゴリ" }, collection: "expenses", field: "category",
+        { type: "sources", label: { en: "Where your spending comes from", "zh-CN": "支出来自哪里", ja: "支出の出どころ" }, collection: "expenses", field: "amount", by: "card", range: "90d",
+          columns: ["date", "merchant", "item", "category", "amount"], unit: "=settings.currency", where: SPEND,
           empty: {
-            en: "Add your own, rename any of them, or hide ones you don't use. Hidden categories keep their old expenses. When you change an expense's category, Albarque remembers it for that shop, so the next card email from it lands in the same place.",
-            "zh-CN": "可以添加自己的类别、重命名任意类别，或隐藏不用的类别。隐藏的类别会保留以前的支出。当你修改某笔支出的类别时，Albarque 会记住这家商家，下次来自它的刷卡邮件会归到同一类。",
-            ja: "自分のカテゴリを追加したり、名前を変えたり、使わないものを隠したりできます。隠したカテゴリの過去の支出はそのまま残ります。支出のカテゴリを変えると、Albarque はそのお店について覚え、次のカードのメールも同じカテゴリに入ります。",
+            en: "Nothing to group yet. Entries show up here by the card or account they were paid with, and by the email sender they came from. Add senders below.",
+            "zh-CN": "还没有可以分组的记录。记录会按支付用的卡或账户，以及来自哪个邮件发件人显示在这里。可在下方添加发件人。",
+            ja: "まだまとめられる記録がありません。支払ったカードや口座、届いたメールの送信元ごとにここへ表示されます。送信元は下で追加できます。",
           } },
-        { type: "list", label: { en: "Remembered shops", "zh-CN": "已记住的商家", ja: "覚えたお店" }, collection: "category_rules", range: "all", columns: ["match", "field", "value"],
-          empty: { en: "None yet. Change the category of an expense on This month and it shows up here.", "zh-CN": "还没有。在“本月”里修改某笔支出的类别后，就会出现在这里。", ja: "まだありません。「今月」で支出のカテゴリを変えるとここに表示されます。" } },
-      ],
-    },
-    {
-      id: "mail",
-      label: { en: "Mail & files", "zh-CN": "邮件与文件", ja: "メールとファイル" },
-      blocks: [
         { type: "mail", label: { en: "Card and bank emails", "zh-CN": "刷卡与银行邮件", ja: "カード・銀行のメール" } },
         { type: "suggestSenders", label: { en: "Senders found in your mail", "zh-CN": "在你的邮件中找到的发件人", ja: "メールで見つかった送信元" } },
         { type: "list", label: { en: "Senders", "zh-CN": "发件人", ja: "送信元" }, collection: "mail_senders", range: "all", columns: ["label", "address"],
@@ -452,6 +410,30 @@ Safety
             ja: "読むのはここにある送信元のメールだけで、追加した後に届いたものからです。月次明細（メールに添付された PDF の明細も含む）は利用ごとに1件の支出に分けられます。利用通知やファイル、手入力ですでにある利用は二重に追加されません。AI がメールを見る前に、カード番号や口座番号などの長い数字は下4桁に切り詰められます。各メールは一度だけ読まれ、そこから作られた支出を削除しても復活しません。止めるには拡張機能をオフにするか、送信元を削除してください。",
           },
         },
+      ],
+    },
+    {
+      id: "budgets",
+      label: { en: "Budgets & categories", "zh-CN": "预算与类别", ja: "予算とカテゴリ" },
+      blocks: [
+        { type: "form", label: { en: "Monthly budget", "zh-CN": "每月预算", ja: "月の予算" }, collection: "settings", fields: ["currency", "month_budget", "limit_alerts"], submit: { en: "Save", "zh-CN": "保存", ja: "保存" } },
+        { type: "list", label: { en: "Category limits", "zh-CN": "分类上限", ja: "カテゴリの上限" }, collection: "budgets", range: "all", columns: ["category", "monthly"],
+          empty: { en: "No category limits. Add one below, or ask Alba to suggest limits from your last three months.", "zh-CN": "还没有分类上限。在下方添加，或让 Alba 根据近三个月的支出推荐。", ja: "カテゴリの上限はありません。下で追加するか、過去3か月の支出から Alba に提案してもらえます。" } },
+        { type: "form", label: { en: "Add a category limit", "zh-CN": "添加分类上限", ja: "カテゴリの上限を追加" }, collection: "budgets", fields: ["category", "monthly"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
+        { type: "prompts", items: [
+          { label: { en: "Suggest budgets", "zh-CN": "推荐预算", ja: "予算を提案" }, ask: { en: "Suggest a monthly budget and category limits based on my last three months of spending.", "zh-CN": "根据我近三个月的支出，推荐每月预算和分类上限。", ja: "過去3か月の支出をもとに、月の予算とカテゴリの上限を提案してください。" } },
+        ] },
+        { type: "optionTips", label: { en: "Tidy your categories", "zh-CN": "整理你的类别", ja: "カテゴリの見直し" }, collection: "expenses", field: "category",
+          amount: "amount", text: "merchant", unit: "=settings.currency", catchAll: ["other", "shopping"], where: SPEND,
+          limits: { collection: "budgets", key: "category", field: "monthly" } },
+        { type: "options", label: { en: "Your categories", "zh-CN": "你的类别", ja: "カテゴリ" }, collection: "expenses", field: "category",
+          empty: {
+            en: "Add your own, rename any of them, or hide ones you don't use. Hidden categories keep their old expenses. When you change an expense's category, Albarque remembers it for that shop, so the next card email from it lands in the same place.",
+            "zh-CN": "可以添加自己的类别、重命名任意类别，或隐藏不用的类别。隐藏的类别会保留以前的支出。当你修改某笔支出的类别时，Albarque 会记住这家商家，下次来自它的刷卡邮件会归到同一类。",
+            ja: "自分のカテゴリを追加したり、名前を変えたり、使わないものを隠したりできます。隠したカテゴリの過去の支出はそのまま残ります。支出のカテゴリを変えると、Albarque はそのお店について覚え、次のカードのメールも同じカテゴリに入ります。",
+          } },
+        { type: "list", label: { en: "Remembered shops", "zh-CN": "已记住的商家", ja: "覚えたお店" }, collection: "category_rules", range: "all", columns: ["match", "field", "value"],
+          empty: { en: "None yet. Change the category of an expense on This month and it shows up here.", "zh-CN": "还没有。在“本月”里修改某笔支出的类别后，就会出现在这里。", ja: "まだありません。「今月」で支出のカテゴリを変えるとここに表示されます。" } },
       ],
     },
   ],
