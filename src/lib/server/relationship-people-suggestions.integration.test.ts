@@ -80,6 +80,7 @@ it("keeps a person who got a task, a chosen photo or matched mail after the add"
   for (const change of [
     (id: string) => database.pg.query("insert into public.workspace_tasks(user_id, title, contact_id) values ($1, 'Call Ana', $2)", [user, id]),
     (id: string) => database.pg.query("update public.workspace_contacts set avatar_mode = 'initials' where id = $1", [id]),
+    (id: string) => database.pg.query("update public.workspace_contacts set avatar_manual_path = 'u/c/manual.png' where id = $1", [id]),
     (id: string) => database.pg.query(
       `insert into public.workspace_object_source_refs(user_id, object_type, object_id, email_message_id, relation)
        select $1, 'relationship', $2, id, 'evidence' from public.email_messages where user_id = $1 limit 1`, [user, id]),

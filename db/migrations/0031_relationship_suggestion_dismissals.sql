@@ -33,7 +33,7 @@ begin
    where ref->>'objectType' = 'relationship' and ref->>'objectId' is not null;
   perform 1 from public.workspace_contacts where user_id = p_user_id and id = any(ids) for update;
   if exists (select 1 from public.workspace_contacts c where c.user_id = p_user_id and c.id = any(ids)
-              and (c.updated_at > c.created_at or c.avatar_mode <> 'auto'))
+              and (c.updated_at > c.created_at or c.avatar_mode <> 'auto' or c.avatar_manual_path is not null))
      or exists (select 1 from public.workspace_contact_tag_memberships where user_id = p_user_id and contact_id = any(ids))
      or exists (select 1 from public.workspace_relationship_affiliations where user_id = p_user_id and (person_id = any(ids) or organization_id = any(ids)))
      or exists (select 1 from public.workspace_contacts where user_id = p_user_id and (organization_contact_id = any(ids) or parent_organization_id = any(ids)))
