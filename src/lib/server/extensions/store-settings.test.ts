@@ -6,7 +6,7 @@ import { diaryExtension } from "@/lib/extensions/bundled/diary";
 
 /** One install row behind a tiny stand-in for the database client, with a hook between a read and a write. */
 function fakeDb(settings: Record<string, unknown>) {
-  const row = { extension_id: "org.albarque.diary", version: "1", schema_version: 1, enabled: true, pinned: false, pin_order: 0, granted_permissions: [], settings, installed_at: "", updated_at: "2026-12-11T00:00:00.000Z" };
+  const row = { extension_id: "org.albarque.diary", version: "1", schema_version: 1, enabled: true, pinned: false, pin_order: 0, granted_permissions: [], settings, installed_at: "2026-12-11T00:00:00.000Z", updated_at: "2026-12-11T00:00:00.000Z" };
   let beforeWrite: (() => Promise<void>) | undefined;
   let missOnce = false;
   const db = {
@@ -29,7 +29,9 @@ function fakeDb(settings: Record<string, unknown>) {
           select: async () => {
             const hook = beforeWrite; beforeWrite = undefined;
             if (hook) await hook();
-            const matches = filters.every(([column, value]) => column !== "settings->>rev" || (value === null ? row.settings.rev === undefined : String(row.settings.rev) === value));
+            const matches = filters.every(([column, value]) =>
+              column === "installed_at" ? row.installed_at === value
+              : column !== "settings->>rev" || (value === null ? row.settings.rev === undefined : String(row.settings.rev) === value));
             if (!matches) return { data: [], error: null };
             Object.assign(row, values, { updated_at: "2026-12-11T00:00:00.000Z" }); // a fixed clock: the timestamp never changes
             return { data: [structuredClone(row)], error: null };
@@ -64,5 +66,15 @@ describe("install settings writes", () => {
     missNextLookup();
     await installExtension("user", diaryExtension, { timeZone: "Asia/Tokyo" }, db);
     expect(row.settings).toMatchObject({ lock, timeZone: "Asia/Tokyo", rev: 4 });
+  });
+
+  it("never write a removed install's settings over a reinstall at the same revision", async () => {
+    const { db, row, setBeforeWrite } = fakeDb({ companion: { reminder: true }, rev: 1 });
+    const lock = { pin: "hashed", recovery: "r", epoch: 1, minutes: 15 };
+    // The reminder reads revision 1; meanwhile the user reinstalls and sets a PIN, which is revision 1 of the new install.
+    setBeforeWrite(async () => { Object.assign(row, { installed_at: "2026-12-11T01:00:00.000Z", settings: { lock, rev: 1 } }); });
+    await saveCompanion("user", "org.albarque.diary", { state: { lastReminderDay: "2026-12-11" } }, db);
+    expect(row.settings).toMatchObject({ lock, companionState: { lastReminderDay: "2026-12-11" }, rev: 2 });
+    expect(row.settings).not.toHaveProperty("companion");
   });
 });

@@ -147,7 +147,8 @@ async function updateSettings(userId: string, extensionId: string, db: SupabaseC
     if (!row) throw new ExtensionError("not_installed");
     const rev = settingsRevision((row as InstallRow).settings);
     const settings = { ...build(installFromRow(row as InstallRow).settings), rev: rev + 1 };
-    const query = db.from("extension_installs").update({ ...columns, settings, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("extension_id", extensionId);
+    // installed_at pins the write to the install that was read: a reinstall starts its revisions again.
+    const query = db.from("extension_installs").update({ ...columns, settings, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("extension_id", extensionId).eq("installed_at", (row as InstallRow).installed_at);
     const { data, error } = await (rev ? query.eq("settings->>rev", String(rev)) : query.is("settings->>rev", null)).select(INSTALL_COLUMNS);
     if (error) throw new ExtensionError("unavailable");
     if (data?.length) return installFromRow(data[0] as InstallRow);

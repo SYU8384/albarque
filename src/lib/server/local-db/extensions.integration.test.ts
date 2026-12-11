@@ -44,6 +44,8 @@ describe("the permission gate", () => {
   it("opens only an installed, enabled extension, and only for its own user", async () => {
     await expect(openExtension(user, nutritionExtension.id, {}, db as never)).rejects.toMatchObject({ code: "not_installed" });
     await installExtension(user, nutritionExtension, { timeZone: "Europe/Paris", pin: true }, db as never);
+    // A counted settings write matches the stored install time exactly.
+    await expect(updateInstall(user, nutritionExtension.id, { timeZone: "Europe/Paris" }, db as never)).resolves.toBeTruthy();
     const opened = await openExtension(user, nutritionExtension.id, {}, db as never);
     expect(opened.timeZone).toBe("Europe/Paris");
     await opened.records.insert("body_stats", { date: "2026-12-01", weight_kg: 70 });
