@@ -57,6 +57,30 @@
             "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
             "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
           }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Expense book: mark entries as income or a transfer, so salary, Suica or PayPay top-ups and card payments stay out of your spending, and split a cost with others so only your share counts.",
+            "zh-CN": "记账本：可以把记录标为收入或转账，工资、Suica 或 PayPay 充值、信用卡还款都不再算作支出；还能与他人分摊费用，只计入你自己的部分。",
+            "ja": "家計簿：記録を収入や振替にでき、給料、Suica や PayPay へのチャージ、カードの引き落としは支出に入りません。割り勘にすると自分の分だけが数えられます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Expense book: a Cards & senders tab with your spending per card, account and email sender, and suggested card, bank and subscription senders to tick, found from senders and subjects without AI.",
+            "zh-CN": "记账本：新增“卡与发件人”页，按卡、账户和邮件发件人查看支出；还会推荐信用卡、银行和订阅的发件人供你勾选，只根据发件人和主题查找，不使用 AI。",
+            "ja": "家計簿：「カードと送信元」タブで、カード・口座・メールの送信元ごとの支出を確認できます。カード、銀行、サブスクの送信元を、送信元と件名だけから AI を使わずに探し、チェックするだけで追加できます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Expense book asks for your currency first, and warns you, on the page and with a notification, when a category reaches 80% of its limit.",
+            "zh-CN": "记账本会先询问你使用的货币；某个类别用到上限的 80% 时，会在页面上和通知里提醒你。",
+            "ja": "家計簿は最初に通貨を確認し、カテゴリが上限の 80% に達するとページと通知でお知らせします。"
+          }
         }
       ]
     },

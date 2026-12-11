@@ -309,9 +309,8 @@ form.callout p { margin: 0; }
 .sourceName strong, .sourceName small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sourceNumbers { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sourceTotal { color: var(--muted); }
-.sourceChevron { color: var(--muted); transition: transform var(--duration-fast) var(--ease-out); }
+.sourceChevron { color: var(--muted); }
 .source[data-open] .sourceTotal { color: var(--muted); }
-.sourceChevron { transform: rotate(180deg); }
 .sourceBody { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
 .suggestion { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); cursor: pointer; }
 .suggestion:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
