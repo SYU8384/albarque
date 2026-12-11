@@ -1108,7 +1108,31 @@
         "noInteractions": "No interactions yet",
         "noMatches": "No matching contacts",
         "ordering": "Ordered by follow-up date, then recent activity",
-        "openCalendar": "Open Calendar"
+        "openCalendar": "Open Calendar",
+        "emptyPeopleTitle": "No relationships yet",
+        "emptyPeopleDescription": "Add important people with their organization, contact details, and private context.",
+        "emptyOrganizationsTitle": "No organizations yet",
+        "emptyOrganizationsDescription": "Organizations bring together their people, contact details, and email context."
+      },
+      "suggestions": {
+        "title": "People you write to",
+        "description": "Found in your mail. Tick the people you want to keep in Relationships.",
+        "youWrote": "{count, plural, one {You wrote once} other {You wrote # times}}",
+        "theyWrote": "{count, plural, one {they wrote once} other {they wrote # times}}",
+        "last": "last {date}",
+        "dismiss": "Don't suggest again",
+        "dismissPerson": "Don't suggest {name} again",
+        "selectAll": "Select all",
+        "clearAll": "Clear all",
+        "showMore": "Show {count} more",
+        "showFewer": "Show fewer",
+        "add": "{count, plural, one {Add # person} other {Add # people}}",
+        "addNone": "Add people",
+        "saveError": "Could not save these people.",
+        "added": "{count, plural, one {Added # person to Relationships.} other {Added # people to Relationships.}}",
+        "undo": "Undo", "undoChanged": "You changed some of these people after adding them, so they were kept. Archive any you don't want.", "reloadError": "Undone. The suggestions couldn't be reloaded; open Relationships again to see them.",
+        "nameMatch": "{name} has the same name as {saved}, who is saved without an email address, so they were not added. Open {saved} to add the address, or keep them separate.",
+        "openSaved": "Open {name}"
       },
       "tags": {
         "filter": "Filter by relationship tag",

@@ -1108,7 +1108,31 @@
         "noInteractions": "暂无互动",
         "noMatches": "没有匹配的联系人",
         "ordering": "按跟进日期排序，再按最近活动排序",
-        "openCalendar": "打开日历"
+        "openCalendar": "打开日历",
+        "emptyPeopleTitle": "还没有联系人",
+        "emptyPeopleDescription": "添加重要的人，以及他们的机构、联系方式和私人备注。",
+        "emptyOrganizationsTitle": "还没有机构",
+        "emptyOrganizationsDescription": "机构会汇集其中的人、联系方式和相关邮件。"
+      },
+      "suggestions": {
+        "title": "你常写信的人",
+        "description": "从你的邮件中找到。勾选想加入“关系”的人。",
+        "youWrote": "你写过 {count} 封",
+        "theyWrote": "对方写过 {count} 封",
+        "last": "最近 {date}",
+        "dismiss": "不再推荐",
+        "dismissPerson": "不再推荐{name}",
+        "selectAll": "全选",
+        "clearAll": "全部取消",
+        "showMore": "再显示 {count} 人",
+        "showFewer": "收起",
+        "add": "添加 {count} 人",
+        "addNone": "添加",
+        "saveError": "无法保存这些人。",
+        "added": "已将 {count} 人加入“关系”。",
+        "undo": "撤销", "undoChanged": "添加后你修改过其中一些人，所以已保留。不需要的可以归档。", "reloadError": "已撤销。建议列表未能重新加载，请重新打开关系页面查看。",
+        "nameMatch": "{name} 与已保存的 {saved} 同名，且 {saved} 没有邮箱地址，所以没有添加。打开 {saved} 补上地址，或保持分开。",
+        "openSaved": "打开 {name}"
       },
       "tags": {
         "filter": "按关系标签筛选",

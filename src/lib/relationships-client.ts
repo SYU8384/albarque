@@ -2,6 +2,7 @@ import { apiGet, apiSend } from "./api/client";
 import { jsonRequest, requestOutcome, type Outcome } from "./api/outcome";
 import type { RelationshipTag, RelationshipTagSuggestion, WorkspaceContact, WorkspaceObjectDetailContext } from "./types";
 import type { RelationshipProjectSummary } from "./types";
+import type { PersonSuggestion } from "./relationship-people-suggestions";
 
 /**
  * The client's side of the relationship routes: a person or organization with its detail, edits to
@@ -46,6 +47,23 @@ export type RelationshipsTransport = {
     add(contactId: string, tagId: string): Promise<void>;
     remove(contactId: string, tagId: string): Promise<void>;
   };
+  /** People the owner writes to, to add as Relationships. Throws `ApiError`. */
+  suggestions: {
+    list(signal?: AbortSignal): Promise<{ suggestions: PersonSuggestion[] }>;
+    /** Save the ticked people, forget the dismissed ones, or undo an add. */
+    decide(body: { add?: Array<{ email: string; name?: string }>; dismiss?: string[]; undo?: string }): Promise<{
+      added?: number;
+      dismissed?: number;
+      /** The Relationships this add saved. */
+      contacts?: WorkspaceContact[];
+      /** Ticked people whose name matches a saved person with no address; not saved. */
+      nameMatches?: Array<{ email: string; name: string; contactId: string; contactLabel: string }>;
+      undoToken?: string;
+      undone?: boolean;
+      /** Why an undo was refused: already undone, or a saved person was changed since. */
+      reason?: "already_undone" | "changed";
+    }>;
+  };
 };
 
 const contact = (id: string) => `/api/relationships/${id}`;
@@ -73,6 +91,10 @@ export function createHttpRelationships(): RelationshipsTransport {
       create: async (label, contactId) => { await apiSend("/api/relationships/tags", "POST", { label, contactId }, "Could not save tag."); },
       add: async (contactId, tagId) => { await apiSend(contact(contactId) + "/tags", "POST", { tagId }, "Could not add tag."); },
       remove: async (contactId, tagId) => { await apiSend(contact(contactId) + "/tags", "DELETE", { tagId }, "Could not remove tag."); },
+    },
+    suggestions: {
+      list: signal => apiGet("/api/relationships/suggestions", undefined, { signal }),
+      decide: body => apiSend("/api/relationships/suggestions", "POST", body, "Could not save these people."),
     },
   };
 }
