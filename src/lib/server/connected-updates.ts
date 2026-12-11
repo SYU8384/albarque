@@ -227,8 +227,8 @@ async function automatedNoticeGateForConnected(c: Candidate, db: DB): Promise<{ 
  if (!row || !row.sender) return { decision: "allow", waitedMs };
  const labels = await hydrateEmailLabelsForMessages(c.user_id, [c.source_id], db).catch(() => new Map());
  const labelSlugs = (labels.get(c.source_id) ?? []).map((label: { slug: string }) => label.slug);
- // An unreadable sender profile leaves the sender's mail under the usual rules.
- const readsWithAi = await senderReadsWithAi(c.user_id, row, db).catch(() => false);
+ // A failed profile read throws, so the candidate is retried rather than skipped for good.
+ const readsWithAi = await senderReadsWithAi(c.user_id, row, db);
  return { decision: automatedNoticeUpdateGate({ ...row, sender_reads_with_ai: readsWithAi }, labelSlugs, waitedMs), waitedMs };
 }
 async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease) {

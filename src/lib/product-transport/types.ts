@@ -76,7 +76,7 @@ export type EmailTransport = {
   /** "Always show images from this sender". Absent where senders can't be remembered. */
   alwaysShowSenderImages?(id: string, fallback: string): Promise<{ sender: string }>;
   /** "Read mail from this sender with AI": their bulk mail gets AI triage and can become an Update. */
-  readSenderWithAi?(id: string, fallback: string): Promise<{ sender: string }>;
+  readSenderWithAi?(id: string, fallback: string): Promise<{ sender: string; retriaged: boolean }>;
   readWithAiSenders?(fallback: string): Promise<string[]>;
   stopReadingSenderWithAi?(address: string, fallback: string): Promise<void>;
 };

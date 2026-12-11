@@ -105,11 +105,11 @@ export async function alwaysShowSenderImages(id: string, fallback: string): Prom
 }
 
 /** "Read mail from this sender with AI", for the sender of this message. */
-export async function readSenderWithAi(id: string, fallback: string): Promise<{ sender: string }> {
+export async function readSenderWithAi(id: string, fallback: string): Promise<{ sender: string; retriaged: boolean }> {
   const response = await fetch(`/api/email/messages/${encodeURIComponent(id)}/sender-ai`, { method: "POST" });
-  const payload = (await response.json().catch(() => ({}))) as { sender?: string; error?: string };
+  const payload = (await response.json().catch(() => ({}))) as { sender?: string; retriaged?: boolean; error?: string };
   if (!response.ok || !payload.sender) throw new ApiError(response.status, payload.error ?? fallback);
-  return { sender: payload.sender };
+  return { sender: payload.sender, retriaged: payload.retriaged === true };
 }
 
 /** Senders whose bulk mail is read with AI. */

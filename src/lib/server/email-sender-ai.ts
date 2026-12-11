@@ -63,8 +63,23 @@ export async function readSenderWithAi(userId: string, messageId: string, db: DB
   if (!sender) throw new EmailServiceNotFoundError("This email has no sender address.");
   await saveReadWithAi(userId, sender, true, db);
   const { enqueueEmailTriageJob } = await import("./email-triage");
-  const { enqueued } = await enqueueEmailTriageJob(userId, messageId, "inbound", db);
-  return { sender, retriaged: enqueued };
+  const { enqueued, duplicate } = await enqueueEmailTriageJob(userId, messageId, "inbound", db);
+  return { sender, retriaged: enqueued || (duplicate && await triageJobIsPending(userId, messageId, db)) };
+}
+
+/**
+ * A pending job has not read the sender's settings yet, so it picks up the change. A running
+ * one already has, so the email keeps its sorting and only new mail is read with AI.
+ */
+async function triageJobIsPending(userId: string, messageId: string, db: DB) {
+  const { data, error } = await db.from("email_triage_jobs")
+    .select("status")
+    .eq("user_id", userId)
+    .eq("message_id", messageId)
+    .eq("status", "pending")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 /** Stop reading a sender's mail with AI; their next bulk mail is triaged by rules again. */

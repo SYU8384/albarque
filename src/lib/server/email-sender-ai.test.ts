@@ -8,7 +8,7 @@ import { readSenderWithAi, senderProfileAddress, senderReadsWithAi, stopReadingS
 /** A query that records its filters and answers with `result`. */
 function query(result: unknown) {
   const q: Record<string, ReturnType<typeof vi.fn>> = {};
-  for (const name of ["select", "eq", "in", "order", "update"]) q[name] = vi.fn(() => q);
+  for (const name of ["select", "eq", "in", "order", "update", "limit"]) q[name] = vi.fn(() => q);
   q.maybeSingle = vi.fn(async () => result);
   q.upsert = vi.fn(async () => ({ error: null }));
   (q as unknown as { then: unknown }).then = (resolve: (value: unknown) => unknown) => resolve(result);
@@ -41,6 +41,20 @@ describe("reading a newsletter sender with AI", () => {
       { onConflict: "user_id,identity_type,identity_value" },
     );
     expect(enqueue).toHaveBeenCalledWith("u1", "m1", "inbound", db);
+  });
+
+  it("says whether the open email is read again when a triage job already exists", async () => {
+    const messages = query({ data: { sender: "news@shop.example" }, error: null });
+    const profiles = query({ error: null });
+    let jobs = query({ data: [{ status: "pending" }], error: null });
+    const db = { from: vi.fn((table: string) => table === "email_messages" ? messages : table === "email_triage_jobs" ? jobs : profiles) } as never;
+    enqueue.mockResolvedValueOnce({ enqueued: false, duplicate: true });
+    expect(await readSenderWithAi("u1", "m1", db)).toEqual({ sender: "news@shop.example", retriaged: true });
+    jobs = query({ data: [], error: null });
+    enqueue.mockResolvedValueOnce({ enqueued: false, duplicate: true });
+    expect(await readSenderWithAi("u1", "m1", db)).toEqual({ sender: "news@shop.example", retriaged: false });
+    enqueue.mockResolvedValueOnce({ enqueued: false, duplicate: false });
+    expect(await readSenderWithAi("u1", "m1", db)).toEqual({ sender: "news@shop.example", retriaged: false });
   });
 
   it("stops reading a sender with AI", async () => {
