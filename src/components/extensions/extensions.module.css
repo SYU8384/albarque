@@ -211,6 +211,12 @@
 .quickPanel label { display: grid; gap: 4px; font-size: var(--text-sm); color: var(--muted); font-weight: 600; }
 .quickPanel select, .quickPanel input { min-block-size: 34px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; }
 .quickPanel input { inline-size: 90px; }
+.quickPanel input.nameInput { inline-size: min(240px, 60vw); }
+.quickNote { flex-basis: 100%; }
+.repeat { display: grid; gap: var(--space-3); }
+.repeatPick select { inline-size: 100%; max-inline-size: 420px; min-block-size: 34px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; }
+.visuallyHidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quickItem:disabled { opacity: 0.6; cursor: default; }
 .prompts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .prompt {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill);

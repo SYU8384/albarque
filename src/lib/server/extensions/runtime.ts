@@ -322,7 +322,11 @@ export type ResolvedBlock =
   | { type: "form"; label: string; collection: string; fields: string[]; submit?: string; initial?: RecordData; single: boolean }
   | { type: "markdown"; text: string }
   | { type: "callout"; tone: "good" | "info" | "warn"; text: string }
-  | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string }
+  | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string; group?: string }
+  /** Past groups (a day's meal), newest first, each with its records and the total of `sum`. */
+  | { type: "repeat"; label: string; collection: string; by: string; title: string; copy: string[]; sum?: string; save?: { collection: string; name: string; map: Record<string, string> };
+      today: string; groups: { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }[]; empty?: string }
+  | { type: "add"; label: string; collection: string; field: string; amounts: number[]; unit?: string; total: number }
   | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
   | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number }[]; empty?: string; totalBefore?: number }
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
@@ -502,9 +506,43 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "callout", tone: chosen.tone, text: text(chosen.text) };
       }
       case "quick": {
-        const items = await context.records.list(block.from, { limit: 24 });
+        let items = await context.records.list(block.from, { limit: block.group ? RECORD_READ_LIMIT : 24 });
+        if (block.group) {
+          // Pick up to 24 groups from the newest records, then read every record of those groups,
+          // so a meal whose older foods fell past the read limit is still shown whole.
+          const group = block.group;
+          const names = [...new Set(items.map((r) => r.data[group]).filter((v): v is string => typeof v === "string" && v.trim().length > 0))].slice(0, 24);
+          items = names.length ? await context.records.list(block.from, { match: { field: group, values: names } }) : [];
+        }
         return { type: "quick", label: text(block.label), from: block.from, into: block.into, title: block.title, map: block.map, scale: block.scale ?? [], choose: block.choose ?? [],
-          items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined };
+          items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.group ? { group: block.group } : {}) };
+      }
+      case "repeat": {
+        const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
+        const order = (key: string) => { const i = by.options?.indexOf(key) ?? -1; return i < 0 ? 99 : i; };
+        const groups = new Map<string, { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }>();
+        let recent = await context.records.list(block.collection, { from: addDays(context.today, -(block.days ?? 7)), to: context.today, limit: 400 });
+        // At the limit the oldest day may be cut short, so it is left out.
+        if (recent.length >= 400) {
+          const oldest = dayOf(context, block.collection, recent[recent.length - 1]);
+          recent = recent.filter((r) => dayOf(context, block.collection, r) !== oldest);
+        }
+        for (const r of recent) {
+          const date = dayOf(context, block.collection, r), key = typeof r.data[block.by] === "string" ? String(r.data[block.by]) : "";
+          if (!date || !key) continue;
+          const group = groups.get(`${date}:${key}`) ?? { date, key, items: [], total: block.sum ? 0 : null };
+          group.items.push({ id: r.id, data: r.data });
+          const v = block.sum ? r.data[block.sum] : undefined;
+          if (group.total !== null && isNumber(v)) group.total = round(group.total + v);
+          groups.set(`${date}:${key}`, group);
+        }
+        return { type: "repeat", label: text(block.label), collection: block.collection, by: block.by, title: block.title, copy: block.copy, today: context.today,
+          ...(block.sum ? { sum: block.sum } : {}), ...(block.save ? { save: block.save } : {}), empty: block.empty ? text(block.empty) : undefined,
+          groups: [...groups.values()].sort((a, b) => b.date.localeCompare(a.date) || order(a.key) - order(b.key)).slice(0, 40) };
+      }
+      case "add": {
+        const total = (await list(block.collection, "today")).map((r) => r.data[block.field]).filter(isNumber).reduce((a, b) => a + b, 0);
+        return { type: "add", label: text(block.label), collection: block.collection, field: block.field, amounts: block.amounts, unit, total: round(total) };
       }
       case "breakdown": {
         const records = await list(block.collection, block.range);
