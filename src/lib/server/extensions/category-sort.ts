@@ -16,7 +16,7 @@ export const SORT_LIMIT = 150;
 /** A rough count for the button, so the user knows what a run costs. */
 export const TOKENS_PER_ENTRY = 40;
 
-export type SortProposal = { id: string; date: string; merchant: string; item: string; amount: number; to: string };
+export type SortProposal = { id: string; date: string; merchant: string; item: string; amount: number; to: string; tag?: string };
 export type SortResult = { read: number; proposals: SortProposal[]; unsure: number; error?: "ai_unavailable" | "failed" };
 
 export type SortModel = (userId: string, request: { prompt: string; schema: { name: string; schema: Record<string, unknown> }; key: string; validate: (reply: string) => boolean }) => Promise<string | "unavailable">;
@@ -41,7 +41,7 @@ const SCHEMA = {
   schema: {
     type: "object", additionalProperties: false, required: ["entries"],
     properties: {
-      entries: { type: "array", items: { type: "object", additionalProperties: false, required: ["n", "category"], properties: { n: { type: "integer" }, category: { type: ["string", "null"] } } } },
+      entries: { type: "array", items: { type: "object", additionalProperties: false, required: ["n", "category", "tag"], properties: { n: { type: "integer" }, category: { type: ["string", "null"] }, tag: { type: ["string", "null"] } } } },
     },
   },
 };
@@ -49,7 +49,7 @@ const SCHEMA = {
 function parse(reply: string) {
   try {
     const value = JSON.parse(reply) as { entries?: unknown };
-    return Array.isArray(value.entries) ? value.entries.filter((e): e is { n: number; category: string | null } => Boolean(e) && typeof e === "object" && typeof (e as { n?: unknown }).n === "number") : undefined;
+    return Array.isArray(value.entries) ? value.entries.filter((e): e is { n: number; category: string | null; tag?: string | null } => Boolean(e) && typeof e === "object" && typeof (e as { n?: unknown }).n === "number") : undefined;
   } catch {
     return undefined;
   }
@@ -75,6 +75,7 @@ export async function sortCatchAll(context: ExtensionContext, block: TipsBlock, 
   const entries = await sortableEntries(context, block, key);
   if (!entries.length || !choices.length) return { read: 0, proposals: [], unsure: 0 };
   const label = (k: string) => field.optionLabels?.[k]?.en ?? k;
+  const tagField = context.records.collection(block.collection).fields.find((f) => f.name === "tag" && f.vocabulary);
   const dateField = context.records.collection(block.collection).dateField!;
   const lines = entries.map((r, n) => JSON.stringify({ n, shop: str(r.data[block.text]), item: str(r.data.item), note: str(r.data.note).slice(0, 120), amount: r.data[block.amount] }));
   const prompt = [
@@ -83,7 +84,8 @@ export async function sortCatchAll(context: ExtensionContext, block: TipsBlock, 
     field.description ? `Hints: ${field.description}` : "",
     "Decide from the item and note first; the shop alone is enough only when it sells one kind of thing (a supermarket, a pharmacy, a cinema).",
     "If you can't tell what was bought, such as a charge that only names a store selling everything (Amazon, Rakuten, a department store) with no item, return category null.",
-    `Return {"entries":[{"n":<number>,"category":<key or null>}]} with one entry per line below. Use only the keys listed.`,
+    tagField ? `Also give a tag: one or two lower-case words for the kind of thing within the category (games, movies, books), never a shop name, or null.${tagField.used?.length ? ` Reuse one of these when it fits: ${tagField.used.join(", ")}.` : ""}` : "",
+    `Return {"entries":[{"n":<number>,"category":<key or null>,"tag":<text or null>}]} with one entry per line below. Use only the category keys listed.`,
     "",
     ...lines,
   ].filter(Boolean).join("\n");
@@ -95,20 +97,23 @@ export async function sortCatchAll(context: ExtensionContext, block: TipsBlock, 
     return { read: entries.length, proposals: [], unsure: entries.length, error: "failed" };
   }
   if (reply === "unavailable") return { read: 0, proposals: [], unsure: 0, error: "ai_unavailable" };
-  const picked = new Map((parse(reply) ?? []).map((e) => [e.n, e.category]));
+  const parsed = parse(reply) ?? [];
+  const picked = new Map(parsed.map((e) => [e.n, e.category]));
+  const tags = new Map(parsed.map((e) => [e.n, typeof e.tag === "string" ? e.tag.trim().toLowerCase().slice(0, 30) : ""]));
   const allowed = new Set(choices);
   const proposals: SortProposal[] = [];
   entries.forEach((r, n) => {
     const to = picked.get(n);
     if (typeof to === "string" && allowed.has(to)) {
-      proposals.push({ id: r.id, date: String(r.data[dateField] ?? "").slice(0, 10), merchant: str(r.data[block.text]), item: str(r.data.item), amount: Number(r.data[block.amount]), to });
+      proposals.push({ id: r.id, date: String(r.data[dateField] ?? "").slice(0, 10), merchant: str(r.data[block.text]), item: str(r.data.item), amount: Number(r.data[block.amount]), to, ...(tagField && tags.get(n) ? { tag: tags.get(n) } : {}) });
     }
   });
   return { read: entries.length, proposals, unsure: entries.length - proposals.length };
 }
 
 /** Apply the changes the user kept. Each must still be an entry of `key`, going to an offered category. */
-export async function applySort(context: ExtensionContext, block: TipsBlock, key: string, changes: { id: string; to: string }[]) {
+export async function applySort(context: ExtensionContext, block: TipsBlock, key: string, changes: { id: string; to: string; tag?: string }[]) {
+  const tagField = context.records.collection(block.collection).fields.find((f) => f.name === "tag" && f.vocabulary);
   const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
   const offered = new Set(offeredOptions(field));
   const fallback = field.custom?.fallback;
@@ -119,7 +124,8 @@ export async function applySort(context: ExtensionContext, block: TipsBlock, key
     const now = current?.data[block.field];
     if (!current || !(now === key || (key === fallback && !now))) continue;
     // Sorted one purchase at a time, so nothing is remembered for the shop: Amazon isn't always Shopping.
-    await context.records.update(block.collection, change.id, { [block.field]: change.to }, { learn: false });
+    const tag = tagField && typeof change.tag === "string" && change.tag.trim() ? { [tagField.name]: change.tag.trim().slice(0, 30) } : {};
+    await context.records.update(block.collection, change.id, { [block.field]: change.to, ...tag }, { learn: false });
     moved++;
   }
   return { moved };

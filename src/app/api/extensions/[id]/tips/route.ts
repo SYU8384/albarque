@@ -20,7 +20,7 @@ function tipAction(body: Record<string, unknown> | null): TipAction | null {
   if (body?.action === "sort" && typeof body.key === "string") return { action: "sort", key: body.key };
   if (body?.action === "apply" && typeof body.key === "string" && Array.isArray(body.changes)) {
     const changes = body.changes.filter((c): c is { id: string; to: string } => Boolean(c) && typeof (c as { id?: unknown }).id === "string" && typeof (c as { to?: unknown }).to === "string").slice(0, 150);
-    return { action: "apply", key: body.key, changes: changes.map((c) => ({ id: c.id, to: c.to })) };
+    return { action: "apply", key: body.key, changes: changes.map((c) => ({ id: c.id, to: c.to, ...(typeof (c as { tag?: unknown }).tag === "string" ? { tag: (c as { tag?: string }).tag } : {}) })) };
   }
   return null;
 }

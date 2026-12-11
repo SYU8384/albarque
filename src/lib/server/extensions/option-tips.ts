@@ -82,7 +82,7 @@ export async function resolveTips(context: ExtensionContext, block: TipsBlock, t
 export type TipAction =
   | { action: "hide"; keys: string[] }
   | { action: "sort"; key: string }
-  | { action: "apply"; key: string; changes: { id: string; to: string }[] }
+  | { action: "apply"; key: string; changes: { id: string; to: string; tag?: string }[] }
   | { action: "keep"; ids: string[] }
   | { action: "later" };
 

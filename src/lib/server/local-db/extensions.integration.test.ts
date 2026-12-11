@@ -522,3 +522,34 @@ describe("one purchase from two places", () => {
     expect(await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2")).toHaveProperty("saved");
   });
 });
+
+describe("tags inside categories", () => {
+  const tagUser = "00000000-0000-4000-8000-0000000000e6";
+  const now = new Date("2026-12-11T12:00:00Z");
+  const open = () => openExtension(tagUser, expensesExtension.id, { now }, db as never);
+
+  it("reuses tags in use, remembers a corrected tag per shop, and totals tags within a category", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [tagUser, "e6@example.test"]);
+    await installExtension(tagUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    let context = await open();
+    await context.records.insert("expenses", { date: "2026-12-01", amount: 1800, merchant: "Cinema", category: "entertainment", tag: "Movies " });
+    context = await open();
+    const field = context.records.collection("expenses").fields.find((f) => f.name === "tag")!;
+    expect(field.used).toEqual(["movies"]);
+    // The model sees the tags in use.
+    const add = expensesExtension.tools.find((t) => t.name === "add_expense")!;
+    expect(JSON.stringify(toolParameters(context.manifest, add))).toContain("Already in use (reuse one when it fits): movies.");
+    const netflix = await context.records.insert("expenses", { date: "2026-12-02", amount: 1490, merchant: "Netflix", category: "entertainment", tag: "MOVIES" });
+    expect(netflix.data.tag).toBe("movies");
+    const steam = await context.records.insert("expenses", { date: "2026-12-03", amount: 3000, merchant: "Steam", category: "entertainment" });
+    await context.records.update("expenses", steam.id, { tag: "Games" });
+    // The next Steam charge from a card email gets the same tag.
+    const next = await context.records.insert("expenses", { date: "2026-12-05", amount: 980, merchant: "STEAM", category: "entertainment" }, { source: { kind: "mail", sourceId: "mail:steam" } });
+    expect(next.data.tag).toBe("games");
+
+    const month = await resolveView(await open(), "month", "en");
+    const byCategory = month.blocks.find((b) => b.type === "breakdown" && b.label === "By category");
+    const row = byCategory?.type === "breakdown" ? byCategory.rows.find((r) => r.key === "entertainment") : undefined;
+    expect(row?.subs).toEqual([{ label: "games", value: 3980 }, { label: "movies", value: 3290 }]);
+  }, 60_000);
+});

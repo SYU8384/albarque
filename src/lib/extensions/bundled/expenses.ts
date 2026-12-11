@@ -87,6 +87,7 @@ Card emails
 
 Categories
 - Every spend entry gets a category and, when you know it, a short "item" saying what it was for ("Dinner with Ana", "Winter coat"). The category field lists the keys with the user's own names; use the user's names when talking.
+- A category is a kind of spending (education, entertainment), never a shop. Inside a category, a tag says what kind of thing it was: Steam and a game cartridge are "games" under entertainment; a cinema ticket and Netflix are "movies". Give each spend entry a tag when one fits, reusing tags already in use (listed in the tag field). Never create a category named after a shop; use a tag or the right category instead.
 - If the user wants a new category, or to rename or hide one, use expenses_save_category. Hidden categories stay on old expenses but are not offered for new ones.
 - When the user corrects a category, update the expense; Albarque then remembers that shop's category for future card emails and files.
 
@@ -123,6 +124,8 @@ Safety
         { name: "merchant", type: "string", maxLength: 120, required: true, label: { en: "Where", "zh-CN": "商家", ja: "店舗" } },
         { name: "item", type: "string", maxLength: 120, label: { en: "What", "zh-CN": "内容", ja: "内容" }, description: "What it was for, in a few words, such as \"Birthday dinner with Ana\" or \"Running shoes\". Leave empty when unknown." },
         category(false),
+        { name: "tag", type: "string", maxLength: 30, vocabulary: true, label: { en: "Tag", "zh-CN": "标签", ja: "タグ" },
+          description: "One short lower-case word or two for the kind of thing within its category, such as games, movies, coffee, books, taxi. Never a shop name. Reuse a tag already in use when it fits; leave it out when nothing useful fits." },
         { name: "kind", type: "enum", options: ["spend", "income", "transfer"], label: { en: "Type", "zh-CN": "类型", ja: "種類" },
           description: "spend (default) for purchases, bills and fees; income for money received; transfer for moving the user's own money, such as a prepaid top-up (Suica, PASMO, PayPay), paying a card bill from a bank account or moving to savings.",
           optionLabels: {
@@ -192,11 +195,11 @@ Safety
   mail: {
     senders: { collection: "mail_senders", field: "address" },
     into: "expenses",
-    fields: ["date", "amount", "merchant", "item", "category", "kind", "card", "note", "source"],
+    fields: ["date", "amount", "merchant", "item", "category", "tag", "kind", "card", "note", "source"],
     instructions: "Extract each completed card or account transaction the email reports: purchases, payments, withdrawals, transfers out, fees, refunds (as negative amounts) and money received. kind is spend for purchases, bills and fees; income for salary, transfers in from other people and interest (positive amount, category null); transfer for moving the user's own money, such as topping up a prepaid or e-money balance (Suica, PASMO, PayPay, a store card), paying a credit card bill from a bank account, or moving to savings. A monthly statement or bill email (in its body or an attached PDF) lists many charges: return one record per charge line, and skip the statement total, the minimum payment, the previous balance, interest summaries and lines that record your payment to the card. Skip authorisation holds that say they are pending, declined payments, and payment reminders. date is the transaction date (or the received date if none). amount is in the email's currency; if it differs from the usual one, keep the number and put the currency code in note. merchant is the shop or payee in plain words. card is the card or account name with at most its last four digits. source is \"statement\" for lines from a statement or bill and \"email\" for a single-payment alert. An order confirmation or receipt email from a shop (such as Amazon or Rakuten) is one record for the amount charged, with source \"order\", item listing what was bought in a few words (\"Paperback novel, phone case\"), and the category of the main item; skip shipping and delivery updates for an order.",
     dedupe: { amount: "amount", text: "merchant", days: 3, kind: "source", merge: ["item", "card", "note"], detail: { field: "item", take: ["category"] } },
   },
-  learn: { collection: "expenses", key: "merchant", field: "category", rules: "category_rules", also: ["kind"] },
+  learn: { collection: "expenses", key: "merchant", field: "category", rules: "category_rules", also: ["kind", "tag"] },
   split: { collection: "expenses", amount: "amount", paid: "paid", owed: "owed", settled: "settled" },
   setup: {
     collection: "settings",
@@ -311,7 +314,7 @@ Safety
             { type: "stat", label: { en: "Income this month", "zh-CN": "本月收入", ja: "今月の収入" }, value: { compute: "month_status", output: "income" }, decimals: 0, unit: "=settings.currency", show: { compute: "month_status", output: "income" } },
           ],
         },
-        { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "month", unit: "=settings.currency", where: SPEND,
+        { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "month", unit: "=settings.currency", where: SPEND, sub: "tag",
           limits: { collection: "budgets", key: "category", field: "monthly" },
           empty: { en: "Nothing spent yet this month.", "zh-CN": "本月还没有支出。", ja: "今月の支出はまだありません。" } },
         { type: "breakdown", label: { en: "By card", "zh-CN": "按卡", ja: "カード別" }, collection: "expenses", field: "amount", by: "card", range: "month", unit: "=settings.currency", where: SPEND,
@@ -325,11 +328,11 @@ Safety
           ],
         },
         { type: "chart", chart: "bar", label: { en: "Spending per day, last 30 days", "zh-CN": "近 30 天每日支出", ja: "過去30日の1日あたりの支出" }, collection: "expenses", field: "amount", range: "30d", perDay: "sum", unit: "=settings.currency", where: SPEND },
-        { type: "list", label: { en: "This month", "zh-CN": "本月明细", ja: "今月の明細" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "category", "kind", "amount", "card"], edit: ["category", "kind"], limit: 100, where: SPEND, split: true,
+        { type: "list", label: { en: "This month", "zh-CN": "本月明细", ja: "今月の明細" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "category", "tag", "kind", "amount", "card"], edit: ["category", "kind"], limit: 100, where: SPEND, split: true,
           empty: { en: "No expenses yet this month. Tell Alba what you spent, send a receipt, or add a card email sender on the Cards & mail tab.", "zh-CN": "本月还没有支出。告诉 Alba 你花了多少、发一张小票，或在“卡与邮件”页添加刷卡邮件的发件人。", ja: "今月の支出はまだありません。Alba に使った金額を伝えるか、レシートを送るか、「カードとメール」タブでカードの通知メールの送信元を追加してください。" } },
         { type: "list", label: { en: "Owed to you", "zh-CN": "别人欠你的", ja: "立て替えて返してもらう分" }, collection: "expenses", range: "all", columns: ["date", "merchant", "paid", "amount", "owed", "settled"], edit: ["settled"], limit: 50, where: OWED, hideEmpty: true },
         { type: "list", label: { en: "Income and transfers this month", "zh-CN": "本月收入与转账", ja: "今月の収入と振替" }, collection: "expenses", range: "month", columns: ["date", "merchant", "item", "kind", "amount", "card"], edit: ["kind"], limit: 100, where: NOT_SPEND, hideEmpty: true },
-        { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "expenses", fields: ["date", "amount", "merchant", "item", "category", "kind", "note"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
+        { type: "form", label: { en: "Add by hand", "zh-CN": "手动添加", ja: "手入力で追加" }, collection: "expenses", fields: ["date", "amount", "merchant", "item", "category", "tag", "kind", "note"], submit: { en: "Add", "zh-CN": "添加", ja: "追加" } },
       ],
     },
     {
@@ -351,7 +354,7 @@ Safety
             { type: "stat", label: { en: "Kept", "zh-CN": "结余", ja: "残った額" }, value: { compute: "report", output: "kept" }, decimals: 0, signed: true, unit: "=settings.currency", show: { compute: "report", output: "income" }, caption: { en: "Income minus spending", "zh-CN": "收入减支出", ja: "収入から支出を引いた額" } },
           ],
         },
-        { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "period", unit: "=settings.currency", compare: true, where: SPEND,
+        { type: "breakdown", label: { en: "By category", "zh-CN": "按类别", ja: "カテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "period", unit: "=settings.currency", compare: true, where: SPEND, sub: "tag",
           empty: { en: "Nothing spent in this period.", "zh-CN": "这段时间没有支出。", ja: "この期間の支出はありません。" } },
         {
           type: "prompts",
@@ -381,7 +384,7 @@ Safety
             { type: "stat", label: { en: "Average day", "zh-CN": "日均", ja: "1日平均" }, value: { collection: "expenses", op: "daily_avg", field: "amount", range: "90d", excludeToday: true, where: SPEND }, decimals: 0, unit: "=settings.currency", caption: { en: "Days with spending, last 90 days", "zh-CN": "近 90 天有支出的日子", ja: "過去90日の支出があった日" } },
           ],
         },
-        { type: "breakdown", label: { en: "By category, last 90 days", "zh-CN": "近 90 天按类别", ja: "過去90日のカテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "90d", unit: "=settings.currency", where: SPEND },
+        { type: "breakdown", label: { en: "By category, last 90 days", "zh-CN": "近 90 天按类别", ja: "過去90日のカテゴリ別" }, collection: "expenses", field: "amount", by: "category", range: "90d", unit: "=settings.currency", where: SPEND, sub: "tag" },
         { type: "chart", chart: "bar", label: { en: "Spending per day, last 90 days", "zh-CN": "近 90 天每日支出", ja: "過去90日の1日あたりの支出" }, collection: "expenses", field: "amount", range: "90d", perDay: "sum", unit: "=settings.currency", where: SPEND },
       ],
     },
@@ -390,7 +393,7 @@ Safety
       label: { en: "Cards & mail", "zh-CN": "卡与邮件", ja: "カードとメール" },
       blocks: [
         { type: "sources", label: { en: "Where your spending comes from", "zh-CN": "支出来自哪里", ja: "支出の出どころ" }, collection: "expenses", field: "amount", by: "card", range: "90d",
-          columns: ["date", "merchant", "item", "category", "amount"], unit: "=settings.currency", where: SPEND,
+          columns: ["date", "merchant", "item", "category", "tag", "amount"], unit: "=settings.currency", where: SPEND,
           empty: {
             en: "Nothing to group yet. Entries show up here by the card or account they were paid with, and by the email sender they came from. Add senders below.",
             "zh-CN": "还没有可以分组的记录。记录会按支付用的卡或账户，以及来自哪个邮件发件人显示在这里。可在下方添加发件人。",
