@@ -46,6 +46,8 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "prompts": return <Prompts block={block} ctx={ctx} />;
     case "callout": return <p className={styles.callout} data-tone={block.tone}>{block.text}</p>;
     case "quick": return <Quick block={block} ctx={ctx} />;
+    case "repeat": return <Repeat block={block} ctx={ctx} />;
+    case "add": return <Add block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "options": return <Options block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
@@ -369,45 +371,71 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   const [servings, setServings] = useState("1");
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
-  const item = block.items.find((i) => i.id === picked);
+  const [busy, setBusy] = useState(false);
+  const batch = useBatchWrite(ctx, `quick:${block.from}:${block.into}`);
+  // With a group, records sharing its value (the foods of one saved meal) are one button.
+  const entries = (() => {
+    if (!block.group) return block.items.map((i) => ({ id: i.id, title: String(i.data[block.title] ?? ""), records: [i.data] }));
+    const groups = new Map<string, { id: string; title: string; records: RecordData[] }>();
+    for (const i of block.items) {
+      const name = String(i.data[block.group] ?? "").trim();
+      if (!name) continue;
+      const g = groups.get(name) ?? { id: `group:${name}`, title: name, records: [] };
+      g.records.push(i.data);
+      groups.set(name, g);
+    }
+    return [...groups.values()].slice(0, 24);
+  })();
+  const entry = entries.find((i) => i.id === picked);
+  const shownField = block.scale[0] ? block.map[block.scale[0]] : undefined;
   const open = (id: string) => {
     setPicked(id === picked ? null : id);
     setServings("1");
     setChoices(Object.fromEntries(block.choose.map((f) => [f, defaultChoice(fieldOf(into, f))])));
   };
   const log = async () => {
-    if (!item) return;
+    if (!entry || busy) return;
     const factor = Number(servings) > 0 ? Number(servings) : 1;
-    const data: Record<string, unknown> = { ...choices };
-    for (const [target, source] of Object.entries(block.map)) {
-      const v = item.data[source];
-      data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
-    }
-    if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
-    try {
-      await extensionsApi.addRecord(ctx.manifest.id, block.into, data);
-      setSaved(String(item.data[block.title] ?? ""));
+    setBusy(true);
+    const items = entry.records.map((record) => {
+      const data: Record<string, unknown> = { ...choices };
+      for (const [target, source] of Object.entries(block.map)) {
+        const v = record[source];
+        data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
+      }
+      if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
+      return data;
+    });
+    const ok = await batch.write(block.into, items, JSON.stringify([entry.id, choices, factor]));
+    setBusy(false);
+    if (ok) {
+      setSaved(entry.title);
       setPicked(null);
-      announceExtensionsChanged();
-      ctx.reload();
       setTimeout(() => setSaved(null), 2500);
-    } catch { /* the form below can still log by hand */ }
+    }
+    announceExtensionsChanged();
+    ctx.reload();
   };
+  const total = (records: RecordData[]) => shownField ? records.map((r) => r[shownField]).filter((v): v is number => typeof v === "number").reduce((a, b) => a + b, 0) : null;
   return (
     <section className={styles.panel}>
       <h3 className={styles.panelTitle}>{block.label}</h3>
-      {block.items.length === 0 ? <p className={styles.muted}>{block.empty}</p> : (
+      {entries.length === 0 ? <p className={styles.muted}>{block.empty}</p> : (
         <div className={styles.quickItems}>
-          {block.items.map((i) => (
-            <button key={i.id} type="button" className={styles.quickItem} aria-expanded={picked === i.id} onClick={() => open(i.id)}>
-              <span>{String(i.data[block.title] ?? "")}</span>
-              {block.scale[0] && typeof i.data[block.map[block.scale[0]]] === "number" ? <small>{formatValue(fieldOf(from, block.map[block.scale[0]]), i.data[block.map[block.scale[0]]], ctx.locale)}</small> : null}
-            </button>
-          ))}
+          {entries.map((i) => {
+            const sum = total(i.records);
+            return (
+              <button key={i.id} type="button" className={styles.quickItem} aria-expanded={picked === i.id} onClick={() => open(i.id)}>
+                <span>{i.title}</span>
+                {shownField && sum !== null && i.records.some((r) => typeof r[shownField] === "number") ? <small>{formatValue(fieldOf(from, shownField), Math.round(sum * 10) / 10, ctx.locale)}{block.group ? ` · ${ctx.copy(i.records.length === 1 ? "1 food" : `${i.records.length} foods`, `${i.records.length} 种`, `${i.records.length}品`)}` : ""}</small> : null}
+              </button>
+            );
+          })}
         </div>
       )}
-      {item ? (
+      {entry ? (
         <div className={styles.quickPanel}>
+          {block.group ? <p className={`${styles.muted} ${styles.quickNote}`}>{entry.records.map((r) => String(r[block.title] ?? "")).filter(Boolean).join(", ")}</p> : null}
           {block.choose.map((name) => {
             const field = fieldOf(into, name);
             return (
@@ -423,10 +451,179 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
               <input type="number" min="0.25" max="20" step="0.25" value={servings} onChange={(e) => setServings(e.target.value)} />
             </label>
           ) : null}
-          <button type="button" className="om-button om-button-primary" onClick={log}>{ctx.copy("Log it", "记录", "記録する")}</button>
+          <button type="button" className="om-button om-button-primary" disabled={busy} onClick={log}>{ctx.copy("Log it", "记录", "記録する")}</button>
         </div>
       ) : null}
       {saved ? <p className={styles.saved} role="status">{ctx.copy(`Logged ${saved}`, `已记录 ${saved}`, `${saved}を記録しました`)}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
+    </section>
+  );
+}
+
+/** Batches still being written, by block, kept outside the blocks so a retry after the reload keeps its batch id. */
+const pendingBatches = new Map<string, { key: string; id: string; problem: string | null }>();
+
+/**
+ * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
+ * succeeds, even across the reload that follows a failure, so trying again adds only what is missing;
+ * a different choice starts a new batch.
+ */
+function useBatchWrite(ctx: Ctx, slot: string) {
+  const where = `${ctx.manifest.id}:${slot}`;
+  const [problem, setProblem] = useState<string | null>(() => pendingBatches.get(where)?.problem ?? null);
+  const write = async (collection: string, items: Record<string, unknown>[], key: string) => {
+    const pending = pendingBatches.get(where);
+    const batch = pending?.key === key ? pending : { key, id: crypto.randomUUID(), problem: null };
+    pendingBatches.set(where, batch);
+    setProblem(null);
+    try {
+      await extensionsApi.addRecords(ctx.manifest.id, collection, items, batch.id);
+      pendingBatches.delete(where);
+      return true;
+    } catch (error) {
+      const body = (error as { body?: { problems?: string[] } }).body;
+      batch.problem = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
+      setProblem(batch.problem);
+      return false;
+    }
+  };
+  return { write, problem };
+}
+
+/** Log a past group again (yesterday's lunch), or keep it as a saved group (a saved meal). */
+function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat" }>; ctx: Ctx }) {
+  const collection = collectionOf(ctx.manifest, block.collection);
+  const by = fieldOf(collection, block.by);
+  const keyOf = (g: { date: string; key: string }) => `${g.date}:${g.key}`;
+  const yesterday = (() => { const d = new Date(`${block.today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+  // Start on the same meal yesterday when there is one, else the newest earlier meal.
+  const initial = () => {
+    const now = defaultChoice(by);
+    return block.groups.find((g) => g.date === yesterday && g.key === now) ?? block.groups.find((g) => g.date < block.today) ?? block.groups[0];
+  };
+  const [picked, setPicked] = useState<string>(() => { const g = initial(); return g ? keyOf(g) : ""; });
+  const [as, setAs] = useState(() => defaultChoice(by));
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const batch = useBatchWrite(ctx, `repeat:${block.collection}`);
+  const group = block.groups.find((g) => keyOf(g) === picked);
+  const dayName = (date: string) => date === block.today ? ctx.copy("Today", "今天", "今日") : date === yesterday ? ctx.copy("Yesterday", "昨天", "昨日")
+    : new Intl.DateTimeFormat(ctx.locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+  const keyLabel = (key: string) => text(by.optionLabels?.[key], ctx.locale) || key;
+  const sumField = block.sum ? fieldOf(collection, block.sum) : undefined;
+  const finish = (ok: boolean, message: string) => {
+    if (ok) { setDone(message); setTimeout(() => setDone(null), 2500); }
+    announceExtensionsChanged();
+    ctx.reload();
+  };
+  const logAgain = async () => {
+    if (!group || busy) return;
+    setBusy(true);
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [block.by]: as };
+      for (const f of block.copy) if (item.data[f] !== undefined && item.data[f] !== null) data[f] = item.data[f];
+      return data;
+    });
+    const ok = await batch.write(block.collection, items, JSON.stringify(["again", keyOf(group), as]));
+    setBusy(false);
+    finish(ok, ctx.copy(`Logged ${group.items.length === 1 ? "1 item" : `${group.items.length} items`} for today`, `已为今天记录 ${group.items.length} 项`, `今日の分として${group.items.length}件記録しました`));
+  };
+  const save = async () => {
+    const title = name.trim();
+    if (!group || !block.save || !title || busy) return;
+    const target = block.save;
+    setBusy(true);
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [target.name]: title };
+      for (const [to, from] of Object.entries(target.map)) if (item.data[from] !== undefined && item.data[from] !== null) data[to] = item.data[from];
+      return data;
+    });
+    const ok = await batch.write(target.collection, items, JSON.stringify(["save", keyOf(group), title]));
+    setBusy(false);
+    if (ok) setName("");
+    finish(ok, ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
+  };
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label}</h3>
+      {!block.groups.length ? <p className={styles.muted}>{block.empty}</p> : (
+        <div className={styles.repeat}>
+          <label className={styles.repeatPick}><span className={styles.visuallyHidden}>{block.label}</span>
+            <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+              {block.groups.map((g) => (
+                <option key={keyOf(g)} value={keyOf(g)}>
+                  {`${dayName(g.date)} · ${keyLabel(g.key)}`}{g.total !== null && sumField ? ` · ${formatValue(sumField, g.total, ctx.locale)}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {group ? <p className={styles.muted}>{group.items.map((i) => String(i.data[block.title] ?? "")).filter(Boolean).join(", ")}</p> : null}
+          <div className={styles.quickPanel}>
+            <label><span>{ctx.copy("Log again today as", "今天再记一次，作为", "今日の分として記録")}</span>
+              <select value={as} onChange={(e) => setAs(e.target.value)}>
+                {offeredOptions(by).map((o) => <option key={o} value={o}>{keyLabel(o)}</option>)}
+              </select>
+            </label>
+            <button type="button" className="om-button om-button-primary" disabled={!group || busy} onClick={logAgain}>{ctx.copy("Log again", "再记一次", "もう一度記録")}</button>
+          </div>
+          {block.save ? (
+            <form className={styles.quickPanel} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <label><span>{ctx.copy("Or save it as a meal named", "或保存为套餐，名称", "またはセットとして保存（名前）")}</span>
+                <input className={styles.nameInput} value={name} maxLength={120} placeholder={ctx.copy("My usual breakfast", "我的固定早餐", "いつもの朝ごはん")} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <button type="submit" className="om-button" disabled={!group || !name.trim() || busy}>{ctx.copy("Save meal", "保存套餐", "セットを保存")}</button>
+            </form>
+          ) : null}
+        </div>
+      )}
+      {done ? <p className={styles.saved} role="status">{done}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
+    </section>
+  );
+}
+
+/** The last amount each add block added, kept outside the block so its Undo survives the reload that follows. */
+const lastAdded = new Map<string, { id: string; amount: number }>();
+
+/** Buttons that each add a fixed amount for today (a glass of water), with undo for the last one. */
+function Add({ block, ctx }: { block: Extract<ResolvedBlock, { type: "add" }>; ctx: Ctx }) {
+  const collection = collectionOf(ctx.manifest, block.collection);
+  const slot = `${ctx.manifest.id}:${block.collection}:${block.field}`;
+  const [last, setLastState] = useState<{ id: string; amount: number } | null>(() => lastAdded.get(slot) ?? null);
+  const setLast = (value: { id: string; amount: number } | null) => {
+    if (value) lastAdded.set(slot, value); else lastAdded.delete(slot);
+    setLastState(value);
+  };
+  const [busy, setBusy] = useState(false);
+  const unit = block.unit ?? fieldOf(collection, block.field).unit ?? "";
+  const n = (v: number) => `${formatNumber(v, ctx.locale, 0)}${unit ? ` ${unit}` : ""}`;
+  const add = async (amount: number) => {
+    setBusy(true);
+    try {
+      const { record } = await extensionsApi.addRecord(ctx.manifest.id, block.collection, { [block.field]: amount });
+      setLast({ id: String((record as { id?: unknown })?.id ?? ""), amount });
+      announceExtensionsChanged();
+      ctx.reload();
+    } catch { /* try again */ } finally { setBusy(false); }
+  };
+  const undo = async () => {
+    if (!last?.id) return;
+    setBusy(true);
+    try {
+      await extensionsApi.deleteRecord(ctx.manifest.id, block.collection, last.id);
+      setLast(null);
+      announceExtensionsChanged();
+      ctx.reload();
+    } catch { /* try again */ } finally { setBusy(false); }
+  };
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label} <span className={styles.muted}>{ctx.copy(`${n(block.total)} today`, `今天 ${n(block.total)}`, `今日 ${n(block.total)}`)}</span></h3>
+      <div className={styles.quickItems}>
+        {block.amounts.map((a) => <button key={a} type="button" className={styles.quickItem} disabled={busy} onClick={() => add(a)}><span>+{n(a)}</span></button>)}
+        {last ? <button type="button" className={styles.quickItem} disabled={busy} onClick={undo}><span>{ctx.copy(`Undo +${n(last.amount)}`, `撤销 +${n(last.amount)}`, `+${n(last.amount)} を取り消す`)}</span></button> : null}
+      </div>
     </section>
   );
 }

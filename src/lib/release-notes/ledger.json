@@ -61,6 +61,14 @@
         {
           "kind": "feature",
           "text": {
+            "en": "Nutrition: save meals of several foods and log them in one tap, log yesterday's lunch (or any meal from the last week) again, and track water and exercise. The Report tab now shows average water and exercise minutes.",
+            "zh-CN": "营养记录：可以把多种食物保存为套餐并一键记录，把昨天的午餐（或近一周的任意一餐）再记一次，还能记录喝水和运动。“报告”页新增平均饮水量和运动分钟数。",
+            "ja": "栄養記録：複数の食品を食事セットとして保存してワンタップで記録したり、昨日の昼食（または過去1週間の食事）をもう一度記録したり、水分と運動を記録したりできます。「レポート」に平均の水分量と運動時間が加わりました。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
             "en": "Expense book: mark entries as income or a transfer, so salary, Suica or PayPay top-ups and card payments stay out of your spending, and split a cost with others so only your share counts.",
             "zh-CN": "记账本：可以把记录标为收入或转账，工资、Suica 或 PayPay 充值、信用卡还款都不再算作支出；还能与他人分摊费用，只计入你自己的部分。",
             "ja": "家計簿：記録を収入や振替にでき、給料、Suica や PayPay へのチャージ、カードの引き落としは支出に入りません。割り勘にすると自分の分だけが数えられます。"
