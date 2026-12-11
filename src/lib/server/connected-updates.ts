@@ -29,6 +29,7 @@ import { mentionsCalendarTitle, scheduleNotice, updatesCalendarCheckGuidance } f
 import { loadUpdatesCalendarContext } from "./updates-calendar-context";
 import { loadReviewAttachments } from "./sent-review-attachments";
 import { automatedNoticeUpdateGate } from "@/lib/email-sender-kind";
+import { senderReadsWithAi } from "./email-sender-ai";
 import { hydrateEmailLabelsForMessages } from "./email-triage-label-store";
 import { calendarReviewKey } from "./updates-calendar-reconciliation";
 type DB = ReturnType<typeof createSupabaseAdmin>;
@@ -226,7 +227,9 @@ async function automatedNoticeGateForConnected(c: Candidate, db: DB): Promise<{ 
  if (!row || !row.sender) return { decision: "allow", waitedMs };
  const labels = await hydrateEmailLabelsForMessages(c.user_id, [c.source_id], db).catch(() => new Map());
  const labelSlugs = (labels.get(c.source_id) ?? []).map((label: { slug: string }) => label.slug);
- return { decision: automatedNoticeUpdateGate(row, labelSlugs, waitedMs), waitedMs };
+ // An unreadable sender profile leaves the sender's mail under the usual rules.
+ const readsWithAi = await senderReadsWithAi(c.user_id, row, db).catch(() => false);
+ return { decision: automatedNoticeUpdateGate({ ...row, sender_reads_with_ai: readsWithAi }, labelSlugs, waitedMs), waitedMs };
 }
 async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease) {
  lease?.signal.throwIfAborted();
