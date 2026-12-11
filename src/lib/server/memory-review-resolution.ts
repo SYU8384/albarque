@@ -47,6 +47,8 @@ async function snapshot(userId: string, id: string, revision: number, db: Db): P
     const { data, error: failure } = await db.from("email_messages").select("id,text_body").eq("user_id", userId).eq("id", source.sourceId).maybeSingle();
     if (failure) throw new Error(failure.message);
     if (!data) throw new Error("MEMORY_STALE_REVIEW: an email source is no longer available.");
+    // Reviewed: MD5 here is a content fingerprint for change detection, not a secret.
+    // nosemgrep: albarque-weak-hash-for-secret
     sources.push({ kind: "email", id: data.id, version: createHash("md5").update(data.text_body ?? "").digest("hex") });
   }
   const entry = { id: row.id, revision: row.revision, topicTitle: row.topic_title, bodyMd: row.body_md, reconciliation: row.reconciliation } as CanonicalMemoryEntry;

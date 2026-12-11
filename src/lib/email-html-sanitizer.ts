@@ -150,7 +150,7 @@ export function sanitizeEmailHtmlBody(html: string, options: SanitizeEmailHtmlOp
     });
   } catch {
     // If juice fails (e.g. on malformed HTML), fall back to stripping <style> blocks.
-    inlined = stripped.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+    inlined = stripped.replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "");
   }
 
   // Step 2: Apply remote image policy.
@@ -282,7 +282,7 @@ function stripEmailHtmlChrome(html: string) {
     .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "")
     .replace(/<meta\b[^>]*>/gi, "")
     .replace(/<link\b[^>]*>/gi, "")
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
     .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");

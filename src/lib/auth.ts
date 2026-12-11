@@ -16,7 +16,12 @@ export function normalizeEmailAddress(email: string | null | undefined) {
 }
 
 export function isValidEmailAddress(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  // Same rule as /^[^\s@]+@[^\s@]+\.[^\s@]+$/, without the backtracking:
+  // no spaces, one "@" with text before it, and a dot after it with text on each side.
+  if (/\s/.test(email)) return false;
+  const parts = email.split("@");
+  if (parts.length !== 2 || !parts[0]) return false;
+  return parts[1].slice(1, -1).includes(".");
 }
 
 export function isAlreadyRegisteredAuthError(message: string) {

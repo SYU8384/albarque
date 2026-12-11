@@ -5,6 +5,8 @@ import {encryptSecret} from "@/lib/server/secret-crypto";
 import {deviceHash} from "@/lib/server/updates-notifications";
 import {updateData} from "@/lib/server/connected-updates";
 export const runtime="nodejs";
+// Auth: checks the device refresh secret against its stored hash.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request:NextRequest){
   const maintenance = buildMaintenanceResponse(request);
   if (maintenance) return maintenance;

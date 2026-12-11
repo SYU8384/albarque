@@ -7,6 +7,8 @@ vi.mock("node:dns/promises",()=>({lookup:async()=>[{address:"127.0.0.1",family:4
 // Address authorization is tested separately; this receiver checks the real pinned
 // DNS callback and socket path without contacting any external destination.
 vi.mock("./mail-network",()=>({isPublicMailAddress:()=>true}));
+// Reviewed: test against a local HTTPS server with a self-signed certificate.
+// nosemgrep: bypass-tls-verification
 vi.mock("node:https",async original=>{const actual=await original<typeof import("node:https")>();return {...actual,request:(_url:unknown,options:Record<string,unknown>,callback:unknown)=>actual.request("https://proof.example:"+fixture.port,{...options,servername:"localhost",rejectUnauthorized:false},callback as (r:import("node:http").IncomingMessage)=>void)};});
 import {createServer} from "node:https";
 import {readPublicHttps} from "./public-https";

@@ -7,6 +7,8 @@ export const runtime = "nodejs";
 // The user clicks the magic link in the verification email. We mark the
 // route's forwarding_verified_at and clear the token, then return a
 // tiny HTML "Verified" page with a link back to the app.
+// Auth: public magic link; the single-use token is the check.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const token = url.searchParams.get("token")?.trim() ?? "";

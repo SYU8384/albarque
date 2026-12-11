@@ -36,5 +36,7 @@ const themeInit = `
 `;
 
 export default function ThemeInitScript() {
+  // Reviewed: themeInit is a constant script in this file.
+  // nosemgrep: albarque-unsanitised-html
   return <script dangerouslySetInnerHTML={{ __html: themeInit }} />;
 }

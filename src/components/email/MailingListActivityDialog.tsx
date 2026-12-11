@@ -73,6 +73,8 @@ export function MailingListActivityDialog({row,locale,onClose}:{row:MailingListR
         {bodyLoading?<p role="status">{c.activityBodyLoading}</p>:null}
         {bodyError?<p role="alert">{c.activityBodyError} <button type="button" className="om-button om-button-secondary" onClick={()=>setBodyRevision(value=>value+1)}>{c.retry}</button></p>:null}
         {body?<>{body.hasBlockedRemoteImages?<p className={styles.activityCoverage}>{c.activityImages}</p>:null}
+          {/* Reviewed: bodyHtml comes from sanitizeEmailHtmlBody in the inbox projection. */}
+          {/* nosemgrep: albarque-unsanitised-html */}
           {body.bodyHtml?<div className="om-email-thread-html" dangerouslySetInnerHTML={{__html:body.bodyHtml}}/>:<EmailPlainText className={styles.activityPlainBody} text={body.bodyText}/>}</>:null}
       </div>
     </section>:null}

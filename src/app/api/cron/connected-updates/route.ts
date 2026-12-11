@@ -4,6 +4,8 @@ import {ConnectedUpdatesScopeDisabled,runConnectedUpdates} from "@/lib/server/co
 export const runtime="nodejs";
 export const maxDuration=300;
 // Scope and flag selection live in the shared drain; the host Background drain runs the same code.
+// Auth: cron route, checked by requireCronSecret.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request:NextRequest){
  const denied=requireCronSecret(request);if(denied)return denied;
  try{
@@ -13,4 +15,6 @@ export async function POST(request:NextRequest){
   throw error;
  }
 }
+// Auth: cron route, checked by requireCronSecret.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) { return POST(request); }

@@ -11,6 +11,8 @@ import { inboxAccountIds, inboxAccountScope, inboxQueryFilters, parseInboxQueryP
 
 export const runtime = "nodejs";
 
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   const totalStartedAt = performance.now();
   try {

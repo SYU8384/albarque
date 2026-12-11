@@ -36,6 +36,8 @@ export function EmailThreadTimeline({ items }: { items: EmailThreadItem[] }) {
               {item.state ? ` · ${emailThreadStateLabel(item.state)}` : ""}
               {item.sendMethod ? ` · ${item.sendMethod.toUpperCase()}` : ""}
             </div>
+            {/* Reviewed: bodyHtml comes from sanitizeEmailHtmlBody on the server. */}
+            {/* nosemgrep: albarque-unsanitised-html */}
             {item.bodyHtml ? (
               <div
                 className="om-email-thread-html"

@@ -1346,8 +1346,8 @@ function meaningfulEmailBody(event: EmailRelevanceInput) {
 
 function cleanEmailTextForSemanticMatching(value: string) {
   return value
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script\b[^>]*>/gi, " ")
     .replace(/\b(?:https?|mailto):\/\/\S+/gi, " ")
     .replace(/\b[a-z0-9+/_=-]{40,}\b/gi, " ")
     .replace(/<[^>]+>/g, " ")

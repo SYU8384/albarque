@@ -9,6 +9,8 @@ export const runtime = "nodejs";
  * app. The link's token is the permission: it names one file and expires.
  * The window's user must also be signed in, as for every other route.
  */
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   if (!isLocalDatabaseEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {

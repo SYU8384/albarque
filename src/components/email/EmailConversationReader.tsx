@@ -457,6 +457,8 @@ export function EmailConversationReader({
             {images.length ? <EmailAttachmentGallery messageId={m.id} attachments={images} renderAttachmentDownload={renderAttachmentDownload} /> : null}
           </section>
         ) : null}
+        {/* Reviewed: the HTML comes from sanitizeEmailHtmlBody on the server. */}
+        {/* nosemgrep: albarque-unsanitised-html, react-dangerouslysetinnerhtml */}
         {displayed.html ? (
           <div className="om-email-thread-html" dangerouslySetInnerHTML={{ __html: displayed.html }} />
         ) : text ? <EmailPlainText text={content.text} /> : null}
@@ -464,12 +466,16 @@ export function EmailConversationReader({
         {/* Trimmed history opens below the toggle, so the toggle stays where it was clicked. */}
         {showTrimmed ? (
           <div className="email-conversation-trimmed">
+            {/* Reviewed: the HTML comes from sanitizeEmailHtmlBody on the server. */}
+            {/* nosemgrep: albarque-unsanitised-html, react-dangerouslysetinnerhtml */}
             {content.historyHtml ? (
               <div className="om-email-thread-html" dangerouslySetInnerHTML={{ __html: content.historyHtml }} />
             ) : content.quotes.map((q, i) => (
               <div key={q.id ?? i} className="email-conversation-trimmed-part">
                 {q.headerText ? <EmailPlainText className="email-conversation-trimmed-header" text={q.headerText} /> : null}
                 {q.bodyHtml
+                  // Reviewed: the HTML comes from sanitizeEmailHtmlBody on the server.
+                  // nosemgrep: albarque-unsanitised-html
                   ? <div className="om-email-thread-html" dangerouslySetInnerHTML={{ __html: q.bodyHtml }} />
                   : <EmailPlainText text={q.bodyText} />}
               </div>
