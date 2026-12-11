@@ -213,8 +213,15 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
     announceExtensionsChanged();
     ctx.reload();
   };
+  const [changeFailed, setChangeFailed] = useState<string | null>(null);
   const change = async (id: string, field: string, value: string | boolean) => {
-    await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value }).catch(() => undefined);
+    setChangeFailed(null);
+    try {
+      await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value });
+    } catch {
+      setChangeFailed(id);
+      return;
+    }
     announceExtensionsChanged();
     ctx.reload();
   };
@@ -265,6 +272,9 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
               </tr>
               {splitting === row.id ? (
                 <tr className={styles.splitRow}><td colSpan={block.columns.length + 1}><SplitPanel row={row} ctx={ctx} collection={block.collection} onDone={() => setSplitting(null)} /></td></tr>
+              ) : null}
+              {changeFailed === row.id ? (
+                <tr><td colSpan={block.columns.length + 1}><p className={styles.error} role="alert">{ctx.copy("Couldn't save that change. Try again.", "无法保存这项更改，请重试。", "変更を保存できませんでした。もう一度お試しください。")}</p></td></tr>
               ) : null}
               </Fragment>
             ))}</tbody>

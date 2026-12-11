@@ -151,7 +151,9 @@ async function addSenders(context: ExtensionContext, mail: NonNullable<Extension
   if (listed.length + fresh.size > MAIL_SENDER_LIMIT) throw new ExtensionError("limit");
   let added = 0;
   for (const [address, label] of fresh) {
-    await context.records.insert(mail.senders.collection, { [mail.senders.field]: address, ...(label ? { label } : {}) }, { key: `sender:${address}` });
+    // Unkeyed: a key could point at a sender since edited to another address and replace it.
+    // The address check above, run one request at a time, already keeps out duplicates.
+    await context.records.insert(mail.senders.collection, { [mail.senders.field]: address, ...(label ? { label } : {}) });
     listed.push(address);
     added++;
   }

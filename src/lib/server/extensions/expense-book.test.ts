@@ -214,7 +214,7 @@ describe("cards and senders", () => {
       ["sender", "@shop.example", 20, 20, 1],
       ["sender", "billing@quiet.example", 0, 0, 0],
     ]);
-    expect(block.groups[1].senderId).toBe("mail_senders-0");
+    expect(block.groups[1].senderIds).toEqual(["mail_senders-0"]);
   });
 });
 
@@ -223,8 +223,8 @@ describe("sender suggestions", () => {
 
   it("finds cards, banks, shops and subscriptions from senders and subjects", () => {
     const rows = [
-      mail("\"Example Card\" <info@card.example>", "【Example Card】ご利用のお知らせ", 3),
-      mail("\"Example Card\" <info@card.example>", "【Example Card】ご利用のお知らせ 4111111111114821", 2),
+      mail("\"Example Card\" <info@card.example>", "【Example Card】ご利用のお知らせ 4111111111114821", 3),
+      mail("\"Example Card\" <info@card.example>", "【Example Card】ご利用のお知らせ", 2),
       mail("Bank <notice@bank.example>", "Deposit received", 2),
       mail("Shop <orders@shop.example>", "Your order #123 receipt", 4),
       mail("Shop News <news@shop.example>", "Big sale this weekend", 4),
@@ -240,7 +240,9 @@ describe("sender suggestions", () => {
       ["no-reply@netflix.com", "subscription"],
     ]);
     expect(ranked[0]).toMatchObject({ name: "Example Card", count: 2, last: "2026-12-03" });
-    expect(ranked.map((s) => s.subject).join(" ")).not.toContain("4111111111114821");
+    // The newest subject is the one shown, with its long number cut to the last four digits.
+    expect(ranked[0].subject).toContain("4821");
+    expect(ranked[0].subject).not.toContain("4111111111114821");
   });
 
   it("shows a receipt subject even when an offer came later", () => {

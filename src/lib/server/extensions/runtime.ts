@@ -79,9 +79,9 @@ export function toolParameters(manifest: ExtensionManifest, tool: ExtensionTool)
 }
 
 /** Records that pass a block's or tool's filters. */
-/** The part of a filter the database can apply: "is" lists and "set: true". */
+/** The part of a filter the database can apply: "is" and "not" lists and "set: true". */
 export function pushableWhere(where?: RecordFilter[]) {
-  const pushed = (where ?? []).filter((f) => f.set === true || (f.is && f.set === undefined));
+  const pushed = (where ?? []).filter((f) => f.set === true || (f.set === undefined && (f.is || f.not?.length)));
   return pushed.length ? pushed : undefined;
 }
 
@@ -346,8 +346,8 @@ export type SourceGroup = {
   label: string;
   /** The sender address or @domain, for senders. */
   address?: string;
-  /** The sender's record id, so the page can stop reading it. */
-  senderId?: string;
+  /** The sender's record ids (the same address can be saved twice), so the page can stop reading it. */
+  senderIds?: string[];
   month: number;
   total: number;
   count: number;
@@ -364,11 +364,14 @@ const SOURCE_ROWS = 40;
 async function resolveSources(context: ExtensionContext, block: Extract<ViewBlock, { type: "sources" }>,
   text: (value: { en: string } & Record<string, string | undefined>) => string, unit?: string): Promise<ResolvedBlock> {
   // Totals so far: a future-dated entry doesn't count, and isn't read in place of a past one.
+  // "This month" is month to date whatever the block's range, so the read covers both.
   const to = rangeEnd(block.range, context.today, context.period) ?? context.today;
-  const records = filtered(await context.records.list(block.collection, {
-    from: rangeStart(block.range, context.today, context.period), to: to < context.today ? to : context.today, where: pushableWhere(block.where),
-  }), block.where);
   const monthStart = rangeStart("month", context.today)!;
+  const rangeFrom = rangeStart(block.range, context.today, context.period);
+  const rangeTo = to < context.today ? to : context.today;
+  const records = filtered(await context.records.list(block.collection, {
+    from: rangeFrom && rangeFrom < monthStart ? rangeFrom : rangeFrom ? monthStart : undefined, to: context.today, where: pushableWhere(block.where),
+  }), block.where);
   const mail = context.manifest.mail!;
   const senders = (await context.records.list(mail.senders.collection, { limit: 200 }))
     .map((r) => ({ id: r.id, address: cleanSender(r.data[mail.senders.field]), label: typeof r.data.label === "string" ? r.data.label.trim() : "" }))
@@ -377,11 +380,17 @@ async function resolveSources(context: ExtensionContext, block: Extract<ViewBloc
   const dateField = context.records.collection(block.collection).dateField!;
   const group = (kind: SourceGroup["kind"], key: string, label: string, extra: Partial<SourceGroup> = {}): SourceGroup => ({ kind, key, label, month: 0, total: 0, count: 0, last: null, rows: [], ...extra });
   const groups = new Map<string, SourceGroup>();
-  for (const s of senders) groups.set(`sender:${s.address}`, group("sender", s.address, s.label || s.address, { address: s.address, senderId: s.id }));
+  for (const s of senders) {
+    const known = groups.get(`sender:${s.address}`);
+    if (known) known.senderIds!.push(s.id);
+    else groups.set(`sender:${s.address}`, group("sender", s.address, s.label || s.address, { address: s.address, senderIds: [s.id] }));
+  }
   const add = (g: SourceGroup, r: StoredRecord) => {
     const v = r.data[block.field];
     const date = String(r.data[dateField]).slice(0, 10);
-    if (isNumber(v)) { g.total += v; if (date >= monthStart) g.month += v; }
+    if (isNumber(v) && date >= monthStart) g.month += v;
+    if ((rangeFrom && date < rangeFrom) || date > rangeTo) return;
+    if (isNumber(v)) g.total += v;
     g.count++;
     if (!g.last || date > g.last) g.last = date;
     if (g.rows.length < SOURCE_ROWS) g.rows.push({ id: r.id, data: r.data });
@@ -717,7 +726,10 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       }
       case "limits": {
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
-        const sums = sumBy(filtered(await list(block.collection, block.range, undefined, block.where), block.where), block.by, block.field, by);
+        // Spending so far: an entry dated later this month doesn't count yet, as in the desktop alert.
+        const sums = sumBy(filtered(await context.records.list(block.collection, {
+          from: rangeStart(block.range, context.today, context.period), to: context.today, where: pushableWhere(block.where),
+        }), block.where), block.by, block.field, by);
         const rows = [...await limitsOf(context, block.limits)].filter(([, limit]) => limit > 0)
           .map(([key, limit]) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit }))
           .filter((r) => r.value >= r.limit * block.near)

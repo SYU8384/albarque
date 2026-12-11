@@ -375,3 +375,28 @@ describe("recurring bills", () => {
     expect(partial?.extrasLocked).toEqual([{ sender: "@shop.example", messages: [second] }]);
   }, 60_000);
 });
+
+describe("expense filters and single records", () => {
+  it("applies a 'not' filter in the database, keeping entries without the field", async () => {
+    await installExtension(other, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(other, expensesExtension.id, {}, db as never);
+    await context.records.insert("expenses", { date: "2026-12-01", amount: 10, merchant: "Shop" });
+    await context.records.insert("expenses", { date: "2026-12-02", amount: 20, merchant: "Pay", kind: "income" });
+    await context.records.insert("expenses", { date: "2026-12-03", amount: 30, merchant: "Dinner", kind: "spend", paid: 60, owed: 30, settled: true });
+    await context.records.insert("expenses", { date: "2026-12-04", amount: 40, merchant: "Trip", paid: 80, owed: 40, settled: false });
+    const merchants = async (where: Parameters<typeof context.records.list>[1]) => (await context.records.list("expenses", where)).map((r) => String(r.data.merchant)).filter((m) => ["Shop", "Pay", "Dinner", "Trip"].includes(m)).sort();
+    expect(await merchants({ where: [{ field: "kind", not: ["income", "transfer"] }] })).toEqual(["Dinner", "Shop", "Trip"]);
+    expect(await merchants({ where: [{ field: "owed", set: true }, { field: "settled", not: [true] }] })).toEqual(["Trip"]);
+  });
+
+  it("keeps both fields when two saves of a single record overlap", async () => {
+    const context = await openExtension(other, expensesExtension.id, {}, db as never);
+    await Promise.all([
+      context.records.insert("settings", { currency: "EUR" }),
+      context.records.insert("settings", { limit_alerts: false }),
+    ]);
+    const saved = await context.records.list("settings");
+    expect(saved).toHaveLength(1);
+    expect(saved[0].data).toMatchObject({ currency: "EUR", limit_alerts: false });
+  });
+});

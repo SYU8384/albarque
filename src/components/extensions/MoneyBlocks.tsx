@@ -39,13 +39,16 @@ export function SetupCard({ block, ctx }: { block: Extract<ResolvedBlock, { type
     event.preventDefault();
     setBusy(true); setProblem(null);
     try {
-      await extensionsApi.addRecord(ctx.manifest.id, block.collection, { ...(block.initial ?? {}), ...values });
-      announceExtensionsChanged();
-      ctx.reload();
+      // Only the fields asked here: the store keeps the rest as saved now, not as this card saw them.
+      await extensionsApi.addRecord(ctx.manifest.id, block.collection, values);
     } catch {
       setProblem(ctx.copy("That couldn't be saved. Use a three-letter code such as EUR.", "保存失败，请使用三个字母的代码，例如 CNY。", "保存できませんでした。JPY のような3文字のコードを入力してください。"));
       setBusy(false);
+      return;
     }
+    setBusy(false);
+    announceExtensionsChanged();
+    ctx.reload();
   };
   return (
     <form className={`${styles.panel} ${styles.setup}`} onSubmit={save}>
@@ -73,7 +76,8 @@ export function SetupCard({ block, ctx }: { block: Extract<ResolvedBlock, { type
 
 /** Warnings for categories near or over their monthly limit. */
 export function LimitWarnings({ block, ctx }: { block: Extract<ResolvedBlock, { type: "limits" }>; ctx: Ctx }) {
-  const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
+  // Up to two decimals, so 100.25 against 100 reads "0.25 over", not "0 over".
+  const money = (v: number) => `${formatNumber(Math.round(v * 100) / 100, ctx.locale, 2)}${block.unit ? ` ${block.unit}` : ""}`;
   return (
     <div className={styles.limitWarnings} role="status">
       {block.rows.map((r) => {
@@ -97,7 +101,7 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
   const already = typeof row.data[split.paid] === "number";
   const total = Number(already ? row.data[split.paid] : row.data[split.amount]) || 0;
   const [people, setPeople] = useState("2");
-  const [share, setShare] = useState(() => String(Math.round((total / 2) * 100) / 100));
+  const [share, setShare] = useState(() => String(Math.round((total / 2) * 1000) / 1000));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   // Kept at the record's precision (3 places) so share + owed adds back to the total exactly.
@@ -141,7 +145,7 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
           <input type="number" min={2} max={50} step={1} value={people} onChange={(e) => {
             setPeople(e.target.value);
             const n = Number(e.target.value);
-            if (n >= 2) setShare(String(Math.round((total / n) * 100) / 100));
+            if (n >= 2) setShare(String(Math.round((total / n) * 1000) / 1000));
           }} />
         </label>
         <label className={styles.setupField}><span>{ctx.copy("Your share", "你的部分", "自分の分")}</span>
@@ -164,13 +168,19 @@ export function SourcesBlock({ block, ctx }: { block: Extract<ResolvedBlock, { t
   const [busy, setBusy] = useState(false);
   const [stopFailed, setStopFailed] = useState(false);
   const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
+  // The block's own range: a number of days, or otherwise the whole period shown.
+  const days = /^(\d+)d$/.exec(block.range)?.[1];
+  const inRange = (count: number) => days
+    ? ctx.copy(`${count} in ${days} days`, `近 ${days} 天 ${count} 笔`, `${days}日で ${count} 件`)
+    : ctx.copy(`${count} in this period`, `本期 ${count} 笔`, `この期間に ${count} 件`);
   const cards = block.groups.filter((g) => g.kind === "card"), senders = block.groups.filter((g) => g.kind === "sender");
   const stop = async (g: SourceGroup) => {
     const mail = ctx.manifest.mail;
-    if (!g.senderId || !mail) return;
+    if (!g.senderIds?.length || !mail) return;
     setBusy(true); setStopFailed(false);
     try {
-      await extensionsApi.deleteRecord(ctx.manifest.id, mail.senders.collection, g.senderId);
+      // Every saved copy of this exact address; a separate @domain rule is its own group.
+      for (const id of g.senderIds) await extensionsApi.deleteRecord(ctx.manifest.id, mail.senders.collection, id);
     } catch {
       setStopFailed(true); setBusy(false);
       return;
@@ -200,7 +210,7 @@ export function SourcesBlock({ block, ctx }: { block: Extract<ResolvedBlock, { t
                   </span>
                   <span className={`${styles.sourceNumbers} ${styles.sourceTotal}`}>
                     <span>{money(g.total)}</span>
-                    <small className={styles.muted}>{ctx.copy(`${g.count} in 90 days`, `近 90 天 ${g.count} 笔`, `90日で ${g.count} 件`)}</small>
+                    <small className={styles.muted}>{inRange(g.count)}</small>
                   </span>
                   {expanded ? <ChevronUp size={16} aria-hidden="true" className={styles.sourceChevron} /> : <ChevronDown size={16} aria-hidden="true" className={styles.sourceChevron} />}
                 </button>
@@ -221,11 +231,13 @@ export function SourcesBlock({ block, ctx }: { block: Extract<ResolvedBlock, { t
                           ))}</tbody>
                         </table>
                       </div>
-                    ) : <p className={styles.empty}>{ctx.copy("Nothing from this sender in the last 90 days.", "近 90 天没有来自这个发件人的记录。", "過去90日、この送信元からの記録はありません。")}</p>}
+                    ) : <p className={styles.empty}>{(days
+                      ? ctx.copy(`Nothing from this sender in the last ${days} days.`, `近 ${days} 天没有来自这个发件人的记录。`, `過去${days}日、この送信元からの記録はありません。`)
+                      : ctx.copy("Nothing from this sender in this period.", "本期没有来自这个发件人的记录。", "この期間、この送信元からの記録はありません。"))}</p>}
                     <div className={styles.formActions}>
                       {g.last ? <span className={styles.muted}>{ctx.copy(`Latest ${day(g.last)}`, `最近一笔：${day(g.last)}`, `最新：${day(g.last)}`)}</span> : null}
-                      {g.senderId ? <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => stop(g)}>{ctx.copy("Stop reading this sender", "停止读取这个发件人", "この送信元を読まない")}</button> : null}
-                      {g.senderId && stopFailed ? <p className={styles.error} role="alert">{ctx.copy("Couldn't stop reading this sender. Try again.", "无法停止读取这个发件人，请重试。", "この送信元の読み取りを止められませんでした。もう一度お試しください。")}</p> : null}
+                      {g.senderIds?.length ? <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => stop(g)}>{ctx.copy("Stop reading this sender", "停止读取这个发件人", "この送信元を読まない")}</button> : null}
+                      {g.senderIds?.length && stopFailed ? <p className={styles.error} role="alert">{ctx.copy("Couldn't stop reading this sender. Try again.", "无法停止读取这个发件人，请重试。", "この送信元の読み取りを止められませんでした。もう一度お試しください。")}</p> : null}
                     </div>
                   </div>
                 ) : null}
@@ -252,16 +264,21 @@ const KIND_LABEL: Record<SenderSuggestion["kind"], [string, string, string]> = {
   shop: ["Receipts and bills", "收据与账单", "レシート・請求"],
 };
 
+// The page remounts its blocks after a save; a started search and its last message carry over.
+const suggestMemory = new Map<string, { started: boolean; message: string | null }>();
+
 /** Senders found in the user's mail, to tick and start reading. */
 export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, { type: "suggestSenders" }>; ctx: Ctx }) {
   const [state, setState] = useState<{ suggestions: SenderSuggestion[]; room: number; days: number } | null>(null);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const remembered = suggestMemory.get(ctx.manifest.id);
+  const [message, setMessage] = useState<string | null>(remembered?.message ?? null);
   const [refresh, setRefresh] = useState(0);
   // Looking through the mailbox's senders and subjects waits for the user to ask.
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(remembered?.started ?? false);
+  useEffect(() => { suggestMemory.set(ctx.manifest.id, { started, message }); }, [ctx.manifest.id, started, message]);
   useEffect(() => {
     if (!started) return;
     let active = true;
@@ -333,7 +350,8 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
         `近 ${state?.days ?? 120} 天给你发过邮件的信用卡提醒、银行、商店和订阅服务。只根据发件人名称和主题在这台电脑上查找，不使用 AI。勾选之前不会读取任何邮件。`,
         `過去${state?.days ?? 120}日にメールを送ってきたカードの通知、銀行、お店、サブスクです。送信者名と件名だけを使って、このコンピューター上で AI を使わずに探しました。チェックするまでメールは読みません。`)}</p>
       <div role="status" aria-live="polite">
-        {failed ? <p className={styles.empty}>{ctx.copy("Couldn't look through your mail just now.", "暂时无法查看你的邮件。", "今はメールを確認できませんでした。")}</p>
+        {failed ? <p className={styles.empty}>{ctx.copy("Couldn't look through your mail just now.", "暂时无法查看你的邮件。", "今はメールを確認できませんでした。")}{" "}
+            <button type="button" className="om-button om-button-quiet" onClick={() => { setFailed(false); setState(null); setRefresh((n) => n + 1); }}>{ctx.copy("Try again", "重试", "もう一度試す")}</button></p>
           : !state ? <p className={styles.muted}>{ctx.copy("Looking…", "查找中…", "探しています…")}</p>
           : list.length === 0 ? <p className={styles.empty}>{ctx.copy("No new senders to suggest.", "没有新的发件人可推荐。", "おすすめできる新しい送信元はありません。")}</p>
           : <span className="om-sr-only">{ctx.copy(`${list.length} ${list.length === 1 ? "sender" : "senders"} found.`, `找到 ${list.length} 个发件人。`, `${list.length} 件の送信元が見つかりました。`)}</span>}

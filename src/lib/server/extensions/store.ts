@@ -101,12 +101,16 @@ export async function getInstall(userId: string, extensionId: string, db: Supaba
  * Install settings are read, changed and written whole, so writes for one install run one at a
  * time (the app runs one server): a mail preference can't overwrite a PIN saved meanwhile.
  */
-const settingsQueues = new Map<string, Promise<unknown>>();
 export function settingsWrite<T>(userId: string, extensionId: string, work: () => Promise<T>): Promise<T> {
-  const key = `${userId}:${extensionId}`;
-  const run = (settingsQueues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
-  settingsQueues.set(key, run);
-  void run.catch(() => undefined).finally(() => { if (settingsQueues.get(key) === run) settingsQueues.delete(key); });
+  return oneAtATime(`install:${userId}:${extensionId}`, work);
+}
+
+const queues = new Map<string, Promise<unknown>>();
+/** Runs work for one key after the work queued before it, in this server process. */
+export function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(key, run);
+  void run.catch(() => undefined).finally(() => { if (queues.get(key) === run) queues.delete(key); });
   return run;
 }
 
@@ -147,9 +151,11 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
   return settingsWrite(userId, extensionId, async () => {
     const existing = await getInstall(userId, extensionId, db);
     if (!existing) throw new ExtensionError("not_installed");
-    const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...(typeof mail === "function" ? mail(existing.settings.mail ?? {}) : mail) } }, updated_at: new Date().toISOString() })
-      .eq("user_id", userId).eq("extension_id", extensionId);
+    const { data, error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...(typeof mail === "function" ? mail(existing.settings.mail ?? {}) : mail) } }, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("extension_id", extensionId).select("extension_id");
     if (error) throw new ExtensionError("unavailable");
+    // Removed meanwhile (uninstalled): nothing was saved.
+    if (!data?.length) throw new ExtensionError("not_installed");
   });
 }
 
@@ -302,7 +308,13 @@ export class ExtensionRecords {
    * so a retried chat turn does not log a meal twice.
    */
   async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
+    // A single record is read, merged and written whole, so its saves run one at a time.
+    if (this.collection(collectionId).single) return (await this.singleWrite(collectionId, () => this.insertInternal(collectionId, input, options)))!;
     return (await this.insertInternal(collectionId, input, options))!;
+  }
+
+  private singleWrite<T>(collectionId: string, work: () => Promise<T>) {
+    return oneAtATime(`single:${this.userId}:${this.manifest.id}:${collectionId}`, work);
   }
 
   private async insertInternal(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData; ignoreDuplicate?: boolean }) {
@@ -395,6 +407,11 @@ export class ExtensionRecords {
   }
 
   async update(collectionId: string, id: string, patch: unknown, options: { learn?: boolean } = {}) {
+    if (this.collection(collectionId).single) return this.singleWrite(collectionId, () => this.updateInternal(collectionId, id, patch, options));
+    return this.updateInternal(collectionId, id, patch, options);
+  }
+
+  private async updateInternal(collectionId: string, id: string, patch: unknown, options: { learn?: boolean }) {
     const collection = this.collection(collectionId);
     const current = typeof id === "string" ? await this.get(collectionId, id) : undefined;
     if (!current) throw new ExtensionError("not_found");
@@ -466,6 +483,10 @@ export class ExtensionRecords {
       if (!collection.fields.some((x) => x.name === f.field)) continue;
       if (f.set === true) query = query.not(`data->>${f.field}`, "is", null).neq(`data->>${f.field}`, "");
       else if (f.is && f.set === undefined) query = query.in(`data->>${f.field}`, f.is.map(String));
+      // "not" keeps empty values, so a missing field (an entry that isn't income) still passes.
+      else if (f.not?.length && f.set === undefined && !f.is && f.not.every((v) => /^[\w-]+$/.test(String(v)))) {
+        query = query.or(`data->>${f.field}.is.null,data->>${f.field}.not.in.(${f.not.map(String).join(",")})`);
+      }
     }
     const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
     if (collection.dateField && from) query = query.gte("record_date", from);
