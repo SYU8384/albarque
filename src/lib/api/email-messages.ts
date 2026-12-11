@@ -104,6 +104,31 @@ export async function alwaysShowSenderImages(id: string, fallback: string): Prom
   return { sender: payload.sender };
 }
 
+/** "Read mail from this sender with AI", for the sender of this message. */
+export async function readSenderWithAi(id: string, fallback: string): Promise<{ sender: string; retriaged: boolean }> {
+  const response = await fetch(`/api/email/messages/${encodeURIComponent(id)}/sender-ai`, { method: "POST" });
+  const payload = (await response.json().catch(() => ({}))) as { sender?: string; retriaged?: boolean; error?: string };
+  if (!response.ok || !payload.sender) throw new ApiError(response.status, payload.error ?? fallback);
+  return { sender: payload.sender, retriaged: payload.retriaged === true };
+}
+
+/** Senders whose bulk mail is read with AI. */
+export async function listReadWithAiSenders(fallback: string): Promise<string[]> {
+  const response = await fetch("/api/email/senders/read-with-ai", { cache: "no-store" });
+  const payload = (await response.json().catch(() => ({}))) as { senders?: string[]; error?: string };
+  if (!response.ok || !Array.isArray(payload.senders)) throw new ApiError(response.status, payload.error ?? fallback);
+  return payload.senders;
+}
+
+/** Stop reading a sender's mail with AI. */
+export async function stopReadingSenderWithAi(address: string, fallback: string): Promise<void> {
+  const response = await fetch(`/api/email/senders/read-with-ai?address=${encodeURIComponent(address)}`, { method: "DELETE" });
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(response.status, payload.error ?? fallback);
+  }
+}
+
 export function getEmailMessageBody(
   id: string,
   fallbacks: { request: string; missingMessage: string },

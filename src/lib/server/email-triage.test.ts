@@ -1664,6 +1664,29 @@ describe("email triage v2 domain", () => {
     expect(result.triage.dueAt).toBeUndefined();
   });
 
+  it("keeps a newsletter the owner reads with AI out of forced FYI", async () => {
+    const message = makeMessageRow({
+      sender: "info@email.theguardian.com",
+      normalized_from_email: "info@email.theguardian.com",
+      list_id: "guardian.digital.example",
+      list_unsubscribe: "<mailto:unsubscribe@example.com>",
+      bulk_indicators: ["list_id", "list_unsubscribe"],
+      subject: "Get full access to the Guardian for less",
+      text_body: "Get full access to the Guardian for less. Get over 40% off Digital plus for six months. Today is the final day."
+    });
+    const { db } = makeTriageRuleDb({ message, senderProfiles: [
+      { user_id: "user-1", identity_type: "sender", identity_value: "info@email.theguardian.com", read_with_ai: true },
+    ] });
+    const result = await resolveAgentTriageWithServerPolicy("user-1", {
+      queue: "review", priority: "medium", disposition: "inbox", relevance: "useful_work_context", action: "decide",
+      topicSlugs: [], customLabelSlugs: [], flags: ["deadline"], dueAt: "2026-06-29T00:00:00.000Z",
+      reason: "The owner asked to hear about this offer.", summary: "Discount ends today.", suggestedAction: "Decide whether to take it."
+    }, messageRowToInboundEventForTest(message), message, db as never);
+    // Read like mail from a person: the verdict is capped at For review, not forced to FYI.
+    expect(result.triage).toMatchObject({ queue: "review", priority: "medium", disposition: "inbox" });
+    expect(result.guardReason).not.toBe("Broadcast email with no personal action request.");
+  });
+
   it("server policy forces Foreign Affairs style broadcast rows out of Suggestions", async () => {
     const fixture = foreignAffairsBroadcastFixture();
     const message = makeMessageRow({
