@@ -81,6 +81,7 @@ export function RecurringBills(props: Props) {
   const [estimate, setEstimate] = useState<{ messages: number; tokens: number } | null>(null);
   const [status, setStatus] = useState("");
   // An older-mail scan stops after 40 batches; this keeps where it stopped so Continue picks up there.
+  // Changing the bill-mail setting changes what the scan may read, so it drops this and asks for a new preview.
   const [resume, setResume] = useState<{ after: string; read: number } | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -101,17 +102,19 @@ export function RecurringBills(props: Props) {
   }
   const scanOlder = (from = resume) => void run(async () => {
     let after = from?.after, read = from?.read ?? 0;
-    setResume(null);
+    // A new scan (after a fresh preview) drops any earlier place to continue from.
+    if (!from) setResume(null);
     for (let i = 0; i < 40; i++) {
       const result = await extensionsApi.mailRun(EXPENSE_BOOK, { action: "backfill", days: 30, after, billsOnly: true });
       if (result.error) throw new Error(result.error);
       read += result.read;
       after = result.next;
+      // The last batch that succeeded, so a failure later still continues from here.
+      setResume(after ? { after, read } : null);
       setStatus(t(`Read ${read} older emails.`, `已读取 ${read} 封较早的邮件。`, `過去のメールを ${read} 通確認しました。`));
       if (!after) break;
     }
     if (after) {
-      setResume({ after, read });
       setStatus(t(`Read the first ${read} emails.`, `已读取前 ${read} 封邮件。`, `最初の ${read} 通を確認しました。`));
     }
   }, () => { setEstimate(null); setTab("review"); });
@@ -172,7 +175,7 @@ export function RecurringBills(props: Props) {
           ["mail", t("Suggest bills from new mail from senders chosen in Mail & files", "从「邮件与文件」已选择的发件人的新邮件中识别账单", "「メールとファイル」で選んだ差出人の新着メールから提案")],
           ["online", t("Find official cancellation instructions online. Only the billing domain is shared with your search provider.", "在线查找官方取消说明。仅向搜索服务提供收款方域名。", "公式の解約方法をオンライン検索します。検索先には請求元のドメインのみ共有します。")],
           ["desktop", t("Show desktop alerts for bills with a reminder while Albarque is running", "在 Albarque 运行期间显示已设置的账单提醒", "Albarque の起動中、通知を設定した支払いをデスクトップに表示")],
-        ] as const).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={view.preferences[key]} disabled={busy} onChange={e => void run(() => extensionsApi.bills(EXPENSE_BOOK, { action: "preference", key, enabled: e.target.checked }))} />{label}</label>)}</div>
+        ] as const).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={view.preferences[key]} disabled={busy} onChange={e => { if (key === "mail") { setResume(null); setEstimate(null); } void run(() => extensionsApi.bills(EXPENSE_BOOK, { action: "preference", key, enabled: e.target.checked })); }} />{label}</label>)}</div>
         {view.preferences.mail && <div className={styles.section}>
           <button className="om-button" disabled={busy} onClick={() => void run(async () => setEstimate((await extensionsApi.mailEstimate(EXPENSE_BOOK, 30, true)).estimate))}>{t("Preview older mail scan", "预览历史邮件扫描", "過去のメール検索をプレビュー")}</button>
           {estimate && <div className={styles.confirm}>
