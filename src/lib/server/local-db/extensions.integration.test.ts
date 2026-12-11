@@ -307,16 +307,24 @@ describe("recurring bills", () => {
     expect(await claimReminder(context, legacy, later)).toBe(false);
   }, 60_000);
 
-  it("stops a continued bills-only scan when bill mail was turned off and on since the preview", async () => {
+  it("stops a bills-only scan when bill mail was turned off and on since the preview", async () => {
     const context = await openExtension(other, expensesExtension.id, {}, db as never);
     await setBillPreference(context, "mail", true);
-    const extract = async () => ({ records: [], extras: [] });
-    const scan = (until?: string) => backfillExtensionMail(context, { days: 30, extrasOnly: true, until }, { extract, db: db as never });
-    const first = await scan();
-    expect(first.error).toBeUndefined();
+    let calls = 0;
+    const extract = async () => { calls++; return { records: [], extras: [] }; };
+    await mail("billing@shop.example", "Older statement", new Date(Date.now() - 5 * 86400000).toISOString(), "Statement", other);
+    const preview = await estimateBackfill(context, 30, { db: db as never, extrasOnly: true });
+    expect(preview.until).toBeTruthy();
+    // Another window turns bill mail off and on: the range the preview counted has moved.
     await new Promise((resolve) => setTimeout(resolve, 5));
+    await setBillPreference(context, "mail", false);
     await setBillPreference(context, "mail", true);
-    expect(await scan("2000-01-01T00:00:00.000Z")).toEqual({ read: 0, imported: 0, error: "scope_changed" });
+    const scan = (until?: string) => backfillExtensionMail(context, { days: 30, extrasOnly: true, until }, { extract, db: db as never });
+    expect(await scan(preview.until)).toEqual({ read: 0, imported: 0, error: "scope_changed" });
+    expect(calls).toBe(0);
+    // A new preview names the current range, and the scan reads it.
+    const fresh = await estimateBackfill(context, 30, { db: db as never, extrasOnly: true });
+    expect((await scan(fresh.until)).error).toBeUndefined();
   }, 60_000);
 
   it("reads statements locked during a bills-only scan for suggestions only once the password is given", async () => {

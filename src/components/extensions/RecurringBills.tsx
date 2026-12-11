@@ -78,7 +78,7 @@ export function RecurringBills(props: Props) {
   const [error, setError] = useState("");
   const [payment, setPayment] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [estimate, setEstimate] = useState<{ messages: number; tokens: number } | null>(null);
+  const [estimate, setEstimate] = useState<{ messages: number; tokens: number; until?: string } | null>(null);
   const [status, setStatus] = useState("");
   // An older-mail scan stops after 40 batches; this keeps where it stopped so Continue picks up there.
   // Changing the bill-mail setting changes what the scan may read, so it drops this and asks for a new preview.
@@ -101,7 +101,8 @@ export function RecurringBills(props: Props) {
     finally { setBusy(false); }
   }
   const scanOlder = (from = resume) => void run(async () => {
-    let after = from?.after, read = from?.read ?? 0, until = from?.until;
+    // A fresh scan reads the range its preview counted; a continuation, the range it started with.
+    let after = from?.after, read = from?.read ?? 0, until = from ? from.until : estimate?.until;
     // A new scan (after a fresh preview) drops any earlier place to continue from.
     if (!from) setResume(null);
     for (let i = 0; i < 40; i++) {

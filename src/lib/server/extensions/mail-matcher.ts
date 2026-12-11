@@ -488,7 +488,8 @@ export async function estimateBackfill(context: ExtensionContext, days: number, 
   const before = options.extrasOnly ? await extrasHistoryEnd(context) : context.install.settings.mail?.since ?? now.toISOString();
   const after = new Date(now.getTime() - days * 86_400_000).toISOString();
   const messages = await countMail(db, context.records.userId, senders, after, before);
-  return { senders: senders.length, messages, tokens: messages * TOKENS_PER_MESSAGE };
+  // An extras-only preview names the end of its range; the scan sends it back so it reads only what was previewed.
+  return { senders: senders.length, messages, tokens: messages * TOKENS_PER_MESSAGE, ...(options.extrasOnly ? { until: before } : {}) };
 }
 
 /**
@@ -509,8 +510,9 @@ export async function backfillExtensionMail(context: ExtensionContext, request: 
   const senders = await sendersOf(context);
   const state = context.install.settings.mail ?? {};
   const before = request.extrasOnly ? await extrasHistoryEnd(context) : state.since ?? now.toISOString();
-  // A continued extras-only scan must read the range the user previewed. Turning extras off and
-  // on again since then moves the end of that range, so the scan stops and asks for a new preview.
+  // An extras-only scan must read the range the user previewed (`until`, from the preview and each
+  // batch). Turning extras off and on again since then moves its end, so the scan stops and asks
+  // for a new preview.
   if (request.extrasOnly && request.until && request.until !== before) return { read: 0, imported: 0, error: "scope_changed" as const };
   const floor = new Date(now.getTime() - request.days * 86_400_000).toISOString();
   const after = request.after && request.after > floor ? request.after : floor;
