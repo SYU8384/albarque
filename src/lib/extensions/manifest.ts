@@ -171,7 +171,18 @@ export type ViewBlock =
   /** A note picked by a value: the first case whose `below` is above the value, else the last. Hidden when `show` is 0 or less. */
   | { type: "callout"; value: Binding; show?: Binding; cases: { below?: number; tone: "good" | "info" | "warn"; text: Localized }[] }
   /** One-tap logging from saved items: copies mapped fields into another collection, scaled by servings. */
-  | { type: "quick"; label: Localized; from: string; into: string; title: string; map: Record<string, string>; scale?: string[]; choose?: string[]; empty?: Localized }
+  /** With `group`, records of `from` that share that field's value are one item (a saved meal of several foods), logged together. */
+  | { type: "quick"; label: Localized; from: string; into: string; title: string; map: Record<string, string>; scale?: string[]; choose?: string[]; empty?: Localized; group?: string }
+  /**
+   * Log a past group again: records of a dated collection from the last `days` days, grouped by day and
+   * the enum field `by` (yesterday's lunch). The chosen group's `copy` fields are logged again today, with
+   * `by` picked anew. With `save`, the group can also be kept in another collection as one named item,
+   * `name` holding the name the user types and `map` the fields to keep (target to source).
+   */
+  | { type: "repeat"; label: Localized; collection: string; by: string; title: string; copy: string[]; days?: number; sum?: string; empty?: Localized;
+      save?: { collection: string; name: string; map: Record<string, string> } }
+  /** One-tap buttons that add a record of a dated collection with `field` set to an amount (a glass of water), with undo. */
+  | { type: "add"; label: Localized; collection: string; field: string; amounts: number[]; unit?: string }
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
   /** With `compare` (range "period"), each row also shows the period before. */
@@ -603,8 +614,34 @@ export function validateManifest(input: unknown): ExtensionManifest {
         }
         for (const f of block.scale ?? []) need(block.map?.[f] && ["number", "integer"].includes(fieldOf(block.into, f)?.type ?? ""), `${where} can only scale mapped number fields (${f})`);
         for (const f of block.choose ?? []) need(fieldOf(block.into, f)?.type === "enum", `${where} can only ask for enum fields (${f})`);
+        if (block.group !== undefined) need(["string", "enum"].includes(fieldOf(block.from, block.group)?.type ?? ""), `${where} groups by a text or enum field of ${block.from}`);
         return 1;
       }
+      case "repeat": {
+        need(localized(block.label), `${where} needs a label`);
+        if (block.empty !== undefined) need(localized(block.empty), `${where} empty needs English text`);
+        const c = collections.get(block.collection);
+        if (!need(c && !c.single && c.dateField, `${where} needs a dated list collection`)) return 1;
+        need(fieldOf(block.collection, block.by)?.type === "enum", `${where} groups by an enum field`);
+        need(["string", "text"].includes(fieldOf(block.collection, block.title)?.type ?? ""), `${where} title must be a text field`);
+        need(Array.isArray(block.copy) && block.copy.length > 0 && block.copy.every((f) => fieldOf(block.collection, f) && f !== c?.dateField && f !== block.by && !COMPOSER_ONLY.has(fieldOf(block.collection, f)!.type)), `${where} copies known fields other than the date and ${block.by}`);
+        need(block.days === undefined || (Number.isInteger(block.days) && block.days >= 1 && block.days <= 30), `${where} looks back 1-30 days`);
+        if (block.sum !== undefined) need(["number", "integer"].includes(fieldOf(block.collection, block.sum)?.type ?? ""), `${where} sums a number field`);
+        if (block.save) {
+          const target = collections.get(block.save.collection);
+          need(target && !target.single && !target.dateField && ["string", "text"].includes(fieldOf(block.save.collection, block.save.name)?.type ?? ""), `${where} saves into an undated list collection with a text name field`);
+          for (const [to, from] of Object.entries(block.save.map ?? {})) {
+            const a = fieldOf(block.save.collection, to), b = fieldOf(block.collection, from);
+            need(a && b && (a.type === b.type || (["number", "integer"].includes(a.type) && ["number", "integer"].includes(b.type)) || (["string", "text"].includes(a.type) && ["string", "text"].includes(b.type))), `${where} saves ${from} as ${to}, which don't match`);
+          }
+        }
+        return 1;
+      }
+      case "add":
+        need(localized(block.label), `${where} needs a label`);
+        need(hasDate(block.collection) && !collections.get(block.collection)?.single && ["number", "integer"].includes(fieldOf(block.collection, block.field)?.type ?? ""), `${where} adds a number field of a dated list collection`);
+        need(Array.isArray(block.amounts) && block.amounts.length > 0 && block.amounts.length <= 6 && block.amounts.every((a) => typeof a === "number" && a > 0), `${where} needs 1-6 positive amounts`);
+        return 1;
       case "breakdown": {
         need(localized(block.label), `${where} needs a label`);
         need(hasDate(block.collection) && RANGES.has(block.range), `${where} needs a dated collection and a range`);
