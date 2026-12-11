@@ -952,7 +952,8 @@ async function approvePendingMutationInBatch(userId: string, mutationId: string,
     db.from("pending_workspace_mutations").select("*").eq("user_id", userId).eq("id", mutationId).single()
   );
   const batchId = pending.proposal_batch_id;
-  if (!batchId) return undefined;
+  // The workspace transaction cannot write tag memberships, so a tag keeps the direct path.
+  if (!batchId || pending.payload.kind === "add_contact_tag") return undefined;
   if (pending.payload.contactReconciliation && pending.payload.contactReconciliation.classification !== "new_person") throw new Error("Answer the relationship question before approving this suggestion.");
   const [others, knowledge] = await Promise.all([
     checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).neq("id", mutationId)),
