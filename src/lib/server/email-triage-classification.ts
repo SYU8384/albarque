@@ -1083,6 +1083,7 @@ export function buildEmailTriageFromRow(
     fallbackSignals: readFallbackTriageSignals(row.triage_decision_evidence),
     reviewState: emailReviewState(row),
     policyGuardReason: readPolicyGuardReason(row.triage_decision_evidence),
+    ...(readBulkByRules(row.triage_decision_evidence) ? { bulkByRules: true as const } : {}),
     // Rows written before migration 0019 hold the note in their reason instead.
     ...(asRecord(row.triage_decision_evidence).trashGuard === true ? { trashGuarded: true as const } : {}),
     ...readRuleExclusion(row.triage_decision_evidence),
@@ -1123,6 +1124,12 @@ function readFallbackTriageSignals(value: unknown): string[] | undefined {
       typeof signal === "string" && signal.trim().length > 0,
   );
   return normalized.length > 0 ? normalized : undefined;
+}
+
+/** Rules settled this as bulk mail: the deterministic broadcast path records its signals. */
+function readBulkByRules(value: unknown) {
+  const signals = asRecord(value).broadcastSignals;
+  return Array.isArray(signals) && signals.length > 0;
 }
 
 function readPolicyGuardReason(value: unknown): string | undefined {

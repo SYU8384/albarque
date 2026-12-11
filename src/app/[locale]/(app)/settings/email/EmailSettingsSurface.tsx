@@ -1,4 +1,5 @@
 "use client";
+import { ReadWithAiSenders } from "@/components/email/ReadWithAiSenders";
 import { useProductTransport } from "@/lib/product-transport/context";
 import Link from "next/link";
 import { mergeAccountDraftingPreferences } from "@/lib/email-account-preferences";
@@ -253,7 +254,7 @@ function EmailSettingsSurfaceInner({ section = "connector" }: { section?: EmailS
   }
 
   if (section === "categories") {
-    return <CategoryManager variant="page" />;
+    return <><CategoryManager variant="page" /><ReadWithAiSenders /></>;
   }
 
   return (

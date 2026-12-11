@@ -11,6 +11,7 @@ import { EmailProjectPicker } from "./email-project-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { localizedCopy } from "@/lib/preferences";
+import { ReadWithAiSender } from "@/components/email/ReadWithAiSender";
 import { smtpSenderCheckPendingReason } from "@/lib/smtp-sender-check";
 import { localDateKey } from "@/lib/today-model";
 import { AlarmClock, AlarmClockOff, ArrowDownUp, Check, ChevronDown, FileText, Flag, Forward, Inbox, MoreHorizontal, Pin, RefreshCw, ReplyAll, Send, Target, X } from "lucide-react";
@@ -2019,6 +2020,9 @@ export function EmailMessageCard({
           {triageChips}{categoryChips}
         </> : null}
       </ConversationStatus>
+      {isReadingPane && !hideToolbarActions && message.direction !== "outgoing" ? (
+        <ReadWithAiSender key={message.id} messageId={message.id} sender={message.normalizedFromEmail || message.fromEmail} triage={message.triage} />
+      ) : null}
       {!isReadingPane && triageChips}
     </div>
   );

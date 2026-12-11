@@ -20,6 +20,7 @@ import {
 import { resolveAgentInvocation } from "./agent-invocation";
 import { resolveContentLanguageOverride } from "./locale-resolution";
 import { syncDraftFreshnessAfterTriage } from "./email-draft-freshness";
+import { senderReadsWithAi } from "./email-sender-ai";
 import type {
   AgentResponsePayload,
   AgentEmailTriageResult,
@@ -1005,7 +1006,9 @@ async function classifyEmailForSettlement(
       (message.bulk_indicators?.length ?? 0) > 0,
   );
   const deterministicBroadcast = deterministicBroadcastTriageDecision(event);
-  if (!useEvidence && deterministicBroadcast && hasStoredBulkHeader && !activeConversation && !isOptionalEventBroadcast(event)) {
+  // A sender the user asked to have read with AI skips the rule-only path for bulk mail.
+  if (!useEvidence && deterministicBroadcast && hasStoredBulkHeader && !activeConversation && !isOptionalEventBroadcast(event) &&
+      !await senderReadsWithAi(userId, message, db)) {
     const deterministicTriage: AgentEmailTriageResult = {
       queue: deterministicBroadcast.classification.queue,
       priority: deterministicBroadcast.classification.priority,

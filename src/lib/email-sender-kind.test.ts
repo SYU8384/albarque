@@ -73,6 +73,9 @@ describe("email sender kind", () => {
     const final = { ...bulk, triage_decision_evidence: { reviewState: "not_required", needsLlmConfirmation: false } };
     expect(automatedNoticeUpdateGate(final, [], 60_000)).toBe("skip");
     expect(automatedNoticeUpdateGate({ ...final, triage_queue: "review", triage_priority: "high", triage_due_at: "2026-11-30T00:00:00Z" }, [], 60_000)).toBe("allow");
+    // A sender the user chose to have read with AI passes like a person.
+    expect(automatedNoticeUpdateGate({ ...final, sender_reads_with_ai: true }, [], 60_000)).toBe("allow");
+    expect(automatedNoticeUpdateGate({ ...bulk, sender_reads_with_ai: true }, [], 60_000)).toBe("allow");
   });
 
   it("lets automated mail through only with a deadline and a consequence", () => {
