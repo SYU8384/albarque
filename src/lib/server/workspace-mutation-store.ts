@@ -961,12 +961,26 @@ async function approvePendingMutationInBatch(userId: string, mutationId: string,
   ]);
   const done = !(others as unknown[] | null)?.length && !(knowledge as unknown[] | null)?.length;
   const mutation = { ...pending.payload, proposalBatchId: batchId, userEditedFields: pending.user_edited_fields ?? pending.payload.userEditedFields };
-  return applyWorkspaceMutationBatchTransaction(userId, [mutation], db, {
+  const result = await applyWorkspaceMutationBatchTransaction(userId, [mutation], db, {
     pendingDeleteIds: [mutationId],
     sources: [{ proposalBatchId: batchId }],
     packet: { id: batchId, status: done ? "approved" : "partially_approved", resolved: done },
     audit: { sourceType: "review", sourceId: batchId, commandText: "Approve suggestion" },
   });
+  // Another approval from the same batch may have finished meanwhile; whichever runs last closes it.
+  if (!done) await closeEmptyBatch(userId, batchId, db);
+  return result;
+}
+
+async function closeEmptyBatch(userId: string, batchId: string, db: SupabaseLike) {
+  const [left, knowledge] = await Promise.all([
+    checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).limit(1)),
+    checked(db.from("canonical_memory_entries").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).eq("status", "suggested").limit(1)),
+  ]);
+  if ((left as unknown[] | null)?.length || (knowledge as unknown[] | null)?.length) return;
+  const now = new Date().toISOString();
+  await checked(db.from("workspace_proposal_batches").update({ status: "approved", resolved_at: now, updated_at: now })
+    .eq("user_id", userId).eq("id", batchId).eq("status", "partially_approved"));
 }
 
 // A suggestion settled elsewhere (for example kept in Memory instead) keeps its
