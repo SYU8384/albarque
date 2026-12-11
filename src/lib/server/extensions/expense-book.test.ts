@@ -183,7 +183,7 @@ describe("cards and senders", () => {
 });
 
 describe("sender suggestions", () => {
-  const mail = (from: string, subject: string, day = 1) => ({ normalized_from_email: from.replace(/.*</, "").replace(">", ""), sender: from, subject, received_at: `2026-12-${String(day).padStart(2, "0")}T09:00:00Z` });
+  const mail = (from: string, subject: string, day = 1) => ({ normalized_from_email: from.replace(/.*</, "").replace(/>/g, ""), sender: from, subject, received_at: `2026-12-${String(day).padStart(2, "0")}T09:00:00Z` });
 
   it("finds cards, banks, shops and subscriptions from senders and subjects", () => {
     const rows = [
