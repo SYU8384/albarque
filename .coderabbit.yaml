@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit settings (V2 schema). Keeps review quota use low:
+# each PR gets one automatic review when it opens, and later pushes are
+# not re-reviewed automatically. Comment "@coderabbitai review" on a PR
+# to ask for a follow-up review after new commits.
+reviews:
+  auto_review:
+    enabled: true
+    auto_incremental_review: false
+    drafts: false
