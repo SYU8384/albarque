@@ -20,8 +20,7 @@ import { ManagerFirstRunOwedView } from "./ManagerFirstRunOwedView";
 export { ManagerFirstRunOwedView, type FirstRunViewProps } from "./ManagerFirstRunOwedView";
 
 /**
- * Shown once, in the Manager welcome, after the User connects a mailbox, in
- * place of the plain "what needs you" list. It reads the Today projection and
+ * Shown once, on Today, after the User connects a mailbox. It reads the Today projection and
  * the mailbox sync state; it starts no inference and writes only when the User
  * marks a request done. `fallback` is shown whenever the summary does not apply.
  * `armNow` arms it for a mailbox that was just connected (Today, after a first OAuth sign-in);

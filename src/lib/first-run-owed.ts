@@ -106,7 +106,7 @@ export function writeFirstRun(owner: string, state: "armed" | "dismissed") {
 
 const pendingKey = "om-first-run-owed:v1:pending";
 
-/** Called where a mailbox connection completes. The signed-in workspace claims it on its next visit to Manager. */
+/** Called where a mailbox connection completes. The signed-in workspace claims it on its next visit to Today. */
 export function noteMailboxConnected() {
   try { window.localStorage.setItem(pendingKey, new Date().toISOString()); } catch { /* Optional. */ }
 }

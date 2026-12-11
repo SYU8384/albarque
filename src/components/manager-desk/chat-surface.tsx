@@ -47,7 +47,6 @@ export function ChatSurface({
   assistantName,
   modernChat = false,
   welcome = false,
-  welcomeExtra,
   ownerId,
   busy,
   composerAccessory,
@@ -90,8 +89,6 @@ export function ChatSurface({
   assistantName: string;
   modernChat?: boolean;
   welcome?: boolean;
-  /** Shown in the welcome, above the starters. Given a way to put a prompt in the composer. */
-  welcomeExtra?: (ask: (prompt: string) => void) => React.ReactNode;
   ownerId?: string;
   busy: boolean;
   composerAccessory?: React.ReactNode;
@@ -312,7 +309,6 @@ export function ChatSurface({
           <h2 id="manager-chat-greeting">{localizedCopy(locale, `Hi, I’m ${assistantName}.`, `你好，我是${assistantName}。`, `こんにちは、${assistantName}です。`)}</h2>
           <p className="manager-chat-question">{localizedCopy(locale, "What would you like to work on?", "今天想一起处理什么？", "何から取り組みましょうか？")}</p>
           <p className="manager-chat-intro">{localizedCopy(locale, "Review your schedule, or tell me what you’d like help with.", "可以先查看日程，或告诉我你需要什么帮助。", "予定を確認したり、相談したいことを教えてください。")}</p>
-          {welcomeExtra?.(prompt => { onInput(prompt); composerRef.current?.focus(); })}
           <div className="manager-chat-starters">
             {managerChatStarters(locale).map(starter => <button key={starter.id} type="button" disabled={busy || Boolean(input.trim())}
               onClick={() => { onInput(starter.prompt); composerRef.current?.focus(); }}>
