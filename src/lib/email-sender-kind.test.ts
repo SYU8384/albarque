@@ -64,6 +64,17 @@ describe("email sender kind", () => {
     expect(automatedNoticeUpdateGate({ ...notice, verification_matched: true, triage_due_at: "2026-11-30T00:00:00Z" }, [], 60_000)).toBe("skip");
   });
 
+  it("judges bulk mail at once when its rule-based triage is final", () => {
+    const bulk = { sender: "news@shop.example", list_unsubscribe: "<mailto:unsub@shop.example>", triage_source: "fallback", triage_queue: "fyi", triage_priority: "low", triage_flags: [], triage_due_at: null };
+    // An AI pass is still coming: wait for it.
+    expect(automatedNoticeUpdateGate({ ...bulk, triage_decision_evidence: { reviewState: "delayed", needsLlmConfirmation: true } }, [], 60_000)).toBe("defer");
+    expect(automatedNoticeUpdateGate(bulk, [], 60_000)).toBe("defer");
+    // Settled without AI on purpose: no AI pass follows, so decide now.
+    const final = { ...bulk, triage_decision_evidence: { reviewState: "not_required", needsLlmConfirmation: false } };
+    expect(automatedNoticeUpdateGate(final, [], 60_000)).toBe("skip");
+    expect(automatedNoticeUpdateGate({ ...final, triage_queue: "review", triage_priority: "high", triage_due_at: "2026-11-30T00:00:00Z" }, [], 60_000)).toBe("allow");
+  });
+
   it("lets automated mail through only with a deadline and a consequence", () => {
     const system = mail({ fromEmail: "no-reply@bank.example" });
     expect(senderEarnsToday({ ...system, triage: triage({ priority: "high", flags: ["security"] }) })).toBe(false);

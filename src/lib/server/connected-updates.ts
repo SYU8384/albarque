@@ -216,7 +216,7 @@ async function automatedNoticeGateForConnected(c: Candidate, db: DB): Promise<{ 
  const admitted = Date.parse(c.created_at);
  const waitedMs = Number.isFinite(admitted) ? Date.now() - admitted : Number.POSITIVE_INFINITY;
  const query = db.from("email_messages")
-  .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at")
+  .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at,triage_decision_evidence")
   .eq("user_id", c.user_id)
   .eq("id", c.source_id);
  if (typeof query?.maybeSingle !== "function") return { decision: "allow", waitedMs };
