@@ -22,12 +22,16 @@ export type CompanionSettings = {
   recaps: boolean;
   /** Place names Alba found are looked up on OpenStreetMap to pin them on the map. Off until the user asks. */
   placeLookups: boolean;
+  /** A daily notification to write, at `reminderTime`, on days without an entry of the user's own. Works without Alba. */
+  reminder: boolean;
+  /** Local time of the reminder, "HH:MM". */
+  reminderTime: string;
 };
 
 /** What the server keeps between runs (never shown or set by the page). */
-export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; lastWeekRecap?: string; lastYearRecap?: string; error?: string | null };
+export type CompanionState = { lastAlbaDay?: string; lastPromptDay?: string; lastWeekRecap?: string; lastYearRecap?: string; lastReminderDay?: string; error?: string | null };
 
-export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false };
+export const COMPANION_DEFAULTS: CompanionSettings = { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, reminder: false, reminderTime: "21:00" };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +48,8 @@ export function companionSettings(value: unknown): CompanionSettings {
     albaEntries: v.albaEntries !== false,
     recaps: v.recaps !== false,
     placeLookups: v.placeLookups === true,
+    reminder: v.reminder === true,
+    reminderTime: typeof v.reminderTime === "string" && TIME.test(v.reminderTime) ? v.reminderTime : COMPANION_DEFAULTS.reminderTime,
   };
 }
 
@@ -54,6 +60,7 @@ export function companionState(value: unknown): CompanionState {
     ...(typeof v.lastPromptDay === "string" && DAY.test(v.lastPromptDay) ? { lastPromptDay: v.lastPromptDay } : {}),
     ...(typeof v.lastWeekRecap === "string" && DAY.test(v.lastWeekRecap) ? { lastWeekRecap: v.lastWeekRecap } : {}),
     ...(typeof v.lastYearRecap === "string" && DAY.test(v.lastYearRecap) ? { lastYearRecap: v.lastYearRecap } : {}),
+    ...(typeof v.lastReminderDay === "string" && DAY.test(v.lastReminderDay) ? { lastReminderDay: v.lastReminderDay } : {}),
     ...(typeof v.error === "string" ? { error: v.error.slice(0, 200) } : {}),
   };
 }
@@ -71,6 +78,8 @@ export function companionPatch(input: unknown): Partial<CompanionSettings> | und
   if (typeof v.albaEntries === "boolean") patch.albaEntries = v.albaEntries;
   if (typeof v.recaps === "boolean") patch.recaps = v.recaps;
   if (typeof v.placeLookups === "boolean") patch.placeLookups = v.placeLookups;
+  if (typeof v.reminder === "boolean") patch.reminder = v.reminder;
+  if (typeof v.reminderTime === "string" && TIME.test(v.reminderTime)) patch.reminderTime = v.reminderTime;
   return Object.keys(patch).length ? patch : undefined;
 }
 

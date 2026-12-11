@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { companionSettings, localTime, minutesOf, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
-import { joinMediaIds, mediaIds, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
+import { joinMediaIds, lookBack, mediaIds, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
 import type { ExtensionCompanion } from "@/lib/extensions/manifest";
 import { addDays, localDate, type RecordData } from "@/lib/extensions/records";
 import type { ProposedWorkspaceMutation } from "@/lib/types";
@@ -633,6 +633,36 @@ export async function decideAlbaEntry(context: ExtensionContext, id: string, dec
   if (decision === "always") await saveCompanion(context.records.userId, context.manifest.id, { patch: { mode: "auto" } }, context.records.db);
 }
 
+/* ---------- The daily reminder ---------- */
+
+const REMINDER: Record<string, { title: string; body: string; memories: string }> = {
+  en: { title: "Diary", body: "A minute for today's page?", memories: "You also have memories from this day." },
+  "zh-CN": { title: "日记", body: "花一分钟写写今天吧？", memories: "还有往日的今天可以回顾。" },
+  ja: { title: "日記", body: "今日のページを1分だけ書きませんか？", memories: "あの日の今日の思い出もあります。" },
+};
+
+/**
+ * Send the daily reminder when it is due: at or after the reminder time, once a day, and only when
+ * the user hasn't written today (Alba's entries don't count). It names no entry, so it reveals
+ * nothing on a locked diary. Works without Alba. Returns whether a reminder was sent.
+ */
+export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps = defaultDeps) {
+  const companion = companionOf(context);
+  const settings = settingsOf(context);
+  const state = context.install.settings.companionState ?? {};
+  const { today, time } = clock(context, deps);
+  if (!settings.reminder || !context.manifest.permissions.includes("notifications") || state.lastReminderDay === today || minutesOf(time) < minutesOf(settings.reminderTime)) return false;
+  const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db);
+  const written = (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
+  if (written) { await done(); return false; }
+  const earlier = await context.records.list(companion.collection, { from: addDays(today, -400 * 20), to: addDays(today, -1) });
+  const memories = earlier.some((r) => !isPendingAlba(companion, r.data) && lookBack(today, dayOf(companion, context, r)) !== undefined);
+  const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
+  await done();
+  deps.notify(copy.title, memories ? `${copy.body} ${copy.memories}` : copy.body, `/extensions/${context.manifest.toolPrefix}`);
+  return true;
+}
+
 /** Answer, or skip, an evening question. */
 export async function answerPrompt(context: ExtensionContext, id: string, answer: string | null) {
   const companion = companionOf(context);
@@ -656,6 +686,8 @@ async function unreadEntries(context: ExtensionContext, now: Date, limit: number
 /** One user's run: expire, read, ask, write. Errors are kept on the install for the settings page. */
 export async function runCompanion(context: ExtensionContext, deps: CompanionDeps = defaultDeps) {
   const settings = settingsOf(context);
+  // The reminder needs no AI, so it runs whether or not Alba reads the diary.
+  await maybeRemind(context, deps).catch(() => undefined);
   if (!settings.learning) return { read: 0 };
   let read = 0;
   try {
@@ -675,7 +707,7 @@ export async function runCompanion(context: ExtensionContext, deps: CompanionDep
   return { read };
 }
 
-/** The background queue: every user who turned a companion on. */
+/** The background queue: every user who turned a companion or the daily reminder on. */
 export async function drainExtensionCompanion(signal?: AbortSignal, options: { deps?: CompanionDeps; db?: SupabaseClient } = {}) {
   const db = options.db ?? createSupabaseAdmin();
   const ids = [...extensionCatalog().values()].filter((m) => m.companion).map((m) => m.id);
@@ -685,7 +717,8 @@ export async function drainExtensionCompanion(signal?: AbortSignal, options: { d
   let processed = 0;
   for (const row of (data ?? []) as { user_id: string; extension_id: string; settings: Record<string, unknown> | null }[]) {
     if (signal?.aborted) break;
-    if (!companionSettings(row.settings?.companion).learning || !catalogExtension(row.extension_id)) continue;
+    const chosen = companionSettings(row.settings?.companion);
+    if ((!chosen.learning && !chosen.reminder) || !catalogExtension(row.extension_id)) continue;
     try {
       const context = await openExtension(row.user_id, row.extension_id, {}, db);
       if (extensionState(context.manifest, context.install) !== "ready") continue;

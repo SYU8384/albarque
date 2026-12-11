@@ -15,7 +15,7 @@ import { resolveView, type ExtensionContext } from "./runtime";
 import { proposalDay } from "./companion-records";
 import { ExtensionError, type StoredRecord } from "./store";
 import {
-  albaDay, answerPrompt, maybeRecap, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
+  albaDay, answerPrompt, maybeRecap, maybeRemind, runCompanion, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
   type CompanionDeps, type Extraction,
 } from "./companion";
 
@@ -59,7 +59,7 @@ function setup(settings: Partial<CompanionSettings> = { learning: true }, state:
   const { rows, records } = memory(diaryExtension);
   const context: ExtensionContext = {
     manifest: diaryExtension,
-    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, ...settings }, companionState: state }, installedAt: "" },
+    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, reminder: false, reminderTime: "21:00", ...settings }, companionState: state }, installedAt: "" },
     records: records as never, today: TODAY, timeZone: "Asia/Tokyo",
   };
   return { rows, records, context };
@@ -320,5 +320,41 @@ describe("recaps", () => {
     expect(saved.calls).toContainEqual({ state: { lastWeekRecap: SUNDAY } });
     expect(await maybeRecap(setup({ learning: true, recaps: false }).context, "week", d)).toBeUndefined();
     expect(await maybeRecap(setup({ learning: false }).context, "week", d)).toBeUndefined();
+  });
+});
+
+describe("daily reminder", () => {
+  beforeEach(() => { saved.calls = []; });
+
+  it("reminds once after the chosen time, without Alba, and mentions memories without content", async () => {
+    const { records, context } = setup({ learning: false, reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const d = deps();
+    await runCompanion(context, d);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+    expect(saved.calls).toContainEqual({ state: { lastReminderDay: TODAY } });
+    expect(d.model).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet before the time, after it already ran today, when off, or once the user wrote", async () => {
+    const early = setup({ reminder: true, reminderTime: "23:30" });
+    expect(await maybeRemind(early.context, deps())).toBe(false);
+    const ran = setup({ reminder: true, reminderTime: "21:00" }, { lastReminderDay: TODAY });
+    expect(await maybeRemind(ran.context, deps())).toBe(false);
+    const off = setup({ reminder: false });
+    expect(await maybeRemind(off.context, deps())).toBe(false);
+    const wrote = setup({ reminder: true, reminderTime: "21:00" });
+    await wrote.records.insert("entries", { date: TODAY, author: "you", mood: "good" });
+    const d = deps();
+    expect(await maybeRemind(wrote.context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+  });
+
+  it("still reminds when only Alba wrote today", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: TODAY, author: "alba", status: "proposed", body: body("Dentist at 3") });
+    const d = deps({ locale: vi.fn(async () => "ja") });
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("日記", "今日のページを1分だけ書きませんか？", "/extensions/diary");
   });
 });

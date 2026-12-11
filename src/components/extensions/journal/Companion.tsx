@@ -123,6 +123,20 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
   const on = settings.learning === true;
   return (
     <section className={styles.section}>
+      {ctx.manifest.permissions.includes("notifications") ? (
+        <>
+          <h2 className={styles.dayTitle}>{c("Daily reminder", "每日提醒", "毎日のリマインダー")}</h2>
+          <div className={styles.settings}>
+            <Toggle label={c("Remind me to write", "提醒我写日记", "日記を書くよう知らせる")}
+              detail={c(`A notification at this time on days you haven't written yet. It never shows what you wrote, and works without ${ASSISTANT_NAME}.`, `在还没写日记的日子，到这个时间发一条通知。通知不会显示日记内容，不需要 ${ASSISTANT_NAME} 也能用。`, `まだ書いていない日に、この時刻に通知します。日記の内容は表示されず、${ASSISTANT_NAME} なしでも使えます。`)}
+              checked={settings.reminder} onChange={(reminder) => save({ reminder })} />
+            <label className={styles.setting}>
+              <span><strong>{c("Reminder time", "提醒时间", "通知の時刻")}</strong></span>
+              <input type="time" value={settings.reminderTime} disabled={!settings.reminder} onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) save({ reminderTime: e.target.value }); }} className={styles.timeInput} />
+            </label>
+          </div>
+        </>
+      ) : null}
       <h2 className={styles.dayTitle}>{block.label}</h2>
       <div className={styles.settings}>
         <Toggle label={c(`Let ${ASSISTANT_NAME} read my diary`, `让 ${ASSISTANT_NAME} 读我的日记`, `${ASSISTANT_NAME} に日記を読んでもらう`)}
