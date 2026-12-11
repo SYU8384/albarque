@@ -715,7 +715,7 @@ export function createMemoryTransport(seed: MemoryTransportSeed = {}): MemoryTra
       },
       suggestions: {
         list: signal => serve("relationships.suggestions.list", [signal], () => ({ suggestions: structuredClone(seed.relationships?.peopleSuggestions ?? []) })),
-        decide: body => serve("relationships.suggestions.decide", [body], () => ({ added: body.add?.length ?? 0, dismissed: body.dismiss?.length ?? 0 })),
+        decide: body => serve("relationships.suggestions.decide", [body], () => (body.undo ? { undone: true } : { added: body.add?.length ?? 0, dismissed: body.dismiss?.length ?? 0, contacts: [], nameMatches: [] })),
       },
     },
     todayActions: {

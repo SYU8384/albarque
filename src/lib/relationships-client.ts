@@ -50,8 +50,17 @@ export type RelationshipsTransport = {
   /** People the owner writes to, to add as Relationships. Throws `ApiError`. */
   suggestions: {
     list(signal?: AbortSignal): Promise<{ suggestions: PersonSuggestion[] }>;
-    /** Save the ticked people and forget the dismissed ones; answers with the saved Relationships. */
-    decide(body: { add?: Array<{ email: string; name?: string }>; dismiss?: string[] }): Promise<{ added?: number; dismissed?: number; relationships?: WorkspaceContact[] }>;
+    /** Save the ticked people, forget the dismissed ones, or undo an add. */
+    decide(body: { add?: Array<{ email: string; name?: string }>; dismiss?: string[]; undo?: string }): Promise<{
+      added?: number;
+      dismissed?: number;
+      /** The Relationships this add saved. */
+      contacts?: WorkspaceContact[];
+      /** Ticked people whose name matches a saved person with no address; not saved. */
+      nameMatches?: Array<{ email: string; name: string; contactId: string; contactLabel: string }>;
+      undoToken?: string;
+      undone?: boolean;
+    }>;
   };
 };
 

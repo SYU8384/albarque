@@ -1,4 +1,4 @@
-import { automatedSenderAddress, emailSenderKind, senderFieldsFromRow } from "./email-sender-kind";
+import { automatedSenderAddress, emailSenderKind, roleSenderAddress, senderFieldsFromRow } from "./email-sender-kind";
 
 /**
  * People the owner writes to, offered on Relationships for the owner to add.
@@ -23,6 +23,7 @@ export type SuggestionMailRow = {
   sender: string;
   recipients?: string[] | null;
   cc?: string[] | null;
+  bcc?: string[] | null;
   received_at: string;
   normalized_from_email?: string | null;
   list_id?: string | null;
@@ -38,16 +39,24 @@ export type SuggestionMailRow = {
 export const BROADCAST_RECIPIENTS = 10;
 export const SUGGESTION_LIMIT = 30;
 
-const ADDRESS = /[^\s<>"',;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/;
+/** A name compared the way saved-record matching compares it: case, width, titles and punctuation aside. */
+export function comparableName(value: string | undefined | null) {
+  return (value ?? "").normalize("NFKC").toLowerCase()
+    .replace(/(^|\s)(professor|prof\.?|dr\.?|mr\.?|mrs\.?|ms\.?)(?=\s|$)/gu, " ")
+    .replace(/[^\p{L}\p{N}@._-]+/gu, " ").trim();
+}
+
+// The local part may hold an apostrophe (o'connor@…); a quote around a bare address is trimmed.
+const ADDRESS = /[^\s<>",;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/;
 
 export function addressOf(value: string | undefined | null) {
-  return ADDRESS.exec(value ?? "")?.[0].replace(/^mailto:/i, "").toLowerCase() ?? "";
+  return ADDRESS.exec(value ?? "")?.[0].replace(/^mailto:/i, "").replace(/^'+/, "").toLowerCase() ?? "";
 }
 
 /** The display name in `"Name" <a@b>`, or nothing when the value is a bare address. */
 export function displayNameOf(value: string | undefined | null) {
   // The name is whatever precedes the angle-bracketed address; no markup characters survive.
-  const name = (value ?? "").split("<")[0].replace(/["'<>]/g, "").trim();
+  const name = (value ?? "").split("<")[0].replace(/["<>]/g, "").trim().replace(/^'+|'+$/g, "").trim();
   return name && !name.includes("@") ? name.replace(/\s+/g, " ").slice(0, 120) : "";
 }
 
@@ -83,10 +92,13 @@ export function suggestPeopleFromMail(
 
   for (const row of rows) {
     const at = row.received_at ?? "";
+    // Mail to a crowd, either way, is a broadcast: it says nothing about knowing each person.
+    const everyone = new Set([...(row.recipients ?? []), ...(row.cc ?? []), ...(row.bcc ?? [])].map(addressOf).filter(Boolean));
+    if (everyone.size > BROADCAST_RECIPIENTS) continue;
     if (row.direction === "outgoing") {
       const to = [...(row.recipients ?? []), ...(row.cc ?? [])];
       const addresses = [...new Map(to.map(value => [addressOf(value), value] as const)).entries()].filter(([email]) => email && !own.has(email));
-      if (!addresses.length || addresses.length > BROADCAST_RECIPIENTS) continue;
+      if (!addresses.length) continue;
       for (const [email, value] of addresses) {
         const person = tally(email);
         person.sent += 1;
@@ -110,6 +122,8 @@ export function suggestPeopleFromMail(
     // Mail they sent that reads as automated (a newsletter, a list) counts against them only when
     // they never wrote personally: a colleague who also sends a list digest stays a person.
     .filter(person => !(person.automated && person.received === 0))
+    // A role address (support@, billing@) counts only when someone there wrote back personally.
+    .filter(person => !(roleSenderAddress(person.email) && person.received === 0))
     .filter(person => person.sent > 0 && (person.received > 0 || person.sent > 1))
     .sort((a, b) => score(b) - score(a) || b.lastAt.localeCompare(a.lastAt) || a.email.localeCompare(b.email))
     .slice(0, options.limit ?? SUGGESTION_LIMIT)

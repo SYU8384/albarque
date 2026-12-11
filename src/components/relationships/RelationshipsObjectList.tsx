@@ -24,8 +24,10 @@ export type RelationshipsObjectListProps = {
   selectedTagId?: string;
   onClearTag?: () => void;
   onTagSuggestionResolved?: () => Promise<void> | void;
-  /** Offers the people the owner writes to; called with the saved Relationships after adding. */
-  onPeopleAdded?: (relationships: WorkspaceContact[] | undefined) => void;
+  /** Offers the people the owner writes to; called with the Relationships an add saved. */
+  onPeopleAdded?: (contacts: WorkspaceContact[]) => void;
+  /** Called with the Relationships an undone add removed. */
+  onPeopleRemoved?: (contactIds: string[]) => void;
 };
 
 export function RelationshipsObjectList({
@@ -42,6 +44,7 @@ export function RelationshipsObjectList({
   onClearTag,
   onTagSuggestionResolved,
   onPeopleAdded,
+  onPeopleRemoved,
 }: RelationshipsObjectListProps) {
   const { relationships } = useProductTransport();
   const locale = useLocale();
@@ -108,7 +111,7 @@ export function RelationshipsObjectList({
         <div><strong>{selectedTag.label}</strong><span>{tTags("peopleCount", { count: filtered.length })}</span></div>
         {onClearTag ? <button type="button" className="om-button om-button-quiet om-button-small" onClick={onClearTag}>{tTags("clearFilter")}</button> : null}
       </div> : null}
-      {onPeopleAdded && !key && !selectedTag ? <RelationshipPeopleSuggestions onAdded={onPeopleAdded} /> : null}
+      {onPeopleAdded && !key && !selectedTag ? <RelationshipPeopleSuggestions onAdded={onPeopleAdded} onRemoved={ids => onPeopleRemoved?.(ids)} /> : null}
       <SavedRelationshipGrid
         contacts={filtered}
         activityByContact={activityByContact}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayNameOf, nameFromAddress, suggestPeopleFromMail, type SuggestionMailRow } from "./relationship-people-suggestions";
+import { comparableName, displayNameOf, nameFromAddress, suggestPeopleFromMail, type SuggestionMailRow } from "./relationship-people-suggestions";
 
 const me = "me@example.com";
 const sent = (to: string[], at: string, cc: string[] = []): SuggestionMailRow => ({ direction: "outgoing", sender: `Me <${me}>`, recipients: to, cc, received_at: at });
@@ -57,10 +57,30 @@ describe("suggestPeopleFromMail", () => {
   });
 });
 
+describe("broadcasts, role addresses and apostrophes", () => {
+  it("ignores mail to a crowd in either direction, and support@ that never wrote back", () => {
+    const crowd = Array.from({ length: 11 }, (_, i) => `p${i}@x.example`);
+    const people = suggestPeopleFromMail([
+      sent(["lee@x.example"], "2026-12-01T00:00:00Z"),
+      got("Lee <lee@x.example>", "2026-12-02T00:00:00Z", { recipients: [me, ...crowd] }),
+      { ...sent(["kim@x.example"], "2026-12-01T00:00:00Z"), bcc: crowd }, sent(["kim@x.example"], "2026-12-02T00:00:00Z"),
+      sent(["support@vendor.example"], "2026-12-01T00:00:00Z"), sent(["support@vendor.example"], "2026-12-02T00:00:00Z"),
+      sent(["O'Connor <o'connor@uni.example>"], "2026-12-01T00:00:00Z"), got("O'Connor <o'connor@uni.example>", "2026-12-02T00:00:00Z"),
+    ], options);
+    expect(people.map(person => [person.email, person.name, person.sent, person.received])).toEqual([["o'connor@uni.example", "O'Connor", 1, 1]]);
+  });
+
+  it("compares names the way saved-record matching does", () => {
+    expect(comparableName("Dr. Ana  Ruiz")).toBe(comparableName("ana ruiz"));
+    expect(comparableName("ＡＮＡ")).toBe("ana");
+  });
+});
+
 describe("names", () => {
   it("reads display names and falls back to the address", () => {
     expect(displayNameOf("\"Sato, Ken\" <ken@x.example>")).toBe("Sato, Ken");
     expect(displayNameOf("ken@x.example")).toBe("");
+    expect(displayNameOf("'Ken' <ken@x.example>")).toBe("Ken");
     expect(nameFromAddress("tang.wei+lab@x.example")).toBe("Tang Wei");
     expect(nameFromAddress("12345@x.example")).toBe("12345@x.example");
   });

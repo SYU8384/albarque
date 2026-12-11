@@ -1128,7 +1128,11 @@
         "showFewer": "收起",
         "add": "添加 {count} 人",
         "addNone": "添加",
-        "saveError": "无法保存这些人。"
+        "saveError": "无法保存这些人。",
+        "added": "已将 {count} 人加入“关系”。",
+        "undo": "撤销",
+        "nameMatch": "{name} 与已保存的 {saved} 同名，且 {saved} 没有邮箱地址，所以没有添加。打开 {saved} 补上地址，或保持分开。",
+        "openSaved": "打开 {name}"
       },
       "tags": {
         "filter": "按关系标签筛选",

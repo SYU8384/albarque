@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ProposedWorkspaceMutation } from "@/lib/types";
-import { addressOf, nameFromAddress, suggestPeopleFromMail, type PersonSuggestion, type SuggestionMailRow } from "@/lib/relationship-people-suggestions";
+import { addressOf, comparableName, nameFromAddress, suggestPeopleFromMail, type PersonSuggestion, type SuggestionMailRow } from "@/lib/relationship-people-suggestions";
 import { createSupabaseAdmin } from "./supabase-admin";
-import { applyWorkspaceMutationsDirectly } from "./workspace-mutation-store";
+import { applyWorkspaceMutationsDirectly, undoWorkspaceMutationAuditEvent } from "./workspace-mutation-store";
 import { listRelationships } from "./workspace-domain-store";
 
 type Db = ReturnType<typeof createSupabaseAdmin>;
@@ -11,7 +11,7 @@ type Db = ReturnType<typeof createSupabaseAdmin>;
 const LOOKBACK_DAYS = 365;
 const MAX_ROWS = 6000;
 const PAGE = 1000;
-const MAIL_FIELDS = "direction,sender,recipients,cc,received_at,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_flags,triage_queue";
+const MAIL_FIELDS = "direction,sender,recipients,cc,bcc,received_at,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_flags,triage_queue";
 
 async function rows<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const { data, error } = await query;
@@ -67,26 +67,56 @@ export async function listPeopleSuggestions(userId: string, db: Db = createSupab
 }
 
 export type PeopleSuggestionChoice = { email: string; name?: string };
+/** A ticked person whose name matches a saved person with no address: the owner decides, not this batch. */
+export type PeopleSuggestionNameMatch = { email: string; name: string; contactId: string; contactLabel: string };
+
+type SavedContactRow = { id: string; label: string; email: string | null; localized_labels: Record<string, string> | null };
 
 /** Save the people the owner ticked as Relationships, in one step the owner can undo. */
 export async function addSuggestedPeople(userId: string, choices: PeopleSuggestionChoice[], db: Db = createSupabaseAdmin()) {
   const known = new Set(await knownAddresses(userId, db));
+  const saved = await rows<SavedContactRow>(db.from("workspace_contacts").select("id,label,email,localized_labels").eq("user_id", userId));
+  // Saving a new card under the name of a saved person who has no address is refused by the
+  // transaction (it may be the same person), so those are handed back for the owner to decide.
+  const savedByName = new Map<string, SavedContactRow>();
+  for (const contact of saved) {
+    if (contact.email) continue;
+    for (const name of [contact.label, ...Object.values(contact.localized_labels ?? {})]) {
+      const key = comparableName(name);
+      if (key && !savedByName.has(key)) savedByName.set(key, contact);
+    }
+  }
   const people = new Map<string, string>();
+  const nameMatches: PeopleSuggestionNameMatch[] = [];
   for (const choice of choices) {
     const email = addressOf(choice.email);
     if (!email || known.has(email) || people.has(email)) continue;
-    const name = (choice.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
-    people.set(email, name || nameFromAddress(email));
+    const name = (choice.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || nameFromAddress(email);
+    const match = savedByName.get(comparableName(name));
+    if (match) { nameMatches.push({ email, name, contactId: match.id, contactLabel: match.label }); continue; }
+    people.set(email, name);
   }
+  let undoToken: string | undefined;
   if (people.size) {
     const mutations: ProposedWorkspaceMutation[] = [...people].map(([email, label]) => ({
       id: randomUUID(),
       kind: "create_contact",
       contact: { label, email, primaryEmailNormalized: email, kind: "other", status: "active", entityType: "person", notes: "" },
     }));
-    await applyWorkspaceMutationsDirectly(userId, mutations, db, { audit: { sourceType: "manual", commandText: "Add people you write to" } });
+    undoToken = (await applyWorkspaceMutationsDirectly(userId, mutations, db, { audit: { sourceType: "manual", commandText: "Add people you write to" } })).undoToken;
   }
-  return { added: people.size, relationships: await listRelationships(userId) };
+  const relationships = people.size ? await listRelationships(userId) : [];
+  return {
+    added: people.size,
+    contacts: relationships.filter(contact => people.has(addressOf(contact.email))),
+    nameMatches,
+    undoToken,
+  };
+}
+
+/** Take back one Add: the people it saved are removed again and return to the suggestions. */
+export async function undoAddedPeople(userId: string, undoToken: string, db: Db = createSupabaseAdmin()) {
+  return undoWorkspaceMutationAuditEvent(userId, undoToken, db);
 }
 
 /** "Not a relationship": never suggest these addresses again. */

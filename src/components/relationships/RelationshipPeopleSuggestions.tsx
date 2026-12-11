@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ChevronDown, ChevronRight, UserPlus, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Undo2, UserPlus, X } from "lucide-react";
 import { useProductTransport } from "@/lib/product-transport/context";
+import { navigateClient } from "@/lib/client-navigation";
 import type { PersonSuggestion } from "@/lib/relationship-people-suggestions";
 import type { WorkspaceContact } from "@/lib/types";
 import { relationshipInitials } from "./RelationshipAvatar";
@@ -26,7 +27,12 @@ function shortDate(value: string, locale: string) {
  * People the owner writes to, offered for the owner to add as Relationships. Nothing is saved
  * until the owner ticks people and presses Add; "Not a relationship" stops a suggestion for good.
  */
-export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relationships: WorkspaceContact[] | undefined) => void }) {
+type NameMatch = { email: string; name: string; contactId: string; contactLabel: string };
+
+export function RelationshipPeopleSuggestions({ onAdded, onRemoved }: {
+  onAdded: (contacts: WorkspaceContact[]) => void;
+  onRemoved: (contactIds: string[]) => void;
+}) {
   const { relationships } = useProductTransport();
   const t = useTranslations("route.relationships.suggestions");
   const locale = useLocale();
@@ -36,19 +42,24 @@ export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relations
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [lastAdd, setLastAdd] = useState<{ token: string; contactIds: string[]; count: number }>();
+  const [nameMatches, setNameMatches] = useState<NameMatch[]>([]);
+
+  const load = (signal?: AbortSignal) => relationships.suggestions.list(signal)
+    .then(result => setSuggestions(result.suggestions ?? []))
+    .catch(() => {
+      // Suggestions are optional; the directory stays usable without them.
+    });
 
   useEffect(() => {
     setCollapsed(readCollapsed());
     const controller = new AbortController();
-    relationships.suggestions.list(controller.signal)
-      .then(result => setSuggestions(result.suggestions ?? []))
-      .catch(() => {
-        // Suggestions are optional; the directory stays usable without them.
-      });
+    void load(controller.signal);
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relationships]);
 
-  if (!suggestions.length) return null;
+  if (!suggestions.length && !lastAdd) return null;
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -69,10 +80,32 @@ export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relations
     setError("");
     try {
       const result = await relationships.suggestions.decide(body);
-      const done = new Set([...(body.add ?? []).map(person => person.email), ...(body.dismiss ?? [])]);
+      const held = new Set((result.nameMatches ?? []).map(match => match.email));
+      const done = new Set([...(body.add ?? []).map(person => person.email).filter(email => !held.has(email)), ...(body.dismiss ?? [])]);
       setSuggestions(current => current.filter(person => !done.has(person.email)));
       setPicked(current => new Set([...current].filter(email => !done.has(email))));
-      if (body.add?.length) onAdded(result.relationships);
+      if (body.add?.length) {
+        setNameMatches(result.nameMatches ?? []);
+        const contacts = result.contacts ?? [];
+        if (contacts.length) onAdded(contacts);
+        setLastAdd(result.undoToken && contacts.length ? { token: result.undoToken, contactIds: contacts.map(contact => contact.id), count: contacts.length } : undefined);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("saveError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function undo() {
+    if (busy || !lastAdd) return;
+    setBusy(true);
+    setError("");
+    try {
+      await relationships.suggestions.decide({ undo: lastAdd.token });
+      onRemoved(lastAdd.contactIds);
+      setLastAdd(undefined);
+      await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("saveError"));
     } finally {
@@ -91,7 +124,21 @@ export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relations
         {collapsed ? null : <p>{t("description")}</p>}
       </header>
       {collapsed ? null : <>
-        <ul className="om-people-suggestions-list">
+        {lastAdd ? (
+          <p className="om-people-suggestions-notice" role="status">
+            <span>{t("added", { count: lastAdd.count })}</span>
+            <button type="button" className="om-button om-button-quiet om-button-small" disabled={busy} onClick={() => void undo()}>
+              <Undo2 size={14} aria-hidden="true" />{t("undo")}
+            </button>
+          </p>
+        ) : null}
+        {nameMatches.map(match => (
+          <p key={match.email} className="om-people-suggestions-notice" role="status">
+            <span>{t("nameMatch", { name: match.name, saved: match.contactLabel })}</span>
+            <button type="button" className="om-button om-button-quiet om-button-small" onClick={() => navigateClient(`/relationships/${encodeURIComponent(match.contactId)}`)}>{t("openSaved", { name: match.contactLabel })}</button>
+          </p>
+        ))}
+        {suggestions.length ? <ul className="om-people-suggestions-list">
           {visible.map(person => {
             const lastAt = shortDate(person.lastAt, locale);
             return (
@@ -113,9 +160,9 @@ export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relations
               </li>
             );
           })}
-        </ul>
+        </ul> : null}
         {error ? <p className="om-people-suggestions-error" role="alert">{error}</p> : null}
-        <footer className="om-people-suggestions-foot">
+        {suggestions.length ? <footer className="om-people-suggestions-foot">
           <div>
             <button type="button" className="om-button om-button-quiet om-button-small" disabled={busy} onClick={() => setPicked(allPicked ? new Set() : new Set(suggestions.map(person => person.email)))}>
               {allPicked ? t("clearAll") : t("selectAll")}
@@ -135,7 +182,7 @@ export function RelationshipPeopleSuggestions({ onAdded }: { onAdded: (relations
             <UserPlus size={15} aria-hidden="true" />
             {picked.size ? t("add", { count: picked.size }) : t("addNone")}
           </button>
-        </footer>
+        </footer> : null}
       </>}
     </section>
   );

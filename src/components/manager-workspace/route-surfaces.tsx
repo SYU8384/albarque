@@ -548,11 +548,14 @@ export function ObjectRouteSurface({
               }));
             }}
             onPeopleAdded={relationshipEntityType === "organization" ? undefined : (saved) => {
-              if (!saved) return;
               manager.updateWorkspaceState((current) => {
                 const known = new Set(current.contacts.map((contact) => contact.id));
                 return { ...current, contacts: [...saved.filter((contact) => !known.has(contact.id)), ...current.contacts] };
               });
+            }}
+            onPeopleRemoved={(contactIds) => {
+              const removed = new Set(contactIds);
+              manager.updateWorkspaceState((current) => ({ ...current, contacts: current.contacts.filter((contact) => !removed.has(contact.id)) }));
             }}
           />
         }

@@ -7,7 +7,7 @@ import { openLocalDatabase, type LocalDatabase } from "./local-db/database";
 const local = vi.hoisted(() => ({ db: undefined as unknown }));
 vi.mock("./supabase-admin", () => ({ createSupabaseAdmin: () => local.db }));
 
-import { addSuggestedPeople, dismissSuggestedPeople, listPeopleSuggestions } from "./relationship-people-suggestions";
+import { addSuggestedPeople, dismissSuggestedPeople, listPeopleSuggestions, undoAddedPeople } from "./relationship-people-suggestions";
 
 // Relationships stayed empty after a month of mail: only an AI suggestion on to-do mail could add
 // a person. The people the owner writes to are now offered from stored mail, with or without AI.
@@ -51,11 +51,30 @@ it("offers the people the owner writes to and who write back, not shops or stran
 it("saves ticked people as Relationships and stops suggesting them", async () => {
   const result = await addSuggestedPeople(user, [{ email: "TANG@uni.example", name: " Tang  Wei " }]);
   expect(result.added).toBe(1);
-  const saved = result.relationships.find(contact => contact.email === "tang@uni.example");
-  expect(saved).toMatchObject({ label: "Tang Wei", entityType: "person", status: "active" });
+  expect(result.contacts).toHaveLength(1);
+  expect(result.contacts[0]).toMatchObject({ label: "Tang Wei", email: "tang@uni.example", entityType: "person", status: "active" });
+  expect(result.undoToken).toBeTruthy();
   expect((await listPeopleSuggestions(user)).map(person => person.email)).toEqual(["ana@x.example"]);
   // Adding the same person again does nothing.
   expect((await addSuggestedPeople(user, [{ email: "tang@uni.example" }])).added).toBe(0);
+});
+
+it("takes an add back, and the person is suggested again", async () => {
+  const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }]);
+  expect(result.added).toBe(1);
+  expect((await listPeopleSuggestions(user)).map(person => person.email)).toEqual([]);
+  await expect(undoAddedPeople(user, result.undoToken!)).resolves.toMatchObject({ undone: true });
+  expect((await listPeopleSuggestions(user)).map(person => person.email)).toEqual(["ana@x.example"]);
+});
+
+it("hands back a person whose name matches a saved person with no address, and saves the rest", async () => {
+  await database.pg.query("insert into public.workspace_contacts(user_id, label, kind, status) values ($1, 'Dr. Ana Ruiz', 'other', 'active')", [user]);
+  await mail("outgoing", "Me <me@example.com>", ["Lee <o'lee@x.example>"]);
+  await mail("incoming", "Lee <o'lee@x.example>", ["me@example.com"]);
+  const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }, { email: "o'lee@x.example", name: "Lee" }]);
+  expect(result.nameMatches).toEqual([expect.objectContaining({ email: "ana@x.example", contactLabel: "Dr. Ana Ruiz" })]);
+  expect(result.contacts.map(contact => contact.email)).toEqual(["o'lee@x.example"]);
+  await database.pg.query("delete from public.workspace_contacts where user_id = $1 and label = 'Dr. Ana Ruiz'", [user]);
 });
 
 it("never suggests a dismissed person again", async () => {

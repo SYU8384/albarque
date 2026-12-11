@@ -51,6 +51,11 @@ export function automatedSenderAddress(address: string | undefined) {
   return SYSTEM_LOCAL_PART.test(addressOf(address));
 }
 
+/** True for a shared role address (info@, support@, billing@ …), which a person may still write from. */
+export function roleSenderAddress(address: string | undefined) {
+  return ROLE_LOCAL_PART.test(addressOf(address));
+}
+
 export function emailSenderKind(mail: SenderFields): EmailSenderKind {
   const labels = mail.gmailLabels ?? [];
   const address = mail.normalizedFromEmail || mail.fromEmail;

@@ -1131,7 +1131,11 @@
         "showFewer": "表示を減らす",
         "add": "{count} 人を追加",
         "addNone": "追加",
-        "saveError": "保存できませんでした。"
+        "saveError": "保存できませんでした。",
+        "added": "{count} 人を関係者に追加しました。",
+        "undo": "元に戻す",
+        "nameMatch": "{name} は保存済みの {saved}（メールアドレスなし）と同じ名前のため、追加しませんでした。{saved} を開いてアドレスを加えるか、別人として扱ってください。",
+        "openSaved": "{name} を開く"
       },
       "tags": {
         "filter": "関係タグで絞り込む",
