@@ -220,6 +220,16 @@ describe("nutrition ranges and reports", () => {
     expect(week.period).toBe(7);
     expect(week.blocks.find((b) => b.type === "top")).toMatchObject({ rows: [expect.objectContaining({ label: "Meal" })] });
   });
+
+  it("shows the daily aims on Goals as the same ranges Today uses", async () => {
+    const view = await resolveView(context(nutritionExtension, { profile: [profile] }), "goals", "en");
+    const stats = view.blocks.flatMap((b) => b.type === "row" ? b.blocks : [b]).filter((b) => b.type === "stat");
+    const calories = stats.find((b) => b.label === "Daily calories");
+    expect(calories?.value).toBeGreaterThan(0);
+    expect(calories?.to).toBeGreaterThan(calories?.value ?? Infinity);
+    expect(stats.find((b) => b.label === "Protein")?.to).toBeUndefined();
+    expect(nutritionExtension.views.map((v) => v.id)).toEqual(["today", "week", "foods", "goals"]);
+  });
 });
 
 describe("statements and card files", () => {
@@ -304,8 +314,8 @@ describe("journal views", () => {
       { date: "2026-12-09", entry: "entries-1", kind: "place", label: "Station ramen" },
       { date: "2026-12-02", entry: "entries-2", kind: "place", label: "Nowhere", geo: "none" },
     ];
-    const view = await resolveView(context(diaryExtension, { entries, mentions }), "map", "en");
-    const map = view.blocks[0] as Extract<typeof view.blocks[number], { type: "map" }>;
+    const view = await resolveView(context(diaryExtension, { entries, mentions }), "trends", "en");
+    const map = view.blocks.find((b) => b.type === "map") as Extract<typeof view.blocks[number], { type: "map" }>;
     expect(map.pins).toEqual([{ key: "ichiran shibuya", label: "Ichiran Shibuya", lat: 35.66, lon: 139.7, entries: ["entries-0"] }]);
     expect(map.entries.map((e) => e.id)).toEqual(["entries-0"]);
     expect(map.people).toEqual([{ name: "Ken", entries: ["entries-0"] }]);
@@ -320,7 +330,8 @@ describe("journal views", () => {
   });
 
   it("colours a year by the newest mark of each day", async () => {
-    const view = await resolveView(context(diaryExtension, { entries }), "year", "en");
+    const view = await resolveView(context(diaryExtension, { entries }), "trends", "en");
+    expect(view.blocks.map((b) => b.type)).toEqual(["pixels", "trends", "map"]);
     const pixels = view.blocks[0] as Extract<typeof view.blocks[number], { type: "pixels" }>;
     expect(pixels.year).toBe("2026");
     expect(pixels.days.find((d) => d.date === "2026-12-09")?.mark).toBe("great");

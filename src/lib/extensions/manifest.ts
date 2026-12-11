@@ -176,7 +176,8 @@ export type Binding =
 export type ViewBlock =
   | { type: "bills" }
   | { type: "row"; blocks: ViewBlock[] }
-  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding; of?: Binding }
+  /** `of` shows "value / of"; `to` shows a range "value–to" (a daily aim). */
+  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding; of?: Binding; to?: Binding }
   /**
    * Progress toward a daily number. `goal` says what kind: "target" (aim for it), "range" (stay between
    * `low` and `high`; `target` is the middle), "min" (at least) or "max" (at most).
@@ -658,7 +659,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "row":
         need(depth === 0 && Array.isArray(block.blocks) && block.blocks.length <= 6, `${where} rows hold up to 6 blocks and cannot nest`);
         return 1 + (Array.isArray(block.blocks) ? block.blocks.reduce((n, b, i) => n + checkBlock(b, `${where}.${i}`, depth + 1), 0) : 0);
-      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); if (block.of) checkBinding(block.of, `${where} of`); return 1;
+      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); if (block.of) checkBinding(block.of, `${where} of`); if (block.to) checkBinding(block.to, `${where} to`); need(!(block.of && block.to), `${where} takes either of or to`); return 1;
       case "ring":
         need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); checkBinding(block.target, `${where} target`);
         need(block.goal === undefined || ["target", "range", "min", "max"].includes(block.goal), `${where} has an unknown goal`);
