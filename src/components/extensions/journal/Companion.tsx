@@ -163,7 +163,7 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
           checked={settings.defaultPrivate} disabled={!on} onChange={(defaultPrivate) => save({ defaultPrivate })} />
         <Toggle label={c(`${ASSISTANT_NAME} writes an entry each evening`, `${ASSISTANT_NAME} 每晚写一篇`, `${ASSISTANT_NAME} が毎晩日記を書く`)}
           detail={c("From your calendar and your answers, never from email. Days with nothing on are skipped.", "根据你的日历和回答，不使用邮件。没有安排的日子会跳过。", "カレンダーとあなたの答えから書きます。メールは使いません。予定のない日は書きません。")}
-          checked={settings.albaEntries} disabled={!on} onChange={(albaEntries) => save({ albaEntries })} />
+          checked={on && settings.albaEntries} disabled={!on} onChange={(albaEntries) => save({ albaEntries })} />
         <fieldset className={styles.settingGroup} disabled={!on || (!settings.albaEntries && !settings.recaps)}>
           <legend>{c(`${ASSISTANT_NAME}'s entries`, `${ASSISTANT_NAME} 的日记`, `${ASSISTANT_NAME} の日記`)}</legend>
           <label className={styles.setting}><input type="radio" name="companion-mode" checked={settings.mode === "propose"} onChange={() => save({ mode: "propose" })} />
@@ -173,7 +173,7 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
         </fieldset>
         <Toggle label={c("Weekly and yearly recaps", "每周和年度回顾", "毎週と毎年のふりかえり")}
           detail={c(`On Sunday evening and on 31 December, ${ASSISTANT_NAME} looks back over your entries (never private ones) with a few of your photos. Uses the same mode as above.`, `每周日晚上和 12 月 31 日，${ASSISTANT_NAME} 会用你的日记（不含私密日记）和几张照片写一段回顾，方式与上面相同。`, `日曜の夜と12月31日に、${ASSISTANT_NAME} が日記（非公開は除く）と写真数枚でふりかえりを書きます。方式は上と同じです。`)}
-          checked={settings.recaps} disabled={!on} onChange={(recaps) => save({ recaps })} />
+          checked={on && settings.recaps} disabled={!on} onChange={(recaps) => save({ recaps })} />
         {ctx.manifest.permissions.includes("maps") ? (
           <Toggle label={c("Look up places on OpenStreetMap", "在 OpenStreetMap 上查找地点", "OpenStreetMap で場所を検索")}
             detail={c("To pin places on the Map, their names (nothing else) are looked up on OpenStreetMap when you open it.", "为了在“地图”上标出地点，打开地图时会在 OpenStreetMap 上查找地名（只发送地名）。", "「地図」に場所を置くため、地図を開いたときに場所の名前（それだけ）を OpenStreetMap で検索します。")}
@@ -181,7 +181,7 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
         ) : null}
         <Toggle label={c("Ask me one question in the evening", "晚上问我一个问题", "夜に質問を1つする")}
           detail={c("Only after 3 days without writing, at most once a day, and not again the next day if you skip it.", "只在连续 3 天没写时问，每天最多一次；跳过后第二天不会再问。", "3日書いていないときだけ、1日1回まで。スキップした翌日は聞きません。")}
-          checked={settings.prompts} disabled={!on} onChange={(prompts) => save({ prompts })} />
+          checked={on && settings.prompts} disabled={!on} onChange={(prompts) => save({ prompts })} />
         <label className={styles.setting}>
           <span><strong>{c("Evening time", "晚间时间", "夜の時刻")}</strong><span className={styles.muted}>{c(`When ${ASSISTANT_NAME} asks its question. Its entry comes an hour later.`, `${ASSISTANT_NAME} 提问的时间，日记在一小时后写。`, `${ASSISTANT_NAME} が質問する時刻。日記はその1時間後です。`)}</span></span>
           <input type="time" value={settings.evening} disabled={!on} onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) save({ evening: e.target.value }); }} className={styles.timeInput} />
@@ -191,7 +191,7 @@ export function CompanionSettingsBlock({ block, ctx }: { block: Block<"companion
         {status === "saving" ? c("Saving…", "保存中…", "保存中…") : status === "saved" ? c("Saved", "已保存", "保存しました") : status === "failed" ? <span className={styles.error}>{c("Couldn't save. Try again.", "无法保存，请重试。", "保存できませんでした。もう一度お試しください。")}</span> : null}
       </p>
       {block.error && on ? <p className={styles.error}>{c(`${ASSISTANT_NAME} couldn't read your diary last time. Check your AI provider in Settings.`, `${ASSISTANT_NAME} 上次未能读取日记，请在设置中检查 AI 服务。`, `${ASSISTANT_NAME} は前回日記を読めませんでした。設定で AI プロバイダーを確認してください。`)}</p> : null}
-      <p className={styles.muted}>{c("Calendar events, new contacts and memories always wait for your approval. Known people and places are linked as chips you can remove. Deleting an entry removes its chips, and can also remove what was learned from it.", "日历事件、新联系人和记忆始终需要你批准。已知的人和地点会以可移除的标签关联。删除日记会移除其标签，也可以一并删除从中学到的内容。", "カレンダーの予定、新しい連絡先、メモリーは常にあなたの承認待ちです。知っている人や場所は外せるチップとしてリンクされます。日記を削除するとチップも消え、そこから覚えたことも削除できます。")}</p>
+      <p className={`${styles.muted} ${styles.settingsNote}`}>{c("Calendar events, new contacts and memories always wait for your approval. Known people and places are linked as chips you can remove. Deleting an entry removes its chips, and can also remove what was learned from it.", "日历事件、新联系人和记忆始终需要你批准。已知的人和地点会以可移除的标签关联。删除日记会移除其标签，也可以一并删除从中学到的内容。", "カレンダーの予定、新しい連絡先、メモリーは常にあなたの承認待ちです。知っている人や場所は外せるチップとしてリンクされます。日記を削除するとチップも消え、そこから覚えたことも削除できます。")}</p>
     </section>
   );
 }

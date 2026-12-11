@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Copy as CopyIcon, KeyRound, Lock } from "lucide-react";
+import { Copy as CopyIcon, Lock } from "lucide-react";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import type { Copy } from "./copy";
 import { announceExtensionsChanged } from "./extensions-client";
@@ -196,7 +196,7 @@ export function LockSettingsBlock({ block, ctx }: { block: Extract<ResolvedBlock
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.dayTitle}><KeyRound size={18} aria-hidden="true" /> {block.label}</h2>
+      <h2 className={styles.dayTitle}>{block.label}</h2>
       {recovery ? <RecoveryCode code={recovery} c={c} onDone={() => setRecovery(null)} /> : null}
       <div className={styles.settings}>
         <div className={styles.setting} data-static>
