@@ -57,6 +57,14 @@ describe("reading a newsletter sender with AI", () => {
     expect(await readSenderWithAi("u1", "m1", db)).toEqual({ sender: "news@shop.example", retriaged: false });
   });
 
+  it("refuses a sender key longer than Settings can stop", async () => {
+    const messages = query({ data: { sender: `${"a".repeat(320)}@x.example` }, error: null });
+    const profiles = query({ error: null });
+    const db = { from: vi.fn((table: string) => table === "email_messages" ? messages : profiles) } as never;
+    await expect(readSenderWithAi("u1", "m1", db)).rejects.toThrow("no sender address");
+    expect(profiles.upsert).not.toHaveBeenCalled();
+  });
+
   it("stops reading a sender with AI", async () => {
     const profiles = query({ error: null });
     const db = { from: vi.fn(() => profiles) } as never;

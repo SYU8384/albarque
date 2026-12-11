@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { resolveAgentTriageWithServerPolicy } from "./email-triage-policy-resolution";
 import type { EmailMessageTriageRow, SupabaseLike } from "./email-triage-types";
 import type { InboundEmailEvent, AgentEmailTriageResult, InboxMessageListItem } from "@/lib/types";
+
+// These tests pass a stand-in database without tables; no sender here asked for AI reading.
+vi.mock("./email-sender-ai", async (original) => ({ ...await original<typeof import("./email-sender-ai")>(), senderReadsWithAi: async () => false }));
 const eventDefaults: Omit<InboundEmailEvent,"from"|"subject"|"text"> = {userId:"owner",resendEmailId:"fixture",routeKey:"fixture",to:[],cc:[],bcc:[],messageId:"<fixture@example.com>",references:[],receivedAt:"2026-11-02T00:00:00Z",attachments:[],verificationMatched:false};
 const model: AgentEmailTriageResult = { relevance:"actionable_work", action:"do", confidence:0.99, evidence:["Please review"], reason:"Please review", summary:"Delivered", suggestedAction:"Review delivery", queue:"to_do",priority:"high",disposition:"inbox",flags:["deadline"],dueAt:"2026-11-03T00:00:00Z",topicSlugs:[],customLabelSlugs:[] };
 it("does not let model confidence or optional delivery CTAs create an obligation", async () => {

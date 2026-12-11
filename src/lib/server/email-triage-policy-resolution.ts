@@ -140,8 +140,9 @@ async function resolveAgentTriageWithServerPolicyInner(
   if (assessed) return { triage: assessed, classifierSource: "agent" };
   const relevance = classifyEmailWorkRelevance(event);
   // The owner asked for this sender's bulk mail to be read with AI, so the model's reading of it
-  // stands instead of the broadcast guards below. An unreadable profile keeps the guards.
-  const readsWithAi = await senderReadsWithAi(userId, message, db).catch(() => false);
+  // stands instead of the broadcast guards below. A failed read fails the attempt so it is retried:
+  // counting it as "not opted in" would turn an opted-in sender's review into FYI.
+  const readsWithAi = await senderReadsWithAi(userId, message, db);
   const deterministicBroadcast = readsWithAi ? null : deterministicBroadcastTriageDecision(event);
   const modelSpamProtected = await isProtectedFromModelSpam(
     userId,

@@ -59,10 +59,10 @@ export const extensionsApi = {
   }).then((r) => json<{ record: unknown }>(r)),
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
   mailEstimate: (id: string, days: number, billsOnly = false) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}${billsOnly ? "&bills=1" : ""}`, { cache: "no-store" })
-    .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number } }>(r)),
-  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+    .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number; until?: string } }>(r)),
+  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean; until?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then((r) => json<{ read: number; imported: number; next?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" }>(r)),
+  }).then((r) => json<{ read: number; imported: number; next?: string; until?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" | "scope_changed" }>(r)),
   senderSuggestions: (id: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?suggest=1`, { cache: "no-store" })
     .then((r) => json<{ days: number; listed: number; room: number; suggestions: SenderSuggestion[] }>(r)),
   senders: (id: string, body: { action: "addSenders"; senders: { address: string; label?: string }[] } | { action: "dismissSenders"; addresses: string[] }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
