@@ -1,0 +1,42 @@
+[
+  {
+    "id": "mail-accounts",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email",
+    "source": "src/components/email/MailAccountsPanel.tsx",
+    "test": "src/components/email/MailAccountsPanel.oauth.test.tsx"
+  },
+  {
+    "id": "saved-replies",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/drafting",
+    "source": "src/components/email/SavedRepliesSettingsCard.tsx",
+    "test": "src/components/email/SavedRepliesSettingsCard.test.tsx"
+  },
+  {
+    "id": "ai-provider",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/runtime",
+    "source": "src/components/settings/AiProviderSettings.tsx",
+    "test": "src/components/settings/AiProviderSettings.test.tsx"
+  },
+  {
+    "id": "ai-usage",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/usage",
+    "source": "src/components/settings/AiUsageSettings.tsx",
+    "test": "src/components/settings/AiUsageSettings.test.tsx"
+  },
+  {
+    "id": "desktop-data",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/DesktopAppSettings.tsx",
+    "test": "src/components/settings/DesktopAppSettings.test.tsx"
+  }
+]

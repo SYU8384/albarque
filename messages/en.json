@@ -387,6 +387,7 @@
       "eyebrow": "Settings",
       "title": "Workspace preferences",
       "sections": {
+        "help": "Help",
         "updates": "Activity history",
         "account": "Profile",
         "manager": "Alba",
@@ -3315,6 +3316,33 @@
           "<b>Categories</b> describe what a message is about; Inbox workflow tracks what you need to do with it.",
           "<b>Existing mail</b> is updated when you explicitly apply a matching rule to it. Editing a category guides future matching."
         ]
+      }
+    }
+  },
+  "featureHelp": {
+    "title": "Help",
+    "search": "Search guides",
+    "empty": "No guides match your search.",
+    "topics": {
+      "mail-accounts": {
+        "title": "Connect a mailbox",
+        "body": "Choose Add account, select your provider and follow the sign-in or server setup steps. Return to the account list to check the connection."
+      },
+      "saved-replies": {
+        "title": "Create a saved reply",
+        "body": "In Saved replies, add a reply and give it a name you can recognize while composing. Enter the reply text, choose its language and save it."
+      },
+      "ai-provider": {
+        "title": "Connect an AI model",
+        "body": "Choose a provider and model. Enter the API key or local server address it requires, review any consent prompt and save. Check the connection result before using Alba."
+      },
+      "ai-usage": {
+        "title": "Check AI usage and cost",
+        "body": "Choose the last 7, 30 or 90 days. Compare token counts by task or model. Costs are estimates and calls without a known price can leave the total incomplete."
+      },
+      "desktop-data": {
+        "title": "Find your desktop data folder",
+        "body": "Under Desktop app, find the data folder path. Use the open-folder button to view it in your system file manager."
       }
     }
   },
