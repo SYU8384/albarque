@@ -12,6 +12,8 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 
 export const runtime = "nodejs";
 
+// Auth: public by design (hosted sign-up), rate-limited per IP.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request: NextRequest) {
   const maintenance = buildMaintenanceResponse(request);
   if (maintenance) return maintenance;

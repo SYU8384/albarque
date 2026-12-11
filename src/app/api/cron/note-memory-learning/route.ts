@@ -5,6 +5,8 @@ import { requireCronSecret } from "@/lib/server/route-envelope";
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
+// Auth: cron route, checked by requireCronSecret.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request: Request) {
   const denied = requireCronSecret(request);
   if (denied) return denied;

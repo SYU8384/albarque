@@ -13,8 +13,8 @@ export function stripEmailHtml(html: string) {
     .replace(/<title[\s\S]*?<\/title>/gi, " ")
     .replace(/<meta[^>]*>/gi, " ")
     .replace(/<link[^>]*>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script\b[^>]*>/gi, " ")
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
     .replace(/<[^>]+>/g, " ");
 }
@@ -32,8 +32,8 @@ export function buildEmailCardPreview(input: {
   const cleaned = source
     .replace(/<!doctype\s+html[^>]*>/gi, " ")
     .replace(/<head\b[\s\S]*?<\/head>/gi, " ")
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ")
     .replace(/<\/?(html|body|table|tbody|tr|td|div|span)\b[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(URL_PATTERN, (url) => {

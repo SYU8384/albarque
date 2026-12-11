@@ -55,7 +55,7 @@ export async function extractReviewAttachment(bytes: Buffer, contentType: string
         if (value && typeof value === "object") return Object.entries(value).map(([key, v]) => key === "w:del" || key === "w:delText" || key === "w:instrText" ? "" : key === "#text" ? String(v) : key === "w:tab" ? "\t" : key === "w:br" ? "\n" : textOf(v)).join("");
         return "";
       };
-      sections = [...xml.matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map((match, i) => ({ location: `Paragraph ${i + 1}`, text: textOf(parser.parse(match[0])).replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').trim() })).filter(s => s.text);
+      sections = [...xml.matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map((match, i) => ({ location: `Paragraph ${i + 1}`, text: textOf(parser.parse(match[0])).replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&amp;/g,"&").trim() })).filter(s => s.text);
     } else if (mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
       const { default: ExcelJS } = await import("exceljs");
       const workbook = new ExcelJS.Workbook();

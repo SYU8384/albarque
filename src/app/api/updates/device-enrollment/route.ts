@@ -6,6 +6,8 @@ import {deviceHash} from "@/lib/server/updates-notifications";
 import {updateData} from "@/lib/server/connected-updates";
 export const runtime="nodejs";
 const uuid=/^[a-f0-9-]{36}$/i;
+// Auth: checks the one-time enrollment secret against its stored hash.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request:NextRequest){
   const maintenance = buildMaintenanceResponse(request);
   if (maintenance) return maintenance;

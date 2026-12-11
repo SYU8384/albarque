@@ -386,7 +386,7 @@ class ImapAdapter implements MailAdapter {
         name: f.name,
         path: imapFolderPath(f.path, f.delimiter, f.name),
         role:
-          f.specialUse?.replace("\\", "").toLowerCase() ??
+          f.specialUse?.replace(/^\\/, "").toLowerCase() ??
           (f.path.toUpperCase() === "INBOX" ? "inbox" : "custom"),
       }));
   }

@@ -8,6 +8,8 @@ type Body = { email?: string };
 
 const REQUEST_ACCESS_ERROR = "Could not submit request. Please try again later.";
 
+// Auth: public by design (hosted sign-up), rate-limited per IP.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request: Request) {
   const maintenance = buildMaintenanceResponse(request);
   if (maintenance) return maintenance;

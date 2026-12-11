@@ -39,6 +39,8 @@ describe("memory reconciliation", () => {
   it("automatically applies an explicit correction before creating a conflict review", async () => {
     const quote = "I moved to Tokyo.";
     const incoming = {...e("a","suggested","Lives in Tokyo."),reconciliation:{reason:"First-party correction",targets:[],supersededIds:[],sources:[{verified:true,sourceType:"chat",sourceLabel:"Chat",evidenceQuote:quote,sourceHash:"cd5a680c915449ecacbe3b42a39d5dbd"}]}};
+    // Reviewed: MD5 here is a content fingerprint, not a secret.
+    // nosemgrep: albarque-weak-hash-for-secret
     incoming.reconciliation.sources[0].sourceHash = createHash("md5").update(quote).digest("hex");
     const saved=e("b","active","Lives in Kyoto.");
     const {db,rpc,job,query}=dbFor([incoming,saved]);

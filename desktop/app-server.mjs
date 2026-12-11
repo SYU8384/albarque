@@ -87,7 +87,7 @@ export async function startServer(start) {
         return;
       }
       if (process.env.ALBARQUE_DEBUG_GUARD) {
-        console.warn(`refused ${req.method} ${req.url} host=${req.headers.host} cookie=${req.headers.cookie ? "present" : "absent"}`);
+        console.warn(`refused ${req.method} ${JSON.stringify(req.url)} host=${JSON.stringify(req.headers.host)} cookie=${req.headers.cookie ? "present" : "absent"}`);
       }
       res.writeHead(403, { "Content-Type": "text/plain" }).end(
         start.browserLogin ? "Forbidden. Open the sign-in link that `npm run dev:web` printed." : "Forbidden"
