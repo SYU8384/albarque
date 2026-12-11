@@ -94,7 +94,10 @@ lives in the shared data folder, so all channels share it).
 ## Stable release
 
 1. Make sure the notes for the version are in the release notes (see above),
-   undated, as the top entry. They are added as changes land.
+   undated, as the top entry. They are added as changes land. Check that the
+   entry announces nothing still hidden in stable, such as an extension listed
+   in `UNRELEASED` in `src/lib/server/extensions/catalog.ts`. Move those lines
+   to the next version's undated entry instead.
 2. `gh workflow run release.yml -f version=0.2.0`
 
 One run does the rest, in about ten minutes when main's CI has already
