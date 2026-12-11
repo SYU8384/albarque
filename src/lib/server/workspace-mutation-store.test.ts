@@ -11,7 +11,7 @@ import {
 import type { WorkspaceAppliedMutationRef } from "@/lib/types";
 
 describe("workspace mutation approval graph", () => {
-  it("leaves a batch-linked tag suggestion to the direct writer, since the batch transaction cannot write tag memberships", async () => {
+  it("leaves batch-linked changes other than Relationships, such as tags, to the direct writer", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
     const from = vi.fn(() => {
       const query: Record<string, unknown> = {};

@@ -947,13 +947,17 @@ export async function approvePendingMutation(
 // Approving one suggestion from a review batch writes it and moves the batch
 // status in one locked transaction. The transaction refuses a batch that was
 // already settled, and the status change settles a paired Memory suggestion.
+const RELATIONSHIP_KINDS = new Set<string>(["create_contact", "update_contact", "create_affiliation", "update_affiliation"]);
+
 export async function approvePendingMutationInBatch(userId: string, mutationId: string, db: SupabaseLike): Promise<WorkspaceMutationResult | undefined> {
   const pending = await checkedSingle<PendingWorkspaceMutationRow>(
     db.from("pending_workspace_mutations").select("*").eq("user_id", userId).eq("id", mutationId).single()
   );
   const batchId = pending.proposal_batch_id;
-  // The workspace transaction cannot write tag memberships, so a tag keeps the direct path.
-  if (!batchId || pending.payload.kind === "add_contact_tag") return undefined;
+  // Only Relationship changes take the locked path (paired suggestions are Relationships).
+  // Other kinds keep the direct writer, which has handling the transaction lacks,
+  // such as tag memberships and the canonical AGENTS.md note.
+  if (!batchId || !RELATIONSHIP_KINDS.has(pending.payload.kind)) return undefined;
   if (pending.payload.contactReconciliation && pending.payload.contactReconciliation.classification !== "new_person") throw new Error("Answer the relationship question before approving this suggestion.");
   const [others, knowledge] = await Promise.all([
     checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).neq("id", mutationId)),
@@ -968,7 +972,8 @@ export async function approvePendingMutationInBatch(userId: string, mutationId: 
     audit: { sourceType: "review", sourceId: batchId, commandText: "Approve suggestion" },
   });
   // Another approval from the same batch may have finished meanwhile; whichever runs last closes it.
-  if (!done) await closeEmptyBatch(userId, batchId, db);
+  // The approval has committed, so a failed tidy-up must not hide its result.
+  if (!done) await closeEmptyBatch(userId, batchId, db).catch(error => console.warn("Could not close an emptied review batch", error));
   return result;
 }
 
