@@ -110,9 +110,13 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved, hidden = fal
     setBusy(true);
     setError("");
     try {
-      await relationships.suggestions.decide({ undo: lastAdd.token });
-      onRemoved(lastAdd.contactIds);
+      const result = await relationships.suggestions.decide({ undo: lastAdd.token });
       setLastAdd(undefined);
+      if (result.undone === false && result.reason === "changed") {
+        setError(t("undoChanged"));
+        return;
+      }
+      onRemoved(lastAdd.contactIds);
       window.dispatchEvent(new Event(contextualReviewChangedEvent));
       await load();
     } catch (cause) {

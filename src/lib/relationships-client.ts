@@ -60,6 +60,8 @@ export type RelationshipsTransport = {
       nameMatches?: Array<{ email: string; name: string; contactId: string; contactLabel: string }>;
       undoToken?: string;
       undone?: boolean;
+      /** Why an undo was refused: already undone, or a saved person was changed since. */
+      reason?: "already_undone" | "changed";
     }>;
   };
 };

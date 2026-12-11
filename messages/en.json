@@ -1130,7 +1130,7 @@
         "addNone": "Add people",
         "saveError": "Could not save these people.",
         "added": "{count, plural, one {Added # person to Relationships.} other {Added # people to Relationships.}}",
-        "undo": "Undo",
+        "undo": "Undo", "undoChanged": "You changed some of these people after adding them, so they were kept. Archive any you don't want.",
         "nameMatch": "{name} has the same name as {saved}, who is saved without an email address, so they were not added. Open {saved} to add the address, or keep them separate.",
         "openSaved": "Open {name}"
       },

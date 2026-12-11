@@ -67,6 +67,15 @@ it("takes an add back, and the person is suggested again", async () => {
   expect((await listPeopleSuggestions(user)).map(person => person.email)).toEqual(["ana@x.example"]);
 });
 
+it("keeps people the owner changed after adding them, instead of undoing the add", async () => {
+  const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }]);
+  const id = result.contacts[0]!.id;
+  await database.pg.query("update public.workspace_contacts set notes = 'Met in Lisbon', updated_at = clock_timestamp() where id = $1", [id]);
+  await expect(undoAddedPeople(user, result.undoToken!)).resolves.toEqual({ undone: false, reason: "changed" });
+  expect((await database.pg.query("select 1 from public.workspace_contacts where id = $1", [id])).rows).toHaveLength(1);
+  await database.pg.query("delete from public.workspace_contacts where id = $1", [id]);
+});
+
 it("hands back a person whose name matches a saved person with no address, and saves the rest", async () => {
   await database.pg.query("insert into public.workspace_contacts(user_id, label, kind, status) values ($1, 'Dr. Ana Ruiz', 'other', 'active')", [user]);
   await mail("outgoing", "Me <me@example.com>", ["Lee <o'lee@x.example>"]);

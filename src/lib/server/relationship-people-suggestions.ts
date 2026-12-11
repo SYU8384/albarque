@@ -114,8 +114,28 @@ export async function addSuggestedPeople(userId: string, choices: PeopleSuggesti
   };
 }
 
-/** Take back one Add: the people it saved are removed again and return to the suggestions. */
+/**
+ * Take back one Add: the people it saved are removed again and return to the suggestions.
+ * Refused once any of them was edited, tagged or linked to an organization after the add,
+ * so Undo never throws away work the owner did on those cards since.
+ */
 export async function undoAddedPeople(userId: string, undoToken: string, db: Db = createSupabaseAdmin()) {
+  const events = await rows<{ applied_refs: Array<{ objectType?: string; objectId?: string }> | null; undone_at: string | null }>(
+    db.from("workspace_mutation_audit_events").select("applied_refs,undone_at").eq("user_id", userId).eq("id", undoToken).limit(1)
+  );
+  const event = events[0];
+  if (!event) throw new Error("This add can no longer be undone.");
+  if (event.undone_at) return { undone: false as const, reason: "already_undone" as const };
+  const ids = (event.applied_refs ?? []).filter(ref => ref.objectType === "relationship" && ref.objectId).map(ref => ref.objectId as string);
+  if (ids.length) {
+    const [contacts, tags, affiliations] = await Promise.all([
+      rows<{ created_at: string; updated_at: string }>(db.from("workspace_contacts").select("created_at,updated_at").eq("user_id", userId).in("id", ids)),
+      rows<{ id: string }>(db.from("workspace_contact_tag_memberships").select("id").eq("user_id", userId).in("contact_id", ids).limit(1)),
+      rows<{ id: string }>(db.from("workspace_relationship_affiliations").select("id").eq("user_id", userId).in("person_id", ids).limit(1)),
+    ]);
+    const edited = contacts.some(contact => new Date(contact.updated_at).getTime() > new Date(contact.created_at).getTime());
+    if (edited || tags.length || affiliations.length) return { undone: false as const, reason: "changed" as const };
+  }
   return undoWorkspaceMutationAuditEvent(userId, undoToken, db);
 }
 
