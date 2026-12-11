@@ -7,7 +7,7 @@ import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { nutritionExtension } from "@/lib/extensions/bundled/nutrition";
 import { openExtension, resolveView, runExtensionTool, toolParameters } from "../extensions/runtime";
 import { ExtensionError, getInstall, installExtension, saveMailState, uninstallExtension, updateInstall } from "../extensions/store";
-import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, setStatementPassword } from "../extensions/mail-matcher";
+import { backfillExtensionMail, estimateBackfill, importStatementFile, matchNewMail, saveExtracted, setStatementPassword } from "../extensions/mail-matcher";
 import { listing } from "../extensions/api";
 import { decryptSecret } from "../secret-crypto";
 import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
@@ -487,5 +487,44 @@ describe("sort with Alba", () => {
   it("says so when no AI provider is connected", async () => {
     const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
     expect(await sortCatchAll(context, tipsBlockOf(context)!, "other", async () => "unavailable")).toMatchObject({ error: "ai_unavailable" });
+  });
+});
+
+describe("one purchase from two places", () => {
+  const mergeUser = "00000000-0000-4000-8000-0000000000e5";
+  const now = new Date("2026-12-11T12:00:00Z");
+  const add = expensesExtension.tools.find((t) => t.name === "add_expense")!;
+  const mailEntry = (context: Awaited<ReturnType<typeof openExtension>>, id: string, data: Record<string, unknown>) =>
+    context.records.insert("expenses", data, { key: `mail:${id}:0`, source: { kind: "mail", messageId: id, sourceId: `mail:${id}` } });
+
+  it("adds an order email's items to the card charge instead of a second entry", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [mergeUser, "e5@example.test"]);
+    await installExtension(mergeUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(mergeUser, expensesExtension.id, { now }, db as never);
+    const charge = await mailEntry(context, "alert-1", { date: "2026-12-05", amount: 4980, merchant: "AMAZON.CO.JP", card: "Visa 1234", category: "shopping", source: "email" });
+    const result = await saveExtracted(context, [{ date: "2026-12-04", amount: 4980, merchant: "Amazon", item: "Paperback novel", category: "education", source: "order" }],
+      { sourceId: "mail:order-1", source: { kind: "mail", messageId: "order-1" } });
+    expect(result).toMatchObject({ saved: 0, merged: 1 });
+    expect((await context.records.get("expenses", charge.id))?.data).toMatchObject({ item: "Paperback novel", category: "education", card: "Visa 1234" });
+    expect((await context.records.list("expenses")).filter((r) => r.data.amount === 4980)).toHaveLength(1);
+  });
+
+  it("merges a receipt into the card email, flags a lookalike, and keeps two coffees told in chat", async () => {
+    const context = await openExtension(mergeUser, expensesExtension.id, { now }, db as never);
+    const card = await mailEntry(context, "alert-2", { date: "2026-12-08", amount: 3210, merchant: "SEIJO ISHII", card: "Visa 1234", category: "groceries", source: "email" });
+    const merged = await runExtensionTool(context, add, { date: "2026-12-08", amount: 3210, merchant: "Seijo Ishii Shibuya", item: "Groceries for the week", category: "groceries", source: "receipt" }, "receipt-1") as Record<string, unknown>;
+    expect(merged.merged).toMatchObject({ id: card.id, item: "Groceries for the week", card: "Visa 1234" });
+    expect(merged.saved).toBeUndefined();
+
+    await mailEntry(context, "alert-3", { date: "2026-12-09", amount: 1500, merchant: "AEON", card: "Visa 1234", source: "email" });
+    const look = await runExtensionTool(context, add, { date: "2026-12-09", amount: 1500, merchant: "イオン", item: "Snacks", category: "groceries", source: "receipt" }, "receipt-2") as Record<string, unknown>;
+    expect(look.saved).toBeTruthy();
+    expect(look.possibleDuplicate).toMatchObject({ merchant: "AEON" });
+
+    const first = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-1") as Record<string, unknown>;
+    const second = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2") as Record<string, unknown>;
+    expect(first.saved && second.saved).toBeTruthy();
+    // A retried call finds its own write instead of merging into it.
+    expect(await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2")).toHaveProperty("saved");
   });
 });

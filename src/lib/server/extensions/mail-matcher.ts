@@ -20,7 +20,10 @@ import { extensionHooks, type MailExtra } from "./hooks";
 export { matchText };
 import { catalogExtension, extensionCatalog } from "./catalog";
 import { extensionState, openExtension, type ExtensionContext } from "./runtime";
-import { ExtensionError, getInstall, saveMailState, type ExtensionMailState } from "./store";
+import { ExtensionError, getInstall, saveMailState, type ExtensionMailState, type StoredRecord } from "./store";
+import { findDuplicate, mergePatch } from "./dedupe";
+
+export { findDuplicate, findLookalike, mergePatch } from "./dedupe";
 
 /** Messages one extension reads per run; the rest wait for the next run. */
 export const MAIL_BATCH = 15;
@@ -199,46 +202,14 @@ const modelExtract: Extract = (context, row, attachments, withExtras) => {
 };
 
 /**
- * The index of a kept record that `data` repeats (see ExtensionMail.dedupe), or -1.
- * Records in `used` already absorbed a duplicate and match nothing else.
- */
-export function findDuplicate(manifest: ExtensionManifest, data: RecordData, existing: { data: RecordData; source: Record<string, unknown> | null }[], sourceId: string, used: Set<number> = new Set()) {
-  const rule = manifest.mail?.dedupe;
-  const dateField = manifest.collections.find((c) => c.id === manifest.mail?.into)?.dateField;
-  if (!rule || !dateField) return -1;
-  const amount = data[rule.amount], date = data[dateField];
-  if (typeof amount !== "number" || typeof date !== "string") return -1;
-  const text = matchText(data[rule.text]);
-  // Income and a purchase of the same amount at the same place are different transactions.
-  const kinded = manifest.collections.find((c) => c.id === manifest.mail?.into)?.fields.some((f) => f.name === "kind");
-  const kindOf = (d: RecordData) => (typeof d.kind === "string" && d.kind ? d.kind : "spend");
-  const day = Date.parse(`${date}T00:00:00Z`);
-  return existing.findIndex((r, i) => {
-    if (used.has(i) || r.source?.sourceId === sourceId) return false;
-    if (rule.kind && data[rule.kind] != null && data[rule.kind] === r.data[rule.kind]) return false;
-    if (kinded && kindOf(data) !== kindOf(r.data)) return false;
-    // A shared cost keeps its own share as the amount; the card charged what was paid in total.
-    const paid = manifest.split ? r.data[manifest.split.paid] : undefined;
-    const same = (v: unknown) => typeof v === "number" && Math.abs(v - amount) <= 0.005;
-    const otherDate = r.data[dateField];
-    if (!(typeof paid === "number" ? same(paid) : same(r.data[rule.amount])) || typeof otherDate !== "string") return false;
-    if (Math.abs(Date.parse(`${otherDate}T00:00:00Z`) - day) > rule.days * 86_400_000) return false;
-    const otherText = matchText(r.data[rule.text]);
-    if (!text || !otherText) return true;
-    const n = Math.min(4, text.length, otherText.length);
-    return text.slice(0, n) === otherText.slice(0, n) || text.includes(otherText) || otherText.includes(text);
-  });
-}
-
-/**
  * Save extracted records. Ids come from `sourceId` and the position, so reading the
  * same message or file twice changes nothing; duplicates from other sources are skipped.
  */
 export async function saveExtracted(context: ExtensionContext, records: RecordData[], options: { sourceId: string; source: Record<string, unknown>; defaultDate?: string; keyOf?: (data: RecordData, index: number) => string; replace?: boolean }) {
   const mail = context.manifest.mail!;
   const into = context.records.collection(mail.into);
-  let saved = 0, skipped = 0;
-  let nearby: { data: RecordData; source: Record<string, unknown> | null }[] | undefined;
+  let saved = 0, skipped = 0, merged = 0;
+  let nearby: StoredRecord[] | undefined;
   const used = new Set<number>();
   for (const [index, data] of records.entries()) {
     const defaults: RecordData = into.dateField && options.defaultDate ? { [into.dateField]: options.defaultDate } : {};
@@ -248,8 +219,21 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
         const dates = records.map((r) => (typeof (r[into.dateField!] ?? options.defaultDate) === "string" ? String(r[into.dateField!] ?? options.defaultDate) : "")).filter(Boolean).sort();
         nearby = dates.length ? await context.records.list(mail.into, { from: addDays(dates[0], -mail.dedupe.days), to: addDays(dates[dates.length - 1], mail.dedupe.days) }) : [];
       }
-      const match = findDuplicate(context.manifest, await context.records.withLearned(mail.into, full), nearby, options.sourceId, used);
-      if (match >= 0) { used.add(match); skipped++; continue; }
+      const learned = await context.records.withLearned(mail.into, full);
+      const match = findDuplicate(context.manifest, learned, nearby, options.sourceId, used);
+      if (match >= 0) {
+        used.add(match);
+        // The same charge from another source: the kept entry takes what it lacks (the items from an
+        // order email, the card from an alert) rather than a second entry being added.
+        const patch = mergePatch(context.manifest, nearby[match].data, learned);
+        if (Object.keys(patch).length) {
+          try { nearby[match] = await context.records.update(mail.into, nearby[match].id, patch, { learn: false }); merged++; } catch (error) {
+            if (!(error instanceof ExtensionError) || error.code !== "invalid") throw error;
+          }
+        }
+        skipped++;
+        continue;
+      }
     }
     try {
       const key = options.keyOf?.(full, index) ?? `${options.sourceId}:${index}`;
@@ -266,7 +250,7 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
       if (!(error instanceof ExtensionError) || error.code !== "invalid") throw error;
     }
   }
-  return { saved, skipped };
+  return { saved, skipped, merged };
 }
 
 /** Save one message's records. */

@@ -273,7 +273,12 @@ export type ExtensionMail = {
    * `days`, similar text. With `kind`, records whose kind field is equal never match each other
    * (two card alerts for two identical coffees are two purchases). Each kept record absorbs one new one.
    */
-  dedupe?: { amount: string; text: string; days: number; kind?: string };
+  /**
+   * `merge`: instead of skipping the repeat, fields the kept record lacks are filled from it (the
+   * card name from the alert, the items from a receipt or order email). `detail`: when only the new
+   * record has the `field` (what was bought), its `take` fields win too, since they were chosen knowing it.
+   */
+  dedupe?: { amount: string; text: string; days: number; kind?: string; merge?: string[]; detail?: { field: string; take: string[] } };
 };
 
 /**
@@ -569,6 +574,10 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(mail.into) && !collections.get(mail.into)?.single, "mail.into must be a dated list collection");
     need(Array.isArray(mail.fields) && mail.fields.length > 0 && mail.fields.every((f) => fieldOf(mail.into, f)), "mail.fields must name fields of mail.into");
     need(typeof mail.instructions === "string" && mail.instructions.length > 0 && mail.instructions.length <= 3000, "mail.instructions must be under 3000 characters");
+    if (mail.dedupe?.merge || mail.dedupe?.detail) {
+      const known = (name: string) => Boolean(fieldOf(mail.into, name));
+      need((mail.dedupe.merge ?? []).every(known) && (!mail.dedupe.detail || (known(mail.dedupe.detail.field) && mail.dedupe.detail.take.every(known))), "mail.dedupe merges only fields of its collection");
+    }
     if (mail.dedupe) need(["number", "integer"].includes(fieldOf(mail.into, mail.dedupe.amount)?.type ?? "") && ["string", "text"].includes(fieldOf(mail.into, mail.dedupe.text)?.type ?? "") && Number.isInteger(mail.dedupe.days) && mail.dedupe.days >= 0 && mail.dedupe.days <= 7 && (!mail.dedupe.kind || ["string", "enum"].includes(fieldOf(mail.into, mail.dedupe.kind)?.type ?? "")), "mail.dedupe needs a number field, a text field, 0-7 days and an optional kind field");
   }
 
