@@ -41,7 +41,7 @@ pre-releases on GitHub and to the Settings choice.
 
 ## Owner setup before the first signed release
 
-1. Under **Settings > Rules > Rulesets**, add an active branch rule for `main` requiring a pull request and the `Type check, lint and tests` check from GitHub Actions. Block force pushes and deletion. Require approval if another trusted maintainer can review. The three desktop builds (build, package, smoke test) run on every pull request that touches more than docs or the website, and on main, which also builds the installers; to block merges on them too, also require the `Desktop builds` check. The release workflow waits for a successful CI run on the exact main commit it starts from and supports manually running CI after a documentation-only push. It pushes its version commit to a `release/v*` branch, so keep those branches unprotected.
+1. Under **Settings > Rules > Rulesets**, add an active branch rule for `main` requiring a pull request and the `Type check, lint and tests` check from GitHub Actions. Block force pushes and deletion. Require approval if another trusted maintainer can review. The three desktop builds (build, package, smoke test) run on every pull request that touches more than docs or the website, and on main (releases and test builds make the installers themselves); to block merges on them too, also require the `Desktop builds` check. The release workflow publishes only after a successful CI run on the exact main commit it starts from and supports manually running CI after a documentation-only push. It pushes its version commit to a `release/v*` branch, so keep those branches unprotected. To let the run open the merge-back pull request itself, turn on **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**; otherwise the run links one for you to open.
 2. Enable **Settings > General > Releases > Enable release immutability** before publishing. Protect `v*` tags against updates and deletions. If keeping the automatic three-release dev retention, exclude `v*-dev.*` from the deletion restriction. Keep stable and beta tags protected. The release job needs to be able to create a fresh version tag.
 3. Under **Settings > Environments**, create `release-signing` and `release`. In **Deployment branches and tags**, select only the `main` branch for each. Add a trusted reviewer if available. Store private signing credentials as **environment secrets**. Under **Actions > General**, select **Read repository contents and packages permissions** and leave permission to create or approve pull requests off.
 4. Configure the signing material below. Preserve access to the same signing identities for later versions. Store the original private keys securely offline. Enter multiline PEM values with the original line breaks.
@@ -97,25 +97,29 @@ lives in the shared data folder, so all channels share it).
    undated, as the top entry. They are added as changes land.
 2. `gh workflow run release.yml -f version=0.2.0`
 
-One run does the rest, in about ten minutes when main's CI has already
-passed:
+One run does the rest, in about ten minutes even when started right after a
+merge:
 
-- It waits for CI to pass on the main commit it starts from (so it can be
-  started right after a merge).
 - It sets the version in `package.json` and `package-lock.json` and dates the
   notes (`scripts/release-version.mjs`), runs the release notes tests, and
   commits that as "Release 0.2.0" on top of the main commit. The commit goes
   to a `release/v0.2.0` branch, not to main, so main's protection stays as it
   is: nothing but the version and the date changed, and everything else
   passed CI on main.
-- Read-only build jobs build and sign the three platforms from that commit.
-  The `release` job checks the files, signs the AppImage update metadata,
+- One Linux job builds the app (`npm run desktop:build`), and read-only jobs
+  package and sign it on the three platforms from that commit.
+- Meanwhile it waits for CI to pass on the main commit it started from.
+  Nothing is published until it has. If CI fails, the run removes the
+  `release/v0.2.0` branch it pushed; fix main and start again.
+- The `release` job checks the files, signs the AppImage update metadata,
   attaches all assets to a draft tagged on that commit, and publishes it as
   the latest release, with the English notes on the release page.
-- Afterwards, open a pull request from `release/v0.2.0` into main and merge
-  it with a merge commit (not squash), so the release commit and its tag are
-  on main. The run's summary links it. The release doesn't wait for it, but
-  merge it before the next release.
+- Last, it opens the pull request from `release/v0.2.0` into main (or links
+  one to open, if the repository doesn't let it). Merge it with a merge
+  commit (not squash), so the release commit and its tag are on main, before
+  the next release. The run starts CI on the branch when it pushes it, so the
+  checks are usually done by then; they skip the desktop builds, because only
+  the version and the notes' date changed.
 
 Leave out `-f version=` to release the version that is already on main (the
 old way: a version bump pull request first).
@@ -152,6 +156,12 @@ of them. Every job installs through `.github/actions/setup`, which keeps the
 npm downloads, the Next.js build cache and the Electron and electron-builder
 downloads between runs. Caches are per branch and every branch can read
 main's, so pull requests and releases start warm from main's last push.
+
+The desktop app's Next.js build is the same JavaScript on every system, so CI
+and releases build it once on Linux and hand it to the Windows, macOS and
+Linux jobs, which only package (and in a release, sign) it. CI on pull
+requests and on main stops at the packaged smoke test; only releases and test
+builds make installers.
 
 ## Dev release
 

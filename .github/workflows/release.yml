@@ -4,11 +4,14 @@
 #   gh workflow run release.yml -f version=0.2.0-beta.1    preview
 #   gh workflow run release.yml -f version=0.2.0 -f publish=false   dry run
 #
-# The run waits for CI to pass on the main commit it starts from, sets the
-# version and dates the release notes in a "Release X" commit on top of it
-# (pushed as release/vX, not to main), builds and signs the installers from
-# that commit and publishes them. Then merge release/vX into main with a pull
-# request; the release doesn't wait for it. The notes must already be in
+# The run sets the version and dates the release notes in a "Release X"
+# commit on top of the main commit it starts from (pushed as release/vX, not
+# to main), builds the app once on Linux, then packages and signs the
+# installers on each system from that commit. CI on the main commit runs at
+# the same time: the installers are published only once it has passed. Last,
+# the run opens the pull request that merges release/vX back into main (merge
+# it with a merge commit); CI for it starts with the release, so it is
+# usually ready by then. The notes must already be in
 # src/lib/release-notes/ledger.json. Leave the version empty to release the
 # version main already has.
 #
@@ -55,7 +58,8 @@ jobs:
     permissions:
       # Pushes release/vX only; main stays protected.
       contents: write
-      actions: read
+      # Starts CI on release/vX for the merge-back pull request.
+      actions: write
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
@@ -65,27 +69,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Wait for CI on this main commit
+      - name: Check the branch
         if: inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Publish from main. A dry run (publish off) works on any branch."; exit 1; }
-          # A release started right after a merge waits for that commit's CI
-          # instead of failing.
-          for attempt in $(seq 1 100); do
-            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.head_branch=="main" and (.event=="push" or .event=="workflow_dispatch"))]')
-            if jq -e 'any(.conclusion == "success")' <<< "$runs" > /dev/null; then echo "CI passed on ${GITHUB_SHA::7}."; exit 0; fi
-            if ! jq -e 'any(.status != "completed")' <<< "$runs" > /dev/null; then
-              echo "::error::CI hasn't passed on this main commit (${GITHUB_SHA::7}). After a documentation-only push, run it with: gh workflow run ci.yml"
-              exit 1
-            fi
-            echo "CI is still running on ${GITHUB_SHA::7}; checking again in 30 seconds."
-            sleep 30
-          done
-          echo "::error::CI on ${GITHUB_SHA::7} didn't finish within 50 minutes."
-          exit 1
       - uses: ./.github/actions/setup
         with:
           install-scripts: "false"
@@ -144,6 +131,11 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          # The merge-back pull request needs CI on this commit. A pull
+          # request the run opens itself doesn't start CI, so start it now;
+          # it skips the desktop builds when only the version and the notes'
+          # date changed.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" || echo "::warning::Couldn't start CI on $branch. Start it with: gh workflow run ci.yml --ref $branch"
       - name: Keep the release page notes
         if: inputs.channel != 'dev'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -153,8 +145,70 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  build:
+  # Runs alongside the builds; only publishing waits for it.
+  ci:
+    name: CI on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this main commit
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A release started right after a merge waits for that commit's CI
+          # instead of failing.
+          for attempt in $(seq 1 100); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.head_branch=="main" and (.event=="push" or .event=="workflow_dispatch"))]')
+            if jq -e 'any(.conclusion == "success")' <<< "$runs" > /dev/null; then echo "CI passed on ${GITHUB_SHA::7}."; exit 0; fi
+            if ! jq -e 'any(.status != "completed")' <<< "$runs" > /dev/null; then
+              echo "::error::CI hasn't passed on this main commit (${GITHUB_SHA::7}). After a documentation-only push, run it with: gh workflow run ci.yml"
+              exit 1
+            fi
+            echo "CI is still running on ${GITHUB_SHA::7}; checking again in 30 seconds."
+            sleep 30
+          done
+          echo "::error::CI on ${GITHUB_SHA::7} didn't finish within 50 minutes."
+          exit 1
+
+  # The Next.js build is the same JavaScript on every system, so it is built
+  # once here and each system only packages and signs it.
+  app:
+    name: Build the app
     needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The packaging jobs download Electron; the build doesn't need it.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          next-cache: desktop
+      # The app shows its version, so it is set before building.
+      - name: Set the version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: npm pkg set version="$VERSION"
+      - run: npm run desktop:build
+      - name: Pack the build
+        run: tar -cf desktop-app.tar --exclude=.next/cache .next
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-app
+          path: desktop-app.tar
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    needs: [prepare, app]
     runs-on: ${{ matrix.os }}
     # A dry run builds without the signing environment, so unsigned.
     environment: ${{ inputs.publish && 'release-signing' || '' }}
@@ -170,8 +224,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          next-cache: desktop
           electron-cache: "true"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: desktop-app
+      # A relative path: Windows' tar would read "D:" in an absolute one as a host.
+      - name: Unpack the app build
+        shell: bash
+        run: tar -xf desktop-app.tar && rm desktop-app.tar
       - name: Prepare desktop registrations and version
         shell: bash
         env:
@@ -195,7 +255,6 @@ jobs:
           fi
           printf '%s\n' "$UPDATE_PUBLIC_KEY" > desktop/generated/update-public.pem
           openssl pkey -pubin -in desktop/generated/update-public.pem -text -noout | grep -q ED25519
-      - run: npm run desktop:build
       - name: Package installers and update manifests
         id: package
         shell: bash
@@ -275,12 +334,36 @@ jobs:
             dist-desktop/beta*.yml
             dist-desktop/dev*.yml
 
+  # Publishing no longer waits for CI before pushing release/vX, so a run
+  # that stops on a failing CI removes the branch it pushed; the next run
+  # can then push a new one.
+  discard:
+    name: Remove the unreleased branch
+    needs: [prepare, ci]
+    if: failure() && needs.ci.result == 'failure' && needs.prepare.outputs.branch != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then echo "v$VERSION is tagged: keeping $BRANCH."; exit 0; fi
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+          echo "::notice::CI failed on main, so nothing was published and $BRANCH was removed. Fix main and start the release again."
+
   publish:
-    needs: [prepare, build]
+    needs: [prepare, ci, build]
     runs-on: ubuntu-latest
     environment: ${{ inputs.publish && 'release' || '' }}
     permissions:
       contents: write
+      # Opens the merge-back pull request.
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -348,7 +431,13 @@ jobs:
           flags=(--latest); if [[ "$CHANNEL" != stable ]]; then flags=(--prerelease --latest=false); fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"
           if [[ -n "$BRANCH" ]]; then
-            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+            body="Albarque $VERSION is published. This brings its version and the release notes' date back to main. Merge it with a merge commit, not squash, so the tag stays on main."
+            if link=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f head="$BRANCH" -f base=main -f title="Release $VERSION back into main" -f body="$body" --jq .html_url); then
+              gh api "repos/$GITHUB_REPOSITORY/issues/${link##*/}/assignees" -f "assignees[]=$GITHUB_ACTOR" >/dev/null || true
+            else
+              # Repository settings may not let the run open pull requests.
+              link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+            fi
             echo "::notice::Albarque $VERSION is out. Merge $BRANCH into main: $link"
-            printf 'Albarque %s is published. Merge `%s` into main with a pull request (merge commit, not squash, so the tag stays on main): %s\n' "$VERSION" "$BRANCH" "$link" >> "$GITHUB_STEP_SUMMARY"
+            printf 'Albarque %s is published. Merge `%s` into main with a merge commit, not squash, so the tag stays on main: %s\n' "$VERSION" "$BRANCH" "$link" >> "$GITHUB_STEP_SUMMARY"
           fi
