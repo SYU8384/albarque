@@ -49,6 +49,10 @@ export const extensionsApi = {
   addRecord: (id: string, collection: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data, timeZone: deviceTimeZone() }),
   }).then((r) => json<{ record: unknown }>(r)),
+  /** Several records at once; retrying with the same batch id writes only the ones still missing. */
+  addRecords: (id: string, collection: string, items: Record<string, unknown>[], batch: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, items, batch, timeZone: deviceTimeZone() }),
+  }).then((r) => json<{ records: unknown[] }>(r)),
   updateRecord: (id: string, collection: string, recordId: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data }),
   }).then((r) => json<{ record: unknown }>(r)),
