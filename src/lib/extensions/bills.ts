@@ -104,7 +104,9 @@ export function billProblems(collection: string, data: RecordData): string[] {
  * `expense` is the record as it will be saved; `previousBill` is its link before the change.
  */
 export function paymentLinkProblem(expense: RecordData, previousBill: unknown, bill: { id: string; data: RecordData } | undefined): string | undefined {
-  if (!(Number(expense.amount) > 0) || bill?.data.status !== "active" || (previousBill && previousBill !== bill.id)) {
+  // A split payment counts by what was paid in total, even when the user's own share is 0.
+  const total = typeof expense.paid === "number" ? expense.paid : Number(expense.amount);
+  if (!(total > 0) || bill?.data.status !== "active" || (previousBill && previousBill !== bill.id)) {
     return "Link a positive payment to one active bill.";
   }
 }

@@ -44,7 +44,13 @@ export async function maintainLimitAlerts(c: ExtensionContext, deps: { notify?: 
   const fresh: LimitAlert[] = [];
   for (const alert of await categoriesNearLimit(c)) {
     const key = `limit-alert:${month}:${alert.category}:${alert.level}`;
-    if (!await claimReminder(c, key)) continue;
+    try {
+      if (!await claimReminder(c, key)) continue;
+    } catch (error) {
+      // Still send what was already claimed; with nothing claimed, the next tick retries.
+      if (!fresh.length) throw error;
+      break;
+    }
     fresh.push(alert);
   }
   if (!fresh.length) return;

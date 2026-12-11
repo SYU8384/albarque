@@ -40,7 +40,7 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
   for (const r of expenses) {
     const merchant = matchText(r.data.merchant);
     // Income and moves between the user's own accounts (top-ups, card payments) are never bills.
-    if (!merchant || !(Number(r.data.amount) > 0) || r.data.bill_id || r.data.kind === "income" || r.data.kind === "transfer") continue;
+    if (!merchant || !(Number(typeof r.data.paid === "number" ? r.data.paid : r.data.amount) > 0) || r.data.bill_id || r.data.kind === "income" || r.data.kind === "transfer") continue;
     const group = groups.get(merchant) ?? [];
     group.push(r);
     groups.set(merchant, group);
@@ -52,13 +52,15 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
     const [a, b, d] = last.map(r => String(r.data.date));
     const gap = (end: string, start: string) => (Date.parse(end) - Date.parse(start)) / 86400000;
     if ([gap(a, b), gap(b, d)].some(days => days < 26 || days > 35)) continue;
-    const [amount, ...rest] = last.map(r => Number(r.data.amount));
+    // A split payment repeats as what was paid in total, not the user's share.
+    const charged = (r: StoredRecord) => Number(typeof r.data.paid === "number" ? r.data.paid : r.data.amount);
+    const [amount, ...rest] = last.map(charged);
     if (rest.some(value => Math.abs(value - amount) > amount * .15)) continue;
     const merchant = last[0].data.merchant;
     if (knownBill(bills, merchant, null)) continue;
     // A statement merchant doesn't establish who manages a subscription.
     found.push({ data: { service: merchant, amount, currency: currency || null, anchor: nextBillDate(a, "monthly", addDays(a, 1)), cycle: "monthly", estimated: true },
-      evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${r.data.amount}`).join(" · ") } });
+      evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${charged(r)}`).join(" · ") } });
   }
   return found;
 }

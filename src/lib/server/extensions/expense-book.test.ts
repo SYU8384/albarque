@@ -7,6 +7,8 @@ import { matchesWhere, type RecordData } from "@/lib/extensions/records";
 import { expensesExtension } from "@/lib/extensions/bundled/expenses";
 import { compute, resolveView, runExtensionTool, type ExtensionContext } from "./runtime";
 import { findDuplicate } from "./mail-matcher";
+import { repeatingCandidates } from "./bills";
+import { paymentLinkProblem } from "@/lib/extensions/bills";
 import { categoriesNearLimit, maintainLimitAlerts } from "./limit-alerts";
 import { rankSuggestions, tallySenders, displayName } from "./sender-suggestions";
 import type { StoredRecord } from "./store";
@@ -113,6 +115,18 @@ describe("income, transfers and shared costs", () => {
   it("matches a statement line to a shared cost by what was paid in total", () => {
     const shared = { data: { date: "2026-12-06", amount: 40, paid: 120, merchant: "Bistro", source: "email" }, source: { sourceId: "mail:a" } };
     expect(findDuplicate(expensesExtension, { date: "2026-12-07", amount: 120, merchant: "BISTRO TOKYO", source: "statement" }, [shared], "mail:b")).toBe(0);
+  });
+
+  it("doesn't take a separate charge the size of the user's share for the shared one", () => {
+    const shared = { data: { date: "2026-12-06", amount: 40, paid: 120, merchant: "Bistro", source: "email" }, source: { sourceId: "mail:a" } };
+    expect(findDuplicate(expensesExtension, { date: "2026-12-07", amount: 40, merchant: "BISTRO TOKYO", source: "statement" }, [shared], "mail:b")).toBe(-1);
+  });
+
+  it("links and finds bills by what a split payment paid in total", () => {
+    expect(paymentLinkProblem({ amount: 0, paid: 120 }, null, { id: "b", data: { status: "active" } })).toBeUndefined();
+    expect(paymentLinkProblem({ amount: 0 }, null, { id: "b", data: { status: "active" } })).toBeTruthy();
+    const months = ["2026-12-02", "2026-11-02", "2026-10-02"].map((date, i) => ({ id: `e${i}`, collection: "expenses", data: { date, merchant: "Gym", amount: 20 + i * 15, paid: 120 }, source: null, createdAt: "", updatedAt: "" }));
+    expect(repeatingCandidates(months, [], "JPY")[0]?.data.amount).toBe(120);
   });
 
   it("never treats income as a copy of a purchase", () => {
@@ -222,6 +236,14 @@ describe("sender suggestions", () => {
     ]);
     expect(ranked[0]).toMatchObject({ name: "Example Card", count: 2, last: "2026-12-03" });
     expect(ranked.map((s) => s.subject).join(" ")).not.toContain("4111111111114821");
+  });
+
+  it("shows a receipt subject even when an offer came later", () => {
+    const tallies = tallySenders([
+      mail("Shop <news@shop.example>", "Big winter sale", 9),
+      mail("Shop <news@shop.example>", "Your order receipt", 2),
+    ], () => false);
+    expect(tallies.get("news@shop.example")?.subject).toBe("Your order receipt");
   });
 
   it("reads the display name from the From header", () => {

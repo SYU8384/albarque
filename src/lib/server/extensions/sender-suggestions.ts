@@ -39,7 +39,7 @@ const SUBSCRIPTION_BRANDS = /netflix|spotify|apple\.com|itunes|google(?:play)?|y
 const PROMO = /\bsale\b|% off|\bdeals?\b|coupon|newsletter|webinar|news|セール|クーポン|キャンペーン|お得|メルマガ|优惠|促销|折扣/i;
 
 type Row = { normalized_from_email: string | null; sender: string; subject: string; received_at: string };
-type Tally = { address: string; name: string; count: number; hits: Record<SenderKind, number>; transactional: number; promo: number; subject: string; last: string };
+type Tally = { address: string; name: string; count: number; hits: Record<SenderKind, number>; transactional: number; promo: number; subject: string; last: string; sampleAt: string; sampleTransactional: boolean };
 
 /** The display name from a From header such as `"Visa Alerts" <alerts@example.com>`. */
 export function displayName(from: string, address: string) {
@@ -56,19 +56,24 @@ export function tallySenders(rows: Row[], skip: (address: string) => boolean) {
     if (!address || address.startsWith("@") || skip(address)) continue;
     const domain = address.split("@")[1] ?? "";
     if (PERSONAL_DOMAINS.has(domain)) continue;
-    const tally = tallies.get(address) ?? { address, name: displayName(row.sender, address), count: 0, hits: { card: 0, bank: 0, subscription: 0, shop: 0 }, transactional: 0, promo: 0, subject: "", last: "" };
+    const tally = tallies.get(address) ?? { address, name: displayName(row.sender, address), count: 0, hits: { card: 0, bank: 0, subscription: 0, shop: 0 }, transactional: 0, promo: 0, subject: "", last: "", sampleAt: "", sampleTransactional: false };
     tally.count++;
     const subject = row.subject ?? "";
     const haystack = `${tally.name} ${address} ${subject}`;
     for (const [kind, pattern] of KINDS) if (pattern.test(haystack)) tally.hits[kind]++;
     if (SUBSCRIPTION_BRANDS.test(address)) tally.hits.subscription++;
-    if (KINDS.some(([, pattern]) => pattern.test(subject))) tally.transactional++;
+    const transactional = KINDS.some(([, pattern]) => pattern.test(subject));
+    if (transactional) tally.transactional++;
     else if (PROMO.test(subject)) tally.promo++;
-    if (row.received_at > tally.last) {
-      tally.last = row.received_at;
-      // The newest transactional subject is the most telling example.
-      if (KINDS.some(([, pattern]) => pattern.test(subject)) || !tally.subject) tally.subject = redactNumbers(subject).slice(0, 120);
+    // The example subject is the newest transactional one, whatever came after it; an offer
+    // only stands in while no transactional subject has been seen.
+    const newer = row.received_at > tally.sampleAt;
+    if (transactional ? !tally.sampleTransactional || newer : !tally.sampleTransactional && (newer || !tally.subject)) {
+      tally.subject = redactNumbers(subject).slice(0, 120);
+      tally.sampleAt = row.received_at;
+      tally.sampleTransactional = transactional;
     }
+    if (row.received_at > tally.last) tally.last = row.received_at;
     tallies.set(address, tally);
   }
   return tallies;

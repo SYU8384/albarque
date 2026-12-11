@@ -213,6 +213,11 @@ export class ExtensionRecords {
     return existing.find((o) => o.key.toLowerCase() === lower || o.label.toLowerCase() === lower)?.key ?? wanted;
   }
 
+  /** What an imported record will look like once remembered corrections apply (for duplicate checks). */
+  async withLearned(collectionId: string, value: RecordData) {
+    return this.manifest.learn?.collection === collectionId ? { ...value, ...(await this.learned(value)) } : value;
+  }
+
   /** The remembered values of the learned fields for this record's key text, by field. */
   private async learned(value: RecordData) {
     const learn = this.manifest.learn!;
@@ -288,6 +293,10 @@ export class ExtensionRecords {
       prepared = { hidden: false, ...(prepared as RecordData), key };
       options = { ...options, key: `option:${key.toLowerCase()}` };
     }
+    // A single record (settings) keeps fields a save leaves out, so saving the currency from a
+    // chat can't quietly turn limit alerts back on.
+    const current = collection.single ? await this.single(collectionId) : undefined;
+    if (current && prepared && typeof prepared === "object" && !Array.isArray(prepared)) prepared = { ...current.data, ...(prepared as RecordData) };
     const checked = checkRecord(collection, prepared, { defaults: options.defaults });
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
     const learn = this.manifest.learn;
@@ -301,10 +310,7 @@ export class ExtensionRecords {
       checked.value[senders.field] = address;
     }
     await this.checkPatchRules(collectionId, checked.value, checked.value);
-    if (collection.single) {
-      const current = await this.single(collectionId);
-      if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
-    }
+    if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
     const count = await this.scoped().select("id", { count: "exact", head: true }).eq("user_id", this.userId).eq("extension_id", this.manifest.id);
     if ((count.count ?? 0) >= RECORD_LIMIT) throw new ExtensionError("limit");
     const id = options.key

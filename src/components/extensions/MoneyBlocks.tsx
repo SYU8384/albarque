@@ -101,7 +101,8 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const mine = Number(share);
-  const valid = Number.isFinite(mine) && mine >= 0 && mine <= total;
+  // An emptied field isn't a share of 0; 0 has to be typed.
+  const valid = share.trim() !== "" && Number.isFinite(mine) && mine >= 0 && mine <= total;
   const money = (v: number) => formatNumber(v, ctx.locale, 2);
   const save = async (data: Record<string, unknown>) => {
     setBusy(true);
@@ -143,7 +144,7 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
           }} />
         </label>
         <label className={styles.setupField}><span>{ctx.copy("Your share", "你的部分", "自分の分")}</span>
-          <input type="number" min={0} max={total} step="any" value={share} onChange={(e) => setShare(e.target.value)} />
+          <input type="number" min={0} max={total} step="any" required value={share} onChange={(e) => setShare(e.target.value)} />
         </label>
       </div>
       {failure}
@@ -160,13 +161,19 @@ export function SplitPanel({ row, ctx, collection, onDone }: { row: { id: string
 export function SourcesBlock({ block, ctx }: { block: Extract<ResolvedBlock, { type: "sources" }>; ctx: Ctx }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopFailed, setStopFailed] = useState(false);
   const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
   const cards = block.groups.filter((g) => g.kind === "card"), senders = block.groups.filter((g) => g.kind === "sender");
   const stop = async (g: SourceGroup) => {
     const mail = ctx.manifest.mail;
     if (!g.senderId || !mail) return;
-    setBusy(true);
-    await extensionsApi.deleteRecord(ctx.manifest.id, mail.senders.collection, g.senderId).catch(() => undefined);
+    setBusy(true); setStopFailed(false);
+    try {
+      await extensionsApi.deleteRecord(ctx.manifest.id, mail.senders.collection, g.senderId);
+    } catch {
+      setStopFailed(true); setBusy(false);
+      return;
+    }
     announceExtensionsChanged(); ctx.reload(); setBusy(false);
   };
   const day = (d: string) => new Intl.DateTimeFormat(ctx.locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
@@ -217,6 +224,7 @@ export function SourcesBlock({ block, ctx }: { block: Extract<ResolvedBlock, { t
                     <div className={styles.formActions}>
                       {g.last ? <span className={styles.muted}>{ctx.copy(`Latest ${day(g.last)}`, `最近一笔：${day(g.last)}`, `最新：${day(g.last)}`)}</span> : null}
                       {g.senderId ? <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => stop(g)}>{ctx.copy("Stop reading this sender", "停止读取这个发件人", "この送信元を読まない")}</button> : null}
+                      {g.senderId && stopFailed ? <p className={styles.error} role="alert">{ctx.copy("Couldn't stop reading this sender. Try again.", "无法停止读取这个发件人，请重试。", "この送信元の読み取りを止められませんでした。もう一度お試しください。")}</p> : null}
                     </div>
                   </div>
                 ) : null}
@@ -273,8 +281,7 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
       setMessage((error as { status?: number }).status === 409
         ? ctx.copy("That's more senders than the book can read. Remove some first.", "超过了可读取的发件人数量，请先移除一些。", "読める送信元の数を超えています。先にいくつか削除してください。")
         : ctx.copy("Couldn't add them. Try again.", "添加失败，请重试。", "追加できませんでした。もう一度お試しください。"));
-      // Show whatever did get saved before the failure.
-      announceExtensionsChanged(); ctx.reload(); setRefresh((n) => n + 1);
+      // Nothing was added (the whole selection is checked first), so keep the ticks and the message.
     }
     setBusy(false);
   };
@@ -296,9 +303,13 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
         `Card alerts, banks, shops and subscriptions that wrote to you in the last ${state?.days ?? 120} days. Found from sender names and subjects only, on this computer, without AI. Nothing is read until you tick a sender.`,
         `近 ${state?.days ?? 120} 天给你发过邮件的信用卡提醒、银行、商店和订阅服务。只根据发件人名称和主题在这台电脑上查找，不使用 AI。勾选之前不会读取任何邮件。`,
         `過去${state?.days ?? 120}日にメールを送ってきたカードの通知、銀行、お店、サブスクです。送信者名と件名だけを使って、このコンピューター上で AI を使わずに探しました。チェックするまでメールは読みません。`)}</p>
-      {failed ? <p className={styles.empty}>{ctx.copy("Couldn't look through your mail just now.", "暂时无法查看你的邮件。", "今はメールを確認できませんでした。")}</p>
-        : !state ? <p className={styles.muted}>{ctx.copy("Looking…", "查找中…", "探しています…")}</p>
-        : list.length === 0 ? <p className={styles.empty}>{ctx.copy("No new senders to suggest.", "没有新的发件人可推荐。", "おすすめできる新しい送信元はありません。")}</p> : (
+      <div role="status" aria-live="polite">
+        {failed ? <p className={styles.empty}>{ctx.copy("Couldn't look through your mail just now.", "暂时无法查看你的邮件。", "今はメールを確認できませんでした。")}</p>
+          : !state ? <p className={styles.muted}>{ctx.copy("Looking…", "查找中…", "探しています…")}</p>
+          : list.length === 0 ? <p className={styles.empty}>{ctx.copy("No new senders to suggest.", "没有新的发件人可推荐。", "おすすめできる新しい送信元はありません。")}</p>
+          : <span className="om-sr-only">{ctx.copy(`${list.length} ${list.length === 1 ? "sender" : "senders"} found.`, `找到 ${list.length} 个发件人。`, `${list.length} 件の送信元が見つかりました。`)}</span>}
+      </div>
+      {failed || !state || list.length === 0 ? null : (
           <ul className={styles.suggestions}>
             {list.map((s) => (
               <li key={s.address}>

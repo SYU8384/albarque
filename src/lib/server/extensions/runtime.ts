@@ -405,10 +405,10 @@ async function resolveSources(context: ExtensionContext, block: Extract<ViewBloc
 async function senderLookup(context: ExtensionContext, records: StoredRecord[], senders: string[]) {
   const pick = (address: unknown) => (typeof address === "string" ? senderFor(address, senders) : undefined);
   const byMessage = new Map<string, string | undefined>();
-  // A stored sender that is no longer listed (say a domain replaced by one address) falls back
-  // to the message's own address.
-  const listed = (r: StoredRecord) => typeof r.source?.sender === "string" && senders.includes(r.source.sender);
-  const unknown = [...new Set(records.filter((r) => r.source?.kind === "mail" && typeof r.source.messageId === "string" && !listed(r)).map((r) => String(r.source!.messageId)))];
+  // The stored sender resolves against today's list first (an address now covered by a domain);
+  // one no longer covered (a domain replaced by one address) falls back to the message's address.
+  const stored = (r: StoredRecord) => (typeof r.source?.sender === "string" ? (senders.includes(r.source.sender) ? r.source.sender : pick(r.source.sender)) : undefined);
+  const unknown = [...new Set(records.filter((r) => r.source?.kind === "mail" && typeof r.source.messageId === "string" && !stored(r)).map((r) => String(r.source!.messageId)))];
   for (let i = 0; i < unknown.length && senders.length; i += 100) {
     const ids = unknown.slice(i, i + 100);
     const { data } = await context.records.db.from("email_messages").select("id,normalized_from_email").eq("user_id", context.records.userId).in("id", ids)
@@ -417,7 +417,8 @@ async function senderLookup(context: ExtensionContext, records: StoredRecord[], 
   }
   return (r: StoredRecord) => {
     if (r.source?.kind !== "mail") return undefined;
-    if (listed(r)) return r.source.sender as string;
+    const covered = stored(r);
+    if (covered) return covered;
     return typeof r.source.messageId === "string" ? byMessage.get(r.source.messageId) : undefined;
   };
 }

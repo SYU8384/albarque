@@ -221,7 +221,7 @@ export function findDuplicate(manifest: ExtensionManifest, data: RecordData, exi
     const paid = manifest.split ? r.data[manifest.split.paid] : undefined;
     const same = (v: unknown) => typeof v === "number" && Math.abs(v - amount) <= 0.005;
     const otherDate = r.data[dateField];
-    if (!(same(r.data[rule.amount]) || same(paid)) || typeof otherDate !== "string") return false;
+    if (!(typeof paid === "number" ? same(paid) : same(r.data[rule.amount])) || typeof otherDate !== "string") return false;
     if (Math.abs(Date.parse(`${otherDate}T00:00:00Z`) - day) > rule.days * 86_400_000) return false;
     const otherText = matchText(r.data[rule.text]);
     if (!text || !otherText) return true;
@@ -248,7 +248,7 @@ export async function saveExtracted(context: ExtensionContext, records: RecordDa
         const dates = records.map((r) => (typeof (r[into.dateField!] ?? options.defaultDate) === "string" ? String(r[into.dateField!] ?? options.defaultDate) : "")).filter(Boolean).sort();
         nearby = dates.length ? await context.records.list(mail.into, { from: addDays(dates[0], -mail.dedupe.days), to: addDays(dates[dates.length - 1], mail.dedupe.days) }) : [];
       }
-      const match = findDuplicate(context.manifest, full, nearby, options.sourceId, used);
+      const match = findDuplicate(context.manifest, await context.records.withLearned(mail.into, full), nearby, options.sourceId, used);
       if (match >= 0) { used.add(match); skipped++; continue; }
     }
     try {
