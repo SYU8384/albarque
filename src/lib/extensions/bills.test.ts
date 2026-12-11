@@ -51,6 +51,9 @@ describe("record rules", () => {
     expect(billProblems("bills", { status: "review", currency: "usd" })).toHaveLength(1);
     expect(billProblems("bills", { status: "review", domain: "localhost" })).toHaveLength(1);
     expect(billProblems("expenses", { status: "active" })).toEqual([]);
+    expect(billProblems("expenses", { bill_id: "b1", kind: "income" })).toHaveLength(1);
+    expect(billProblems("expenses", { bill_id: "b1", kind: "spend" })).toEqual([]);
+    expect(paymentLinkProblem({ amount: 10, kind: "transfer" }, undefined, { id: "b1", data: { status: "active" } })).toBeTruthy();
     expect(paymentLinkProblem({ amount: 5 }, undefined, { id: "b1", data: { status: "active" } })).toBeUndefined();
     expect(paymentLinkProblem({ amount: -5 }, undefined, { id: "b1", data: { status: "active" } })).toBeDefined();
     expect(paymentLinkProblem({ amount: 5 }, "b2", { id: "b1", data: { status: "active" } })).toBeDefined();

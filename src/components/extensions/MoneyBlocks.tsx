@@ -260,7 +260,10 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  // Looking through the mailbox's senders and subjects waits for the user to ask.
+  const [started, setStarted] = useState(false);
   useEffect(() => {
+    if (!started) return;
     let active = true;
     extensionsApi.senderSuggestions(ctx.manifest.id).then((r) => {
       if (!active) return;
@@ -270,7 +273,7 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
       setPicked((p) => (Array.from(p).every((a) => shown.has(a)) ? p : new Set(Array.from(p).filter((a) => shown.has(a)))));
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [ctx.manifest.id, refresh]);
+  }, [ctx.manifest.id, refresh, started]);
   const list = useMemo(() => state?.suggestions ?? [], [state]);
   const toggle = (address: string) => setPicked((p) => { const next = new Set(p); if (next.has(address)) next.delete(address); else next.add(address); return next; });
   const add = async () => {
@@ -314,6 +317,17 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
         {list.length ? <button type="button" className="om-button om-button-quiet" onClick={() => setPicked(picked.size === list.length ? new Set() : new Set(list.map((s) => s.address)))}>
           {picked.size === list.length ? ctx.copy("Untick all", "全部取消", "すべて外す") : ctx.copy("Tick all", "全选", "すべて選ぶ")}</button> : null}
       </div>
+      {!started ? (
+        <>
+          <p className={styles.muted}>{ctx.copy(
+            "Find card alerts, banks, shops and subscriptions that wrote to you in the last 120 days. Only sender names and subjects are checked, on this computer, without AI. No email is read until you tick a sender.",
+            "查找近 120 天给你发过邮件的信用卡提醒、银行、商店和订阅服务。只在这台电脑上查看发件人名称和主题，不使用 AI。勾选发件人之前不会读取任何邮件。",
+            "過去120日にメールを送ってきたカードの通知、銀行、お店、サブスクを探します。このコンピューター上で送信者名と件名だけを確認し、AI は使いません。送信元をチェックするまでメールは読みません。")}</p>
+          <div className={styles.formActions}>
+            <button type="button" className="om-button om-button-secondary" onClick={() => setStarted(true)}>{ctx.copy("Find senders", "查找发件人", "送信元を探す")}</button>
+          </div>
+        </>
+      ) : <>
       <p className={styles.muted}>{ctx.copy(
         `Card alerts, banks, shops and subscriptions that wrote to you in the last ${state?.days ?? 120} days. Found from sender names and subjects only, on this computer, without AI. Nothing is read until you tick a sender.`,
         `近 ${state?.days ?? 120} 天给你发过邮件的信用卡提醒、银行、商店和订阅服务。只根据发件人名称和主题在这台电脑上查找，不使用 AI。勾选之前不会读取任何邮件。`,
@@ -349,6 +363,7 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
         </div>
       ) : null}
       {message ? <p className={styles.muted} role="status">{message}</p> : null}
+      </>}
     </section>
   );
 }

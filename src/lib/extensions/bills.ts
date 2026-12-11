@@ -91,6 +91,7 @@ export type BillOverview = {
 
 /** Record rules the store applies to Expense book writes, on top of field checks. */
 export function billProblems(collection: string, data: RecordData): string[] {
+  if (collection === "expenses" && data.bill_id && (data.kind === "income" || data.kind === "transfer")) return ["Only spending can be linked to a bill."];
   if (collection !== "bills") return [];
   const problems: string[] = [];
   if (data.status === "active" && (!data.anchor || !data.cycle)) problems.push("A tracked bill needs a first payment date and billing cycle.");
@@ -106,6 +107,8 @@ export function billProblems(collection: string, data: RecordData): string[] {
 export function paymentLinkProblem(expense: RecordData, previousBill: unknown, bill: { id: string; data: RecordData } | undefined): string | undefined {
   // A split payment counts by what was paid in total, even when the user's own share is 0.
   const total = typeof expense.paid === "number" ? expense.paid : Number(expense.amount);
+  // Income and transfers aren't spending, so the bill reader never counts them as its payment.
+  if (expense.kind === "income" || expense.kind === "transfer") return "Only spending can be linked to a bill.";
   if (!(total > 0) || bill?.data.status !== "active" || (previousBill && previousBill !== bill.id)) {
     return "Link a positive payment to one active bill.";
   }

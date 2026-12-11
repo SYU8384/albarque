@@ -97,69 +97,92 @@ export async function getInstall(userId: string, extensionId: string, db: Supaba
   return data ? installFromRow(data as InstallRow) : undefined;
 }
 
+/**
+ * Install settings are read, changed and written whole, so writes for one install run one at a
+ * time (the app runs one server): a mail preference can't overwrite a PIN saved meanwhile.
+ */
+const settingsQueues = new Map<string, Promise<unknown>>();
+export function settingsWrite<T>(userId: string, extensionId: string, work: () => Promise<T>): Promise<T> {
+  const key = `${userId}:${extensionId}`;
+  const run = (settingsQueues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+  settingsQueues.set(key, run);
+  void run.catch(() => undefined).finally(() => { if (settingsQueues.get(key) === run) settingsQueues.delete(key); });
+  return run;
+}
+
 /** Install, or re-grant after an update: records the permissions the user agreed to. */
 export async function installExtension(userId: string, manifest: ExtensionManifest, options: { timeZone?: string; pin?: boolean }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, manifest.id, db);
-  const installs = existing ? [] : await listInstalls(userId, db);
-  const row = {
-    user_id: userId, extension_id: manifest.id, version: manifest.version, schema_version: manifest.schemaVersion,
-    granted_permissions: [...manifest.permissions], enabled: true, updated_at: new Date().toISOString(),
-    ...(existing ? {} : { pinned: options.pin ?? false, pin_order: installs.length }),
-    settings: { ...(existing?.settings ?? {}), ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
-  };
-  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id" }).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return settingsWrite(userId, manifest.id, async () => {
+    const existing = await getInstall(userId, manifest.id, db);
+    const installs = existing ? [] : await listInstalls(userId, db);
+    const row = {
+      user_id: userId, extension_id: manifest.id, version: manifest.version, schema_version: manifest.schemaVersion,
+      granted_permissions: [...manifest.permissions], enabled: true, updated_at: new Date().toISOString(),
+      ...(existing ? {} : { pinned: options.pin ?? false, pin_order: installs.length }),
+      settings: { ...(existing?.settings ?? {}), ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
+    };
+    const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id" }).select(INSTALL_COLUMNS).single();
+    if (error || !data) throw new ExtensionError("unavailable");
+    return installFromRow(data as InstallRow);
+  });
 }
 
 export async function updateInstall(userId: string, extensionId: string, patch: Partial<Pick<ExtensionInstall, "enabled" | "pinned" | "pinOrder">> & { timeZone?: string }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (patch.enabled !== undefined) row.enabled = patch.enabled;
-  if (patch.pinned !== undefined) row.pinned = patch.pinned;
-  if (patch.pinOrder !== undefined) row.pin_order = patch.pinOrder;
-  if (patch.timeZone) row.settings = { ...existing.settings, timeZone: patch.timeZone };
-  const { data, error } = await db.from("extension_installs").update(row).eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return settingsWrite(userId, extensionId, async () => {
+    const existing = await getInstall(userId, extensionId, db);
+    if (!existing) throw new ExtensionError("not_installed");
+    const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.enabled !== undefined) row.enabled = patch.enabled;
+    if (patch.pinned !== undefined) row.pinned = patch.pinned;
+    if (patch.pinOrder !== undefined) row.pin_order = patch.pinOrder;
+    if (patch.timeZone) row.settings = { ...existing.settings, timeZone: patch.timeZone };
+    const { data, error } = await db.from("extension_installs").update(row).eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+    if (error || !data) throw new ExtensionError("unavailable");
+    return installFromRow(data as InstallRow);
+  });
 }
 
 /** Save the mail matcher's progress for one install. */
-export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...mail } }, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId);
-  if (error) throw new ExtensionError("unavailable");
+export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState | ((current: ExtensionMailState) => ExtensionMailState), db: SupabaseClient = createSupabaseAdmin()) {
+  return settingsWrite(userId, extensionId, async () => {
+    const existing = await getInstall(userId, extensionId, db);
+    if (!existing) throw new ExtensionError("not_installed");
+    const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...(typeof mail === "function" ? mail(existing.settings.mail ?? {}) : mail) } }, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("extension_id", extensionId);
+    if (error) throw new ExtensionError("unavailable");
+  });
 }
 
 /** Set, change or remove (null) an install's lock. */
 export async function saveLock(userId: string, extensionId: string, lock: ExtensionLock | null, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const { lock: _old, ...rest } = existing.settings;
-  void _old;
-  const settings = lock ? { ...rest, lock } : rest;
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return settingsWrite(userId, extensionId, async () => {
+    const existing = await getInstall(userId, extensionId, db);
+    if (!existing) throw new ExtensionError("not_installed");
+    const { lock: _old, ...rest } = existing.settings;
+    void _old;
+    const settings = lock ? { ...rest, lock } : rest;
+    const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+    if (error || !data) throw new ExtensionError("unavailable");
+    return installFromRow(data as InstallRow);
+  });
 }
 
 /** Change the companion settings (patch) and the server's run state (state) of one install. */
 export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const settings = {
-    ...existing.settings,
-    ...(change.patch ? { companion: { ...companionSettings(existing.settings.companion), ...change.patch } } : {}),
-    ...(change.state ? { companionState: { ...existing.settings.companionState, ...change.state } } : {}),
-  };
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return settingsWrite(userId, extensionId, async () => {
+    const existing = await getInstall(userId, extensionId, db);
+    if (!existing) throw new ExtensionError("not_installed");
+    const settings = {
+      ...existing.settings,
+      ...(change.patch ? { companion: { ...companionSettings(existing.settings.companion), ...change.patch } } : {}),
+      ...(change.state ? { companionState: { ...existing.settings.companionState, ...change.state } } : {}),
+    };
+    const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
+      .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+    if (error || !data) throw new ExtensionError("unavailable");
+    return installFromRow(data as InstallRow);
+  });
 }
 
 /** Remove the install. With deleteData, its records go too, at once. */

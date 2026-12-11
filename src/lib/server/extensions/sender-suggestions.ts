@@ -8,7 +8,7 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { cleanSender, senderFor } from "@/lib/extensions/records";
 import { MAIL_SENDER_LIMIT, redactNumbers } from "./mail-matcher";
 import type { ExtensionContext } from "./runtime";
-import { ExtensionError, getInstall, saveMailState } from "./store";
+import { ExtensionError, saveMailState } from "./store";
 
 export type SenderKind = "card" | "bank" | "subscription" | "shop";
 export type SenderSuggestion = { address: string; name: string; kind: SenderKind; count: number; subject: string; last: string };
@@ -161,11 +161,8 @@ async function addSenders(context: ExtensionContext, mail: NonNullable<Extension
 /** Stop suggesting these senders. */
 export async function dismissSenders(context: ExtensionContext, addresses: unknown[]) {
   const clean = addresses.map(cleanSender).filter((s): s is string => Boolean(s));
-  return oneAtATime(context, async () => {
-    // Merged with the saved list as it is now, not as it was when this request started.
-    const current = await getInstall(context.records.userId, context.manifest.id, context.records.db);
-    const kept = [...new Set([...(current?.settings.mail?.dismissedSenders ?? []), ...clean])].slice(-DISMISSED_LIMIT);
-    await saveMailState(context.records.userId, context.manifest.id, { dismissedSenders: kept }, context.records.db);
-    return { dismissed: clean.length };
-  });
+  // Merged with the saved list as it is when written, not as it was when this request started.
+  await saveMailState(context.records.userId, context.manifest.id,
+    (current) => ({ dismissedSenders: [...new Set([...(current.dismissedSenders ?? []), ...clean])].slice(-DISMISSED_LIMIT) }), context.records.db);
+  return { dismissed: clean.length };
 }

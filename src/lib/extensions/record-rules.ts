@@ -43,6 +43,8 @@ const rules: Record<string, RecordRules> = {
         // An amount edit on a linked payment (whose bill may have ended since) only has to stay a
         // payment. A split payment counts by what was paid in total, even with a share of 0.
         const total = typeof next.paid === "number" ? next.paid : Number(next.amount);
+        // Reclassifying a linked payment as income or a transfer would leave a link nothing reads.
+        if (next.bill_id && "kind" in patch && (next.kind === "income" || next.kind === "transfer")) return ["Unlink the bill payment before marking it as income or a transfer."];
         return current.bill_id && ("amount" in patch || "paid" in patch) && !(total > 0) ? ["A linked payment must stay positive."] : [];
       }
       const problem = paymentLinkProblem(next, current.bill_id, await get("bills", patch.bill_id));
