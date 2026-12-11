@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparableName, displayNameOf, nameFromAddress, suggestPeopleFromMail, type SuggestionMailRow } from "./relationship-people-suggestions";
+import { addressOf, comparableName, displayNameOf, nameFromAddress, suggestPeopleFromMail, type SuggestionMailRow } from "./relationship-people-suggestions";
 
 const me = "me@example.com";
 const sent = (to: string[], at: string, cc: string[] = []): SuggestionMailRow => ({ direction: "outgoing", sender: `Me <${me}>`, recipients: to, cc, received_at: at });
@@ -81,6 +81,9 @@ describe("names", () => {
     expect(displayNameOf("\"Sato, Ken\" <ken@x.example>")).toBe("Sato, Ken");
     expect(displayNameOf("ken@x.example")).toBe("");
     expect(displayNameOf("'Ken' <ken@x.example>")).toBe("Ken");
+    expect(addressOf("<'alex@example.com>")).toBe("'alex@example.com");
+    expect(addressOf("'alex@example.com'")).toBe("alex@example.com");
+    expect(addressOf("O'Connor <o'connor@uni.example>")).toBe("o'connor@uni.example");
     expect(nameFromAddress("tang.wei+lab@x.example")).toBe("Tang Wei");
     expect(nameFromAddress("12345@x.example")).toBe("12345@x.example");
   });

@@ -50,7 +50,12 @@ export function comparableName(value: string | undefined | null) {
 const ADDRESS = /[^\s<>",;:()]+@[^\s<>"',;:()]+\.[^\s<>"',;:()]+/;
 
 export function addressOf(value: string | undefined | null) {
-  return ADDRESS.exec(value ?? "")?.[0].replace(/^mailto:/i, "").replace(/^'+/, "").toLowerCase() ?? "";
+  const match = ADDRESS.exec(value ?? "");
+  if (!match) return "";
+  let address = match[0].replace(/^mailto:/i, "");
+  // Only a quote that also closes after the address wraps it ('a@b'); otherwise it is part of the local part.
+  if (address.startsWith("'") && (value ?? "")[match.index + match[0].length] === "'") address = address.replace(/^'+/, "");
+  return address.toLowerCase();
 }
 
 /** The display name in `"Name" <a@b>`, or nothing when the value is a bare address. */
