@@ -464,15 +464,18 @@ function useBatchWrite(ctx: Ctx, slot: string) {
     setProblem(null);
     try {
       await extensionsApi.addRecords(ctx.manifest.id, collection, batch.items, batch.id);
-      pendingBatches.delete(where);
+      // Only this request's own entry: a newer write in the same place keeps its batch.
+      if (pendingBatches.get(where)?.id === batch.id) pendingBatches.delete(where);
       return batch.items.length;
     } catch (error) {
       const { body } = error as { body?: { problems?: string[]; nothingSaved?: boolean } };
-      // Rejected before anything was written: a corrected try starts afresh with its own items.
       const rejected = body?.nothingSaved === true;
-      if (rejected) pendingBatches.delete(where);
+      // Nothing was written, so the items are let go (a corrected try sends its own), but the message
+      // is kept for the reload that follows. An empty key never matches, so the next try starts afresh.
+      if (rejected && pendingBatches.get(where)?.id === batch.id) pendingBatches.set(where, { key: "", id: "", items: [], problem: null });
       const message = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
-      if (!rejected) batch.problem = message;
+      const kept = pendingBatches.get(where);
+      if (kept && (kept === batch || kept.id === "")) kept.problem = message;
       setProblem(message);
       return false;
     }
