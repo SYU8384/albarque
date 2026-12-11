@@ -478,6 +478,18 @@ describe("sort with Alba", () => {
     expect((await context.records.list("category_rules")).some((r) => r.data.match === "amazon")).toBe(false);
   }, 60_000);
 
+  it("records this month's card once a sort is applied", async () => {
+    const applyUser = "00000000-0000-4000-8000-0000000000e6";
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [applyUser, "e6@example.test"]);
+    await installExtension(applyUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(applyUser, expensesExtension.id, { now }, db as never);
+    for (let i = 0; i < 20; i++) await context.records.insert("expenses", { date: "2026-12-01", amount: 10, merchant: `Market ${i}`, category: "groceries" });
+    const first = await context.records.insert("expenses", { date: "2026-12-02", amount: 30, merchant: "Amazon", item: "Vitamins", category: "other" });
+    for (let i = 0; i < 4; i++) await context.records.insert("expenses", { date: "2026-12-03", amount: 15, merchant: "Amazon", category: "other" });
+    expect(await actOnTips(context, { action: "apply", key: "other", changes: [{ id: first.id, to: "health" }] })).toEqual({ moved: 1 });
+    expect((await getInstall(applyUser, expensesExtension.id, db as never))?.settings.tips).toMatchObject({ month: "2026-12", ids: ["catchAll:other"] });
+  }, 60_000);
+
   it("says so when no AI provider is connected", async () => {
     const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
     expect(await sortCatchAll(context, tipsBlockOf(context)!, "other", async () => "unavailable")).toMatchObject({ error: "ai_unavailable" });
@@ -514,6 +526,14 @@ describe("one purchase from two places", () => {
     const look = await runExtensionTool(context, add, { date: "2026-12-09", amount: 1500, merchant: "イオン", item: "Snacks", category: "groceries", source: "receipt" }, "receipt-2") as Record<string, unknown>;
     expect(look.saved).toBeTruthy();
     expect(look.possibleDuplicate).toMatchObject({ merchant: "AEON" });
+
+    // A bill link told in chat is kept (and checked) when the purchase merges into the card email.
+    const bill = await context.records.insert("bills", { service: "Music", biller: "Tunes", amount: 980, currency: "JPY", cycle: "monthly", anchor: "2026-12-07", status: "active" });
+    const tunes = await mailEntry(context, "alert-4", { date: "2026-12-07", amount: 980, merchant: "TUNES", card: "Visa 1234", category: "entertainment", source: "email" });
+    const linked = await runExtensionTool(context, add, { date: "2026-12-07", amount: 980, merchant: "Tunes", bill_id: bill.id, source: "chat" }, "tunes-1") as Record<string, unknown>;
+    expect(linked.merged).toMatchObject({ id: tunes.id, bill_id: bill.id });
+    await mailEntry(context, "alert-5", { date: "2026-12-07", amount: 700, merchant: "OTHER", source: "email" });
+    await expect(runExtensionTool(context, add, { date: "2026-12-07", amount: 700, merchant: "Other", bill_id: "rec_missing", source: "chat" }, "other-1")).rejects.toMatchObject({ code: "invalid" });
 
     const first = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-1") as Record<string, unknown>;
     const second = await runExtensionTool(context, add, { date: "2026-12-10", amount: 450, merchant: "Blue Bottle", category: "dining", source: "chat" }, "coffee-2") as Record<string, unknown>;

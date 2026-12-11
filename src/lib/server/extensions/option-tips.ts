@@ -41,8 +41,12 @@ export async function currentTips(context: ExtensionContext, block: TipsBlock, l
   const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
   const where = pushable(block.where);
   const keep = (data: RecordData) => !block.where?.length || matchesWhere(data, block.where);
-  const recent = (await context.records.list(block.collection, { from: addDays(context.today, -(TIP_DAYS - 1)), to: context.today, where })).filter((r) => keep(r.data));
-  const oldest = (await context.records.list(block.collection, { oldestFirst: true, limit: 1, where })).find((r) => keep(r.data));
+  const read = await context.records.list(block.collection, { from: addDays(context.today, -(TIP_DAYS - 1)), to: context.today, where });
+  const recent = read.filter((r) => keep(r.data));
+  // A read that hit the cap may have missed older entries of the window, so nothing can be called
+  // unused then (an unknown oldest date turns those suggestions off).
+  const complete = read.length < RECORD_READ_LIMIT;
+  const oldest = complete ? (await context.records.list(block.collection, { oldestFirst: true, limit: 1, where })).find((r) => keep(r.data)) : undefined;
   const dateField = context.records.collection(block.collection).dateField!;
   const limited = new Set<string>();
   if (block.limits) {
@@ -101,7 +105,11 @@ export async function actOnTips(context: ExtensionContext, input: TipAction) {
   if (input.action === "sort" || input.action === "apply") {
     // Only a catch-all on offer can be sorted.
     if (!shown.some((t) => t.kind === "catchAll" && t.key === input.key)) throw new ExtensionError("invalid", ["that suggestion is no longer offered"]);
-    return input.action === "sort" ? sortCatchAll(context, block, input.key) : applySort(context, block, input.key, input.changes);
+    if (input.action === "sort") return sortCatchAll(context, block, input.key);
+    const result = await applySort(context, block, input.key, input.changes);
+    // Record this month's card so it can't grow again (say, an "unused" tip for the emptied category).
+    await save([]);
+    return result;
   }
   if (input.action === "keep") {
     const offered = new Set(shown.flatMap(tipIds));
