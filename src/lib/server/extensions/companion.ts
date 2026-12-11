@@ -651,7 +651,7 @@ const remindedToday = new Set<string>();
 export const forgetShownReminders = () => remindedToday.clear();
 
 /** The days "On this day" looks back on from today: a month and six months ago, then each earlier year. */
-function lookBackDays(today: string, years = 20) {
+function lookBackDays(today: string, years: number) {
   const days = [monthsBefore(today, 1), monthsBefore(today, 6)];
   for (let n = 1; n <= years; n++) days.push(monthsBefore(today, 12 * n));
   return days.filter((d): d is string => d !== undefined);
@@ -676,7 +676,11 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   if (written) { await done(); return false; }
   let memories = false;
   if (!context.install.settings.lock) {
-    for (const day of lookBackDays(today)) {
+    // As far back as the diary goes: one look at its oldest entry bounds the years to check.
+    const [oldest] = await context.records.list(companion.collection, { oldestFirst: true, limit: 1 });
+    const oldestDay = oldest ? dayOf(companion, context, oldest) : undefined;
+    const years = oldestDay ? Number(today.slice(0, 4)) - Number(oldestDay.slice(0, 4)) : 0;
+    for (const day of lookBackDays(today, years)) {
       memories = (await context.records.list(companion.collection, { from: day, to: day })).some((r) => !isPendingAlba(companion, r.data));
       if (memories) break;
     }
@@ -686,7 +690,10 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   // install again, last. Send nothing unless it is the same install with the reminder still on, and if a
   // PIN is set now, drop the memories hint.
   const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
-  if (!now || !now.enabled || now.installedAt !== context.install.installedAt || !companionSettings(now.settings.companion).reminder) return false;
+  const fresh = companionSettings(now?.settings.companion);
+  if (!now || !now.enabled || now.installedAt !== context.install.installedAt || !fresh.reminder) return false;
+  // A later reminder time set meanwhile waits for that time.
+  if (minutesOf(clock(context, deps).time) < minutesOf(fresh.reminderTime)) return false;
   if (now.settings.lock) memories = false;
   // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
   const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;

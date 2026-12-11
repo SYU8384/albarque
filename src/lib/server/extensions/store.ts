@@ -433,7 +433,7 @@ export class ExtensionRecords {
   }
 
   /** Records in a date range (by the collection's date field), newest first. */
-  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; match?: { field: string; values: string[] } } = {}) {
+  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; oldestFirst?: boolean; match?: { field: string; values: string[] } } = {}) {
     const collection = this.collection(collectionId);
     let query = this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId);
     // Only records whose text field is one of the values (the foods of chosen saved meals).
@@ -444,8 +444,9 @@ export class ExtensionRecords {
     const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
     if (collection.dateField && from) query = query.gte("record_date", from);
     if (collection.dateField && options.to) query = query.lte("record_date", options.to);
-    if (collection.dateField) query = query.order("record_date", { ascending: false });
-    const { data, error } = await query.order("created_at", { ascending: false }).limit(Math.min(options.limit ?? RECORD_READ_LIMIT, RECORD_READ_LIMIT));
+    const ascending = options.oldestFirst === true;
+    if (collection.dateField) query = query.order("record_date", { ascending });
+    const { data, error } = await query.order("created_at", { ascending }).limit(Math.min(options.limit ?? RECORD_READ_LIMIT, RECORD_READ_LIMIT));
     if (error) throw new ExtensionError("unavailable");
     return ((data ?? []) as RecordRow[]).map(recordFromRow);
   }

@@ -47,10 +47,12 @@ function memory(manifest: ExtensionManifest) {
     async remove(id: string, recordId: string) { if (!rows.delete(recordId)) throw new ExtensionError("not_found"); void id; },
     async setSource(_id: string, recordId: string, source: Record<string, unknown>) { rows.get(recordId)!.source = source; },
     async single() { return undefined; },
-    async list(id: string, options: { from?: string; to?: string } = {}) {
+    async list(id: string, options: { from?: string; to?: string; oldestFirst?: boolean; limit?: number } = {}) {
       const field = collection(id).dateField;
-      return [...rows.values()].filter((r) => r.collection === id && (!field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to))))
+      const found = [...rows.values()].filter((r) => r.collection === id && (!field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to))))
         .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
+      if (options.oldestFirst) found.reverse();
+      return found.slice(0, options.limit ?? found.length);
     },
   };
   return { rows, records };
@@ -394,6 +396,23 @@ describe("daily reminder", () => {
     const reinstalled = setup({ reminder: true, reminderTime: "21:00" });
     saved.install = { ...reinstalled.context.install, installedAt: "2026-12-11T01:00:00.000Z" };
     expect(await maybeRemind(reinstalled.context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("finds memories however far back the diary goes", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "1990-12-10", author: "you", body: body("Long ago") });
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+  });
+
+  it("waits for a later reminder time set while it ran", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...context.install, settings: { ...context.install.settings, companion: { ...context.install.settings.companion, reminderTime: "23:30" } } };
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(false);
     expect(d.notify).not.toHaveBeenCalled();
     expect(saved.calls).toEqual([]);
   });
