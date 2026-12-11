@@ -139,12 +139,17 @@ anything is run again.
 ### 5. Verify the release
 
 ```sh
-gh api repos/SYU8384/albarque/releases/latest --jq '[.tag_name, .draft, .prerelease, .published_at] | @tsv'
+gh api repos/SYU8384/albarque/releases/tags/v0.1.9 --jq '[.tag_name, .draft, .prerelease, .published_at] | @tsv'
 gh api repos/SYU8384/albarque/releases/tags/v0.1.9 --jq '.assets[].name'
+# Stable only:
+gh api repos/SYU8384/albarque/releases/latest --jq .tag_name
 curl -fsSL https://github.com/SYU8384/albarque/releases/latest/download/latest.yml | head -3
 ```
 
-- `releases/latest` is the new tag, not a draft, not a pre-release.
+- The release for the tag is not a draft. A stable release is not a
+  pre-release, and `releases/latest` is its tag. A preview is a pre-release
+  and is never `releases/latest` (that stays on the last stable release);
+  check it by its tag only, and its `beta*.yml` files from its own assets.
 - The assets include the Windows installer, the macOS images, the AppImage
   and `.deb`, and the update files `latest.yml`, `latest-mac.yml` and
   `latest-linux.yml` (a preview has `beta*.yml` instead).
@@ -196,7 +201,7 @@ that document):
 | `prepare` fails at "Set the version" with "notes ... are missing" / "are not the newest entry" / "have no highlights" | The ledger's top entry doesn't match the version | Fix the ledger in a pull request (step 2), or propose the version the ledger has. |
 | `prepare` fails: "X is older than Y" | The version is lower than `package.json` on main | Choose a higher version. Never reuse one. |
 | `prepare` fails: "release/vX already exists with a different commit" | A failed earlier attempt left its branch on an older main commit | If `vX` isn't tagged, ask the owner to delete `release/vX`, then dispatch again. |
-| A step fails with a GitHub `502`/`500` or a timeout while polling | GitHub had a hiccup | Nothing is wrong with the release. Ask the owner to re-run the failed jobs (or the whole run): `prepare` reuses its own `release/vX` commit and `release` reuses its unpublished draft. |
+| A step fails with a GitHub `502`/`500` or a timeout while polling | GitHub had a hiccup | Nothing is wrong with the release. Ask the owner to re-run the failed jobs (`gh api -X POST repos/SYU8384/albarque/actions/runs/<run id>/rerun-failed-jobs`): that keeps `prepare`'s commit, and `release` reuses its unpublished draft. Re-running the whole run also reuses the `release/vX` commit, but only on the same UTC date: a stable release dates its notes with the day the run prepares it, so on a later date `prepare` stops with "already exists with a different commit". Then, if `vX` isn't tagged, delete `release/vX` and any unpublished `vX` draft, and dispatch again. |
 | `release` fails: "Tag already exists" | That version is already tagged | The version is used. Pick the next one. |
 | Merge-back pull request is "behind" or its checks are missing | Main moved during the release | `update-branch` (step 6), wait for CI, then merge. If CI didn't start on `release/vX`, ask the owner to run `gh workflow run ci.yml --ref release/vX`. |
 
