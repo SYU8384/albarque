@@ -726,5 +726,13 @@
     "route": "/extensions",
     "source": "src/components/extensions/journal/Book.tsx",
     "test": "desktop/pdf.test.mjs"
+  },
+  {
+    "id": "notification-rule-proposals",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/notification-rule-suggestion.tsx",
+    "test": "src/lib/server/email-triage-settlement.integration.test.ts"
   }
 ]

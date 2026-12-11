@@ -3672,6 +3672,10 @@
         "title": "Print a diary book",
         "body": "In a build that offers Diary, open its book view, select a date range and review the pages. Choose Print or, in the desktop app when available, save a PDF."
       },
+      "notification-rule-proposals": {
+        "title": "Review a suggested notification rule",
+        "body": "When Inbox offers a rule, check the mailbox, sender, pattern and sample messages before approving. The rule handles future routine matches. Warnings and direct requests still go through regular triage."
+      },
       "mail-accounts": {
         "title": "Connect a mailbox",
         "body": "Choose Add account, select your provider and follow the sign-in or server setup steps. Return to the account list to check the connection."
