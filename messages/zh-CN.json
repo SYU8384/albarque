@@ -1130,7 +1130,7 @@
         "addNone": "添加",
         "saveError": "无法保存这些人。",
         "added": "已将 {count} 人加入“关系”。",
-        "undo": "撤销", "undoChanged": "添加后你修改过其中一些人，所以已保留。不需要的可以归档。",
+        "undo": "撤销", "undoChanged": "添加后你修改过其中一些人，所以已保留。不需要的可以归档。", "reloadError": "已撤销。建议列表未能重新加载，请重新打开关系页面查看。",
         "nameMatch": "{name} 与已保存的 {saved} 同名，且 {saved} 没有邮箱地址，所以没有添加。打开 {saved} 补上地址，或保持分开。",
         "openSaved": "打开 {name}"
       },

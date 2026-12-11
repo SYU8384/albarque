@@ -15,7 +15,7 @@ alter table public.relationship_suggestion_dismissals enable row level security;
 -- people first, so an edit can't slip in between the check and the delete. It
 -- refuses ("changed") once the owner did anything with one of them after the
 -- add: an edit, a chosen photo, a tag, an organization, a task, a deal, an
--- outreach list or a merge decision. Undo never throws that work away.
+-- outreach list, a merge decision, or mail matched to them later. Undo never throws that work away.
 create or replace function public.om_undo_added_people(p_user_id uuid, p_audit_event_id uuid)
 returns table(undone boolean, reason text)
 language plpgsql security definer set search_path to 'public'
@@ -42,7 +42,9 @@ begin
      or exists (select 1 from public.outreach_candidates where user_id = p_user_id and contact_id = any(ids))
      or exists (select 1 from public.outreach_shortlist_snapshots where user_id = p_user_id and contact_id = any(ids))
      or exists (select 1 from public.contact_identity_decisions where user_id = p_user_id and contact_id = any(ids))
-     or exists (select 1 from public.suggestion_saved_matches where user_id = p_user_id and saved_record_id = any(ids)) then
+     or exists (select 1 from public.suggestion_saved_matches where user_id = p_user_id and saved_record_id = any(ids))
+     or exists (select 1 from public.workspace_object_source_refs where user_id = p_user_id and object_type = 'relationship'
+                 and object_id = any(ids) and created_at > event_row.created_at) then
     return query select false, 'changed'::text;
     return;
   end if;

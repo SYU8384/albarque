@@ -76,16 +76,20 @@ it("keeps people the owner changed after adding them, instead of undoing the add
   await database.pg.query("delete from public.workspace_contacts where id = $1", [id]);
 });
 
-it("keeps a person who got a task or a chosen photo after the add", async () => {
+it("keeps a person who got a task, a chosen photo or matched mail after the add", async () => {
   for (const change of [
     (id: string) => database.pg.query("insert into public.workspace_tasks(user_id, title, contact_id) values ($1, 'Call Ana', $2)", [user, id]),
     (id: string) => database.pg.query("update public.workspace_contacts set avatar_mode = 'initials' where id = $1", [id]),
+    (id: string) => database.pg.query(
+      `insert into public.workspace_object_source_refs(user_id, object_type, object_id, email_message_id, relation)
+       select $1, 'relationship', $2, id, 'evidence' from public.email_messages where user_id = $1 limit 1`, [user, id]),
   ]) {
     const result = await addSuggestedPeople(user, [{ email: "ana@x.example", name: "Ana Ruiz" }]);
     const id = result.contacts[0]!.id;
     await change(id);
     await expect(undoAddedPeople(user, result.undoToken!)).resolves.toEqual({ undone: false, reason: "changed" });
     await database.pg.query("delete from public.workspace_tasks where contact_id = $1", [id]);
+    await database.pg.query("delete from public.workspace_object_source_refs where object_id = $1", [id]);
     await database.pg.query("delete from public.workspace_contacts where id = $1", [id]);
   }
 });

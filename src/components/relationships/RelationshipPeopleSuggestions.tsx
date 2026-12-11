@@ -48,10 +48,12 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved, hidden = fal
   const [lastAdd, setLastAdd] = useState<{ token: string; contactIds: string[]; count: number }>();
   const [nameMatches, setNameMatches] = useState<NameMatch[]>([]);
 
-  const load = (signal?: AbortSignal) => relationships.suggestions.list(signal)
+  // Suggestions are optional, so a failed first load stays quiet; a failed reload after
+  // Undo says so, because the people taken back would otherwise just be missing.
+  const load = (signal?: AbortSignal, report = false) => relationships.suggestions.list(signal)
     .then(result => setSuggestions(result.suggestions ?? []))
     .catch(() => {
-      // Suggestions are optional; the directory stays usable without them.
+      if (report && !signal?.aborted) setError(t("reloadError"));
     });
 
   useEffect(() => {
@@ -118,7 +120,7 @@ export function RelationshipPeopleSuggestions({ onAdded, onRemoved, hidden = fal
       }
       onRemoved(lastAdd.contactIds);
       window.dispatchEvent(new Event(contextualReviewChangedEvent));
-      await load();
+      await load(undefined, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("saveError"));
     } finally {
