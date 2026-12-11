@@ -40,8 +40,10 @@ const rules: Record<string, RecordRules> = {
       // Check the payment as it will be saved: a new link, or an amount change on a linked payment.
       const next = { ...current, ...patch };
       if (typeof patch.bill_id !== "string") {
-        // An amount edit on a linked payment (whose bill may have ended since) only has to stay a payment.
-        return current.bill_id && "amount" in patch && !(Number(next.amount) > 0) ? ["A linked payment must stay positive."] : [];
+        // An amount edit on a linked payment (whose bill may have ended since) only has to stay a
+        // payment. A split payment counts by what was paid in total, even with a share of 0.
+        const total = typeof next.paid === "number" ? next.paid : Number(next.amount);
+        return current.bill_id && ("amount" in patch || "paid" in patch) && !(total > 0) ? ["A linked payment must stay positive."] : [];
       }
       const problem = paymentLinkProblem(next, current.bill_id, await get("bills", patch.bill_id));
       return problem ? [problem] : [];
