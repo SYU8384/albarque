@@ -224,6 +224,13 @@ export type ViewBlock =
   | { type: "suggestSenders"; label: Localized }
   /** Add, rename, hide or delete the options of an enum field that has `custom`. */
   | { type: "options"; label: Localized; collection: string; field: string; empty?: Localized }
+  /**
+   * At most once a month, suggestions for tidying the options of an enum field with `custom` from
+   * the last 90 days of records: hide unused ones, split a catch-all (`catchAll` options) holding
+   * over a quarter of `amount`, and give a frequent `text` value (a shop) in the fallback its own option.
+   */
+  | { type: "optionTips"; label: Localized; collection: string; field: string; amount: string; text: string; unit?: string; catchAll?: string[]; where?: RecordFilter[];
+      limits?: { collection: string; key: string; field: string } }
   /** Write and edit records of a dated collection: a quick mark, rich text on a template, photos and drawings. */
   | { type: "composer"; label: Localized; collection: string; fields: JournalFields }
   /** A month grid: each day shows its mark or a photo; a day opens its records. */
@@ -771,6 +778,15 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "options":
         need(localized(block.label) && Boolean(fieldOf(block.collection, block.field)?.custom), `${where} needs an enum field with custom options`);
         return 1;
+      case "optionTips": {
+        const field = fieldOf(block.collection, block.field);
+        need(localized(block.label) && hasDate(block.collection) && Boolean(field?.custom), `${where} needs a dated collection and an enum field with custom options`);
+        need(["number", "integer"].includes(fieldOf(block.collection, block.amount)?.type ?? "") && fieldOf(block.collection, block.text)?.type === "string", `${where} needs a number amount and a text field`);
+        need((block.catchAll ?? []).every((k) => field?.options?.includes(k)), `${where} catchAll lists unknown options`);
+        if (block.limits) need(fieldOf(block.limits.collection, block.limits.key)?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
+        checkWhere(block.collection, block.where, where);
+        return 1;
+      }
       case "prompts":
         need(Array.isArray(block.items) && block.items.length <= 6 && block.items.every((i) => localized(i.label) && localized(i.ask)), `${where} needs up to 6 prompts`);
         return 1;

@@ -13,6 +13,7 @@ import { decryptSecret } from "../secret-crypto";
 import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
 import { knownCancellationPage, nextBillDate } from "@/lib/extensions/bills";
 import { officialHelp } from "../extensions/bill-discovery";
+import { actOnTips } from "../extensions/option-tips";
 
 const user = "00000000-0000-4000-8000-0000000000e1";
 const other = "00000000-0000-4000-8000-0000000000e2";
@@ -400,5 +401,50 @@ describe("expense filters and single records", () => {
     const saved = await context.records.list("settings");
     expect(saved).toHaveLength(1);
     expect(saved[0].data).toMatchObject({ currency: "EUR", limit_alerts: false });
+  });
+});
+
+describe("category suggestions", () => {
+  const tipsUser = "00000000-0000-4000-8000-0000000000e3";
+  const now = new Date("2026-12-11T12:00:00Z");
+  const open = () => openExtension(tipsUser, expensesExtension.id, { now }, db as never);
+
+  it("hides unused categories, moves a shop into a new category and shows the card once a month", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [tipsUser, "e3@example.test"]);
+    await installExtension(tipsUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    let context = await open();
+    await context.records.insert("expenses", { date: "2026-06-01", amount: 5, merchant: "Long ago", category: "groceries" });
+    for (let i = 0; i < 24; i++) await context.records.insert("expenses", { date: `2026-12-${String(1 + (i % 9)).padStart(2, "0")}`, amount: 20, merchant: `Market ${i % 4}`, category: i % 2 ? "groceries" : "dining" });
+    for (let i = 0; i < 5; i++) await context.records.insert("expenses", { date: `2026-11-${String(10 + i)}`, amount: 12, merchant: "Ichiran", category: "other" });
+    await context.records.insert("expenses", { date: "2026-12-02", amount: 3000, merchant: "Pay", kind: "income" });
+
+    const view = async () => (await resolveView(await open(), "categories", "en")).blocks.find((b) => b.type === "optionTips");
+    const card = await view();
+    expect(card?.type === "optionTips" && card.tips.map((t) => t.kind)).toEqual(["unused", "shop"]);
+
+    context = await open();
+    const moved = await actOnTips(context, { action: "move", from: "other", shop: "ichiran", name: "Ramen" });
+    expect(moved).toMatchObject({ moved: 5, to: "Ramen" });
+    context = await open();
+    expect((await context.records.list("expenses")).filter((r) => r.data.merchant === "Ichiran").every((r) => r.data.category === "Ramen")).toBe(true);
+    // The shop is remembered, so its next card email lands in the new category.
+    expect((await context.records.list("category_rules")).map((r) => r.data)).toContainEqual(expect.objectContaining({ match: "ichiran", value: "Ramen" }));
+
+    const left = await view();
+    expect(left?.type === "optionTips" && left.tips.map((t) => t.kind)).toEqual(["unused"]);
+    const keys = left?.type === "optionTips" && left.tips[0].kind === "unused" ? left.tips[0].options.map((o) => o.key) : [];
+    expect(keys).toContain("education");
+    await actOnTips(await open(), { action: "hide", keys: ["education"] });
+    const field = (await open()).records.collection("expenses").fields.find((f) => f.name === "category")!;
+    expect(field.hiddenOptions).toContain("education");
+
+    // Not now puts the card away for the rest of the month.
+    await actOnTips(await open(), { action: "later" });
+    expect(await view()).toBeUndefined();
+    expect((await getInstall(tipsUser, expensesExtension.id, db as never))?.settings.tips).toMatchObject({ month: "2026-12", ids: [], dismissed: { "shop:ichiran": "2026-12", "unused:education": "2026-12" } });
+  }, 60_000);
+
+  it("refuses a move that isn't on offer", async () => {
+    await expect(actOnTips(await open(), { action: "move", from: "other", shop: "nobody", to: "dining" })).rejects.toMatchObject({ code: "invalid" });
   });
 });

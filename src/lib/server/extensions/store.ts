@@ -9,6 +9,7 @@ import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { DateRange, ExtensionCollection, ExtensionManifest, RecordFilter } from "@/lib/extensions/manifest";
 import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
 import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
+import type { TipsState } from "@/lib/extensions/option-tips";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
@@ -22,7 +23,7 @@ export type ExtensionInstall = {
   pinned: boolean;
   pinOrder: number;
   grantedPermissions: string[];
-  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number } };
+  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number }; tips?: TipsState };
   installedAt: string;
 };
 
@@ -71,8 +72,19 @@ function installFromRow(row: InstallRow): ExtensionInstall {
       ...(row.settings?.companion ? { companion: companionSettings(row.settings.companion) } : {}),
       ...(row.settings?.companionState ? { companionState: companionState(row.settings.companionState) } : {}),
       ...(isLock(row.settings?.lock) ? { lock: row.settings.lock } : {}),
+      ...(row.settings?.tips && typeof row.settings.tips === "object" ? { tips: tipsState(row.settings.tips) } : {}),
     },
     installedAt: row.installed_at,
+  };
+}
+
+function tipsState(value: unknown): TipsState {
+  const v = value as Record<string, unknown>;
+  const dismissed = v.dismissed && typeof v.dismissed === "object" ? Object.fromEntries(Object.entries(v.dismissed as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && /^\d{4}-\d{2}$/.test(e[1]))) : {};
+  return {
+    ...(typeof v.month === "string" && /^\d{4}-\d{2}$/.test(v.month) ? { month: v.month } : {}),
+    ...(Array.isArray(v.ids) ? { ids: v.ids.filter((id): id is string => typeof id === "string") } : {}),
+    dismissed,
   };
 }
 
@@ -142,6 +154,11 @@ export async function updateInstall(userId: string, extensionId: string, patch: 
 export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState | ((current: ExtensionMailState) => ExtensionMailState), db: SupabaseClient = createSupabaseAdmin()) {
   // An updater sees the mail state as it is at write time (a revision-checked write), so dismissals merge.
   await updateSettings(userId, extensionId, db, (current) => ({ ...current, mail: { ...current.mail, ...(typeof mail === "function" ? mail(current.mail ?? {}) : mail) } }));
+}
+
+/** Save what the user did with option suggestions, from the state as it is at write time. */
+export async function saveTips(userId: string, extensionId: string, change: (current: TipsState | undefined) => TipsState, db: SupabaseClient = createSupabaseAdmin()) {
+  return updateSettings(userId, extensionId, db, (current) => ({ ...current, tips: change(current.tips) }));
 }
 
 /**

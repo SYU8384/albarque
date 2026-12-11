@@ -18,6 +18,7 @@ import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from ".
 import type { BillOverview } from "@/lib/extensions/bills";
 import { billOverview } from "./bills";
 import { extensionHooks } from "./hooks";
+import { resolveTips, type ResolvedTips } from "./option-tips";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -469,6 +470,7 @@ export type ResolvedBlock =
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
   | { type: "suggestSenders"; label: string }
+  | ResolvedTips
   | { type: "options"; label: string; collection: string; field: string; store: string; empty?: string;
       rows: { key: string; label: string; builtIn: boolean; hidden: boolean; renamed: boolean; recordId: string | null; count: number }[] }
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
@@ -737,6 +739,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return rows.length ? { type: "limits", unit, rows } : null;
       }
       case "sources": return await resolveSources(context, block, text, unit);
+      case "optionTips": return await resolveTips(context, block, text, unit);
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();

@@ -53,7 +53,7 @@ export const expensesExtension: ExtensionManifest = {
     "zh-CN": "选择哪些发件人算数（比如信用卡的消费提醒地址），Albarque 会自动把这些邮件变成支出记录。也可以直接告诉 Alba 花了多少，或发一张小票照片。设置每月总预算和分类上限，查看本月的走势，还能问 Alba 钱都花在了哪里。AI 读取邮件前，卡号只保留后四位；只会读取你列出的发件人的邮件。「固定账单」可跟踪订阅、试用和续费，并可设置提醒。若开启在线查找，只会把账单的收款方域名（如 example.com）发送给你的网络搜索服务，用于查找官方取消说明。",
     ja: "カードの利用通知アドレスなど、対象にする送信元を選ぶと、Albarque がそのメールを自動で支出として記録します。Alba に使った金額を伝えたり、レシートの写真を送ったりもできます。月の予算とカテゴリごとの上限を設定し、今月の見通しを確認し、お金の使い道を Alba に聞けます。AI がメールを読む前にカード番号は下4桁に切り詰められ、登録した送信元のメールしか読みません。「定期支払い」ではサブスクリプション、試用期間、更新を通知付きで管理できます。オンライン検索をオンにすると、公式の解約方法を探すために請求元のドメイン（example.com など）だけがウェブ検索サービスに送られます。",
   },
-  version: "0.3.0",
+  version: "0.3.1",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -421,6 +421,9 @@ Safety
       id: "categories",
       label: { en: "Categories", "zh-CN": "类别", ja: "カテゴリ" },
       blocks: [
+        { type: "optionTips", label: { en: "Tidy your categories", "zh-CN": "整理你的类别", ja: "カテゴリの見直し" }, collection: "expenses", field: "category",
+          amount: "amount", text: "merchant", unit: "=settings.currency", catchAll: ["other", "shopping"], where: SPEND,
+          limits: { collection: "budgets", key: "category", field: "monthly" } },
         { type: "options", label: { en: "Your categories", "zh-CN": "你的类别", ja: "カテゴリ" }, collection: "expenses", field: "category",
           empty: {
             en: "Add your own, rename any of them, or hide ones you don't use. Hidden categories keep their old expenses. When you change an expense's category, Albarque remembers it for that shop, so the next card email from it lands in the same place.",
