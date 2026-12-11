@@ -7,13 +7,14 @@
  * the window with it.
  *
  * Protocol over `process.parentPort`:
- *   parent → { type: "start", port, secret, dev, appDir, dataDir, allowNewerData }
+ *   parent → { type: "start", port, secret, dev, appDir, dataDir, allowNewerData, notificationsSupported }
  *   child  → { type: "ready" } or { type: "failed", message, code }
  *            code "newer-data": a newer Albarque changed the database, and
  *            allowNewerData was not set (src/lib/server/local-db/database.ts).
  *   parent → { type: "stop" }   child stops background work, closes the server
  *                               and database, then exits.
- *   child  → { type: "notify", title, body, url }   show an OS notification.
+ *   child  → { type: "notify", title, body, url }   show an OS notification
+ *                               (only offered when "start" says the system supports them).
  *   child  → { type: "sign-in-return", path }   the browser came back from
  *                               mail or calendar sign-in; finish it in the window.
  */
@@ -33,6 +34,9 @@ if (!parentPort) throw new Error("desktop/server.mjs must run as an Electron uti
 parentPort.on("message", (/** @type {{ data: any }} */ event) => {
   const message = event.data;
   if (message?.type === "start") {
+    // Where the system can't show notifications, offer no notifier, so nothing (a daily reminder,
+    // say) counts one as shown.
+    if (message.notificationsSupported === false) delete /** @type {any} */ (globalThis).__albarqueDesktop.notify;
     const { port, secret, encryptionKey, dev, appDir, dataDir, allowNewerData } = message;
     startServer({
       port,
