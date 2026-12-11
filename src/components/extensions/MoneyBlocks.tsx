@@ -281,7 +281,9 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
       setMessage((error as { status?: number }).status === 409
         ? ctx.copy("That's more senders than the book can read. Remove some first.", "超过了可读取的发件人数量，请先移除一些。", "読める送信元の数を超えています。先にいくつか削除してください。")
         : ctx.copy("Couldn't add them. Try again.", "添加失败，请重试。", "追加できませんでした。もう一度お試しください。"));
-      // Nothing was added (the whole selection is checked first), so keep the ticks and the message.
+      // Over the limit, nothing was added (the whole selection is checked first). Any other failure
+      // may have saved some senders: refresh the suggestions so those drop out, keeping the message.
+      if ((error as { status?: number }).status !== 409) setRefresh((n) => n + 1);
     }
     setBusy(false);
   };
