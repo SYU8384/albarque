@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { ExtensionManifest } from "@/lib/extensions/manifest";
-import type { OptionTip, TipShop } from "@/lib/extensions/option-tips";
+import type { OptionTip } from "@/lib/extensions/option-tips";
+import type { SortProposal } from "@/lib/server/extensions/category-sort";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import { announceExtensionsChanged, extensionsApi } from "./extensions-client";
 import type { Copy } from "./copy";
@@ -12,8 +13,6 @@ import styles from "./extensions.module.css";
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void };
 type Block = Extract<ResolvedBlock, { type: "optionTips" }>;
 type Act = (body: Parameters<typeof extensionsApi.tips>[1], done?: (result: Awaited<ReturnType<typeof extensionsApi.tips>>) => string | null) => Promise<void>;
-
-const NEW = "\u0000new";
 
 /** A list in the reader's language: "A, B and C". */
 function listOf(items: string[], locale: string) {
@@ -93,52 +92,84 @@ function Unused({ tip, ctx, busy, act }: { tip: Extract<OptionTip, { kind: "unus
   );
 }
 
-/** Where a shop's entries should go: an existing category, or a new one named after the shop. */
-function MoveShop({ from, shop, ctx, busy, act, money, choices }: { from: string; shop: TipShop; ctx: Ctx; busy: boolean; act: Act; money: (v: number) => string; choices: { key: string; label: string }[] }) {
-  const [to, setTo] = useState("");
-  const [name, setName] = useState(shop.text.slice(0, 40));
-  const move = () => {
-    const target = to === NEW ? { name: name.trim() } : { to };
-    void act({ action: "move", from, shop: shop.match, ...target }, (r) => {
-      const where = to === NEW ? name.trim() : choices.find((c) => c.key === r.to)?.label ?? "";
-      return ctx.copy(`Moved ${r.moved ?? 0} from ${shop.text} to ${where}. Its next card emails go there too.`,
-        `已将 ${shop.text} 的 ${r.moved ?? 0} 笔移到“${where}”。之后来自它的刷卡邮件也会归到这里。`,
-        `${shop.text} の ${r.moved ?? 0} 件を「${where}」に移しました。次からのカードのメールもここに入ります。`);
-    });
-  };
-  return (
-    <div className={styles.tipShop}>
-      <span className={styles.optionName}>{shop.text}</span>
-      <span className={styles.muted}>{ctx.copy(`${shop.count}× · ${money(shop.total)}`, `${shop.count} 次 · ${money(shop.total)}`, `${shop.count} 回 · ${money(shop.total)}`)}</span>
-      <span className={styles.optionEdit}>
-        <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={ctx.copy(`Move ${shop.text} to`, `将 ${shop.text} 移到`, `${shop.text} の移動先`)}>
-          <option value="">{ctx.copy("Move to…", "移到…", "移動先…")}</option>
-          <option value={NEW}>{ctx.copy("A new category", "新类别", "新しいカテゴリ")}</option>
-          {choices.filter((c) => c.key !== from).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-        </select>
-        {to === NEW ? <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={ctx.copy("New category name", "新类别名称", "新しいカテゴリ名")} /> : null}
-        <button type="button" className="om-button om-button-secondary" disabled={busy || !to || (to === NEW && !name.trim())} onClick={move}>{ctx.copy("Move", "移动", "移動")}</button>
-      </span>
-    </div>
-  );
-}
-
+/** The AI's proposal per entry, which the user can change or untick before applying. */
 function CatchAll({ tip, block, ctx, busy, act, money, labelOf }: { tip: Extract<OptionTip, { kind: "catchAll" }>; block: Block; ctx: Ctx; busy: boolean; act: Act; money: (v: number) => string; labelOf: (key: string) => string }) {
   const share = Math.round(tip.share * 100);
   const name = labelOf(tip.key);
+  const [sorting, setSorting] = useState(false);
+  const [result, setResult] = useState<{ proposals: SortProposal[]; unsure: number; read: number } | null>(null);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const shops = listOf(tip.shops.map((s) => s.text), ctx.locale);
+  const tokens = Math.min(tip.count, 150) * 40;
+  const sort = async () => {
+    setSorting(true); setFailed(null);
+    try {
+      const r = await extensionsApi.tips(ctx.manifest.id, { action: "sort", key: tip.key });
+      if (r.error === "ai_unavailable") setFailed(ctx.copy("Connect an AI provider in Settings to sort with Alba.", "请先在设置中连接 AI 服务，才能让 Alba 整理。", "Alba に整理してもらうには、設定で AI プロバイダーを接続してください。"));
+      else if (r.error) setFailed(ctx.copy("Alba couldn't sort them this time. Try again.", "Alba 这次没能完成整理，请重试。", "今回は整理できませんでした。もう一度お試しください。"));
+      else {
+        const proposals = r.proposals ?? [];
+        setResult({ proposals, unsure: r.unsure ?? 0, read: r.read ?? 0 });
+        setChosen(Object.fromEntries(proposals.map((p) => [p.id, p.to])));
+      }
+    } catch {
+      setFailed(ctx.copy("Alba couldn't sort them this time. Try again.", "Alba 这次没能完成整理，请重试。", "今回は整理できませんでした。もう一度お試しください。"));
+    }
+    setSorting(false);
+  };
+  const changes = result ? result.proposals.filter((p) => chosen[p.id]).map((p) => ({ id: p.id, to: chosen[p.id] })) : [];
   return (
     <>
       <p className={styles.tipText}>{ctx.copy(
-        `${name} is ${share}% of your spending (${money(tip.total)}), so the report can't say much about it. These shops fill it most; move any of them to a better category:`,
-        `“${name}”占你支出的 ${share}%（${money(tip.total)}），报告很难看出钱花在哪里。下面这些商家占得最多，可以把它们移到更合适的类别：`,
-        `「${name}」が支出の ${share}%（${money(tip.total)}）を占めていて、レポートから内訳が見えにくくなっています。多いお店はこちらです。合うカテゴリに移せます：`,
+        `${name} is ${share}% of your spending (${money(tip.total)}, ${tip.count} entries), so the report can't say much about it. Most of it is ${shops}. Alba can look at what each purchase was and suggest a category for each one; you check the list before anything changes.`,
+        `“${name}”占你支出的 ${share}%（${money(tip.total)}，${tip.count} 笔），报告很难看出钱花在哪里。主要来自 ${shops}。Alba 可以逐笔查看买了什么，并为每一笔推荐类别；你确认后才会更改。`,
+        `「${name}」が支出の ${share}%（${money(tip.total)}、${tip.count} 件）を占めていて、レポートから内訳が見えにくくなっています。主に ${shops} です。Alba が1件ずつ何を買ったかを見てカテゴリを提案します。確認するまで何も変わりません。`,
       )}</p>
-      {tip.shops.map((shop) => <MoveShop key={shop.match} from={tip.key} shop={shop} ctx={ctx} busy={busy} act={act} money={money} choices={block.choices} />)}
-      <div className={styles.formActions}>
-        <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => void act({ action: "keep", ids: [tip.id] })}>
-          {ctx.copy(`Keep ${name} as it is`, `“${name}”保持不变`, `「${name}」はこのままにする`)}
-        </button>
-      </div>
+      {!result ? (
+        <div className={styles.formActions}>
+          <button type="button" className="om-button om-button-primary" disabled={busy || sorting} onClick={() => void sort()}>
+            {sorting ? ctx.copy("Sorting…", "整理中…", "整理中…") : ctx.copy("Sort with Alba", "让 Alba 整理", "Alba に整理してもらう")}
+          </button>
+          <span className={styles.muted}>{ctx.copy(`Reads up to ${Math.min(tip.count, 150)} entries with your AI provider (about ${formatNumber(tokens, ctx.locale, 0)} tokens).`,
+            `用你的 AI 服务读取最多 ${Math.min(tip.count, 150)} 笔（约 ${formatNumber(tokens, ctx.locale, 0)} 个 token）。`,
+            `AI プロバイダーで最大 ${Math.min(tip.count, 150)} 件を読みます（約 ${formatNumber(tokens, ctx.locale, 0)} トークン）。`)}</span>
+          <button type="button" className="om-button om-button-quiet" disabled={busy || sorting} onClick={() => void act({ action: "keep", ids: [tip.id] })}>
+            {ctx.copy(`Keep ${name} as it is`, `“${name}”保持不变`, `「${name}」はこのままにする`)}
+          </button>
+        </div>
+      ) : (
+        <>
+          {result.proposals.length ? (
+            <ul className={styles.sortList}>
+              {result.proposals.map((p) => (
+                <li key={p.id} className={styles.sortRow}>
+                  <input type="checkbox" checked={Boolean(chosen[p.id])} aria-label={ctx.copy(`Change ${p.merchant}`, `更改 ${p.merchant}`, `${p.merchant} を変更`)}
+                    onChange={(e) => setChosen((c) => { const next = { ...c }; if (e.target.checked) next[p.id] = p.to; else delete next[p.id]; return next; })} />
+                  <span className={styles.sortWhat}><strong>{p.merchant}</strong>{p.item ? <span className={styles.muted}> · {p.item}</span> : null}<small className={styles.muted}>{p.date} · {money(p.amount)}</small></span>
+                  <select value={chosen[p.id] ?? p.to} disabled={!chosen[p.id]} onChange={(e) => setChosen((c) => ({ ...c, [p.id]: e.target.value }))} aria-label={ctx.copy("Category", "类别", "カテゴリ")}>
+                    {block.choices.filter((c) => c.key !== tip.key).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {result.unsure ? <p className={styles.muted}>{ctx.copy(
+            `${result.unsure} stay in ${name}: they don't say what was bought (a card alert that only names the shop). Add that shop's order emails as a sender on the Cards & mail tab and Alba can sort them next time.`,
+            `${result.unsure} 笔留在“${name}”：看不出买了什么（刷卡提醒里只有商家名）。在“卡与邮件”页把该商家的订单邮件添加为发件人，下次 Alba 就能整理它们。`,
+            `${result.unsure} 件は「${name}」のままです。何を買ったか分かりません（お店の名前だけのカード通知など）。「カードとメール」タブでそのお店の注文メールを送信元に追加すると、次は整理できます。`)}</p> : null}
+          <div className={styles.formActions}>
+            {result.proposals.length ? (
+              <button type="button" className="om-button om-button-primary" disabled={busy || !changes.length}
+                onClick={() => void act({ action: "apply", key: tip.key, changes }, (r) => ctx.copy(`Moved ${r.moved ?? 0} entries out of ${name}.`, `已从“${name}”移出 ${r.moved ?? 0} 笔。`, `「${name}」から ${r.moved ?? 0} 件を移しました。`))}>
+                {ctx.copy(`Apply ${changes.length} changes`, `应用 ${changes.length} 项更改`, `${changes.length} 件の変更を適用`)}
+              </button>
+            ) : <p className={styles.muted}>{ctx.copy("Alba didn't find a better category for any of them.", "Alba 没有为它们找到更合适的类别。", "より合うカテゴリは見つかりませんでした。")}</p>}
+            <button type="button" className="om-button om-button-quiet" disabled={busy} onClick={() => setResult(null)}>{ctx.copy("Cancel", "取消", "キャンセル")}</button>
+          </div>
+        </>
+      )}
+      {failed ? <p className={styles.error} role="alert">{failed}</p> : null}
     </>
   );
 }

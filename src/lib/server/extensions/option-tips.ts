@@ -7,6 +7,7 @@ import { addDays, matchesWhere, matchText, type RecordData } from "@/lib/extensi
 import { activeDismissals, findTips, nextTipsState, shopId, tipIds, tipsToShow, TIP_DAYS, unusedId, type OptionTip, type TipOption } from "@/lib/extensions/option-tips";
 import type { ExtensionContext } from "./runtime";
 import { ExtensionError, RECORD_READ_LIMIT, saveTips } from "./store";
+import { applySort, sortCatchAll } from "./category-sort";
 
 export type TipsBlock = Extract<ViewBlock, { type: "optionTips" }>;
 export type ResolvedTips = { type: "optionTips"; label: string; unit?: string; tips: OptionTip[]; choices: { key: string; label: string }[] };
@@ -81,10 +82,12 @@ export async function resolveTips(context: ExtensionContext, block: TipsBlock, t
 export type TipAction =
   | { action: "hide"; keys: string[] }
   | { action: "move"; from: string; shop: string; to?: string; name?: string }
+  | { action: "sort"; key: string }
+  | { action: "apply"; key: string; changes: { id: string; to: string }[] }
   | { action: "keep"; ids: string[] }
   | { action: "later" };
 
-/** Act on the card: hide unused options, move a shop's entries, keep things as they are, or put it off to next month. */
+/** Act on the card: hide unused options, move a shop's entries, sort a catch-all with the AI, keep things as they are, or put it off to next month. */
 export async function actOnTips(context: ExtensionContext, input: TipAction) {
   const block = tipsBlockOf(context);
   if (!block) throw new ExtensionError("not_found");
@@ -96,6 +99,11 @@ export async function actOnTips(context: ExtensionContext, input: TipAction) {
     (current) => nextTipsState(current, context.today, shown, { handled, later }), context.records.db);
 
   if (input.action === "later") { await save([], true); return { ok: true }; }
+  if (input.action === "sort" || input.action === "apply") {
+    // Only a catch-all on offer can be sorted.
+    if (!shown.some((t) => t.kind === "catchAll" && t.key === input.key)) throw new ExtensionError("invalid", ["that suggestion is no longer offered"]);
+    return input.action === "sort" ? sortCatchAll(context, block, input.key) : applySort(context, block, input.key, input.changes);
+  }
   if (input.action === "keep") {
     const offered = new Set(shown.flatMap(tipIds));
     await save(input.ids.filter((id) => offered.has(id)));
@@ -113,9 +121,8 @@ export async function actOnTips(context: ExtensionContext, input: TipAction) {
     await save(keys.map(unusedId));
     return { hidden: keys.length };
   }
-  // move: one shop's entries from a catch-all into another option, or into a new one named after it.
-  const tip = shown.find((t) => (t.kind === "catchAll" && t.key === input.from && t.shops.some((s) => s.match === input.shop))
-    || (t.kind === "shop" && t.key === input.from && t.shop.match === input.shop));
+  // move: a frequent shop's entries from the fallback into another option, or into a new one named after it.
+  const tip = shown.find((t) => t.kind === "shop" && t.key === input.from && t.shop.match === input.shop);
   if (!tip) throw new ExtensionError("invalid", ["that suggestion is no longer offered"]);
   let to = input.to;
   if (typeof input.name === "string" && input.name.trim()) {
@@ -139,6 +146,6 @@ export async function actOnTips(context: ExtensionContext, input: TipAction) {
     await context.records.update(block.collection, r.id, { [block.field]: to }, { learn: moved === 0 });
     moved++;
   }
-  await save(tip.kind === "shop" ? [shopId(input.shop)] : []);
+  await save([shopId(input.shop)]);
   return { moved, to };
 }

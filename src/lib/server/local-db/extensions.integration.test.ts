@@ -13,7 +13,8 @@ import { decryptSecret } from "../secret-crypto";
 import { billOverview, claimReminder, maintainBills, REMINDER_RETRY_MS, setBillPreference } from "../extensions/bills";
 import { knownCancellationPage, nextBillDate } from "@/lib/extensions/bills";
 import { officialHelp } from "../extensions/bill-discovery";
-import { actOnTips } from "../extensions/option-tips";
+import { actOnTips, tipsBlockOf } from "../extensions/option-tips";
+import { applySort, sortCatchAll, type SortModel } from "../extensions/category-sort";
 
 const user = "00000000-0000-4000-8000-0000000000e1";
 const other = "00000000-0000-4000-8000-0000000000e2";
@@ -446,5 +447,45 @@ describe("category suggestions", () => {
 
   it("refuses a move that isn't on offer", async () => {
     await expect(actOnTips(await open(), { action: "move", from: "other", shop: "nobody", to: "dining" })).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("sort with Alba", () => {
+  const sortUser = "00000000-0000-4000-8000-0000000000e4";
+  const now = new Date("2026-12-11T12:00:00Z");
+
+  it("proposes a category per entry, leaves unclear ones, and applies only what the user kept", async () => {
+    await database.pg.query("insert into auth.users(id, email) values ($1, $2)", [sortUser, "e4@example.test"]);
+    await installExtension(sortUser, expensesExtension, { timeZone: "UTC" }, db as never);
+    const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
+    for (let i = 0; i < 20; i++) await context.records.insert("expenses", { date: "2026-12-01", amount: 10, merchant: `Market ${i}`, category: "groceries" });
+    const book = await context.records.insert("expenses", { date: "2026-12-03", amount: 30, merchant: "Amazon", item: "Paperback novel", category: "other" });
+    const pills = await context.records.insert("expenses", { date: "2026-12-04", amount: 25, merchant: "Amazon", item: "Vitamins", category: "other" });
+    const bare = await context.records.insert("expenses", { date: "2026-12-05", amount: 80, merchant: "AMAZON.CO.JP", category: "other" });
+    const block = tipsBlockOf(context)!;
+    let prompt = "";
+    const model: SortModel = async (_user, request) => {
+      prompt = request.prompt;
+      // Newest first: the bare charge, vitamins, the novel.
+      return JSON.stringify({ entries: [{ n: 0, category: null }, { n: 1, category: "health" }, { n: 2, category: "education" }, { n: 3, category: "made-up" }] });
+    };
+    const result = await sortCatchAll(context, block, "other", model);
+    expect(prompt).toContain("Paperback novel");
+    expect(result.read).toBe(3);
+    expect(result.unsure).toBe(1);
+    expect(result.proposals.map((p) => [p.id, p.to])).toEqual([[pills.id, "health"], [book.id, "education"]]);
+
+    // The user unticks the novel and keeps the vitamins; a stale change for another category is ignored.
+    const applied = await applySort(context, block, "other", [{ id: pills.id, to: "health" }, { id: bare.id, to: "other" }, { id: "rec_missing", to: "health" }]);
+    expect(applied).toEqual({ moved: 1 });
+    expect((await context.records.get("expenses", pills.id))?.data.category).toBe("health");
+    expect((await context.records.get("expenses", book.id))?.data.category).toBe("other");
+    // Sorted per purchase: nothing is remembered for the shop.
+    expect((await context.records.list("category_rules")).some((r) => r.data.match === "amazon")).toBe(false);
+  }, 60_000);
+
+  it("says so when no AI provider is connected", async () => {
+    const context = await openExtension(sortUser, expensesExtension.id, { now }, db as never);
+    expect(await sortCatchAll(context, tipsBlockOf(context)!, "other", async () => "unavailable")).toMatchObject({ error: "ai_unavailable" });
   });
 });

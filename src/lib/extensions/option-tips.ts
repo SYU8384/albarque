@@ -26,7 +26,7 @@ export type TipShop = { match: string; text: string; count: number; total: numbe
 
 export type OptionTip =
   | { id: string; kind: "unused"; options: { key: string; label: string }[] }
-  | { id: string; kind: "catchAll"; key: string; label: string; share: number; total: number; shops: TipShop[] }
+  | { id: string; kind: "catchAll"; key: string; label: string; share: number; total: number; count: number; shops: TipShop[] }
   | { id: string; kind: "shop"; key: string; label: string; shop: TipShop };
 
 /** What the user has done with suggestions: the month they last dealt with the card and what they turned down. */
@@ -95,27 +95,26 @@ export function findTips(input: TipInput): OptionTip[] {
     if (offered.length) tips.push({ id: "unused", kind: "unused", options: offered.map((o) => ({ key: o.key, label: o.label })) });
   }
 
-  // 2. A catch-all holding too much of the spending, with the shops that fill it.
+  // 2. A catch-all holding too much of the spending, with the shops that fill it. It is sorted
+  // entry by entry (by what was bought), since a shop like Amazon sells everything.
   const spend = records.filter((r) => r.amount > 0);
   const total = spend.reduce((a, r) => a + r.amount, 0);
-  const listed = new Set<string>();
   if (spend.length >= MIN_ENTRIES && total > 0) {
     for (const key of input.catchAll) {
       if (dismissed.has(catchAllId(key)) || options.find((o) => o.key === key)?.hidden) continue;
       const inside = spend.filter((r) => r.key === key);
       const sum = inside.reduce((a, r) => a + r.amount, 0);
       if (sum / total <= CATCH_ALL_SHARE) continue;
-      const shops = shopsOf(inside).filter((s) => s.count >= 2).slice(0, CATCH_ALL_SHOPS);
-      if (!shops.length) continue;
-      for (const s of shops) listed.add(`${key}\u0000${s.match}`);
-      tips.push({ id: catchAllId(key), kind: "catchAll", key, label: label(key), share: Math.round((sum / total) * 100) / 100, total: money(sum), shops });
+      const shops = shopsOf(inside).slice(0, CATCH_ALL_SHOPS);
+      tips.push({ id: catchAllId(key), kind: "catchAll", key, label: label(key), share: Math.round((sum / total) * 100) / 100, total: money(sum), count: inside.length, shops });
     }
   }
 
-  // 3. A shop that keeps landing in the fallback option.
-  if (fallback) {
+  // 3. A shop that keeps landing in the fallback option, unless that option is offered for
+  // sorting entry by entry already.
+  if (fallback && !tips.some((t) => t.kind === "catchAll" && t.key === fallback)) {
     const shops = shopsOf(spend.filter((r) => r.key === fallback))
-      .filter((s) => s.count >= SHOP_VISITS && !listed.has(`${fallback}\u0000${s.match}`) && !dismissed.has(shopId(s.match)))
+      .filter((s) => s.count >= SHOP_VISITS && !dismissed.has(shopId(s.match)))
       .slice(0, SHOP_TIPS);
     for (const shop of shops) tips.push({ id: shopId(shop.match), kind: "shop", key: fallback, label: label(fallback), shop });
   }

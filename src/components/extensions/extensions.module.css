@@ -288,8 +288,12 @@ form.callout p { margin: 0; }
 .tip { display: grid; gap: var(--space-2); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
 .tip:first-child { padding-block-start: 0; border-block-start: 0; }
 .tipText { margin: 0; color: var(--ink); font-size: var(--text-md); line-height: var(--leading-snug); }
-.tipShop { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; border-block-end: 1px solid var(--line); }
-.tipShop select { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; }
+.sortList { list-style: none; margin: 0; padding: 0; display: grid; max-block-size: 420px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.sortRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); }
+.sortRow:last-child { border-block-end: 0; }
+.sortWhat { display: grid; min-inline-size: 0; }
+.sortWhat small { font-size: var(--text-xs, 0.75rem); }
+.sortRow select { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; }
 .optionHidden summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
 @media (max-width: 640px) {
   .optionRow { grid-template-columns: minmax(0, 1fr) auto; }

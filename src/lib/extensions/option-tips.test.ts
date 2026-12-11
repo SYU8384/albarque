@@ -37,8 +37,8 @@ describe("category suggestions", () => {
   it("suggests splitting a catch-all over a quarter of spending, with its biggest shops", () => {
     const records = [...usual(), ...Array.from({ length: 12 }, (_, i) => rec("other", i % 3 ? "Amazon" : "amazon ", 30)), rec("other", "Once", 5)];
     const tip = findTips(input(records)).find((t) => t.kind === "catchAll");
-    expect(tip).toMatchObject({ kind: "catchAll", key: "other", share: 0.38 });
-    expect(tip?.kind === "catchAll" && tip.shops).toEqual([{ match: "amazon", text: "Amazon", count: 12, total: 360 }]);
+    expect(tip).toMatchObject({ kind: "catchAll", key: "other", share: 0.38, count: 13 });
+    expect(tip?.kind === "catchAll" && tip.shops).toEqual([{ match: "amazon", text: "Amazon", count: 12, total: 360 }, { match: "once", text: "Once", count: 1, total: 5 }]);
   });
 
   it("counts entries without a category as the fallback and ignores refunds for shares", () => {
@@ -57,7 +57,7 @@ describe("category suggestions", () => {
     expect(shops).toEqual([{ id: "shop:ichiran", kind: "shop", key: "other", label: "Other", shop: { match: "ichiran", text: "Ichiran", count: 5, total: 60 } }]);
   });
 
-  it("doesn't repeat a shop already listed under a catch-all, or one the user turned down", () => {
+  it("leaves shops to the entry-by-entry sort when Other itself is offered for sorting, and skips ones turned down", () => {
     const big = [...usual(), ...Array.from({ length: 12 }, () => rec("other", "Amazon", 30))];
     expect(findTips(input(big)).some((t) => t.kind === "shop")).toBe(false);
     const small = [...usual(), ...Array.from({ length: 5 }, () => rec("other", "Ichiran", 12))];
