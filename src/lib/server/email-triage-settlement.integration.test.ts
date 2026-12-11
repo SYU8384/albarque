@@ -110,6 +110,107 @@ const agentTrash = {
 };
 
 describe("triage settlement precedence", () => {
+  it("requires GitHub mailbox approval and carries forward the settled PR summary", async () => {
+    const { createEmailTriageRuleSet } = await import("./email-triage-rules");
+    const { settleEmailTriage } = await settlement();
+    const mailbox = randomUUID();
+    await database.pg.query(
+      "insert into public.email_accounts(id, user_id, provider, transport, email) values ($1, $2, 'gmail', 'gmail_api', 'github@example.com')",
+      [mailbox, LOCAL_USER_ID],
+    );
+    const footer = "\n\n--\nReply to this email directly or view it on GitHub:\nhttps://github.com/example/project/pull/42";
+    const source = {
+      account_id: mailbox, sender: "review-worker[bot] <notifications@github.com>",
+      normalized_from_email: "notifications@github.com", subject: "Re: [example/project] Fix API (PR #42)",
+    };
+    const summary = "The earlier review still requires a timeout fix.";
+    const prior = await message({
+      ...source, text_body: "Changes requested.\n[P1] Fix the timeout." + footer,
+      received_at: "2026-12-01T09:00:00Z", triage_summary: summary, llm_called: true,
+      triage_decision_evidence: { githubPrSummaryKey: "example/project#42" },
+    });
+    const clean = await message({
+      ...source, text_body: "No security issues found." + footer, received_at: "2026-12-01T09:01:00Z",
+    });
+    const classify = vi.fn(async () => undefined);
+    await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: clean.id, db, classify });
+    expect(classify).toHaveBeenCalledOnce();
+    const approval = await createEmailTriageRuleSet(LOCAL_USER_ID, {
+      target: { kind: "workflow", view: "fyi" },
+      groups: [{ conditions: [
+        { matchType: "account", matchValue: mailbox },
+        { matchType: "exact_sender", matchValue: source.normalized_from_email },
+        { matchType: "notification_pattern", matchValue: "github-pr" },
+      ] }],
+    }, db);
+    try {
+      const next = await message({
+        ...source, text_body: "No security issues found." + footer, received_at: "2026-12-01T09:02:00Z",
+      });
+      const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: next.id, db, classify });
+      expect(result.settledBy).toBe("rules");
+      expect(result.message).toMatchObject({
+        triage_queue: "review", triage_summary: summary, llm_called: false,
+        triage_decision_evidence: { githubPrSummarySourceId: prior.id },
+      });
+      expect(classify).toHaveBeenCalledOnce();
+      const finding = await message({ ...source, text_body: "Changes requested.\n[P1] Fix new error." + footer });
+      await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: finding.id, db, classify });
+      expect(classify).toHaveBeenCalledTimes(2);
+    } finally {
+      await database.pg.query("delete from public.email_triage_rule_sets where id = $1", [approval.id]);
+    }
+  });
+
+  it("uses the proposed notification pattern only after mailbox approval", async () => {
+    const { readNotificationRuleProposal } = await import("./email-notification-rule-proposal");
+    const { createEmailTriageRuleSet } = await import("./email-triage-rules");
+    const { settleEmailTriage } = await settlement();
+    const mailbox = randomUUID();
+    const otherMailbox = randomUUID();
+    await database.pg.query(
+      "insert into public.email_accounts(id, user_id, provider, transport, email) values ($1, $3, 'gmail', 'gmail_api', 'work@example.com'), ($2, $3, 'gmail', 'gmail_api', 'other@example.com')",
+      [mailbox, otherMailbox, LOCAL_USER_ID],
+    );
+    const now = new Date().toISOString();
+    const source = {
+      account_id: mailbox, sender: "reports@monitor.example", normalized_from_email: "reports@monitor.example",
+      received_at: now, triage_queue: "fyi", subject: "Backup completed · Atlas", text_body: "The scheduled backup completed successfully.",
+    };
+    const samples = await Promise.all(Array.from({ length: 5 }, (_, index) => message({
+      ...source, subject: "Backup completed · " + ["Atlas", "Beacon", "Cedar", "Delta", "Echo"][index],
+    })));
+    const warning = await message({ ...source, subject: "Backup failed · Atlas", text_body: "The scheduled backup failed.", triage_queue: "review" });
+    const other = await message({ ...source, account_id: otherMailbox });
+
+    const proposal = await readNotificationRuleProposal(samples[0] as never, db);
+    expect(proposal).toMatchObject({ mailbox: "work@example.com", pattern: "Backup completed", excluded: { id: warning.id } });
+    expect(proposal?.matches.map(row => row.id).sort()).toEqual(samples.map(row => row.id).sort());
+
+    const classify = vi.fn(async () => undefined);
+    await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: samples[0].id, db, classify });
+    expect(classify).toHaveBeenCalledOnce();
+
+    const approval = await createEmailTriageRuleSet(LOCAL_USER_ID, {
+      target: { kind: "workflow", view: "fyi" },
+      groups: proposal!.groups,
+    }, db);
+    try {
+      const next = await message(source);
+      const result = await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: next.id, db, classify });
+      expect(result.settledBy).toBe("rules");
+      expect(result.message).toMatchObject({ triage_queue: "fyi", llm_called: false });
+      expect(classify).toHaveBeenCalledOnce();
+      expect(await readNotificationRuleProposal(samples[1] as never, db)).toBeUndefined();
+      await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: warning.id, db, classify });
+      await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: other.id, db, classify });
+      expect(classify).toHaveBeenCalledTimes(3);
+    } finally {
+      await database.pg.query("delete from public.email_triage_rule_sets where id = $1", [approval.id]);
+    }
+  });
+
+
   it("keeps a user-locked queue, skips the Organization rule and archives the Agent's Trash", async () => {
     const { settleEmailTriage } = await settlement();
     const row = await message({ triage_queue: "waiting", triage_user_locked_fields: ["queue"] });

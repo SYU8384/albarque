@@ -1465,7 +1465,8 @@
           "recipient": "收件人包含",
           "account": "收件账户是",
           "sender_name_contains": "发件人名称包含",
-          "has_attachment": "有附件"
+          "has_attachment": "有附件",
+          "notification_pattern": "常规通知模式"
         },
         "matchTypeHints": {
           "exact_sender": "匹配原始 From 头。",
@@ -1478,7 +1479,8 @@
           "recipient": "收件人或抄送中的地址或域名，适用于别名和共享地址。",
           "account": "仅限收到此邮箱的邮件。",
           "sender_name_contains": "匹配发件人显示名称（不区分大小写）。",
-          "has_attachment": "匹配至少带有一个附件的邮件。"
+          "has_attachment": "匹配至少带有一个附件的邮件。",
+          "notification_pattern": "匹配重复出现的主题开头，并排除警告。github-pr 匹配 GitHub PR 常规通知。"
         },
         "matchTypeExamples": {
           "exact_sender": "name@example.com",
@@ -1491,7 +1493,8 @@
           "recipient": "team@example.com 或 example.com",
           "account": "",
           "sender_name_contains": "Northwind",
-          "has_attachment": ""
+          "has_attachment": "",
+          "notification_pattern": "备份已完成"
         },
         "customCategoryFallback": "自定义分类",
         "ruleEnabled": "已启用",
@@ -1530,7 +1533,8 @@
           "recipient": "发送给“{value}”",
           "account": "收件账户是“{value}”",
           "sender_name_contains": "发件人名称包含“{value}”",
-          "has_attachment": "带有附件"
+          "has_attachment": "带有附件",
+          "notification_pattern": "符合通知模式 {value}"
         },
         "rulePlainExcept": "但不包括 {condition} 的邮件",
         "exceptWhen": "排除条件",
