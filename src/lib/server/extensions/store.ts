@@ -7,8 +7,9 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import type { DateRange, ExtensionCollection, ExtensionManifest, RecordFilter } from "@/lib/extensions/manifest";
-import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
+import { addDays, checkRecord, cleanSender, matchText, rangeStart, tidyVocabulary, vocabularyOf, type RecordData } from "@/lib/extensions/records";
 import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
+import type { TipsState } from "@/lib/extensions/option-tips";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
@@ -22,7 +23,7 @@ export type ExtensionInstall = {
   pinned: boolean;
   pinOrder: number;
   grantedPermissions: string[];
-  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number } };
+  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number }; tips?: TipsState };
   installedAt: string;
 };
 
@@ -71,8 +72,19 @@ function installFromRow(row: InstallRow): ExtensionInstall {
       ...(row.settings?.companion ? { companion: companionSettings(row.settings.companion) } : {}),
       ...(row.settings?.companionState ? { companionState: companionState(row.settings.companionState) } : {}),
       ...(isLock(row.settings?.lock) ? { lock: row.settings.lock } : {}),
+      ...(row.settings?.tips && typeof row.settings.tips === "object" ? { tips: tipsState(row.settings.tips) } : {}),
     },
     installedAt: row.installed_at,
+  };
+}
+
+function tipsState(value: unknown): TipsState {
+  const v = value as Record<string, unknown>;
+  const dismissed = v.dismissed && typeof v.dismissed === "object" ? Object.fromEntries(Object.entries(v.dismissed as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && /^\d{4}-\d{2}$/.test(e[1]))) : {};
+  return {
+    ...(typeof v.month === "string" && /^\d{4}-\d{2}$/.test(v.month) ? { month: v.month } : {}),
+    ...(Array.isArray(v.ids) ? { ids: v.ids.filter((id): id is string => typeof id === "string") } : {}),
+    dismissed,
   };
 }
 
@@ -142,6 +154,11 @@ export async function updateInstall(userId: string, extensionId: string, patch: 
 export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState | ((current: ExtensionMailState) => ExtensionMailState), db: SupabaseClient = createSupabaseAdmin()) {
   // An updater sees the mail state as it is at write time (a revision-checked write), so dismissals merge.
   await updateSettings(userId, extensionId, db, (current) => ({ ...current, mail: { ...current.mail, ...(typeof mail === "function" ? mail(current.mail ?? {}) : mail) } }));
+}
+
+/** Save what the user did with option suggestions, from the state as it is at write time. */
+export async function saveTips(userId: string, extensionId: string, change: (current: TipsState | undefined) => TipsState, db: SupabaseClient = createSupabaseAdmin()) {
+  return updateSettings(userId, extensionId, db, (current) => ({ ...current, tips: change(current.tips) }));
 }
 
 /**
@@ -223,11 +240,32 @@ export class ExtensionRecords {
   /** Fold the user's added, renamed and hidden options into `manifest`. */
   async loadOptions() {
     const owners = optionCollections(this.base);
-    if (!owners.size) return this.manifest;
+    const vocab = this.base.collections.filter((c) => c.fields.some((f) => f.vocabulary));
+    if (!owners.size && !vocab.length) return this.manifest;
     const rows = new Map<string, RecordData[]>();
     for (const id of owners.keys()) rows.set(id, (await this.list(id, { limit: 200 })).map((r) => r.data));
-    this.manifest = effectiveManifest(this.base, rows);
+    let manifest = effectiveManifest(this.base, rows);
+    // Vocabulary values in use over the last year, so the model and saves reuse them. Only values
+    // the user stands behind: entries told in chat or typed in, and corrections remembered per shop.
+    // A value read out of an email or a file is someone else's text and never reaches the prompts.
+    const learn = this.base.learn;
+    const rules = learn && vocab.some((c) => c.id === learn.collection) ? (await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => r.data) : [];
+    for (const c of vocab) {
+      const recent = (await this.list(c.id, c.dateField ? { from: addDays(new Date().toISOString().slice(0, 10), -365) } : {}))
+        .filter((r) => !["mail", "import"].includes(String(r.source?.kind))).map((r) => r.data);
+      const remembered = (name: string) => (learn?.collection === c.id ? rules.filter((r) => r.field === name).map((r) => ({ [name]: r.value })) : []);
+      manifest = { ...manifest, collections: manifest.collections.map((x) => (x.id !== c.id ? x : {
+        ...x, fields: x.fields.map((f) => (f.vocabulary ? { ...f, used: vocabularyOf([...recent, ...remembered(f.name)], f.name) } : f)),
+      })) };
+    }
+    this.manifest = manifest;
     return this.manifest;
+  }
+
+  /** Vocabulary fields tidied and spelled like a value already in use. */
+  private tidy(collection: ExtensionCollection, data: RecordData) {
+    for (const f of collection.fields) if (f.vocabulary && typeof data[f.name] === "string") data[f.name] = tidyVocabulary(data[f.name], f.used) as string;
+    return data;
   }
 
   /** The key a new option is saved under: an existing option with the same name (any case) keeps its key. */
@@ -259,7 +297,7 @@ export class ExtensionRecords {
     for (const name of [learn.field, ...(learn.also ?? [])]) {
       const remembered = this.rules.get(`${name}\u0000${match}`);
       const field = this.collection(learn.collection).fields.find((f) => f.name === name);
-      if (remembered && field?.options?.includes(remembered)) found[name] = remembered;
+      if (remembered && (field?.options?.includes(remembered) || (field?.type === "string" && field.vocabulary))) found[name] = remembered;
     }
     return found;
   }
@@ -334,6 +372,7 @@ export class ExtensionRecords {
     if (current && prepared && typeof prepared === "object" && !Array.isArray(prepared)) prepared = { ...current.data, ...(prepared as RecordData) };
     const checked = checkRecord(collection, prepared, { defaults: options.defaults });
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
+    this.tidy(collection, checked.value);
     const learn = this.manifest.learn;
     if (learn?.collection === collectionId && ["mail", "import"].includes(String(options.source?.kind))) {
       Object.assign(checked.value, await this.learned(checked.value));
@@ -417,6 +456,7 @@ export class ExtensionRecords {
     if (!current) throw new ExtensionError("not_found");
     const checkedPatch = checkRecord(collection, patch, { partial: true });
     if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
+    this.tidy(collection, checkedPatch.value);
     await this.checkPatchRules(collectionId, current.data, checkedPatch.value);
     const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
     if (!merged.ok) throw new ExtensionError("invalid", merged.problems);

@@ -293,6 +293,7 @@
 .answer { inline-size: 100%; min-block-size: 72px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-sm, 8px); background: var(--surface, #fff); color: var(--ink); font: inherit; resize: vertical; }
 .proposal { display: grid; gap: var(--space-2); }
 .settings { display: grid; gap: var(--space-2); max-inline-size: 720px; }
+.settingsNote { max-inline-size: 720px; }
 .setting { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface, #fff); cursor: pointer; }
 .setting > input[type="checkbox"], .setting > input[type="radio"] { margin-block-start: 4px; inline-size: 16px; block-size: 16px; flex: none; accent-color: var(--green); }
 .setting > span { display: grid; gap: 2px; flex: 1 1 auto; color: var(--ink); font-size: var(--text-sm); }

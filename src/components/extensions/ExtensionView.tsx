@@ -20,6 +20,7 @@ import { MapBlock } from "./journal/PlacesMap";
 import { RecurringBills } from "./RecurringBills";
 import { CurrencyInput, LimitWarnings, SetupCard, SourcesBlock, SplitPanel, SuggestSenders } from "./MoneyBlocks";
 import { lastAdded, pendingBatches } from "./pending-writes";
+import { OptionTips } from "./OptionTips";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -51,6 +52,7 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "add": return <Add block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "options": return <Options block={block} ctx={ctx} />;
+    case "optionTips": return <OptionTips block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
     case "suggestSenders": return <SuggestSenders block={block} ctx={ctx} />;
@@ -85,7 +87,7 @@ function Stat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "stat" }>;
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{block.label}</span>
-      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
+      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.to !== undefined && block.to !== null ? <>–{formatNumber(block.to, ctx.locale, block.decimals)}</> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
       {block.caption ? <span className={styles.statCaption}>{block.caption}</span> : null}
     </div>
   );
@@ -733,6 +735,7 @@ function Options({ block, ctx }: { block: Extract<ResolvedBlock, { type: "option
 }
 
 function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "breakdown" }>; ctx: Ctx }) {
+  const [open, setOpen] = useState<string | null>(null);
   const rows = block.rows.filter((r) => r.value !== 0 || r.limit !== null || (r.before ?? 0) !== 0);
   const scale = Math.max(1, ...rows.map((r) => Math.max(r.value, r.limit ?? 0)));
   const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
@@ -750,7 +753,9 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
             const share = block.total > 0 ? Math.round((r.value / block.total) * 100) : 0;
             return (
               <li key={r.key} data-over={over || undefined}>
-                <span className={styles.breakdownLabel}>{r.label}</span>
+                {r.subs ? (
+                  <button type="button" className={`${styles.breakdownLabel} ${styles.breakdownToggle}`} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? null : r.key)}>{r.label}</button>
+                ) : <span className={styles.breakdownLabel}>{r.label}</span>}
                 <span className={styles.breakdownTrack} aria-hidden="true">
                   <span className={styles.breakdownBar} style={{ inlineSize: `${Math.max(0, (r.value / scale) * 100)}%` }} />
                   {r.limit !== null ? <span className={styles.breakdownLimit} style={{ insetInlineStart: `${(r.limit / scale) * 100}%` }} /> : null}
@@ -762,6 +767,11 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
                     ? (over ? ctx.copy(`${money(r.value - r.limit)} over`, `超出 ${money(r.value - r.limit)}`, `${money(r.value - r.limit)} 超過`) : ctx.copy(`of ${money(r.limit)}`, `上限 ${money(r.limit)}`, `上限 ${money(r.limit)}`))
                     : `${share}%`}</small>
                 </span>
+                {open === r.key && r.subs ? (
+                  <ul className={styles.breakdownSubs}>
+                    {r.subs.map((t) => <li key={t.label || "-"}><span>{t.label || ctx.copy("No tag", "无标签", "タグなし")}</span><span>{money(t.value)}</span></li>)}
+                  </ul>
+                ) : null}
               </li>
             );
           })}

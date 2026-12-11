@@ -96,7 +96,7 @@ export function TrendsBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
     <section className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 className={styles.dayTitle}>{block.label}</h2>
-        <span className={styles.muted}>{c(`Last 12 weeks · written ${trends.written.thisMonth} of ${trends.written.daysInMonth} days this month`, `近 12 周 · 本月写了 ${trends.written.thisMonth}/${trends.written.daysInMonth} 天`, `過去12週間 · 今月は${trends.written.daysInMonth}日中${trends.written.thisMonth}日書きました`)}</span>
+        <span className={styles.muted}>{c(`Last 12 weeks · written ${trends.written.thisMonth} of ${trends.written.daysSoFar} days so far this month`, `近 12 周 · 本月到今天 ${trends.written.daysSoFar} 天，写了 ${trends.written.thisMonth} 天`, `過去12週間 · 今月はここまで${trends.written.daysSoFar}日中${trends.written.thisMonth}日書きました`)}</span>
       </div>
       {rated < 2 ? (
         <p className={styles.empty}>{c("Pick a mood on a few more days and your trends will show here.", "再多记几天心情，这里就会显示趋势。", "あと何日か気分を記録すると、ここに傾向が表示されます。")}</p>

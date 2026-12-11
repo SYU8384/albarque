@@ -18,6 +18,8 @@ import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from ".
 import type { BillOverview } from "@/lib/extensions/bills";
 import { billOverview } from "./bills";
 import { extensionHooks } from "./hooks";
+import { resolveTips, type ResolvedTips } from "./option-tips";
+import { findDuplicate, findLookalike, mergePatch } from "./dedupe";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -237,6 +239,31 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
     case "insert": {
       const collection = context.records.collection(tool.collection);
       const defaults: RecordData = collection.dateField && !(collection.dateField in args) ? { [collection.dateField]: context.today } : {};
+      const dedupe = context.manifest.mail?.into === tool.collection ? context.manifest.mail.dedupe : undefined;
+      if (dedupe && collection.dateField) {
+        // A receipt or a purchase told in chat may already be here from the card email (or the other
+        // way round): fill in that entry instead of adding the purchase twice.
+        const data = await context.records.withLearned(tool.collection, { ...defaults, ...args } as RecordData);
+        const date = data[collection.dateField];
+        if (typeof date === "string") {
+          // Only entries that came from mail or a file: two coffees told in chat are two coffees,
+          // and a retried call must find its own earlier write, not merge into it.
+          const own = context.records.keyedId(callKey);
+          const nearby = (await context.records.list(tool.collection, { from: addDays(date, -dedupe.days), to: addDays(date, dedupe.days) }))
+            .filter((r) => r.id !== own && ["mail", "import"].includes(String(r.source?.kind)));
+          const match = findDuplicate(context.manifest, data, nearby, `chat:${callKey}`);
+          if (match >= 0) {
+            const patch = mergePatch(context.manifest, nearby[match].data, data);
+            const kept = Object.keys(patch).length ? await context.records.update(tool.collection, nearby[match].id, patch, { learn: false }) : nearby[match];
+            return { merged: view(kept), note: "This purchase was already in the book (from another source), so its details were added to that entry instead of a second one. Tell the user." };
+          }
+          const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
+          const lookalike = findLookalike(context.manifest, record.data, nearby);
+          return lookalike
+            ? { saved: view(record), possibleDuplicate: view(lookalike), note: "An entry with the same amount and date has another name. Ask the user whether it is the same purchase; if so, copy the new entry's details onto the older one and delete the new one." }
+            : { saved: view(record) };
+        }
+      }
       const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
       return { saved: view(record) };
     }
@@ -448,7 +475,7 @@ export function lockedCounts(state: { locked?: { sender: string; messages: strin
 export type ResolvedBlock =
   | { type: "bills"; overview: BillOverview }
   | { type: "row"; blocks: ResolvedBlock[] }
-  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null }
+  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null; to?: number | null }
   | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string; decimals?: number; goal: "target" | "range" | "min" | "max"; low?: number | null; high?: number | null }
   | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
   | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string; edit?: string[]; split?: true }
@@ -464,11 +491,12 @@ export type ResolvedBlock =
       today: string; groups: { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }[]; empty?: string }
   | { type: "add"; label: string; collection: string; field: string; amounts: number[]; unit?: string; total: number }
   | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
-  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number }[]; empty?: string; totalBefore?: number }
+  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number; subs?: { label: string; value: number }[] }[]; empty?: string; totalBefore?: number }
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
   | { type: "suggestSenders"; label: string }
+  | ResolvedTips
   | { type: "options"; label: string; collection: string; field: string; store: string; empty?: string;
       rows: { key: string; label: string; builtIn: boolean; hidden: boolean; renamed: boolean; recordId: string | null; count: number }[] }
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
@@ -608,7 +636,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     const unit = "unit" in block ? await unitOf(block.unit) : undefined;
     switch (block.type) {
       case "row": return { type: "row", blocks: (await Promise.all(block.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b)) };
-      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
+      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, to: block.to ? await value(block.to) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
       case "ring": {
         const goal = block.goal ?? "target";
         const range = goal === "range" && block.low && block.high ? { low: await value(block.low), high: await value(block.high) } : {};
@@ -694,12 +722,32 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       }
       case "breakdown": {
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
-        const sums = sumBy(filtered(await list(block.collection, block.range, undefined, block.where), block.where), block.by, block.field, by);
+        const current = filtered(await list(block.collection, block.range, undefined, block.where), block.where);
+        const sums = sumBy(current, block.by, block.field, by);
+        // Per row, the totals by `sub` (tags within a category); entries without one count as untagged.
+        const subs = new Map<string, Map<string, number>>();
+        if (block.sub) {
+          for (const r of current) {
+            const raw = r.data[block.by], v = r.data[block.field];
+            const key = typeof raw === "string" && raw.trim() ? raw : by.custom?.fallback ?? "";
+            if (!key || !isNumber(v)) continue;
+            const tag = typeof r.data[block.sub] === "string" ? String(r.data[block.sub]).trim() : "";
+            const m = subs.get(key) ?? new Map<string, number>();
+            m.set(tag, (m.get(tag) ?? 0) + v);
+            subs.set(key, m);
+          }
+        }
+        const subRows = (key: string) => {
+          const m = subs.get(key);
+          // Only worth opening when something in the row is tagged.
+          if (!m || ![...m.keys()].some(Boolean)) return {};
+          return { subs: [...m].map(([label, value]) => ({ label, value: round(value, 2) })).filter((x) => x.value !== 0).sort((a, b) => (a.label ? 0 : 1) - (b.label ? 0 : 1) || b.value - a.value) };
+        };
         const limits = block.limits ? await limitsOf(context, block.limits) : new Map<string, number>();
         const before = block.compare ? sumBy(filtered(await list(block.collection, "prev_period", undefined, block.where), block.where), block.by, block.field, by) : new Map<string, number>();
         const keys = new Set([...sums.keys(), ...limits.keys(), ...before.keys()]);
         const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null,
-          ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}) }))
+          ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}), ...subRows(key) }))
           .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0) || (b.before ?? 0) - (a.before ?? 0));
         return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined,
           ...(block.compare ? { totalBefore: round([...before.values()].reduce((a, v) => a + v, 0), 2) } : {}) };
@@ -737,6 +785,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return rows.length ? { type: "limits", unit, rows } : null;
       }
       case "sources": return await resolveSources(context, block, text, unit);
+      case "optionTips": return await resolveTips(context, block, text, unit);
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();

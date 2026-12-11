@@ -56,6 +56,14 @@ export type ExtensionField = {
   custom?: { collection: string; fallback?: string };
   /** Set by the host, never in a manifest: options still valid for old records but not offered. */
   hiddenOptions?: string[];
+  /**
+   * A short text field whose values should be reused rather than reinvented (tags). Values are
+   * tidied on save (trimmed, lower case, matched to a value already in use) and the model sees the
+   * ones in use.
+   */
+  vocabulary?: boolean;
+  /** Set by the host, never in a manifest: the vocabulary values in use, most used first. */
+  used?: string[];
   /** A text field holding an ISO 4217 code: forms offer common currencies and guess one from the device. */
   format?: "currency";
   /** What a form shows for a boolean the user has never set (the host treats empty the same way). */
@@ -168,7 +176,8 @@ export type Binding =
 export type ViewBlock =
   | { type: "bills" }
   | { type: "row"; blocks: ViewBlock[] }
-  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding; of?: Binding }
+  /** `of` shows "value / of"; `to` shows a range "value–to" (a daily aim). */
+  | { type: "stat"; label: Localized; value: Binding; unit?: string; decimals?: number; signed?: boolean; caption?: Localized; show?: Binding; of?: Binding; to?: Binding }
   /**
    * Progress toward a daily number. `goal` says what kind: "target" (aim for it), "range" (stay between
    * `low` and `high`; `target` is the middle), "min" (at least) or "max" (at most).
@@ -200,7 +209,8 @@ export type ViewBlock =
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
   /** With `compare` (range "period"), each row also shows the period before. */
-  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean; where?: RecordFilter[] }
+  /** With `sub` (a text field such as a tag), each row opens to show its total per value of `sub`. */
+  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean; where?: RecordFilter[]; sub?: string }
   /**
    * Warnings for options of `by` whose total of `field` over `range` has used at least `near` (0-1)
    * of their limit, and for those over it. Shows nothing while every option is below `near`.
@@ -224,6 +234,13 @@ export type ViewBlock =
   | { type: "suggestSenders"; label: Localized }
   /** Add, rename, hide or delete the options of an enum field that has `custom`. */
   | { type: "options"; label: Localized; collection: string; field: string; empty?: Localized }
+  /**
+   * At most once a month, suggestions for tidying the options of an enum field with `custom` from
+   * the last 90 days of records: hide unused ones, split a catch-all (`catchAll` options) holding
+   * over a quarter of `amount`, and give a frequent `text` value (a shop) in the fallback its own option.
+   */
+  | { type: "optionTips"; label: Localized; collection: string; field: string; amount: string; text: string; unit?: string; catchAll?: string[]; where?: RecordFilter[];
+      limits?: { collection: string; key: string; field: string } }
   /** Write and edit records of a dated collection: a quick mark, rich text on a template, photos and drawings. */
   | { type: "composer"; label: Localized; collection: string; fields: JournalFields }
   /** A month grid: each day shows its mark or a photo; a day opens its records. */
@@ -266,7 +283,12 @@ export type ExtensionMail = {
    * `days`, similar text. With `kind`, records whose kind field is equal never match each other
    * (two card alerts for two identical coffees are two purchases). Each kept record absorbs one new one.
    */
-  dedupe?: { amount: string; text: string; days: number; kind?: string };
+  /**
+   * `merge`: instead of skipping the repeat, fields the kept record lacks are filled from it (the
+   * card name from the alert, the items from a receipt or order email). `detail`: when only the new
+   * record has the `field` (what was bought), its `take` fields win too, since they were chosen knowing it.
+   */
+  dedupe?: { amount: string; text: string; days: number; kind?: string; merge?: string[]; detail?: { field: string; take: string[] } };
 };
 
 /**
@@ -282,7 +304,7 @@ export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[];
  */
 export type ExtensionLearn = {
   collection: string; key: string; field: string; rules: string;
-  /** More enum fields remembered the same way; their rules name the field in the rules' `field`. */
+  /** More enum or vocabulary fields remembered the same way; their rules name the field in the rules' `field`. */
   also?: string[];
 };
 
@@ -536,8 +558,8 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(l.collection) && fieldOf(l.collection, l.key)?.type === "string" && fieldOf(l.collection, l.field)?.type === "enum"
       && fieldOf(l.rules, "match")?.type === "string" && fieldOf(l.rules, "value")?.type === "string" && !collections.get(l.rules)?.dateField,
       "learn needs a dated collection, a text key, an enum field and a rules collection with match and value");
-    need(l.also === undefined || (Array.isArray(l.also) && l.also.length <= 3 && l.also.every((f) => f !== l.field && fieldOf(l.collection, f)?.type === "enum") && fieldOf(l.rules, "field")?.type === "string"),
-      "learn also needs enum fields of the learn collection, and a field text field in the rules collection");
+    need(l.also === undefined || (Array.isArray(l.also) && l.also.length <= 3 && l.also.every((f) => f !== l.field && (fieldOf(l.collection, f)?.type === "enum" || (fieldOf(l.collection, f)?.type === "string" && fieldOf(l.collection, f)?.vocabulary === true))) && fieldOf(l.rules, "field")?.type === "string"),
+      "learn also needs enum or vocabulary fields of the learn collection, and a field text field in the rules collection");
   }
 
   if (m.split) {
@@ -562,6 +584,10 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(mail.into) && !collections.get(mail.into)?.single, "mail.into must be a dated list collection");
     need(Array.isArray(mail.fields) && mail.fields.length > 0 && mail.fields.every((f) => fieldOf(mail.into, f)), "mail.fields must name fields of mail.into");
     need(typeof mail.instructions === "string" && mail.instructions.length > 0 && mail.instructions.length <= 3000, "mail.instructions must be under 3000 characters");
+    if (mail.dedupe?.merge || mail.dedupe?.detail) {
+      const known = (name: string) => Boolean(fieldOf(mail.into, name));
+      need((mail.dedupe.merge ?? []).every(known) && (!mail.dedupe.detail || (known(mail.dedupe.detail.field) && mail.dedupe.detail.take.every(known))), "mail.dedupe merges only fields of its collection");
+    }
     if (mail.dedupe) need(["number", "integer"].includes(fieldOf(mail.into, mail.dedupe.amount)?.type ?? "") && ["string", "text"].includes(fieldOf(mail.into, mail.dedupe.text)?.type ?? "") && Number.isInteger(mail.dedupe.days) && mail.dedupe.days >= 0 && mail.dedupe.days <= 7 && (!mail.dedupe.kind || ["string", "enum"].includes(fieldOf(mail.into, mail.dedupe.kind)?.type ?? "")), "mail.dedupe needs a number field, a text field, 0-7 days and an optional kind field");
   }
 
@@ -633,7 +659,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "row":
         need(depth === 0 && Array.isArray(block.blocks) && block.blocks.length <= 6, `${where} rows hold up to 6 blocks and cannot nest`);
         return 1 + (Array.isArray(block.blocks) ? block.blocks.reduce((n, b, i) => n + checkBlock(b, `${where}.${i}`, depth + 1), 0) : 0);
-      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); if (block.of) checkBinding(block.of, `${where} of`); return 1;
+      case "stat": need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); if (block.show) checkBinding(block.show, `${where} show`); if (block.of) checkBinding(block.of, `${where} of`); if (block.to) checkBinding(block.to, `${where} to`); need(!(block.of && block.to), `${where} takes either of or to`); return 1;
       case "ring":
         need(localized(block.label), `${where} needs a label`); checkBinding(block.value, where); checkBinding(block.target, `${where} target`);
         need(block.goal === undefined || ["target", "range", "min", "max"].includes(block.goal), `${where} has an unknown goal`);
@@ -733,6 +759,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
         const by = fieldOf(block.collection, block.by);
         need(by?.type === "enum" || by?.type === "string", `${where} groups by an enum or text field`);
         need(!block.compare || block.range === "period", `${where} compares only over the "period" range`);
+        need(!block.sub || fieldOf(block.collection, block.sub)?.type === "string", `${where} sub must be a text field`);
         if (block.limits) {
           need(by?.type === "enum", `${where} can only show limits when grouping by an enum field`);
           const key = fieldOf(block.limits.collection, block.limits.key);
@@ -771,6 +798,15 @@ export function validateManifest(input: unknown): ExtensionManifest {
       case "options":
         need(localized(block.label) && Boolean(fieldOf(block.collection, block.field)?.custom), `${where} needs an enum field with custom options`);
         return 1;
+      case "optionTips": {
+        const field = fieldOf(block.collection, block.field);
+        need(localized(block.label) && hasDate(block.collection) && Boolean(field?.custom), `${where} needs a dated collection and an enum field with custom options`);
+        need(["number", "integer"].includes(fieldOf(block.collection, block.amount)?.type ?? "") && fieldOf(block.collection, block.text)?.type === "string", `${where} needs a number amount and a text field`);
+        need((block.catchAll ?? []).every((k) => field?.options?.includes(k)), `${where} catchAll lists unknown options`);
+        if (block.limits) need(fieldOf(block.limits.collection, block.limits.key)?.type === "enum" && ["number", "integer"].includes(fieldOf(block.limits.collection, block.limits.field)?.type ?? ""), `${where} limits need an enum key and a number field`);
+        checkWhere(block.collection, block.where, where);
+        return 1;
+      }
       case "prompts":
         need(Array.isArray(block.items) && block.items.length <= 6 && block.items.every((i) => localized(i.label) && localized(i.ask)), `${where} needs up to 6 prompts`);
         return 1;
