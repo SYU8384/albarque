@@ -425,6 +425,30 @@ describe("daily reminder", () => {
     expect(saved.calls).toEqual([{ state: { lastReminderDay: TODAY } }]);
   });
 
+  it("leaves the reminder to the next run when this one crossed midnight", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "00:00" });
+    const times = [new Date("2026-12-10T14:59:59Z"), new Date("2026-12-10T15:00:01Z")]; // 23:59:59, then 00:00:01 in Tokyo
+    const d = deps({ now: () => times.shift() ?? new Date("2026-12-10T15:00:01Z") });
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("drops the memories sentence for a PIN set while today's entries are checked again", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const list = records.list.bind(records);
+    let calls = 0;
+    records.list = (async (...args: Parameters<typeof list>) => {
+      // The second look at today's entries is the last read before the install is read again.
+      if (args[1]?.from === TODAY && ++calls === 2) saved.install = { ...context.install, settings: { ...context.install.settings, lock: { epoch: 1, minutes: 15 } } };
+      return list(...args);
+    }) as typeof records.list;
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
   it("marks the day only on the install it opened", async () => {
     const { context } = setup({ reminder: true, reminderTime: "21:00" });
     await maybeRemind(context, deps());

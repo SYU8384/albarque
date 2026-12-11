@@ -689,14 +689,16 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   // The user may have turned the reminder off, removed the diary or set a PIN while this ran: read the
   // install again, last. Send nothing unless it is the same install with the reminder still on, and if a
   // PIN is set now, drop the memories hint.
+  // The user may also have written today's page meanwhile.
+  if (await writtenToday()) { await done(); return false; }
   const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
   const fresh = companionSettings(now?.settings.companion);
   if (!now || !now.enabled || now.installedAt !== context.install.installedAt || !fresh.reminder) return false;
-  // A later reminder time set meanwhile waits for that time.
-  if (minutesOf(clock(context, deps).time) < minutesOf(fresh.reminderTime)) return false;
+  // A later reminder time set meanwhile waits for that time, and a run that crossed midnight leaves
+  // the new day to the next run.
+  const later = clock(context, deps);
+  if (later.today !== today || minutesOf(later.time) < minutesOf(fresh.reminderTime)) return false;
   if (now.settings.lock) memories = false;
-  // The user may also have written today's page meanwhile.
-  if (await writtenToday()) { await done(); return false; }
   // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
   const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
   if (remindedToday.has(shownKey)) return false;
