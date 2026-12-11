@@ -75,4 +75,3 @@ export function findLookalike(manifest: ExtensionManifest, data: RecordData, exi
       && Boolean(matchText(r.data[rule.text])) && kindOf(r.data) === kindOf(data) && (!rule.kind || data[rule.kind] == null || data[rule.kind] !== r.data[rule.kind]);
   });
 }
-
