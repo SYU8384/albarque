@@ -3320,6 +3320,16 @@
     }
   },
   "featureHelp": {
+    "browse": "Browse guide categories",
+    "matches": "{count, plural, one {# guide found} other {# guides found}}",
+    "open": "Open in Albarque",
+    "groups": {
+      "mail": "Mail",
+      "assistant": "Alba and Today",
+      "workspace": "Workspace",
+      "extensions": "Extensions",
+      "settings": "App and account"
+    },
     "title": "Help",
     "search": "Search guides",
     "empty": "No guides match your search.",
@@ -3550,7 +3560,7 @@
       },
       "help-search": {
         "title": "Find a guide",
-        "body": "Type a feature name or a word from the task in the search box. Select a matching heading to open that workflow."
+        "body": "Browse by category or search across all guides. Expand a guide to read its instructions and open the relevant page in Albarque."
       },
       "product-tour": {
         "title": "Practice with the interactive guide",

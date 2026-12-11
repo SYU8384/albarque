@@ -3320,6 +3320,16 @@
     }
   },
   "featureHelp": {
+    "browse": "浏览指南分类",
+    "matches": "找到 {count} 篇指南",
+    "open": "在 Albarque 中打开",
+    "groups": {
+      "mail": "邮件",
+      "assistant": "Alba 与今天",
+      "workspace": "工作区",
+      "extensions": "扩展",
+      "settings": "应用与帐户"
+    },
     "title": "帮助",
     "search": "搜索指南",
     "empty": "没有找到匹配的指南。",
@@ -3550,7 +3560,7 @@
       },
       "help-search": {
         "title": "查找指南",
-        "body": "在搜索框中输入功能名称或任务关键词。选择匹配的标题即可打开对应工作流程。"
+        "body": "按类别浏览或搜索所有指南。展开指南查看步骤，并在 Albarque 中打开相关页面。"
       },
       "product-tour": {
         "title": "用互动指南练习",
