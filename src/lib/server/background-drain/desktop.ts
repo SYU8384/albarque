@@ -81,6 +81,11 @@ export async function startDesktopBackgroundOnce(): Promise<DesktopBackground> {
     import("../supabase-admin"),
   ]);
   if (store.__albarqueBackgroundDrain) return store.__albarqueBackgroundDrain;
+  // Updates notify this computer through the operating system (no web push). Registered before the
+  // drain starts, so no job is judged against what an earlier start said this system could show.
+  const [{ registerDesktopDevice }, { LOCAL_USER_ID }] = await Promise.all([import("../updates-notifications"), import("@/lib/local-user")]);
+  await registerDesktopDevice(LOCAL_USER_ID).catch(() => console.info("[desktop] notifications=unavailable"));
+  if (store.__albarqueBackgroundDrain) return store.__albarqueBackgroundDrain;
   const queues = onlyQueues(BACKGROUND_DRAIN_SCHEDULE, process.env.ALBARQUE_BACKGROUND_QUEUES);
   const background = startDesktopBackground({
     queues,
@@ -90,9 +95,6 @@ export async function startDesktopBackgroundOnce(): Promise<DesktopBackground> {
   });
   store.__albarqueBackgroundDrain = background;
   console.info(`[background-drain] started queues=${queues.map((queue) => queue.name).join(",")}`);
-  // Updates notify this computer through the operating system (no web push).
-  const [{ registerDesktopDevice }, { LOCAL_USER_ID }] = await Promise.all([import("../updates-notifications"), import("@/lib/local-user")]);
-  await registerDesktopDevice(LOCAL_USER_ID).catch(() => console.info("[desktop] notifications=unavailable"));
   // Background work keeps time in this computer's zone, not the hosted default.
   const { syncDesktopTimeZone } = await import("../desktop-time-zone");
   await syncDesktopTimeZone(LOCAL_USER_ID).catch(() => console.info("[desktop] time-zone=unavailable"));

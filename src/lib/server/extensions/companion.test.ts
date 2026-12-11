@@ -417,6 +417,14 @@ describe("daily reminder", () => {
     expect(saved.calls).toEqual([]);
   });
 
+  it("skips the reminder when today's page is written while it runs", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    const d = deps({ locale: vi.fn(async () => { await records.insert("entries", { date: TODAY, author: "you", body: body("Written just now") }); return "en"; }) });
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([{ state: { lastReminderDay: TODAY } }]);
+  });
+
   it("marks the day only on the install it opened", async () => {
     const { context } = setup({ reminder: true, reminderTime: "21:00" });
     await maybeRemind(context, deps());

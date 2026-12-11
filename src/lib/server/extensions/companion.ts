@@ -672,8 +672,8 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   // Marks the day on this install only: a reinstall since is left alone.
   const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db, context.install.installedAt)
     .then(() => undefined, (error: unknown) => { if (!(error instanceof ExtensionError && error.code === "not_installed")) throw error; });
-  const written = (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
-  if (written) { await done(); return false; }
+  const writtenToday = async () => (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
+  if (await writtenToday()) { await done(); return false; }
   let memories = false;
   if (!context.install.settings.lock) {
     // As far back as the diary goes: one look at its oldest entry bounds the years to check.
@@ -695,6 +695,8 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   // A later reminder time set meanwhile waits for that time.
   if (minutesOf(clock(context, deps).time) < minutesOf(fresh.reminderTime)) return false;
   if (now.settings.lock) memories = false;
+  // The user may also have written today's page meanwhile.
+  if (await writtenToday()) { await done(); return false; }
   // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
   const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
   if (remindedToday.has(shownKey)) return false;
