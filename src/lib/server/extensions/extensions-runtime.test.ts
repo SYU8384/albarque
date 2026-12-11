@@ -21,9 +21,11 @@ function context(manifest: ExtensionManifest, rows: Record<string, RecordData[]>
     userId: "user",
     collection: (id: string) => manifest.collections.find((c) => c.id === id)!,
     single: async (id: string) => stored(id)[0],
-    list: async (id: string, options: { from?: string; to?: string } = {}) => {
+    list: async (id: string, options: { from?: string; to?: string; limit?: number; match?: { field: string; values: string[] } } = {}) => {
       const field = manifest.collections.find((c) => c.id === id)!.dateField;
       return stored(id).filter((r) => !field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to)))
+        .filter((r) => !options.match || options.match.values.includes(String(r.data[options.match.field])))
+        .slice(0, options.limit ?? Infinity)
         .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
     },
   };
@@ -159,6 +161,15 @@ describe("nutrition meals, water and exercise", () => {
     expect(rings.find((r) => r.type === "ring" && r.label === "Water")).toMatchObject({ goal: "min", value: 750, target: 1850 });
     expect(view.blocks.find((b) => b.type === "add")).toMatchObject({ total: 750, amounts: [150, 250, 500] });
     expect(view.blocks.find((b) => b.type === "quick" && b.group === "name")).toMatchObject({ items: [{ data: { item: "Oats" } }, { data: { item: "Milk" } }] });
+  });
+
+  it("shows a saved meal whole even when its older foods are past the read limit", async () => {
+    const filler = Array.from({ length: 2000 }, (_, i) => ({ name: "Snack box", item: `Nut ${i}`, kcal: 1 }));
+    const meals = [{ name: "Usual breakfast", item: "Oats", kcal: 150 }, ...filler, { name: "Usual breakfast", item: "Milk", kcal: 120 }];
+    const view = await resolveView(context(nutritionExtension, { profile: [profile], saved_meals: meals }), "today", "en");
+    const quick = view.blocks.find((b) => b.type === "quick" && b.group === "name");
+    if (quick?.type !== "quick") throw new Error("no grouped quick block");
+    expect(quick.items.filter((i) => i.data.name === "Usual breakfast").map((i) => i.data.item)).toEqual(["Oats", "Milk"]);
   });
 
   it("reports water and exercise for the period", async () => {
