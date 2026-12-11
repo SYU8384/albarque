@@ -36,6 +36,9 @@ import { ensureDefaultEmailLabels, getEmailLabelIdsForSlugs } from "./email-tria
 import { legacyToTriageV2 } from "./email-triage-classification";
 import { asRecord, normalizeLockedFields, uniqueStringArray } from "./email-triage-message";
 import { mailStatusExclusionPlacement } from "@/lib/mail-status-exclusions";
+import { githubNotificationPattern, notificationGithubNotice } from "./email-notification-pattern";
+import { previousGithubPullRequestSummary } from "./email-github-pr-triage";
+import { loadConversationSnapshot } from "./email-conversation-lifecycle";
 import {
   evaluatePersonalTriageRules,
   messageWithUserRuleClaims,
@@ -168,6 +171,42 @@ export async function settleEmailTriage(input: {
     : {};
   if (candidate?.copy) decision.copy = candidate.copy;
   if (personalRule) decision.personalRule = excluded?.placement ?? personalRule.placement;
+  if (personalRule?.matchedNotificationPatterns?.includes(githubNotificationPattern) &&
+      personalRule.placement.queue === "fyi") {
+    const notice = notificationGithubNotice(stored);
+    if (notice?.routine) {
+      let prior = await previousGithubPullRequestSummary(stored, notice.key, db);
+      if (!prior) {
+        const snapshot = await loadConversationSnapshot(userId, messageId, db);
+        const earlierIds = snapshot?.context.messages
+          .filter(item => item.direction === "incoming" && item.id !== messageId)
+          .map(item => item.id);
+        if (earlierIds?.length) prior = await previousGithubPullRequestSummary(stored, notice.key, db, earlierIds);
+      }
+      decision.copy = {
+        llmCalled: false,
+        summary: prior?.summary || stored.subject,
+        suggestedAction: "",
+        evidence: {
+          skippedLlm: true,
+          needsLlmConfirmation: false,
+          reviewState: "not_required",
+          skipReason: "Approved GitHub PR notification rule.",
+          githubPrSummaryKey: null,
+          githubPrFingerprint: null,
+          githubPrSummarySourceId: prior?.messageId ?? null,
+        },
+      } satisfies EmailTriageCopy;
+      if (prior) decision.personalRule = {
+        ...personalRule.placement,
+        reason: prior.summary,
+        ...(prior.attention ? {
+          queue: prior.attention.queue,
+          priority: personalRule.placement.priority ?? prior.attention.priority,
+        } : {}),
+      };
+    }
+  }
   if (excluded?.statusNote !== undefined) {
     const copy = (decision.copy ?? {}) as EmailTriageCopy;
     decision.copy = { ...copy, evidence: { ...copy.evidence, ruleExclusion: excluded.statusNote } };
