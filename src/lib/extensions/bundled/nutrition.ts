@@ -57,7 +57,7 @@ Saved meals
 Water and exercise
 - Log drinks of water (and plain tea or coffee) with nutrition_log_water in ml: a glass is about 250 ml, a mug 300 ml, a bottle as labelled. The daily goal comes from nutrition_daily_goals (water_ml); it is a guide, and food and other drinks also count.
 - Log exercise with nutrition_log_exercise: activity, minutes, intensity, and an estimate of calories burned (MET × body weight in kg × hours; say it is a rough estimate). Find or remove entries with nutrition_find_exercise and nutrition_delete_exercise.
-- Calorie targets already include the activity level in the profile, so exercise calories are not added back to the day. If the user now exercises much more or less than their activity setting, suggest changing it on the Goals tab. The weekly aim is 150 minutes of moderate (or 75 of vigorous) activity (WHO).
+- Calorie targets already include the activity level in the profile, so exercise calories are not added back to the day. If the user now exercises much more or less than their activity setting, suggest changing it on the Goals tab. The weekly aim is 150 minutes of moderate (or 75 of vigorous) activity (WHO); nutrition_exercise_week gives the last 7 days.
 
 Reports
 - For a weekly or monthly report, call nutrition_report (it covers complete days; the Report tab can show 7 or 30) with nutrition_targets and nutrition_frequent_foods. Keep it short: how the period went against the ranges and limits, water and exercise, the weight change against the plan, one or two specific wins, and one concrete thing to try next.
@@ -285,21 +285,31 @@ Safety
       name: "daily_goals",
       input: "profile",
       quiet: true,
-      description: "Daily water to drink (ml, from drinks; food adds more) and this week's exercise minutes against the WHO aim of 150 minutes.",
+      description: "Daily water to drink (ml, from drinks; food adds more).",
       lookups: {
         // EFSA adequate intake of water from drinks (about 80% of 2.0 L for women and 2.5 L for men), more for active people.
         water_base: { field: "sex", values: { female: 1600, male: 2000 } },
         water_extra: { field: "activity", values: { sedentary: 0, light: 0, moderate: 250, active: 500, very_active: 750 } },
       },
+      formulas: [
+        ["water_ml", "water_base + water_extra"],
+      ],
+      units: { water_ml: "ml" },
+    },
+    {
+      kind: "compute",
+      name: "exercise_week",
+      input: "profile",
+      quiet: true,
+      description: "Exercise minutes over the last 7 days against the WHO aim of 150 minutes of moderate activity a week. Needs no profile.",
       aggregates: {
         exercise_7d: { collection: "exercise", op: "sum", field: "minutes", range: "7d" },
       },
       formulas: [
-        ["water_ml", "water_base + water_extra"],
         ["exercise_week_min", "round(exercise_7d)"],
         ["exercise_aim_min", "150"],
       ],
-      units: { water_ml: "ml", exercise_week_min: "min", exercise_aim_min: "min" },
+      units: { exercise_week_min: "min", exercise_aim_min: "min" },
     },
     {
       kind: "compute",
@@ -405,7 +415,7 @@ Safety
         {
           type: "row",
           blocks: [
-            { type: "ring", goal: "min", label: { en: "Exercise, last 7 days", "zh-CN": "近 7 天运动", ja: "過去7日間の運動" }, unit: "min", value: { collection: "exercise", op: "sum", field: "minutes", range: "7d" }, target: { compute: "daily_goals", output: "exercise_aim_min" } },
+            { type: "ring", goal: "min", label: { en: "Exercise, last 7 days", "zh-CN": "近 7 天运动", ja: "過去7日間の運動" }, unit: "min", value: { collection: "exercise", op: "sum", field: "minutes", range: "7d" }, target: { compute: "exercise_week", output: "exercise_aim_min" } },
             { type: "stat", label: { en: "Water, 7-day average", "zh-CN": "饮水（7 天平均）", ja: "水分（7日平均）" }, unit: "ml", value: { collection: "water", op: "daily_avg", field: "ml", range: "7d", excludeToday: true }, caption: { en: "Per logged day, not counting today", "zh-CN": "按有记录的天计算，不含今天", ja: "記録のある日の平均（今日を除く）" } },
           ],
         },

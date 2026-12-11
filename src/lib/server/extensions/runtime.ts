@@ -506,7 +506,13 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "callout", tone: chosen.tone, text: text(chosen.text) };
       }
       case "quick": {
-        const items = await context.records.list(block.from, { limit: block.group ? 200 : 24 });
+        const limit = block.group ? 1000 : 24;
+        let items = await context.records.list(block.from, { limit });
+        // A group cut by the limit would log only some of its foods, so it is left out.
+        if (block.group && items.length >= limit) {
+          const cut = items[items.length - 1].data[block.group];
+          items = items.filter((r) => r.data[block.group!] !== cut);
+        }
         return { type: "quick", label: text(block.label), from: block.from, into: block.into, title: block.title, map: block.map, scale: block.scale ?? [], choose: block.choose ?? [],
           items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.group ? { group: block.group } : {}) };
       }
@@ -514,7 +520,13 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
         const order = (key: string) => { const i = by.options?.indexOf(key) ?? -1; return i < 0 ? 99 : i; };
         const groups = new Map<string, { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }>();
-        for (const r of await context.records.list(block.collection, { from: addDays(context.today, -(block.days ?? 7)), to: context.today, limit: 400 })) {
+        let recent = await context.records.list(block.collection, { from: addDays(context.today, -(block.days ?? 7)), to: context.today, limit: 400 });
+        // At the limit the oldest day may be cut short, so it is left out.
+        if (recent.length >= 400) {
+          const oldest = dayOf(context, block.collection, recent[recent.length - 1]);
+          recent = recent.filter((r) => dayOf(context, block.collection, r) !== oldest);
+        }
+        for (const r of recent) {
           const date = dayOf(context, block.collection, r), key = typeof r.data[block.by] === "string" ? String(r.data[block.by]) : "";
           if (!date || !key) continue;
           const group = groups.get(`${date}:${key}`) ?? { date, key, items: [], total: block.sum ? 0 : null };

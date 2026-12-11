@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import { MessageCircle, Trash2 } from "lucide-react";
 import type { ExtensionCollection, ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
@@ -356,6 +356,7 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const batch = useBatchWrite(ctx);
   // With a group, records sharing its value (the foods of one saved meal) are one button.
   const entries = (() => {
     if (!block.group) return block.items.map((i) => ({ id: i.id, title: String(i.data[block.title] ?? ""), records: [i.data] }));
@@ -380,22 +381,24 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
     if (!entry || busy) return;
     const factor = Number(servings) > 0 ? Number(servings) : 1;
     setBusy(true);
-    try {
-      for (const record of entry.records) {
-        const data: Record<string, unknown> = { ...choices };
-        for (const [target, source] of Object.entries(block.map)) {
-          const v = record[source];
-          data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
-        }
-        if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
-        await extensionsApi.addRecord(ctx.manifest.id, block.into, data);
+    const items = entry.records.map((record) => {
+      const data: Record<string, unknown> = { ...choices };
+      for (const [target, source] of Object.entries(block.map)) {
+        const v = record[source];
+        data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
       }
+      if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
+      return data;
+    });
+    const ok = await batch.write(block.into, items, JSON.stringify([entry.id, choices, factor]));
+    setBusy(false);
+    if (ok) {
       setSaved(entry.title);
       setPicked(null);
-      announceExtensionsChanged();
-      ctx.reload();
       setTimeout(() => setSaved(null), 2500);
-    } catch { /* the form below can still log by hand */ } finally { setBusy(false); }
+    }
+    announceExtensionsChanged();
+    ctx.reload();
   };
   const total = (records: RecordData[]) => shownField ? records.map((r) => r[shownField]).filter((v): v is number => typeof v === "number").reduce((a, b) => a + b, 0) : null;
   return (
@@ -436,8 +439,32 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
         </div>
       ) : null}
       {saved ? <p className={styles.saved} role="status">{ctx.copy(`Logged ${saved}`, `已记录 ${saved}`, `${saved}を記録しました`)}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
     </section>
   );
+}
+
+/**
+ * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
+ * succeeds, so trying again after a failure adds only what is missing; a new choice starts a new batch.
+ */
+function useBatchWrite(ctx: Ctx) {
+  const batch = useRef<{ key: string; id: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const write = async (collection: string, items: Record<string, unknown>[], key: string) => {
+    if (batch.current?.key !== key) batch.current = { key, id: crypto.randomUUID() };
+    setProblem(null);
+    try {
+      await extensionsApi.addRecords(ctx.manifest.id, collection, items, batch.current.id);
+      batch.current = null;
+      return true;
+    } catch (error) {
+      const body = (error as { body?: { problems?: string[] } }).body;
+      setProblem(body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。"));
+      return false;
+    }
+  };
+  return { write, problem };
 }
 
 /** Log a past group again (yesterday's lunch), or keep it as a saved group (a saved meal). */
@@ -456,37 +483,43 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const batch = useBatchWrite(ctx);
   const group = block.groups.find((g) => keyOf(g) === picked);
   const dayName = (date: string) => date === block.today ? ctx.copy("Today", "今天", "今日") : date === yesterday ? ctx.copy("Yesterday", "昨天", "昨日")
     : new Intl.DateTimeFormat(ctx.locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
   const keyLabel = (key: string) => text(by.optionLabels?.[key], ctx.locale) || key;
   const sumField = block.sum ? fieldOf(collection, block.sum) : undefined;
-  const finish = (message: string) => { setDone(message); announceExtensionsChanged(); ctx.reload(); setTimeout(() => setDone(null), 2500); };
+  const finish = (ok: boolean, message: string) => {
+    if (ok) { setDone(message); setTimeout(() => setDone(null), 2500); }
+    announceExtensionsChanged();
+    ctx.reload();
+  };
   const logAgain = async () => {
     if (!group || busy) return;
     setBusy(true);
-    try {
-      for (const item of group.items) {
-        const data: Record<string, unknown> = { [block.by]: as };
-        for (const f of block.copy) if (item.data[f] !== undefined && item.data[f] !== null) data[f] = item.data[f];
-        await extensionsApi.addRecord(ctx.manifest.id, block.collection, data);
-      }
-      finish(ctx.copy(`Logged ${group.items.length === 1 ? "1 item" : `${group.items.length} items`} for today`, `已为今天记录 ${group.items.length} 项`, `今日の分として${group.items.length}件記録しました`));
-    } catch { /* nothing was lost; the user can try again */ } finally { setBusy(false); }
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [block.by]: as };
+      for (const f of block.copy) if (item.data[f] !== undefined && item.data[f] !== null) data[f] = item.data[f];
+      return data;
+    });
+    const ok = await batch.write(block.collection, items, JSON.stringify(["again", keyOf(group), as]));
+    setBusy(false);
+    finish(ok, ctx.copy(`Logged ${group.items.length === 1 ? "1 item" : `${group.items.length} items`} for today`, `已为今天记录 ${group.items.length} 项`, `今日の分として${group.items.length}件記録しました`));
   };
   const save = async () => {
     const title = name.trim();
     if (!group || !block.save || !title || busy) return;
+    const target = block.save;
     setBusy(true);
-    try {
-      for (const item of group.items) {
-        const data: Record<string, unknown> = { [block.save.name]: title };
-        for (const [to, from] of Object.entries(block.save.map)) if (item.data[from] !== undefined && item.data[from] !== null) data[to] = item.data[from];
-        await extensionsApi.addRecord(ctx.manifest.id, block.save.collection, data);
-      }
-      setName("");
-      finish(ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
-    } catch { /* nothing was lost; the user can try again */ } finally { setBusy(false); }
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [target.name]: title };
+      for (const [to, from] of Object.entries(target.map)) if (item.data[from] !== undefined && item.data[from] !== null) data[to] = item.data[from];
+      return data;
+    });
+    const ok = await batch.write(target.collection, items, JSON.stringify(["save", keyOf(group), title]));
+    setBusy(false);
+    if (ok) setName("");
+    finish(ok, ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
   };
   return (
     <section className={styles.panel}>
@@ -522,14 +555,23 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
         </div>
       )}
       {done ? <p className={styles.saved} role="status">{done}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
     </section>
   );
 }
 
+/** The last amount each add block added, kept outside the block so its Undo survives the reload that follows. */
+const lastAdded = new Map<string, { id: string; amount: number }>();
+
 /** Buttons that each add a fixed amount for today (a glass of water), with undo for the last one. */
 function Add({ block, ctx }: { block: Extract<ResolvedBlock, { type: "add" }>; ctx: Ctx }) {
   const collection = collectionOf(ctx.manifest, block.collection);
-  const [last, setLast] = useState<{ id: string; amount: number } | null>(null);
+  const slot = `${ctx.manifest.id}:${block.collection}:${block.field}`;
+  const [last, setLastState] = useState<{ id: string; amount: number } | null>(() => lastAdded.get(slot) ?? null);
+  const setLast = (value: { id: string; amount: number } | null) => {
+    if (value) lastAdded.set(slot, value); else lastAdded.delete(slot);
+    setLastState(value);
+  };
   const [busy, setBusy] = useState(false);
   const unit = block.unit ?? fieldOf(collection, block.field).unit ?? "";
   const n = (v: number) => `${formatNumber(v, ctx.locale, 0)}${unit ? ` ${unit}` : ""}`;

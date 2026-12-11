@@ -172,7 +172,11 @@ describe("nutrition meals, water and exercise", () => {
     const goals = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "daily_goals") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
     const daily = await compute(ctx, goals);
     if (!daily.ok) throw new Error("missing inputs");
-    expect(daily.outputs).toMatchObject({ water_ml: 1850, exercise_week_min: 95, exercise_aim_min: 150 });
+    expect(daily.outputs).toMatchObject({ water_ml: 1850 });
+    const week = nutritionExtension.tools.find((t) => t.kind === "compute" && t.name === "exercise_week") as Extract<ExtensionManifest["tools"][number], { kind: "compute" }>;
+    const noProfile = await compute({ ...context(nutritionExtension, { exercise }), period: 7 as const }, week);
+    if (!noProfile.ok) throw new Error("the exercise aim needs no profile");
+    expect(noProfile.outputs).toMatchObject({ exercise_week_min: 95, exercise_aim_min: 150 });
   });
 });
 
