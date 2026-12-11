@@ -485,6 +485,8 @@ export type EmailTriageV2 = {
   fallbackSignals?: string[];
   reviewState?: "initial" | "pending" | "delayed" | "completed" | "rule" | "organization_rule" | "edited" | "paused" | "not_required";
   policyGuardReason?: string;
+  /** Bulk mail (a newsletter, say) that rules settled without AI. */
+  bulkByRules?: true;
   /** Another actor chose Trash and the message was archived instead; the app says so in the reader's language. */
   trashGuarded?: true;
   /** A "never put in" rule moved the message out of `from`; the app says so in the reader's language. */
