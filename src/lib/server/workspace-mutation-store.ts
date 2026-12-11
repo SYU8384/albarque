@@ -974,7 +974,8 @@ export async function approvePendingMutationInBatch(userId: string, mutationId: 
   // Another approval from the same batch may have finished meanwhile; whichever runs last closes it.
   // The approval has committed, so a failed tidy-up must not hide its result.
   if (!done) await closeEmptyBatch(userId, batchId, db).catch(error => console.warn("Could not close an emptied review batch", error));
-  return result;
+  // Like the direct path, return no Undo token: Undo cannot revert an update.
+  return { appliedRefs: result.appliedRefs };
 }
 
 async function closeEmptyBatch(userId: string, batchId: string, db: SupabaseLike) {
