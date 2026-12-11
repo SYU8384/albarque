@@ -208,7 +208,7 @@ export type ViewBlock =
   | { type: "map"; label: Localized; collection: string; fields: JournalFields }
   /** A printable book of entries over a year or a date range, saved as PDF or printed. */
   | { type: "book"; label: Localized; collection: string; fields: JournalFields }
-  /** Records from this day in earlier years. */
+  /** Records from this day a month ago, six months ago and in earlier years. */
   | { type: "onthisday"; label: Localized; collection: string; fields: JournalFields; empty?: Localized }
   /** Alba's cards for today: the first-run question, the evening question and Alba's proposed entries. Needs `companion`. */
   | { type: "companion"; label: Localized }

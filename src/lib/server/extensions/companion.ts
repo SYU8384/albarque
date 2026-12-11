@@ -18,13 +18,13 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { companionSettings, localTime, minutesOf, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
-import { joinMediaIds, mediaIds, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
+import { joinMediaIds, mediaIds, monthsBefore, richTextPlain, serializeRichText } from "@/lib/extensions/journal";
 import type { ExtensionCompanion } from "@/lib/extensions/manifest";
 import { addDays, localDate, type RecordData } from "@/lib/extensions/records";
 import type { ProposedWorkspaceMutation } from "@/lib/types";
 import { extensionCatalog, catalogExtension } from "./catalog";
 import { openExtension, extensionState, type ExtensionContext } from "./runtime";
-import { ExtensionError, saveCompanion, type StoredRecord } from "./store";
+import { ExtensionError, getInstall, saveCompanion, type StoredRecord } from "./store";
 import { isAlbaEntry, isPendingAlba, mentionsOf, proposalDay } from "./companion-records";
 
 export { isPendingAlba, mentionsOf };
@@ -207,7 +207,8 @@ export type CompanionDeps = {
   /** Undo what one entry taught Alba. */
   forget: (userId: string, memoryIds: string[]) => Promise<void>;
   locale: (userId: string) => Promise<string>;
-  notify: (title: string, body: string, url: string) => void;
+  /** Show a desktop notification; resolves to whether one could be shown. */
+  notify: (title: string, body: string, url: string) => Promise<boolean>;
 };
 
 export const defaultDeps: CompanionDeps = {
@@ -259,8 +260,11 @@ export const defaultDeps: CompanionDeps = {
     const { data } = await createSupabaseAdmin().from("workspace_settings").select("locale_preference").eq("user_id", userId).maybeSingle();
     return resolveLocale(isLocalePreference(data?.locale_preference) ? data.locale_preference : "auto");
   },
-  notify(title, body, url) {
-    void import("@/lib/server/updates-notifications").then(({ desktopNotifier }) => desktopNotifier()?.({ title, body, url })).catch(() => undefined);
+  async notify(title, body, url) {
+    const show = await import("@/lib/server/updates-notifications").then(({ desktopNotifier }) => desktopNotifier()).catch(() => undefined);
+    if (!show) return false;
+    show({ title, body, url });
+    return true;
   },
 };
 
@@ -444,7 +448,7 @@ export async function maybeAsk(context: ExtensionContext, deps: CompanionDeps = 
     question = String(JSON.parse(reply).question).trim().slice(0, 300);
   }
   const asked = await context.records.insert(companion.prompts, { date: today, question, state: "asked" }, { key: `prompt:${today}` });
-  if (context.manifest.permissions.includes("notifications")) deps.notify(context.manifest.name.en, question, `/extensions/${context.manifest.toolPrefix}`);
+  if (context.manifest.permissions.includes("notifications")) void deps.notify(context.manifest.name.en, question, `/extensions/${context.manifest.toolPrefix}`).catch(() => false);
   return done(asked);
 }
 
@@ -633,6 +637,77 @@ export async function decideAlbaEntry(context: ExtensionContext, id: string, dec
   if (decision === "always") await saveCompanion(context.records.userId, context.manifest.id, { patch: { mode: "auto" } }, context.records.db);
 }
 
+/* ---------- The daily reminder ---------- */
+
+const REMINDER: Record<string, { title: string; body: string; memories: string }> = {
+  en: { title: "Diary", body: "A minute for today's page?", memories: "You also have memories from this day." },
+  "zh-CN": { title: "日记", body: "花一分钟写写今天吧？", memories: "还有往日的今天可以回顾。" },
+  ja: { title: "日記", body: "今日のページを1分だけ書きませんか？", memories: "あの日の今日の思い出もあります。" },
+};
+
+/** Reminders shown in this run of the app, by user, extension and day. */
+const remindedToday = new Set<string>();
+/** For tests: forget the reminders shown in this run. */
+export const forgetShownReminders = () => remindedToday.clear();
+
+/** The days "On this day" looks back on from today: a month and six months ago, then each earlier year. */
+function lookBackDays(today: string, years: number) {
+  const days = [monthsBefore(today, 1), monthsBefore(today, 6)];
+  for (let n = 1; n <= years; n++) days.push(monthsBefore(today, 12 * n));
+  return days.filter((d): d is string => d !== undefined);
+}
+
+/**
+ * Send the daily reminder when it is due: at or after the reminder time, once a day, and only when
+ * the user hasn't written today (Alba's entries don't count). It names no entry, and on a diary with
+ * a PIN lock it doesn't even say that memories exist. Works without Alba. The day is only marked done
+ * once a notification was shown, so a missing notifier doesn't use it up. Returns whether one was sent.
+ */
+export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps = defaultDeps) {
+  const companion = companionOf(context);
+  const settings = settingsOf(context);
+  const state = context.install.settings.companionState ?? {};
+  const { today, time } = clock(context, deps);
+  if (!settings.reminder || !context.manifest.permissions.includes("notifications") || state.lastReminderDay === today || minutesOf(time) < minutesOf(settings.reminderTime)) return false;
+  // Marks the day on this install only: a reinstall since is left alone.
+  const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db, context.install.installedAt)
+    .then(() => undefined, (error: unknown) => { if (!(error instanceof ExtensionError && error.code === "not_installed")) throw error; });
+  const writtenToday = async () => (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
+  if (await writtenToday()) { await done(); return false; }
+  let memories = false;
+  if (!context.install.settings.lock) {
+    // As far back as the diary goes: one look at its oldest entry bounds the years to check.
+    const [oldest] = await context.records.list(companion.collection, { oldestFirst: true, limit: 1 });
+    const oldestDay = oldest ? dayOf(companion, context, oldest) : undefined;
+    const years = oldestDay ? Number(today.slice(0, 4)) - Number(oldestDay.slice(0, 4)) : 0;
+    for (const day of lookBackDays(today, years)) {
+      memories = (await context.records.list(companion.collection, { from: day, to: day })).some((r) => !isPendingAlba(companion, r.data));
+      if (memories) break;
+    }
+  }
+  const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
+  // The user may have turned the reminder off, removed the diary or set a PIN while this ran: read the
+  // install again, last. Send nothing unless it is the same install with the reminder still on, and if a
+  // PIN is set now, drop the memories hint.
+  // The user may also have written today's page meanwhile.
+  if (await writtenToday()) { await done(); return false; }
+  const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
+  const fresh = companionSettings(now?.settings.companion);
+  if (!now || !now.enabled || now.installedAt !== context.install.installedAt || !fresh.reminder) return false;
+  // A later reminder time set meanwhile waits for that time, and a run that crossed midnight leaves
+  // the new day to the next run.
+  const later = clock(context, deps);
+  if (later.today !== today || minutesOf(later.time) < minutesOf(fresh.reminderTime)) return false;
+  if (now.settings.lock) memories = false;
+  // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
+  const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
+  if (remindedToday.has(shownKey)) return false;
+  if (!await deps.notify(copy.title, memories ? `${copy.body} ${copy.memories}` : copy.body, `/extensions/${context.manifest.toolPrefix}`)) return false;
+  remindedToday.add(shownKey);
+  await done();
+  return true;
+}
+
 /** Answer, or skip, an evening question. */
 export async function answerPrompt(context: ExtensionContext, id: string, answer: string | null) {
   const companion = companionOf(context);
@@ -656,6 +731,8 @@ async function unreadEntries(context: ExtensionContext, now: Date, limit: number
 /** One user's run: expire, read, ask, write. Errors are kept on the install for the settings page. */
 export async function runCompanion(context: ExtensionContext, deps: CompanionDeps = defaultDeps) {
   const settings = settingsOf(context);
+  // The reminder needs no AI, so it runs whether or not Alba reads the diary.
+  await maybeRemind(context, deps).catch(() => undefined);
   if (!settings.learning) return { read: 0 };
   let read = 0;
   try {
@@ -675,7 +752,7 @@ export async function runCompanion(context: ExtensionContext, deps: CompanionDep
   return { read };
 }
 
-/** The background queue: every user who turned a companion on. */
+/** The background queue: every user who turned a companion or the daily reminder on. */
 export async function drainExtensionCompanion(signal?: AbortSignal, options: { deps?: CompanionDeps; db?: SupabaseClient } = {}) {
   const db = options.db ?? createSupabaseAdmin();
   const ids = [...extensionCatalog().values()].filter((m) => m.companion).map((m) => m.id);
@@ -685,7 +762,8 @@ export async function drainExtensionCompanion(signal?: AbortSignal, options: { d
   let processed = 0;
   for (const row of (data ?? []) as { user_id: string; extension_id: string; settings: Record<string, unknown> | null }[]) {
     if (signal?.aborted) break;
-    if (!companionSettings(row.settings?.companion).learning || !catalogExtension(row.extension_id)) continue;
+    const chosen = companionSettings(row.settings?.companion);
+    if ((!chosen.learning && !chosen.reminder) || !catalogExtension(row.extension_id)) continue;
     try {
       const context = await openExtension(row.user_id, row.extension_id, {}, db);
       if (extensionState(context.manifest, context.install) !== "ready") continue;

@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type JournalFields, type ViewBlock } from "@/lib/extensions/manifest";
-import { mediaIds, monthDay, richTextPlain } from "@/lib/extensions/journal";
+import { lookBack, mediaIds, richTextPlain } from "@/lib/extensions/journal";
 import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
@@ -730,11 +730,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           years: [...counts].sort((a, b) => b[0].localeCompare(a[0])).map(([year, entries]) => ({ year, entries })) };
       }
       case "onthisday": {
-        const day = monthDay(context.today);
-        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter(shown(block.fields)).filter((r) => {
-          const date = dayOf(context, block.collection, r);
-          return monthDay(date) === day && date.slice(0, 4) < context.today.slice(0, 4);
-        });
+        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter(shown(block.fields))
+          .filter((r) => lookBack(context.today, dayOf(context, block.collection, r)) !== undefined);
         return { type: "onthisday", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today,
           entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), empty: block.empty ? text(block.empty) : undefined };
       }
