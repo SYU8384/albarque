@@ -472,10 +472,12 @@ function useBatchWrite(ctx: Ctx, slot: string) {
       const rejected = body?.nothingSaved === true;
       // Nothing was written, so the items are let go (a corrected try sends its own), but the message
       // is kept for the reload that follows. An empty key never matches, so the next try starts afresh.
-      if (rejected && pendingBatches.get(where)?.id === batch.id) pendingBatches.set(where, { key: "", id: "", items: [], problem: null });
       const message = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
-      const kept = pendingBatches.get(where);
-      if (kept && (kept === batch || kept.id === "")) kept.problem = message;
+      // Only an entry this request still owns is changed, so another request's message is never overwritten.
+      if (pendingBatches.get(where) === batch) {
+        if (rejected) pendingBatches.set(where, { key: "", id: "", items: [], problem: message });
+        else batch.problem = message;
+      }
       setProblem(message);
       return false;
     }
