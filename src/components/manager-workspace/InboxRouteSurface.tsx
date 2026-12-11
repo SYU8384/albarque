@@ -370,6 +370,13 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       mutedView,
     ],
   );
+  // Search starts from what the user picked: the Inbox's own leave-outs ("!slug" for hidden
+  // categories) would otherwise become explicit filters in a search, and in a saved search.
+  const searchToolsQuery = useMemo<InboxQuery>(() => {
+    const picked = new Set(categoryFilter);
+    const generated = new Set(effectiveSelection.categories.filter(value => !picked.has(value)));
+    return generated.size ? { ...activeInboxQuery, category: activeInboxQuery.category.filter(value => !generated.has(value)) } : activeInboxQuery;
+  }, [activeInboxQuery, categoryFilter, effectiveSelection]);
   const activeInboxQueryKey = inboxCacheKey(activeInboxQuery);
   const onInboxRowsLoaded = useCallback(() => loadCategoriesRef.current(), []);
   const {
@@ -2164,7 +2171,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
               advancedSearchRef={!outboundView ? setAdvancedSearchTarget : undefined}
               // Every mailbox uses the same toolbar, so switching mailboxes never moves a control.
               directAdvancedSearch
-              searchControls={outboundView ? <MailboxSearch value={mailboxSearch} onChange={setMailboxSearch} /> : <EmailSearchTools userId={manager.userId} query={activeInboxQuery} accounts={mailAccounts.accounts} accountsLoaded={mailAccounts.loaded && !mailAccounts.error}
+              searchControls={outboundView ? <MailboxSearch value={mailboxSearch} onChange={setMailboxSearch} /> : <EmailSearchTools userId={manager.userId} query={searchToolsQuery} accounts={mailAccounts.accounts} accountsLoaded={mailAccounts.loaded && !mailAccounts.error}
                 directAdvancedSearch
                 advancedTarget={advancedSearchTarget}
                 statusSelection={mailboxView === "inbox" ? statusSelection : undefined}

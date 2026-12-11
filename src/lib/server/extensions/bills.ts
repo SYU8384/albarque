@@ -55,8 +55,14 @@ export function repeatingCandidates(expenses: StoredRecord[], bills: StoredRecor
     if (rest.some(value => Math.abs(value - amount) > amount * .15)) continue;
     const merchant = last[0].data.merchant;
     if (knownBill(bills, merchant, null)) continue;
+    // A charge on a short month's last day (Feb 28) stands for a later day (31st). The anchor is the
+    // next payment unless that falls in a short month and would move every later payment earlier;
+    // then it is the past charge with the latest day, and the schedule clamps it in short months.
+    const latestDay = last.map(r => String(r.data.date)).reduce((best, date) => date.slice(8) > best.slice(8) ? date : best, a);
+    const next = nextBillDate(latestDay, "monthly", addDays(a, 1));
+    const anchor = next && next.slice(8) === latestDay.slice(8) ? next : latestDay;
     // A statement merchant doesn't establish who manages a subscription.
-    found.push({ data: { service: merchant, amount, currency: currency || null, anchor: nextBillDate(a, "monthly", addDays(a, 1)), cycle: "monthly", estimated: true },
+    found.push({ data: { service: merchant, amount, currency: currency || null, anchor, cycle: "monthly", estimated: true },
       evidence: { kind: "pattern", quote: last.map(r => `${r.data.date}: ${r.data.amount}`).join(" · ") } });
   }
   return found;

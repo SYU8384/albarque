@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fallbackEmailTriageV2 } from "./email-triage-classification";
 import { resolveAgentTriageWithServerPolicy } from "./email-triage-policy-resolution";
 import type { EmailMessageTriageRow, SupabaseLike } from "./email-triage-types";
 import type { AgentEmailTriageResult, InboundEmailEvent } from "@/lib/types";
+
+// These tests pass a stand-in database without tables; no sender here asked for AI reading.
+vi.mock("./email-sender-ai", async (original) => ({ ...await original<typeof import("./email-sender-ai")>(), senderReadsWithAi: async () => false }));
 
 const defaults = { userId: "owner", resendEmailId: "fixture", routeKey: "fixture", to: [], cc: [], bcc: [], messageId: "<fixture@example.invalid>", references: [], receivedAt: "2026-11-02T00:00:00Z", attachments: [], verificationMatched: false };
 const noisyModel: AgentEmailTriageResult = { relevance: "actionable_work", action: "do", confidence: 0.99, evidence: ["Please reply", "Deadline tomorrow"], reason: "Please reply before the deadline", summary: "Action required", suggestedAction: "Reply", queue: "to_do", priority: "high", disposition: "inbox", flags: ["deadline"], dueAt: "2026-11-03T00:00:00Z", topicSlugs: [], customLabelSlugs: [] };
