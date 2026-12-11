@@ -155,4 +155,18 @@ describe("paired recurring-context suggestions", () => {
     const contacts = await database.pg.query("select 1 from workspace_contacts where user_id=$1 and label='Noda'", [LOCAL_USER_ID]);
     expect(contacts.rows).toHaveLength(0);
   });
+
+  it("retires the memory suggestion when its Relationship change is approved on its own", async () => {
+    const { applyWorkspaceMutationAction } = await import("./workspace-mutation-store");
+    const { memoryId, proposalId, mutationId } = await pair("Hara");
+    // The contact fields om_finish_recurring_context writes, then admission as the review flow runs it.
+    await database.pg.query(`update pending_workspace_mutations set payload=jsonb_set(payload,'{contact}',payload->'contact'||'{"kind":"other","status":"active"}') where id=$1`, [mutationId]);
+    await database.pg.query("select om_admit_suggestions($1)", [LOCAL_USER_ID]);
+    const result = await applyWorkspaceMutationAction(LOCAL_USER_ID, { action: "approve", mutationId });
+    expect(result.appliedRefs).toHaveLength(1);
+    expect(await proposalStatus(proposalId)).toBe("approved");
+    expect((await memory(memoryId)).status).toBe("archived");
+    const left = await database.pg.query("select 1 from pending_workspace_mutations where id=$1", [mutationId]);
+    expect(left.rows).toHaveLength(0);
+  });
 });
