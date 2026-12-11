@@ -19,8 +19,8 @@ export function ruleSearchTextForMessage(
 
 export function normalizeRuleSearchText(value: string) {
   return value
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script\b[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&(?:nbsp|amp|lt|gt|quot|#8202|#x200b);/gi, " ")
     .replace(/\s+/g, " ")

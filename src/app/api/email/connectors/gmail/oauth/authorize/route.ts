@@ -12,6 +12,8 @@ import { requireAuthenticatedUser } from "@/lib/server/supabase-server";
 
 export const runtime = "nodejs";
 
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   const origin = new URL(request.url).origin;
 

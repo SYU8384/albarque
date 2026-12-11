@@ -63,6 +63,8 @@ describe("automatic notebook changes",()=>{
  it("allows a verified correction that retains the explicitly placed saved entry",async()=>{
   const quote="I moved to Tokyo.";
   const saved=e("a","Lives in Kyoto.");
+  // Reviewed: MD5 here is a content fingerprint, not a secret.
+  // nosemgrep: albarque-weak-hash-for-secret
   const incoming={...e("b","Lives in Tokyo.","suggested"),reconciliation:{sources:[{verified:true,sourceType:"chat",sourceLabel:"Chat",evidenceQuote:quote,sourceHash:createHash("md5").update(quote).digest("hex")}],targets:[],supersededIds:[],reason:"Correction"}};
   const {db,rpc}=dbFor("safe",[{entryId:"a",groupId:"personal",revision:1,manual:true}]);
   mock.run.mockResolvedValue({reply:JSON.stringify({action:"correction",ids:["a","b"],title:"Home",bodyMd:"Lives in Tokyo.",reason:"Explicit first-party correction."})});
@@ -72,6 +74,8 @@ describe("automatic notebook changes",()=>{
  it("accepts explicit first-party correction evidence and refuses newer third-party claims",()=>{
   const quote="I moved to Tokyo.";
   const entry=e("new",quote,"suggested");
+  // Reviewed: MD5 here is a content fingerprint, not a secret.
+  // nosemgrep: albarque-weak-hash-for-secret
   entry.reconciliation={kind:"update",reason:"Explicit correction",sources:[{verified:true,sourceType:"chat",evidenceQuote:quote,sourceHash:createHash("md5").update(quote).digest("hex")}] as never,targets:[],supersededIds:[]};
   expect(hasExplicitUserCorrection(entry)).toBe(true);
   expect(hasExplicitUserCorrection({...entry,sourceType:"gmail"})).toBe(false);

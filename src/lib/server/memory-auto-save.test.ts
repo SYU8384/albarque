@@ -6,6 +6,8 @@ import { isRoutineMemory, parseAutoMemoryAssessment, tryAutoSaveMemory, verifyMe
 const run = vi.hoisted(() => vi.fn());
 vi.mock("./agent-invocation", () => ({ runAgentWorkflow: run }));
 const quote = "I prefer concise answers.";
+// Reviewed: MD5 here is a content fingerprint, not a secret.
+// nosemgrep: albarque-weak-hash-for-secret
 const source = { verified: true as const, sourceType: "chat", sourceLabel: "Chat", evidenceQuote: quote, sourceHash: createHash("md5").update(quote).digest("hex") };
 const candidate = { normalizedKey: "concise", confidence: "high", sourceType: "chat", sourceLabel: "Chat", reason: "", createdBy: "agent", firstObservedAt: "2026-10-14", lastObservedAt: "2026-10-14", createdAt: "2026-10-14", updatedAt: "2026-10-14", id: "e", revision: 2, status: "suggested", section: "preferences", bodyMd: "The user prefers concise answers.", sensitivity: "normal", reconciliation: { reason: "", sources: [source], targets: [], supersededIds: [] } } as CanonicalMemoryEntry;
 function database(mode = "safe", message: { id: string; text_body: string } | null = null) {

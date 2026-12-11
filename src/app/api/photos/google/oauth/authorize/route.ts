@@ -19,6 +19,8 @@ export const runtime = "nodejs";
  * (photospicker.mediaitems.readonly): Albarque sees just the photos the user
  * picks. `?return=/extensions/<slug>` names the page to come back to.
  */
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   const { origin, searchParams } = new URL(request.url);
   const requested = searchParams.get("return") ?? "";

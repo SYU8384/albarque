@@ -34,8 +34,8 @@ function htmlToPlainText(html: string) {
         .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, "")
         .replace(/<meta\b[^>]*>/gi, "")
         .replace(/<link\b[^>]*>/gi, "")
-        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "")
         .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, "")
         .replace(blockElementPattern, "\n")
         .replace(/<[^>]+>/g, " ")
@@ -56,8 +56,8 @@ function stripPlainTextEmailChrome(text: string) {
   return text
     .replace(/<!doctype\s+html[^>]*>/gi, " ")
     .replace(/<head\b[\s\S]*?<\/head>/gi, " ")
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ")
     .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
     .replace(/<\/?(html|body|table|tbody|tr|td|div|span|p|br|ul|ol|li)\b[^>]*>/gi, "\n");
 }

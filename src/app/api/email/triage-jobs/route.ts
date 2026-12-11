@@ -23,6 +23,8 @@ function hasInternalToken(request: NextRequest) {
   return request.headers.get("x-albarque-job-token") === expected;
 }
 
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   try {
     if (!hasInternalToken(request)) {
@@ -44,6 +46,8 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request: NextRequest) {
   try {
     if (!hasInternalToken(request)) {

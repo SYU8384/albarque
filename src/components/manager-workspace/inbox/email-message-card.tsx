@@ -2260,6 +2260,8 @@ export function EmailMessageCard({
               <summary>{lc("Forwarded message", "转发的邮件", "転送するメール")}</summary>
               <div>
                 {forwardTarget ? (
+                  // Reviewed: bodyHtml comes from sanitizeEmailHtmlBody on the server.
+                  // nosemgrep: albarque-unsanitised-html
                   forwardTarget.bodyHtml ? (
                     <div
                       aria-label={forwardedContentLabel}
@@ -2269,6 +2271,8 @@ export function EmailMessageCard({
                   ) : (
                     <pre aria-label={forwardedContentLabel}>{forwardTargetPreview(forwardTarget)}</pre>
                   )
+                // Reviewed: bodyHtml comes from sanitizeEmailHtmlBody on the server.
+                // nosemgrep: albarque-unsanitised-html
                 ) : messageDetail?.bodyHtml ? (
                   <div
                     aria-label={forwardedContentLabel}

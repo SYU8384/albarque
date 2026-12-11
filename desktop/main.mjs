@@ -471,6 +471,8 @@ function openInBrowser(url) {
   const now = Date.now();
   for (const [key, expires] of pendingSignIns) if (expires < now) pendingSignIns.delete(key);
   if (state) pendingSignIns.set(state, now + SIGN_IN_TTL_MS);
+  // Reviewed: only called with URLs that linkTarget classed as external (http, https or mailto).
+  // nosemgrep: albarque-electron-open-external-unchecked
   void shell.openExternal(url);
 }
 
@@ -501,6 +503,8 @@ function lockDownContents(origin, appSession) {
       const target = linkTarget(url, origin);
       if (target === "app") return;
       event.preventDefault();
+      // Reviewed: linkTarget only returns "external" for http, https and mailto URLs.
+      // nosemgrep: albarque-electron-open-external-unchecked
       if (target === "external") void shell.openExternal(url);
     });
     // The app redirects to Google or Microsoft to connect mail or a calendar:
@@ -514,6 +518,8 @@ function lockDownContents(origin, appSession) {
     contents.setWindowOpenHandler(({ url }) => {
       const target = linkTarget(url, origin);
       if (target === "app") return { action: "allow" };
+      // Reviewed: linkTarget only returns "external" for http, https and mailto URLs.
+      // nosemgrep: albarque-electron-open-external-unchecked
       if (target === "external") void shell.openExternal(url);
       return { action: "deny" };
     });

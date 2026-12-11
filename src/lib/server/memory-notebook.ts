@@ -81,6 +81,8 @@ export function hasExplicitUserCorrection(entry: CanonicalMemoryEntry) {
   return entry.reconciliation?.sources?.some(source => {
     const s = source as unknown as Record<string, unknown>;
     return s.verified === true && s.sourceType === "chat" && typeof s.evidenceQuote === "string" &&
+      // Reviewed: MD5 here is a content fingerprint for change detection, not a secret.
+      // nosemgrep: albarque-weak-hash-for-secret
       s.sourceHash === createHash("md5").update(s.evidenceQuote).digest("hex") &&
       /\b(now|moved|instead|correction|actually|changed|no longer)\b|更正|改为|搬到|现在|訂正|引っ越|現在/iu.test(s.evidenceQuote);
   }) ?? false;
