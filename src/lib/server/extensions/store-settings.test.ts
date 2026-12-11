@@ -77,4 +77,11 @@ describe("install settings writes", () => {
     expect(row.settings).toMatchObject({ lock, companionState: { lastReminderDay: "2026-12-11" }, rev: 2 });
     expect(row.settings).not.toHaveProperty("companion");
   });
+
+  it("leave a reinstall alone when a write names the install it read", async () => {
+    const { db, row } = fakeDb({ rev: 1 });
+    Object.assign(row, { installed_at: "2026-12-11T01:00:00.000Z" });
+    await expect(saveCompanion("user", "org.albarque.diary", { state: { lastReminderDay: "2026-12-11" } }, db, "2026-12-11T00:00:00.000Z")).rejects.toMatchObject({ code: "not_installed" });
+    expect(row.settings).toEqual({ rev: 1 });
+  });
 });

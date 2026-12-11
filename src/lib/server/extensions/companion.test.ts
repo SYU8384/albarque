@@ -386,6 +386,24 @@ describe("daily reminder", () => {
     expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
   });
 
+  it("sends nothing when the reminder was turned off or the diary reinstalled while it ran", async () => {
+    const off = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...off.context.install, settings: { ...off.context.install.settings, companion: { ...off.context.install.settings.companion, reminder: false } } };
+    const d = deps();
+    expect(await maybeRemind(off.context, d)).toBe(false);
+    const reinstalled = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...reinstalled.context.install, installedAt: "2026-12-11T01:00:00.000Z" };
+    expect(await maybeRemind(reinstalled.context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("marks the day only on the install it opened", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    await maybeRemind(context, deps());
+    expect(vi.mocked(saveCompanion).mock.calls.at(-1)?.[4]).toBe(context.install.installedAt);
+  });
+
   it("doesn't show the same reminder twice when saving the day failed", async () => {
     const { context } = setup({ reminder: true, reminderTime: "21:00" });
     const d = deps();

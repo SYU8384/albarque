@@ -140,11 +140,12 @@ export async function saveMailState(userId: string, extensionId: string, mail: E
  * (compare-and-set), retrying on a fresh read. So a background run can't put back a lock the user
  * just changed, or the other way round, however close together the two writes are.
  */
-async function updateSettings(userId: string, extensionId: string, db: SupabaseClient, build: (settings: ExtensionInstall["settings"]) => ExtensionInstall["settings"], columns: Record<string, unknown> = {}) {
+async function updateSettings(userId: string, extensionId: string, db: SupabaseClient, build: (settings: ExtensionInstall["settings"]) => ExtensionInstall["settings"], columns: Record<string, unknown> = {}, installedAt?: string) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data: row, error: readError } = await db.from("extension_installs").select(INSTALL_COLUMNS).eq("user_id", userId).eq("extension_id", extensionId).maybeSingle();
     if (readError) throw new ExtensionError("unavailable");
-    if (!row) throw new ExtensionError("not_installed");
+    // With installedAt, only that install: one put back since counts as not installed.
+    if (!row || (installedAt !== undefined && (row as InstallRow).installed_at !== installedAt)) throw new ExtensionError("not_installed");
     const rev = settingsRevision((row as InstallRow).settings);
     const settings = { ...build(installFromRow(row as InstallRow).settings), rev: rev + 1 };
     // installed_at pins the write to the install that was read: a reinstall starts its revisions again.
@@ -172,12 +173,12 @@ export async function saveLock(userId: string, extensionId: string, lock: Extens
 }
 
 /** Change the companion settings (patch) and the server's run state (state) of one install. */
-export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin()) {
+export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin(), installedAt?: string) {
   return updateSettings(userId, extensionId, db, (current) => ({
     ...current,
     ...(change.patch ? { companion: { ...companionSettings(current.companion), ...change.patch } } : {}),
     ...(change.state ? { companionState: { ...current.companionState, ...change.state } } : {}),
-  }));
+  }), {}, installedAt);
 }
 
 /** Remove the install. With deleteData, its records go too, at once. */

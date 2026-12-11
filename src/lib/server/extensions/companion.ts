@@ -669,7 +669,9 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
   const state = context.install.settings.companionState ?? {};
   const { today, time } = clock(context, deps);
   if (!settings.reminder || !context.manifest.permissions.includes("notifications") || state.lastReminderDay === today || minutesOf(time) < minutesOf(settings.reminderTime)) return false;
-  const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db);
+  // Marks the day on this install only: a reinstall since is left alone.
+  const done = () => saveCompanion(context.records.userId, context.manifest.id, { state: { lastReminderDay: today } }, context.records.db, context.install.installedAt)
+    .then(() => undefined, (error: unknown) => { if (!(error instanceof ExtensionError && error.code === "not_installed")) throw error; });
   const written = (await context.records.list(companion.collection, { from: today, to: today })).some((r) => !isAlbaEntry(companion, r.data));
   if (written) { await done(); return false; }
   let memories = false;
@@ -680,11 +682,12 @@ export async function maybeRemind(context: ExtensionContext, deps: CompanionDeps
     }
   }
   const copy = REMINDER[await deps.locale(context.records.userId)] ?? REMINDER.en;
-  // A PIN may have been set while this ran: read the lock again, last, and if it can't be read, assume it is locked.
-  if (memories) {
-    const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
-    if (!now || now.settings.lock) memories = false;
-  }
+  // The user may have turned the reminder off, removed the diary or set a PIN while this ran: read the
+  // install again, last. Send nothing unless it is the same install with the reminder still on, and if a
+  // PIN is set now, drop the memories hint.
+  const now = await getInstall(context.records.userId, context.manifest.id, context.records.db).catch(() => undefined);
+  if (!now || !now.enabled || now.installedAt !== context.install.installedAt || !companionSettings(now.settings.companion).reminder) return false;
+  if (now.settings.lock) memories = false;
   // Kept in memory too, so a failed save of the day can't bring the same reminder back in this run of the app.
   const shownKey = `${context.records.userId}:${context.manifest.id}:${today}`;
   if (remindedToday.has(shownKey)) return false;
