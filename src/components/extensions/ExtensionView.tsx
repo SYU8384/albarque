@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import { MessageCircle, Trash2 } from "lucide-react";
 import type { ExtensionCollection, ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
@@ -356,7 +356,7 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const batch = useBatchWrite(ctx);
+  const batch = useBatchWrite(ctx, `quick:${block.from}:${block.into}`);
   // With a group, records sharing its value (the foods of one saved meal) are one button.
   const entries = (() => {
     if (!block.group) return block.items.map((i) => ({ id: i.id, title: String(i.data[block.title] ?? ""), records: [i.data] }));
@@ -444,23 +444,30 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   );
 }
 
+/** Batches still being written, by block, kept outside the blocks so a retry after the reload keeps its batch id. */
+const pendingBatches = new Map<string, { key: string; id: string; problem: string | null }>();
+
 /**
  * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
- * succeeds, so trying again after a failure adds only what is missing; a new choice starts a new batch.
+ * succeeds, even across the reload that follows a failure, so trying again adds only what is missing;
+ * a different choice starts a new batch.
  */
-function useBatchWrite(ctx: Ctx) {
-  const batch = useRef<{ key: string; id: string } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+function useBatchWrite(ctx: Ctx, slot: string) {
+  const where = `${ctx.manifest.id}:${slot}`;
+  const [problem, setProblem] = useState<string | null>(() => pendingBatches.get(where)?.problem ?? null);
   const write = async (collection: string, items: Record<string, unknown>[], key: string) => {
-    if (batch.current?.key !== key) batch.current = { key, id: crypto.randomUUID() };
+    const pending = pendingBatches.get(where);
+    const batch = pending?.key === key ? pending : { key, id: crypto.randomUUID(), problem: null };
+    pendingBatches.set(where, batch);
     setProblem(null);
     try {
-      await extensionsApi.addRecords(ctx.manifest.id, collection, items, batch.current.id);
-      batch.current = null;
+      await extensionsApi.addRecords(ctx.manifest.id, collection, items, batch.id);
+      pendingBatches.delete(where);
       return true;
     } catch (error) {
       const body = (error as { body?: { problems?: string[] } }).body;
-      setProblem(body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。"));
+      batch.problem = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
+      setProblem(batch.problem);
       return false;
     }
   };
@@ -483,7 +490,7 @@ function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat"
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const batch = useBatchWrite(ctx);
+  const batch = useBatchWrite(ctx, `repeat:${block.collection}`);
   const group = block.groups.find((g) => keyOf(g) === picked);
   const dayName = (date: string) => date === block.today ? ctx.copy("Today", "今天", "今日") : date === yesterday ? ctx.copy("Yesterday", "昨天", "昨日")
     : new Intl.DateTimeFormat(ctx.locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
