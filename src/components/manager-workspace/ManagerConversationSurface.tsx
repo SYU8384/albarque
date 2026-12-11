@@ -29,8 +29,6 @@ import {
   X
 } from "lucide-react";
 import { ChatSurface } from "@/components/manager-desk/chat-surface";
-import { ManagerFirstRunOwed } from "./ManagerFirstRunOwed";
-import { ManagerWelcomeFocus } from "./ManagerWelcomeFocus";
 import { LinkedRecurringRun } from "./LinkedRecurringRun";
 import { recurringPublication } from "@/lib/recurring-run-link";
 import { RecurringTasksPanel } from "./RecurringTasksPanel";
@@ -674,7 +672,6 @@ function ManagerChatSurface({ active = true, notice }: { active?: boolean; notic
           <ChatSurface ownerId={manager.userId} key={chatSurfaceKey}
             modernChat={!isUpdates}
             welcome={!isUpdates && (pane.kind === "new-chat" || !activeConversationId)}
-            welcomeExtra={ask => <ManagerFirstRunOwed fallback={<ManagerWelcomeFocus onAsk={ask} />} />}
             assistantName={manager.assistantName}
             busy={busy}
             conversationTitle={isUpdates ? t("updates.title") : selectedConversation?.title}

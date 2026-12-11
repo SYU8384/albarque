@@ -72,7 +72,6 @@ import { TodayDetailWindow } from "./TodayDetailWindow";
 import { TodayItemActions } from "./TodayItemActions";
 import { TodayChat, type TodayChatTarget } from "./TodayChat";
 import { useAiCapabilities } from "../manager-workspace/AiFeatureNotice";
-import { ManagerFirstRunOwed } from "../manager-workspace/ManagerFirstRunOwed";
 import { useMailAccounts } from "../email/use-mail-accounts";
 import type { Workspace } from "@/lib/types";
 import { projectTodayActivity, emailKey, eventKey, projectKey, proposalKey, taskKey, wordFollowUps } from "./today-projection";
@@ -135,14 +134,14 @@ function GlobalTodaySurfaceContent({ active = true, aiReady }: { active?: boolea
   const showDismissed = search.get("view") === "dismissed";
   const showDone = search.get("view") === "done";
   const showOlder = search.get("view") === "older";
-  // A first mailbox connected through OAuth returns here (plan: day-one payoff).
-  const [armFirstRun] = useState(() => search.get("mail_oauth") === "connected");
+  // A mailbox connected through OAuth returns here; drop the marker so a reload doesn't carry it.
+  const [mailConnected] = useState(() => search.get("mail_oauth") === "connected");
   useEffect(() => {
-    if (!armFirstRun) return;
+    if (!mailConnected) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("mail_oauth");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [armFirstRun]);
+  }, [mailConnected]);
   const expandedActivity = search.get("view") === "activity";
   const actionFilter = todayActionKinds.find(kind => kind === search.get("action")) ?? "all";
   function activityHref(kind: typeof todayActionKinds[number], expanded: boolean) {
@@ -700,7 +699,6 @@ function GlobalTodaySurfaceContent({ active = true, aiReady }: { active?: boolea
       />
       <div className="om-main-scroll om-today-scroll">
         <div className="om-today-content">
-          <div className="om-today-first-run"><ManagerFirstRunOwed fallback={null} armNow={armFirstRun} compact /></div>
           <div className="om-today-grid" data-activity-expanded={expandedActivity||undefined}>
             <TodayActivityFeed rows={activityRows} name={manager.assistantName} now={referenceTime} loading={updatesLoading||inboxLoading||proposalsLoading}
               history={<span className="om-today-activity-history"><Link className="om-today-history-link" href="/updates" onClick={event=>followClientLink(event,"/updates")}>{l("Activity history","活动历史","アクティビティ履歴")}</Link></span>}
