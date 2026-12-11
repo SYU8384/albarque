@@ -108,9 +108,12 @@ export async function installExtension(userId: string, manifest: ExtensionManife
     pinned: options.pin ?? false, pin_order: installs.length,
     settings: { ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
   };
-  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id" }).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  // Insert only: if another request installed it meanwhile (and the user may have set a lock since),
+  // that row is kept and this becomes a counted update instead of an overwrite.
+  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id", ignoreDuplicates: true }).select(INSTALL_COLUMNS);
+  if (error) throw new ExtensionError("unavailable");
+  if (data?.length) return installFromRow(data[0] as InstallRow);
+  return updateSettings(userId, manifest.id, db, (current) => ({ ...current, ...(options.timeZone ? { timeZone: options.timeZone } : {}) }), columns);
 }
 
 export async function updateInstall(userId: string, extensionId: string, patch: Partial<Pick<ExtensionInstall, "enabled" | "pinned" | "pinOrder">> & { timeZone?: string }, db: SupabaseClient = createSupabaseAdmin()) {

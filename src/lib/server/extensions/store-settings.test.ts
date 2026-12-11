@@ -1,16 +1,24 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/server/supabase-admin", () => ({ createSupabaseAdmin: () => ({}) }));
-import { saveCompanion, saveLock, settingsRevision } from "./store";
+import { installExtension, saveCompanion, saveLock, settingsRevision } from "./store";
+import { diaryExtension } from "@/lib/extensions/bundled/diary";
 
 /** One install row behind a tiny stand-in for the database client, with a hook between a read and a write. */
 function fakeDb(settings: Record<string, unknown>) {
   const row = { extension_id: "org.albarque.diary", version: "1", schema_version: 1, enabled: true, pinned: false, pin_order: 0, granted_permissions: [], settings, installed_at: "", updated_at: "2026-12-11T00:00:00.000Z" };
   let beforeWrite: (() => Promise<void>) | undefined;
+  let missOnce = false;
   const db = {
     from: () => ({
       select: () => {
-        const chain = { eq: () => chain, maybeSingle: async () => ({ data: structuredClone(row), error: null }) };
+        const chain = {
+          eq: () => chain,
+          order: () => chain,
+          // The first lookup can be told to miss, as for a request that started before the install existed.
+          maybeSingle: async () => ({ data: missOnce ? ((missOnce = false), null) : structuredClone(row), error: null }),
+          then: (done: (value: unknown) => void) => done({ data: [], error: null }),
+        };
         return chain;
       },
       update: (values: { settings: Record<string, unknown>; updated_at: string }) => {
@@ -31,7 +39,12 @@ function fakeDb(settings: Record<string, unknown>) {
       },
     }),
   };
-  return { db: db as never, row, setBeforeWrite: (hook: () => Promise<void>) => { beforeWrite = hook; } };
+  (db.from as unknown as () => Record<string, unknown>) = ((original) => () => ({
+    ...original(),
+    // A second first-install finds the row already there: insert-only adds nothing.
+    upsert: (_row: unknown, options: { ignoreDuplicates?: boolean }) => ({ select: async () => (options.ignoreDuplicates ? { data: [], error: null } : (Object.assign(row, _row), { data: [structuredClone(row)], error: null })) }),
+  }))(db.from);
+  return { db: db as never, row, setBeforeWrite: (hook: () => Promise<void>) => { beforeWrite = hook; }, missNextLookup: () => { missOnce = true; } };
 }
 
 describe("install settings writes", () => {
@@ -43,5 +56,13 @@ describe("install settings writes", () => {
     await saveCompanion("user", "org.albarque.diary", { state: { lastReminderDay: "2026-12-11" } }, db);
     expect(row.settings).toMatchObject({ lock, companionState: { lastReminderDay: "2026-12-11" } });
     expect(settingsRevision(row.settings)).toBe(2);
+  });
+
+  it("never overwrite a lock when two first installs race", async () => {
+    const lock = { pin: "hashed", recovery: "r", epoch: 1, minutes: 15 };
+    const { db, row, missNextLookup } = fakeDb({ lock, rev: 3 });
+    missNextLookup();
+    await installExtension("user", diaryExtension, { timeZone: "Asia/Tokyo" }, db);
+    expect(row.settings).toMatchObject({ lock, timeZone: "Asia/Tokyo", rev: 4 });
   });
 });
