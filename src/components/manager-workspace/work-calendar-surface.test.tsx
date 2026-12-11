@@ -2,7 +2,7 @@ import { calendarSchemePreset } from "@/lib/calendar-scheme";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CalendarEventEditor, type CalendarEventFormValue, WorkCalendarSurface } from "./work-calendar-surface";
+import { CalendarEventEditor, type CalendarEventFormValue, WorkCalendarSurface, formatEventDate } from "./work-calendar-surface";
 import { renderWithIntl } from "../../../tests/utils/renderWithIntl";
 
 vi.mock("next/navigation", () => ({
@@ -392,4 +392,32 @@ describe("WorkCalendarSurface", () => {
     }
   });
 
+});
+
+describe("formatEventDate", () => {
+  it("keeps the start and end time of a timed Google event", () => {
+    const startsAt = new Date(2026, 11, 11, 15, 0).toISOString();
+    const endsAt = new Date(2026, 11, 11, 16, 30).toISOString();
+    const label = formatEventDate({ startsAt, endsAt, allDay: false }, "en");
+    expect(label).toContain("Dec 11, 2026");
+    expect(label).toMatch(/3:00/);
+    expect(label).toMatch(/4:30\sPM/);
+    expect(label).not.toContain("12:00");
+  });
+
+  it("shows a timed event with no end as its start time", () => {
+    const label = formatEventDate({ startsAt: new Date(2026, 11, 10, 10, 45).toISOString(), allDay: false }, "en");
+    expect(label).toMatch(/Dec 10, 2026, 10:45\sAM/);
+  });
+
+  it("shows a one-day all-day event as one date, using Google's exclusive end", () => {
+    expect(formatEventDate({ startsAt: "2026-12-18", endsAt: "2026-12-19", allDay: true }, "en")).toBe("Friday, December 18, 2026");
+  });
+
+  it("shows a multi-day all-day event as a date range", () => {
+    const label = formatEventDate({ startsAt: "2026-12-18", endsAt: "2026-12-21", allDay: true }, "en");
+    expect(label).toContain("18");
+    expect(label).toContain("20");
+    expect(label).not.toContain("21");
+  });
 });
