@@ -508,11 +508,13 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
       case "quick": {
         let items = await context.records.list(block.from, { limit: block.group ? RECORD_READ_LIMIT : 24 });
         if (block.group) {
-          // Pick up to 24 groups from the newest records, then read every record of those groups,
-          // so a meal whose older foods fell past the read limit is still shown whole.
+          // Pick up to 24 groups from the newest records, then read each group on its own, so a meal
+          // whose older foods fell past the read limit is still shown whole. A group too big for one
+          // read is left out rather than shown with foods missing.
           const group = block.group;
           const names = [...new Set(items.map((r) => r.data[group]).filter((v): v is string => typeof v === "string" && v.trim().length > 0))].slice(0, 24);
-          items = names.length ? await context.records.list(block.from, { match: { field: group, values: names } }) : [];
+          const reads = await Promise.all(names.map((name) => context.records.list(block.from, { match: { field: group, values: [name] } })));
+          items = reads.filter((read) => read.length < RECORD_READ_LIMIT).flat();
         }
         return { type: "quick", label: text(block.label), from: block.from, into: block.into, title: block.title, map: block.map, scale: block.scale ?? [], choose: block.choose ?? [],
           items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.group ? { group: block.group } : {}) };

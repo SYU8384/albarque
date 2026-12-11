@@ -445,7 +445,7 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
 }
 
 /** Batches still being written, by block, kept outside the blocks so a retry after the reload keeps its batch id. */
-const pendingBatches = new Map<string, { key: string; id: string; problem: string | null }>();
+const pendingBatches = new Map<string, { key: string; id: string; items: Record<string, unknown>[]; problem: string | null }>();
 
 /**
  * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
@@ -457,11 +457,13 @@ function useBatchWrite(ctx: Ctx, slot: string) {
   const [problem, setProblem] = useState<string | null>(() => pendingBatches.get(where)?.problem ?? null);
   const write = async (collection: string, items: Record<string, unknown>[], key: string) => {
     const pending = pendingBatches.get(where);
-    const batch = pending?.key === key ? pending : { key, id: crypto.randomUUID(), problem: null };
+    // A retry sends the very items of the first try: the server keys each write by its place in the
+    // batch, and after a partial write the reloaded source (today's meal) may already hold some of them.
+    const batch = pending?.key === key ? pending : { key, id: crypto.randomUUID(), items, problem: null };
     pendingBatches.set(where, batch);
     setProblem(null);
     try {
-      await extensionsApi.addRecords(ctx.manifest.id, collection, items, batch.id);
+      await extensionsApi.addRecords(ctx.manifest.id, collection, batch.items, batch.id);
       pendingBatches.delete(where);
       return true;
     } catch (error) {
