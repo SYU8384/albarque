@@ -59,9 +59,9 @@ export const extensionsApi = {
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
   mailEstimate: (id: string, days: number, billsOnly = false) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}${billsOnly ? "&bills=1" : ""}`, { cache: "no-store" })
     .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number } }>(r)),
-  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean; until?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then((r) => json<{ read: number; imported: number; next?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" }>(r)),
+  }).then((r) => json<{ read: number; imported: number; next?: string; until?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" | "scope_changed" }>(r)),
   importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename, text }),
   }).then((r) => json<{ rows: number; imported: number; skipped: number; truncated: boolean; error?: "ai_unavailable" | "failed" }>(r)),

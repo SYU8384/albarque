@@ -82,7 +82,7 @@ export function RecurringBills(props: Props) {
   const [status, setStatus] = useState("");
   // An older-mail scan stops after 40 batches; this keeps where it stopped so Continue picks up there.
   // Changing the bill-mail setting changes what the scan may read, so it drops this and asks for a new preview.
-  const [resume, setResume] = useState<{ after: string; read: number } | null>(null);
+  const [resume, setResume] = useState<{ after: string; read: number; until?: string } | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const bill = query.get("bill");
@@ -101,16 +101,23 @@ export function RecurringBills(props: Props) {
     finally { setBusy(false); }
   }
   const scanOlder = (from = resume) => void run(async () => {
-    let after = from?.after, read = from?.read ?? 0;
+    let after = from?.after, read = from?.read ?? 0, until = from?.until;
     // A new scan (after a fresh preview) drops any earlier place to continue from.
     if (!from) setResume(null);
     for (let i = 0; i < 40; i++) {
-      const result = await extensionsApi.mailRun(EXPENSE_BOOK, { action: "backfill", days: 30, after, billsOnly: true });
+      const result = await extensionsApi.mailRun(EXPENSE_BOOK, { action: "backfill", days: 30, after, billsOnly: true, until });
+      if (result.error === "scope_changed") {
+        // The bill-mail setting changed since the preview (maybe in another window): preview again.
+        setResume(null); setEstimate(null);
+        setStatus(t("The bill-mail setting changed. Preview the older mail scan again.", "账单邮件设置已更改，请重新预览历史邮件扫描。", "請求メールの設定が変わりました。過去のメール検索をもう一度プレビューしてください。"));
+        return;
+      }
       if (result.error) throw new Error(result.error);
       read += result.read;
       after = result.next;
+      until = result.until ?? until;
       // The last batch that succeeded, so a failure later still continues from here.
-      setResume(after ? { after, read } : null);
+      setResume(after ? { after, read, until } : null);
       setStatus(t(`Read ${read} older emails.`, `已读取 ${read} 封较早的邮件。`, `過去のメールを ${read} 通確認しました。`));
       if (!after) break;
     }

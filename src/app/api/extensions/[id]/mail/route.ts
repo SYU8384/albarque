@@ -44,7 +44,8 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
     if (body?.action === "check") return NextResponse.json(await matchNewMail(extension), noStore);
     if (body?.action === "backfill" && DAYS.has(Number(body.days))) {
       const after = typeof body.after === "string" && !Number.isNaN(Date.parse(body.after)) ? body.after : undefined;
-      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after, extrasOnly: body.billsOnly === true }), noStore);
+      const until = typeof body.until === "string" ? body.until : undefined;
+      return NextResponse.json(await backfillExtensionMail(extension, { days: Number(body.days), after, extrasOnly: body.billsOnly === true, until }), noStore);
     }
     if (body?.action === "password" && typeof body.sender === "string" && typeof body.password === "string") {
       return NextResponse.json(await setStatementPassword(extension, body.sender, body.password), noStore);

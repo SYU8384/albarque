@@ -307,6 +307,18 @@ describe("recurring bills", () => {
     expect(await claimReminder(context, legacy, later)).toBe(false);
   }, 60_000);
 
+  it("stops a continued bills-only scan when bill mail was turned off and on since the preview", async () => {
+    const context = await openExtension(other, expensesExtension.id, {}, db as never);
+    await setBillPreference(context, "mail", true);
+    const extract = async () => ({ records: [], extras: [] });
+    const scan = (until?: string) => backfillExtensionMail(context, { days: 30, extrasOnly: true, until }, { extract, db: db as never });
+    const first = await scan();
+    expect(first.error).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await setBillPreference(context, "mail", true);
+    expect(await scan("2000-01-01T00:00:00.000Z")).toEqual({ read: 0, imported: 0, error: "scope_changed" });
+  }, 60_000);
+
   it("reads statements locked during a bills-only scan for suggestions only once the password is given", async () => {
     process.env.ALBARQUE_ENCRYPTION_KEY ??= "a".repeat(64);
     const notice = "Your Shop Plus plan renews every month.";
