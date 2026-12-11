@@ -33,8 +33,12 @@ export function pushReadiness() {
  */
 export async function registerDesktopDevice(userId:string,db:DB=createSupabaseAdmin()) {
  const hash=deviceHash("desktop:"+userId);
- const values={transport:"desktop",encrypted_address:"desktop",active:true,updated_at:new Date().toISOString()};
+ // Where this system can't show notifications, the device is switched off, so its jobs end
+ // (canceled) instead of waiting for a notifier that will never come.
+ const active=Boolean(desktopNotifier());
+ const values={transport:"desktop",encrypted_address:"desktop",active,updated_at:new Date().toISOString()};
  const existing=await updateData<{id:string}>(db.from("manager_update_devices").select("id").eq("user_id",userId).eq("address_hash",hash).maybeSingle());
+ if(!active)return existing?updateData(db.from("manager_update_devices").update(values).eq("user_id",userId).eq("address_hash",hash).select("id").single()):null;
  if(existing)return updateData(db.from("manager_update_devices").update(values).eq("user_id",userId).eq("address_hash",hash).select("id").single());
  return updateData(db.from("manager_update_devices").insert({...values,user_id:userId,address_hash:hash}).select("id").single());
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ManifestError, validateManifest, type ExtensionManifest } from "./manifest";
 import { checkRecord, recordSchema } from "./records";
-import { imageTypeOf, joinMediaIds, mediaIds, parseRichText, richTextPlain, serializeRichText } from "./journal";
+import { imageTypeOf, joinMediaIds, lookBack, mediaIds, monthsBefore, parseRichText, richTextPlain, serializeRichText } from "./journal";
 import { diaryExtension } from "./bundled/diary";
 
 const clone = <T,>(value: T): T => structuredClone(value);
@@ -110,5 +110,18 @@ describe("journal building blocks in the validator", () => {
     const manifest = clone(diaryExtension) as ExtensionManifest;
     manifest.templates!.push({ id: "plain", label: { en: "Again" }, paper: "glitter" as never, font: "sans", accent: "ink" });
     expect(problems(manifest)).toContain("template plain has an invalid or repeated id");
+  });
+});
+
+describe("look-backs", () => {
+  it("finds the same day a month, six months and years ago", () => {
+    expect(lookBack("2026-12-10", "2026-11-10")).toBe("1m");
+    expect(lookBack("2026-12-10", "2026-06-10")).toBe("6m");
+    expect(lookBack("2026-12-10", "2024-12-10")).toBe("2y");
+    expect(lookBack("2026-12-10", "2026-12-10")).toBeUndefined();
+    expect(lookBack("2026-12-10", "2026-11-11")).toBeUndefined();
+    expect(monthsBefore("2026-03-31", 1)).toBeUndefined();
+    expect(monthsBefore("2026-01-15", 1)).toBe("2025-12-15");
+    expect(monthsBefore("2026-03-15", 6)).toBe("2025-09-15");
   });
 });

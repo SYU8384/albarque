@@ -288,10 +288,10 @@ describe("journal views", () => {
     expect(month.days[1]).toMatchObject({ count: 2, media: PHOTO, excerpt: "Dinner with Ken" });
   });
 
-  it("shows this day in earlier years only", async () => {
-    const view = await resolveView(context(diaryExtension, { entries }), "today", "en");
+  it("shows this day a month and six months ago and in earlier years", async () => {
+    const view = await resolveView(context(diaryExtension, { entries: [...entries, { date: "2026-11-09", author: "you", body: body("A month ago") }, { date: "2026-06-09", author: "you", mood: "good" }] }), "today", "en");
     const memories = view.blocks.find((b) => b.type === "onthisday") as Extract<typeof view.blocks[number], { type: "onthisday" }>;
-    expect(memories.entries.map((e) => e.date)).toEqual(["2025-12-09", "2024-12-09"]);
+    expect(memories.entries.map((e) => e.date)).toEqual(["2026-11-09", "2026-06-09", "2025-12-09", "2024-12-09"]);
     const composer = view.blocks.find((b) => b.type === "composer") as Extract<typeof view.blocks[number], { type: "composer" }>;
     expect(composer.entries).toHaveLength(2);
     expect(composer.entries[0].data).toBeDefined();

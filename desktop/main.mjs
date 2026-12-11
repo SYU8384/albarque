@@ -378,7 +378,7 @@ async function startServer(encryptionKey, { allowNewerData = false } = {}) {
       reject(new Error(`The app server stopped while starting (exit code ${code}).`));
     });
     child.once("spawn", () => {
-      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData, temporarySession: Boolean(temporaryRoot) });
+      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData, temporarySession: Boolean(temporaryRoot), notificationsSupported: Notification.isSupported() });
     });
   });
 

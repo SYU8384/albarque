@@ -24,7 +24,7 @@ export const diaryExtension: ExtensionManifest = {
     "zh-CN": "累的时候，点一个心情或放一张照片就好。其他日子，选一页纸（横线本、三件好事、旅行日等），写下来，用几种排版放照片，或者画几笔。可以按月看照片、按年看心情颜色，也能在时间线里搜索。在日历中打开日记图层，就能在日程旁看到日记。所有内容都保存在这台电脑上，只有你打开后 Alba 才会读取。",
     ja: "疲れた日は、気分をタップするか写真を1枚追加するだけ。ほかの日は、ページ（罫線ノート、3つのよいこと、旅の日など）を選んで書いたり、写真をレイアウトしたり、絵を描いたり。月ごとの写真、1年の気分の色、検索できるタイムラインで振り返れます。カレンダーで日記レイヤーをオンにすると、予定の横に日記が表示されます。すべてこのパソコンに保存され、Alba が読むのはあなたがオンにしたときだけです。",
   },
-  version: "0.5.0",
+  version: "0.6.0",
   engine: ">=0.1.4",
   schemaVersion: 1,
   tier: "official",
@@ -163,7 +163,7 @@ export const diaryExtension: ExtensionManifest = {
     { id: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, blocks: [{ type: "timeline", label: { en: "Timeline", "zh-CN": "时间线", ja: "タイムライン" }, collection: "entries", fields }] },
     { id: "map", label: l("Map", "地图", "地図"), blocks: [{ type: "map", label: l("Places", "地点", "場所"), collection: "entries", fields }] },
     { id: "book", label: l("Book", "成书", "本"), blocks: [{ type: "book", label: l("Make a book", "做成一本书", "本にする"), collection: "entries", fields }] },
-    { id: "alba", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー"), blocks: [
+    { id: "alba", label: l("Settings", "设置", "設定"), blocks: [
       { type: "companionSettings", label: l("Alba and privacy", "Alba 与隐私", "Alba とプライバシー") },
       { type: "lockSettings", label: l("Diary lock", "日记锁", "日記のロック") },
     ] },

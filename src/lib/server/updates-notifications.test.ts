@@ -7,7 +7,7 @@ vi.mock("./connected-update-source",()=>({connectedSettings:m.settings,updateDat
 vi.mock("./secret-crypto",()=>({encryptSecret:(s:string)=>s,decryptSecret:(s:string)=>s}));
 vi.mock("web-push",()=>({default:{sendNotification:m.send}}));
 import {defaultUpdatesPreferences} from "@/lib/updates-policy";
-import {processUpdateNotifications,validWebSubscription} from "./updates-notifications";
+import {processUpdateNotifications,registerDesktopDevice,validWebSubscription} from "./updates-notifications";
 const subscription={endpoint:"https://fcm.googleapis.com/fcm/send/test",keys:{p256dh:"A".repeat(87),auth:"B".repeat(22)}};
 const job={id:"j",user_id:"u",device_id:"d",message_id:"m",urgent:true,attempts:1,lease_token:"lease"};
 function database(){
@@ -116,4 +116,18 @@ it("waits rather than failing when the desktop app is not there to show a notifi
  m.device={transport:"desktop",encrypted_address:"desktop"};
  await processUpdateNotifications(database());
  expect(m.patches).toContainEqual(["manager_update_notifications",expect.objectContaining({status:"pending",last_error:"transport_not_configured"})]);
+});
+it("switches the desktop device off where the system can't show notifications, so its jobs end",async()=>{
+ const writes:Array<[string,Record<string,unknown>]>=[];
+ const deviceDb=(existing:boolean)=>({from:()=>{const chain={eq:()=>chain,select:()=>chain,
+  maybeSingle:async()=>({data:existing?{id:"d"}:null}),single:async()=>({data:{id:"d"}}),
+  update:(values:Record<string,unknown>)=>(writes.push(["update",values]),chain),insert:(values:Record<string,unknown>)=>(writes.push(["insert",values]),chain)};return chain;}}) as never;
+ await registerDesktopDevice("u",deviceDb(true));
+ expect(writes).toEqual([["update",expect.objectContaining({active:false})]]);
+ writes.length=0;
+ await registerDesktopDevice("u",deviceDb(false));
+ expect(writes).toEqual([]);
+ (globalThis as {__albarqueDesktop?:unknown}).__albarqueDesktop={notify:vi.fn()};
+ try{await registerDesktopDevice("u",deviceDb(false));expect(writes).toEqual([["insert",expect.objectContaining({active:true})]]);}
+ finally{delete (globalThis as {__albarqueDesktop?:unknown}).__albarqueDesktop;}
 });

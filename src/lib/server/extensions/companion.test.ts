@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/server/supabase-admin", () => ({ createSupabaseAdmin: () => ({}) }));
-const saved = vi.hoisted(() => ({ calls: [] as unknown[] }));
+const saved = vi.hoisted(() => ({ calls: [] as unknown[], install: undefined as unknown }));
 vi.mock("./store", async (original) => ({
   ...(await original<typeof import("./store")>()),
   saveCompanion: vi.fn(async (_user: string, _id: string, change: unknown) => { saved.calls.push(change); }),
+  getInstall: vi.fn(async () => saved.install),
 }));
 import { diaryExtension } from "@/lib/extensions/bundled/diary";
 import { validateManifest, type ExtensionManifest } from "@/lib/extensions/manifest";
@@ -13,9 +14,9 @@ import type { CompanionSettings, CompanionState } from "@/lib/extensions/compani
 import { serializeRichText } from "@/lib/extensions/journal";
 import { resolveView, type ExtensionContext } from "./runtime";
 import { proposalDay } from "./companion-records";
-import { ExtensionError, type StoredRecord } from "./store";
+import { ExtensionError, saveCompanion, type StoredRecord } from "./store";
 import {
-  albaDay, answerPrompt, maybeRecap, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
+  albaDay, answerPrompt, maybeRecap, maybeRemind, forgetShownReminders, runCompanion, recapDue, decideAlbaEntry, forgetEntry, matchPerson, maybeAsk, maybeWrite, parseExtraction, planFromExtraction, readEntry, removeMention, zonedTimestamp,
   type CompanionDeps, type Extraction,
 } from "./companion";
 
@@ -46,10 +47,12 @@ function memory(manifest: ExtensionManifest) {
     async remove(id: string, recordId: string) { if (!rows.delete(recordId)) throw new ExtensionError("not_found"); void id; },
     async setSource(_id: string, recordId: string, source: Record<string, unknown>) { rows.get(recordId)!.source = source; },
     async single() { return undefined; },
-    async list(id: string, options: { from?: string; to?: string } = {}) {
+    async list(id: string, options: { from?: string; to?: string; oldestFirst?: boolean; limit?: number } = {}) {
       const field = collection(id).dateField;
-      return [...rows.values()].filter((r) => r.collection === id && (!field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to))))
+      const found = [...rows.values()].filter((r) => r.collection === id && (!field || ((!options.from || String(r.data[field]) >= options.from) && (!options.to || String(r.data[field]) <= options.to))))
         .sort((a, b) => (field ? String(b.data[field]).localeCompare(String(a.data[field])) : 0));
+      if (options.oldestFirst) found.reverse();
+      return found.slice(0, options.limit ?? found.length);
     },
   };
   return { rows, records };
@@ -59,9 +62,10 @@ function setup(settings: Partial<CompanionSettings> = { learning: true }, state:
   const { rows, records } = memory(diaryExtension);
   const context: ExtensionContext = {
     manifest: diaryExtension,
-    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, ...settings }, companionState: state }, installedAt: "" },
+    install: { extensionId: diaryExtension.id, version: diaryExtension.version, schemaVersion: 1, enabled: true, pinned: false, pinOrder: 0, grantedPermissions: [...diaryExtension.permissions], settings: { companion: { learning: null, defaultPrivate: false, mode: "propose", evening: "21:30", prompts: true, albaEntries: true, recaps: true, placeLookups: false, reminder: false, reminderTime: "21:00", ...settings }, companionState: state }, installedAt: "" },
     records: records as never, today: TODAY, timeZone: "Asia/Tokyo",
   };
+  saved.install = context.install;
   return { rows, records, context };
 }
 
@@ -75,7 +79,7 @@ function deps(overrides: Partial<CompanionDeps> = {}): CompanionDeps & { model: 
     remember: vi.fn(async () => ({ proposal: "proposal-memory", memory: "mem_1" })),
     forget: vi.fn(async () => undefined),
     locale: vi.fn(async () => "en"),
-    notify: vi.fn(),
+    notify: vi.fn(async () => true),
     ...overrides,
   } as never;
 }
@@ -320,5 +324,144 @@ describe("recaps", () => {
     expect(saved.calls).toContainEqual({ state: { lastWeekRecap: SUNDAY } });
     expect(await maybeRecap(setup({ learning: true, recaps: false }).context, "week", d)).toBeUndefined();
     expect(await maybeRecap(setup({ learning: false }).context, "week", d)).toBeUndefined();
+  });
+});
+
+describe("daily reminder", () => {
+  beforeEach(() => { saved.calls = []; forgetShownReminders(); });
+
+  it("reminds once after the chosen time, without Alba, and mentions memories without content", async () => {
+    const { records, context } = setup({ learning: false, reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const d = deps();
+    await runCompanion(context, d);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+    expect(saved.calls).toContainEqual({ state: { lastReminderDay: TODAY } });
+    expect(d.model).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet before the time, after it already ran today, when off, or once the user wrote", async () => {
+    const early = setup({ reminder: true, reminderTime: "23:30" });
+    expect(await maybeRemind(early.context, deps())).toBe(false);
+    const ran = setup({ reminder: true, reminderTime: "21:00" }, { lastReminderDay: TODAY });
+    expect(await maybeRemind(ran.context, deps())).toBe(false);
+    const off = setup({ reminder: false });
+    expect(await maybeRemind(off.context, deps())).toBe(false);
+    const wrote = setup({ reminder: true, reminderTime: "21:00" });
+    await wrote.records.insert("entries", { date: TODAY, author: "you", mood: "good" });
+    const d = deps();
+    expect(await maybeRemind(wrote.context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+  });
+
+  it("still reminds when only Alba wrote today", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: TODAY, author: "alba", status: "proposed", body: body("Dentist at 3") });
+    const d = deps({ locale: vi.fn(async () => "ja") });
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("日記", "今日のページを1分だけ書きませんか？", "/extensions/diary");
+  });
+
+  it("keeps the day when no notification could be shown, and says nothing of memories on a locked diary", async () => {
+    const quiet = setup({ reminder: true, reminderTime: "21:00" });
+    await quiet.records.insert("entries", { date: "2026-11-10", author: "you", body: body("A month ago") });
+    expect(await maybeRemind(quiet.context, deps({ notify: vi.fn(async () => false) }))).toBe(false);
+    expect(saved.calls).toEqual([]);
+    const d = deps();
+    expect(await maybeRemind(quiet.context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+    forgetShownReminders();
+    const locked = setup({ reminder: true, reminderTime: "21:00" });
+    (locked.context.install.settings as Record<string, unknown>).lock = { epoch: 1, minutes: 15 };
+    await locked.records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const l = deps();
+    expect(await maybeRemind(locked.context, l)).toBe(true);
+    expect(l.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
+  it("drops the memories sentence when a PIN is set while the reminder runs", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    saved.install = { ...context.install, settings: { ...context.install.settings, lock: { epoch: 1, minutes: 15 } } };
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
+  it("sends nothing when the reminder was turned off or the diary reinstalled while it ran", async () => {
+    const off = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...off.context.install, settings: { ...off.context.install.settings, companion: { ...off.context.install.settings.companion, reminder: false } } };
+    const d = deps();
+    expect(await maybeRemind(off.context, d)).toBe(false);
+    const reinstalled = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...reinstalled.context.install, installedAt: "2026-12-11T01:00:00.000Z" };
+    expect(await maybeRemind(reinstalled.context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("finds memories however far back the diary goes", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "1990-12-10", author: "you", body: body("Long ago") });
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page? You also have memories from this day.", "/extensions/diary");
+  });
+
+  it("waits for a later reminder time set while it ran", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    saved.install = { ...context.install, settings: { ...context.install.settings, companion: { ...context.install.settings.companion, reminderTime: "23:30" } } };
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("skips the reminder when today's page is written while it runs", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    const d = deps({ locale: vi.fn(async () => { await records.insert("entries", { date: TODAY, author: "you", body: body("Written just now") }); return "en"; }) });
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([{ state: { lastReminderDay: TODAY } }]);
+  });
+
+  it("leaves the reminder to the next run when this one crossed midnight", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "00:00" });
+    const times = [new Date("2026-12-10T14:59:59Z"), new Date("2026-12-10T15:00:01Z")]; // 23:59:59, then 00:00:01 in Tokyo
+    const d = deps({ now: () => times.shift() ?? new Date("2026-12-10T15:00:01Z") });
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).not.toHaveBeenCalled();
+    expect(saved.calls).toEqual([]);
+  });
+
+  it("drops the memories sentence for a PIN set while today's entries are checked again", async () => {
+    const { records, context } = setup({ reminder: true, reminderTime: "21:00" });
+    await records.insert("entries", { date: "2025-12-10", author: "you", body: body("Secret") });
+    const list = records.list.bind(records);
+    let calls = 0;
+    records.list = (async (...args: Parameters<typeof list>) => {
+      // The second look at today's entries is the last read before the install is read again.
+      if (args[1]?.from === TODAY && ++calls === 2) saved.install = { ...context.install, settings: { ...context.install.settings, lock: { epoch: 1, minutes: 15 } } };
+      return list(...args);
+    }) as typeof records.list;
+    const d = deps();
+    expect(await maybeRemind(context, d)).toBe(true);
+    expect(d.notify).toHaveBeenCalledWith("Diary", "A minute for today's page?", "/extensions/diary");
+  });
+
+  it("marks the day only on the install it opened", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    await maybeRemind(context, deps());
+    expect(vi.mocked(saveCompanion).mock.calls.at(-1)?.[4]).toBe(context.install.installedAt);
+  });
+
+  it("doesn't show the same reminder twice when saving the day failed", async () => {
+    const { context } = setup({ reminder: true, reminderTime: "21:00" });
+    const d = deps();
+    vi.mocked(saveCompanion).mockRejectedValueOnce(new Error("database down"));
+    await expect(maybeRemind(context, d)).rejects.toThrow("database down");
+    // The day wasn't saved (the install still has no lastReminderDay), but the run remembers it.
+    expect(await maybeRemind(context, d)).toBe(false);
+    expect(d.notify).toHaveBeenCalledOnce();
   });
 });
