@@ -1,5 +1,6 @@
 import { latestEmailText } from "@/lib/email-latest-text";
 import { normalizeFullEmailBody } from "@/lib/email-body-text";
+import { hasCommittedRecipientObligation, hasDirectRecipientRequest } from "./email-attention-intent";
 import { githubPullRequestNotice } from "./email-github-pr-triage";
 import { extractEmailAddress } from "./email-routing";
 import type { EmailMessageTriageRow } from "./email-triage-types";
@@ -35,5 +36,7 @@ export function matchesNotificationPattern(message: EmailMessageTriageRow, patte
   const prefix = message.subject.trim().split(separator, 1)[0]?.toLowerCase();
   if (prefix !== pattern.toLowerCase()) return false;
   const body = latestEmailText(normalizeFullEmailBody({ textBody: message.text_body, htmlBody: message.html_body }));
-  return Boolean(body && !protectedContent.test(message.subject + "\n" + body));
+  if (!body || protectedContent.test(message.subject + "\n" + body)) return false;
+  const event = { from: message.sender, subject: message.subject, text: body };
+  return !hasDirectRecipientRequest(event) && !hasCommittedRecipientObligation(event);
 }

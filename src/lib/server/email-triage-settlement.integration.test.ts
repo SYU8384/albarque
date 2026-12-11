@@ -205,6 +205,11 @@ describe("triage settlement precedence", () => {
       await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: warning.id, db, classify });
       await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: other.id, db, classify });
       expect(classify).toHaveBeenCalledTimes(3);
+      for (const text_body of ["Can you send the signed contract today?", "You need to upload the signed contract today."]) {
+        const request = await message({ ...source, text_body });
+        await settleEmailTriage({ userId: LOCAL_USER_ID, messageId: request.id, db, classify });
+      }
+      expect(classify).toHaveBeenCalledTimes(5);
     } finally {
       await database.pg.query("delete from public.email_triage_rule_sets where id = $1", [approval.id]);
     }
