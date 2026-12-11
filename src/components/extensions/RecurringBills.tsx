@@ -78,8 +78,11 @@ export function RecurringBills(props: Props) {
   const [error, setError] = useState("");
   const [payment, setPayment] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [estimate, setEstimate] = useState<{ messages: number; tokens: number } | null>(null);
+  const [estimate, setEstimate] = useState<{ messages: number; tokens: number; until?: string } | null>(null);
   const [status, setStatus] = useState("");
+  // An older-mail scan stops after 40 batches; this keeps where it stopped so Continue picks up there.
+  // Changing the bill-mail setting changes what the scan may read, so it drops this and asks for a new preview.
+  const [resume, setResume] = useState<{ after: string; read: number; until?: string } | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const bill = query.get("bill");
@@ -97,17 +100,31 @@ export function RecurringBills(props: Props) {
     catch { setError(t("Couldn’t save this change. Check the fields and try again.", "无法保存，请检查输入后重试。", "保存できませんでした。入力を確認して再試行してください。")); }
     finally { setBusy(false); }
   }
-  const scanOlder = () => void run(async () => {
-    let after: string | undefined, read = 0;
+  const scanOlder = (from = resume) => void run(async () => {
+    // A fresh scan reads the range its preview counted; a continuation, the range it started with.
+    let after = from?.after, read = from?.read ?? 0, until = from ? from.until : estimate?.until;
+    // A new scan (after a fresh preview) drops any earlier place to continue from.
+    if (!from) setResume(null);
     for (let i = 0; i < 40; i++) {
-      const result = await extensionsApi.mailRun(EXPENSE_BOOK, { action: "backfill", days: 30, after, billsOnly: true });
+      const result = await extensionsApi.mailRun(EXPENSE_BOOK, { action: "backfill", days: 30, after, billsOnly: true, until });
+      if (result.error === "scope_changed") {
+        // The bill-mail setting changed since the preview (maybe in another window): preview again.
+        setResume(null); setEstimate(null);
+        setStatus(t("The bill-mail setting changed. Preview the older mail scan again.", "账单邮件设置已更改，请重新预览历史邮件扫描。", "請求メールの設定が変わりました。過去のメール検索をもう一度プレビューしてください。"));
+        return;
+      }
       if (result.error) throw new Error(result.error);
       read += result.read;
       after = result.next;
+      until = result.until ?? until;
+      // The last batch that succeeded, so a failure later still continues from here.
+      setResume(after ? { after, read, until } : null);
       setStatus(t(`Read ${read} older emails.`, `已读取 ${read} 封较早的邮件。`, `過去のメールを ${read} 通確認しました。`));
       if (!after) break;
     }
-    if (after) setStatus(t(`Read the first ${read} emails.`, `已读取前 ${read} 封邮件。`, `最初の ${read} 通を確認しました。`));
+    if (after) {
+      setStatus(t(`Read the first ${read} emails.`, `已读取前 ${read} 封邮件。`, `最初の ${read} 通を確認しました。`));
+    }
   }, () => { setEstimate(null); setTab("review"); });
   const detail = screen.kind === "detail" ? view.rows.find(r => r.id === screen.id) : undefined;
   const updateStatus = (bill: BillRow, status: Tab | "dismissed") => {
@@ -166,17 +183,18 @@ export function RecurringBills(props: Props) {
           ["mail", t("Suggest bills from new mail from senders chosen in Mail & files", "从「邮件与文件」已选择的发件人的新邮件中识别账单", "「メールとファイル」で選んだ差出人の新着メールから提案")],
           ["online", t("Find official cancellation instructions online. Only the billing domain is shared with your search provider.", "在线查找官方取消说明。仅向搜索服务提供收款方域名。", "公式の解約方法をオンライン検索します。検索先には請求元のドメインのみ共有します。")],
           ["desktop", t("Show desktop alerts for bills with a reminder while Albarque is running", "在 Albarque 运行期间显示已设置的账单提醒", "Albarque の起動中、通知を設定した支払いをデスクトップに表示")],
-        ] as const).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={view.preferences[key]} disabled={busy} onChange={e => void run(() => extensionsApi.bills(EXPENSE_BOOK, { action: "preference", key, enabled: e.target.checked }))} />{label}</label>)}</div>
+        ] as const).map(([key, label]) => <label className={styles.check} key={key}><input type="checkbox" checked={view.preferences[key]} disabled={busy} onChange={e => { if (key === "mail") { setResume(null); setEstimate(null); } void run(() => extensionsApi.bills(EXPENSE_BOOK, { action: "preference", key, enabled: e.target.checked })); }} />{label}</label>)}</div>
         {view.preferences.mail && <div className={styles.section}>
           <button className="om-button" disabled={busy} onClick={() => void run(async () => setEstimate((await extensionsApi.mailEstimate(EXPENSE_BOOK, 30, true)).estimate))}>{t("Preview older mail scan", "预览历史邮件扫描", "過去のメール検索をプレビュー")}</button>
           {estimate && <div className={styles.confirm}>
             <p>{t(`Scan ${estimate.messages} older emails from your chosen senders? Your AI provider will receive about ${estimate.tokens.toLocaleString(locale)} tokens. This scan won’t add expenses.`, `扫描所选发件人的 ${estimate.messages} 封较早的邮件？约 ${estimate.tokens.toLocaleString(locale)} 个 token 将发送给你的 AI 服务，不会添加支出。`, `選んだ差出人の過去のメール ${estimate.messages} 通を確認しますか？ AI プロバイダーに約 ${estimate.tokens.toLocaleString(locale)} トークンが送られます。支出は追加されません。`)}</p>
-            <div className={styles.billActions}><button className="om-button om-button-primary" disabled={busy || !estimate.messages} onClick={scanOlder}>{t("Scan older mail", "扫描历史邮件", "過去のメールを確認")}</button><button className="om-button" disabled={busy} onClick={() => setEstimate(null)}>{t("Cancel", "取消", "キャンセル")}</button></div>
+            <div className={styles.billActions}><button className="om-button om-button-primary" disabled={busy || !estimate.messages} onClick={() => scanOlder(null)}>{t("Scan older mail", "扫描历史邮件", "過去のメールを確認")}</button><button className="om-button" disabled={busy} onClick={() => setEstimate(null)}>{t("Cancel", "取消", "キャンセル")}</button></div>
           </div>}
         </div>}
       </details>
     </>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {status && <p role="status" className={styles.muted}>{status}</p>}
+    {resume && <button className="om-button" disabled={busy} onClick={() => scanOlder()}>{t("Continue scanning", "继续扫描", "続けて確認")}</button>}
   </section>;
 }

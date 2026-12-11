@@ -652,10 +652,13 @@ app.on("window-all-closed", () => {
 });
 
 let quitting = false;
+/** Set just before the updater takes over; its own quit must go through. */
+let handingOff = false;
 app.on("before-quit", (event) => {
-  if (quitting) return;
+  if (handingOff) return;
+  // A second Quit while the first is still stopping the server waits for it instead of skipping it.
   event.preventDefault();
-  void quitAfterStopping(0);
+  if (!quitting) void quitAfterStopping(0);
 });
 
 /** Ask the server to close its database, then exit. @param {number} code */
@@ -663,6 +666,9 @@ async function quitAfterStopping(code) {
   quitting = true;
   // Close windows first, so no page keeps calling a server that is going away.
   for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  // And the tray, so a second Quit can't arrive while this one is still stopping the server.
+  tray?.destroy();
+  tray = null;
   // Installing takes a while and shows nothing of its own (it runs silently),
   // so say what is happening until the installer takes over.
   const installing = code === 0 && updater?.hasDownloadedUpdate() ? updater.state().availableVersion : null;
@@ -673,8 +679,6 @@ async function quitAfterStopping(code) {
       new Promise((resolve) => setTimeout(resolve, 1500))
     ]);
   }
-  tray?.destroy();
-  tray = null;
   const child = serverProcess;
   if (child) {
     await new Promise((resolve) => {
@@ -696,6 +700,7 @@ async function quitAfterStopping(code) {
     await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 1 }).catch(() => undefined);
   }
   // A downloaded update installs now; the installer replaces the app files.
+  handingOff = true;
   if (code === 0 && updater?.install({ restart: restartAfterUpdate })) return;
   app.exit(code);
 }
