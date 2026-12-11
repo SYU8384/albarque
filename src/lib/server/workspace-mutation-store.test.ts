@@ -3,6 +3,7 @@ import type { PendingWorkspaceMutationRow } from "./workspace-store";
 import {
   applyWorkspaceMutationBatchTransaction,
   approvePendingMutation,
+  approvePendingMutationInBatch,
   isExplicitWorkspaceCommand,
   recordWorkspaceMutationAuditEvent,
   undoWorkspaceMutationAuditEvent
@@ -10,6 +11,21 @@ import {
 import type { WorkspaceAppliedMutationRef } from "@/lib/types";
 
 describe("workspace mutation approval graph", () => {
+  it("leaves a batch-linked tag suggestion to the direct writer, since the batch transaction cannot write tag memberships", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+    const from = vi.fn(() => {
+      const query: Record<string, unknown> = {};
+      query.select = query.eq = query.neq = vi.fn(() => query);
+      query.single = vi.fn(async () => ({
+        data: { id: "tag-decision", proposal_batch_id: "batch", payload: { id: "tag-decision", kind: "add_contact_tag", contactTag: { contactId: "person", tagId: "tag", tagLabel: "Professor" } } },
+        error: null,
+      }));
+      return query;
+    });
+    await expect(approvePendingMutationInBatch("u1", "tag-decision", { rpc, from } as never)).resolves.toBeUndefined();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("applies a reviewed tag as a membership without making the contact an Undo target", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
     const from = vi.fn((table: string) => {

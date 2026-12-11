@@ -947,7 +947,7 @@ export async function approvePendingMutation(
 // Approving one suggestion from a review batch writes it and moves the batch
 // status in one locked transaction. The transaction refuses a batch that was
 // already settled, and the status change settles a paired Memory suggestion.
-async function approvePendingMutationInBatch(userId: string, mutationId: string, db: SupabaseLike): Promise<WorkspaceMutationResult | undefined> {
+export async function approvePendingMutationInBatch(userId: string, mutationId: string, db: SupabaseLike): Promise<WorkspaceMutationResult | undefined> {
   const pending = await checkedSingle<PendingWorkspaceMutationRow>(
     db.from("pending_workspace_mutations").select("*").eq("user_id", userId).eq("id", mutationId).single()
   );
