@@ -64,17 +64,17 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: Co
 
 async function addBatch(userId: string, request: NextRequest, id: string, body: Record<string, unknown>) {
   const items = body.items as unknown[];
-  if (typeof body.batch !== "string" || !BATCH.test(body.batch) || !items.length || items.length > BATCH_LIMIT) return NextResponse.json({ error: "invalid" }, { status: 400 });
+  if (typeof body.batch !== "string" || !BATCH.test(body.batch) || !items.length || items.length > BATCH_LIMIT) return NextResponse.json({ error: "invalid", nothingSaved: true }, { status: 400 });
   try {
     const extension = await openForPage(request, userId, id, { timeZone: cleanTimeZone(body.timeZone) });
     const collection = extension.records.collection(String(body.collection));
-    if (collection.single || extension.manifest.companion?.collection === collection.id) return NextResponse.json({ error: "invalid" }, { status: 400 });
+    if (collection.single || extension.manifest.companion?.collection === collection.id) return NextResponse.json({ error: "invalid", nothingSaved: true }, { status: 400 });
     const defaults: RecordData = collection.dateField ? { [collection.dateField]: extension.today } : {};
     const problems = items.flatMap((item, i) => {
       const checked = checkRecord(collection, item, { defaults });
       return checked.ok ? [] : checked.problems.map((p) => `${i + 1}: ${p}`);
     });
-    if (problems.length) return NextResponse.json({ error: "invalid", problems }, { status: 400 });
+    if (problems.length) return NextResponse.json({ error: "invalid", problems, nothingSaved: true }, { status: 400 });
     const records = [];
     for (const [i, item] of items.entries()) {
       records.push(await extension.records.importOnce(collection.id, item as RecordData, { key: `form:${body.batch}:${i}`, source: { kind: "form" }, defaults }));
