@@ -3339,6 +3339,16 @@
     }
   },
   "featureHelp": {
+    "browse": "ガイドのカテゴリ",
+    "matches": "{count} 件のガイド",
+    "open": "Albarqueで開く",
+    "groups": {
+      "mail": "メール",
+      "assistant": "Albaと今日",
+      "workspace": "ワークスペース",
+      "extensions": "拡張機能",
+      "settings": "アプリとアカウント"
+    },
     "title": "ヘルプ",
     "search": "ガイドを検索",
     "empty": "該当するガイドがありません。",
@@ -3569,7 +3579,7 @@
       },
       "help-search": {
         "title": "ガイドを探す",
-        "body": "検索欄に機能名や作業に関係する言葉を入力します。一致した見出しを選ぶと操作画面が開きます。"
+        "body": "カテゴリを選ぶか、すべてのガイドを検索します。ガイドを展開すると手順を読み、Albarqueの関連画面を開けます。"
       },
       "product-tour": {
         "title": "操作ガイドで練習する",
