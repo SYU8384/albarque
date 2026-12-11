@@ -117,7 +117,8 @@ function CatchAll({ tip, block, ctx, busy, act, money, labelOf }: { tip: Extract
     }
     setSorting(false);
   };
-  const changes = result ? result.proposals.filter((p) => chosen[p.id]).map((p) => ({ id: p.id, to: chosen[p.id] })) : [];
+  // The tag goes with the AI's own category; a category the user picked instead keeps the entry's tag.
+  const changes = result ? result.proposals.filter((p) => chosen[p.id]).map((p) => ({ id: p.id, to: chosen[p.id], ...(p.tag && chosen[p.id] === p.to ? { tag: p.tag } : {}) })) : [];
   return (
     <>
       <p className={styles.tipText}>{share <= 25 ? ctx.copy(
@@ -149,7 +150,7 @@ function CatchAll({ tip, block, ctx, busy, act, money, labelOf }: { tip: Extract
                 <li key={p.id} className={styles.sortRow}>
                   <input type="checkbox" checked={Boolean(chosen[p.id])} aria-label={ctx.copy(`Change ${p.merchant}`, `更改 ${p.merchant}`, `${p.merchant} を変更`)}
                     onChange={(e) => setChosen((c) => { const next = { ...c }; if (e.target.checked) next[p.id] = p.to; else delete next[p.id]; return next; })} />
-                  <span className={styles.sortWhat}><span><strong>{p.merchant}</strong>{p.item ? <span className={styles.muted}> · {p.item}</span> : null}</span><small className={styles.muted}>{p.date} · {money(p.amount)}</small></span>
+                  <span className={styles.sortWhat}><span><strong>{p.merchant}</strong>{p.item ? <span className={styles.muted}> · {p.item}</span> : null}{p.tag ? <small className={styles.optionTag}>{p.tag}</small> : null}</span><small className={styles.muted}>{p.date} · {money(p.amount)}</small></span>
                   <select value={chosen[p.id] ?? p.to} disabled={!chosen[p.id]} onChange={(e) => setChosen((c) => ({ ...c, [p.id]: e.target.value }))} aria-label={ctx.copy("Category", "类别", "カテゴリ")}>
                     {block.choices.filter((c) => c.key !== tip.key).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                   </select>

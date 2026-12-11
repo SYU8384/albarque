@@ -56,6 +56,14 @@ export type ExtensionField = {
   custom?: { collection: string; fallback?: string };
   /** Set by the host, never in a manifest: options still valid for old records but not offered. */
   hiddenOptions?: string[];
+  /**
+   * A short text field whose values should be reused rather than reinvented (tags). Values are
+   * tidied on save (trimmed, lower case, matched to a value already in use) and the model sees the
+   * ones in use.
+   */
+  vocabulary?: boolean;
+  /** Set by the host, never in a manifest: the vocabulary values in use, most used first. */
+  used?: string[];
   /** A text field holding an ISO 4217 code: forms offer common currencies and guess one from the device. */
   format?: "currency";
   /** What a form shows for a boolean the user has never set (the host treats empty the same way). */
@@ -201,7 +209,8 @@ export type ViewBlock =
   | { type: "prompts"; label?: Localized; items: { label: Localized; ask: Localized }[] }
   /** A number field summed per option of an enum field, largest first, with an optional limit per option from another collection. */
   /** With `compare` (range "period"), each row also shows the period before. */
-  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean; where?: RecordFilter[] }
+  /** With `sub` (a text field such as a tag), each row opens to show its total per value of `sub`. */
+  | { type: "breakdown"; label: Localized; collection: string; field: string; by: string; range: DateRange; unit?: string; limits?: { collection: string; key: string; field: string }; empty?: Localized; compare?: boolean; where?: RecordFilter[]; sub?: string }
   /**
    * Warnings for options of `by` whose total of `field` over `range` has used at least `near` (0-1)
    * of their limit, and for those over it. Shows nothing while every option is below `near`.
@@ -295,7 +304,7 @@ export type ExtensionView = { id: string; label: Localized; blocks: ViewBlock[];
  */
 export type ExtensionLearn = {
   collection: string; key: string; field: string; rules: string;
-  /** More enum fields remembered the same way; their rules name the field in the rules' `field`. */
+  /** More enum or vocabulary fields remembered the same way; their rules name the field in the rules' `field`. */
   also?: string[];
 };
 
@@ -549,8 +558,8 @@ export function validateManifest(input: unknown): ExtensionManifest {
     need(hasDate(l.collection) && fieldOf(l.collection, l.key)?.type === "string" && fieldOf(l.collection, l.field)?.type === "enum"
       && fieldOf(l.rules, "match")?.type === "string" && fieldOf(l.rules, "value")?.type === "string" && !collections.get(l.rules)?.dateField,
       "learn needs a dated collection, a text key, an enum field and a rules collection with match and value");
-    need(l.also === undefined || (Array.isArray(l.also) && l.also.length <= 3 && l.also.every((f) => f !== l.field && fieldOf(l.collection, f)?.type === "enum") && fieldOf(l.rules, "field")?.type === "string"),
-      "learn also needs enum fields of the learn collection, and a field text field in the rules collection");
+    need(l.also === undefined || (Array.isArray(l.also) && l.also.length <= 3 && l.also.every((f) => f !== l.field && (fieldOf(l.collection, f)?.type === "enum" || (fieldOf(l.collection, f)?.type === "string" && fieldOf(l.collection, f)?.vocabulary === true))) && fieldOf(l.rules, "field")?.type === "string"),
+      "learn also needs enum or vocabulary fields of the learn collection, and a field text field in the rules collection");
   }
 
   if (m.split) {
@@ -750,6 +759,7 @@ export function validateManifest(input: unknown): ExtensionManifest {
         const by = fieldOf(block.collection, block.by);
         need(by?.type === "enum" || by?.type === "string", `${where} groups by an enum or text field`);
         need(!block.compare || block.range === "period", `${where} compares only over the "period" range`);
+        need(!block.sub || fieldOf(block.collection, block.sub)?.type === "string", `${where} sub must be a text field`);
         if (block.limits) {
           need(by?.type === "enum", `${where} can only show limits when grouping by an enum field`);
           const key = fieldOf(block.limits.collection, block.limits.key);
