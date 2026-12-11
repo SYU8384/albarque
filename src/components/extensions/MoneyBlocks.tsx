@@ -311,12 +311,15 @@ export function SuggestSenders({ block, ctx }: { block: Extract<ResolvedBlock, {
       setPicked(new Set());
       announceExtensionsChanged(); ctx.reload(); setRefresh((n) => n + 1);
     } catch (error) {
-      setMessage((error as { status?: number }).status === 409
+      const failure = (error as { status?: number }).status === 409
         ? ctx.copy("That's more senders than the book can read. Remove some first.", "超过了可读取的发件人数量，请先移除一些。", "読める送信元の数を超えています。先にいくつか削除してください。")
-        : ctx.copy("Couldn't add them. Try again.", "添加失败，请重试。", "追加できませんでした。もう一度お試しください。"));
+        : ctx.copy("Couldn't add all of them. Check the Senders list below, then try again.", "未能全部添加。请查看下方的发件人列表后重试。", "すべては追加できませんでした。下の送信元の一覧を確認してから、もう一度お試しください。");
+      setMessage(failure);
+      suggestMemory.set(ctx.manifest.id, { started: true, message: failure });
       // Over the limit, nothing was added (the whole selection is checked first). Any other failure
       // may have saved some senders: refresh the suggestions so those drop out, keeping the message.
-      if ((error as { status?: number }).status !== 409) setRefresh((n) => n + 1);
+      // Reload the saved senders too, so the list shows exactly which ones are now being read.
+      if ((error as { status?: number }).status !== 409) { setRefresh((n) => n + 1); announceExtensionsChanged(); ctx.reload(); }
     }
     setBusy(false);
   };
