@@ -5,65 +5,57 @@
       "version": "0.1.9",
       "date": null,
       "title": {
-        "en": "Diary",
-        "zh-CN": "日记",
-        "ja": "日記"
+        "en": "Inbox rules and Help guides",
+        "zh-CN": "收件箱规则与帮助指南",
+        "ja": "受信トレイのルールとヘルプ"
       },
       "highlights": [
         {
           "kind": "feature",
           "text": {
-            "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
-            "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
-            "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
+            "en": "Search Settings → Help for guides to mail, Alba, projects, calendar, knowledge and desktop settings in English, Japanese or Simplified Chinese.",
+            "zh-CN": "在设置 → 帮助中搜索邮件、Alba、项目、日历、知识库和桌面设置指南，支持英语、日语和简体中文。",
+            "ja": "設定 → ヘルプで、メール、Alba、プロジェクト、カレンダー、ナレッジ、デスクトップ設定のガイドを英語、日本語、簡体字中国語で検索できます。"
           }
         },
         {
           "kind": "feature",
           "text": {
-            "en": "Diary: an optional daily reminder at a time you pick, only on days you haven't written, and On this day also shows the same day a month and six months ago.",
-            "zh-CN": "日记：可选的每日提醒，时间由你定，只在当天还没写时提醒；“那年今日”也会显示一个月前和半年前的同一天。",
-            "ja": "日記：好きな時刻に毎日のリマインダーを設定でき（まだ書いていない日だけ通知）、「あの日の今日」に1か月前と半年前の同じ日も表示されます。"
+            "en": "Review suggested Inbox rules for recurring notifications before enabling them for a specific mailbox. Routine GitHub updates can reuse a prior summary while keeping outstanding review requests visible.",
+            "zh-CN": "启用前可审核收件箱为常规通知建议的规则，并限定到指定邮箱。GitHub 常规更新可复用先前摘要，同时保留待处理的审查请求。",
+            "ja": "受信トレイの定型通知ルールの提案を確認し、対象メールボックスに適用できます。GitHubの定型通知では、未対応のレビュー依頼を表示したまま以前の要約を再利用できます。"
           }
         },
         {
           "kind": "feature",
           "text": {
-            "en": "Alba can help with your diary if you turn it on: it links the people and places you mention, suggests calendar events for to-dos you write, and can write a short evening entry from your calendar for you to keep or discard. Any entry can be private from Alba.",
-            "zh-CN": "开启后，Alba 可以帮你写日记：关联你提到的人和地点，为你写下的待办建议日历事件，还能根据日历写一小段晚间日记，由你保留或丢弃。任何一篇都可以设为不让 Alba 读。",
-            "ja": "オンにすると Alba が日記を手伝います。書いた人や場所をリンクし、やることからカレンダーの予定を提案し、カレンダーから短い夜の日記を書きます（残すか捨てるかはあなた次第）。どの日記も Alba に非公開にできます。"
+            "en": "Choose which newsletters Alba reads with AI. Relationships can also suggest people based on the mail you send.",
+            "zh-CN": "选择由 Alba 用 AI 阅读的订阅邮件。关系页面也可根据你发送的邮件推荐联系人。",
+            "ja": "AlbaがAIで読むニュースレターを選べます。関係者画面には送信メールに基づく人物の候補が表示されます。"
           }
         },
         {
-          "kind": "feature",
+          "kind": "change",
           "text": {
-            "en": "Add photos to an entry from Google Photos, by pasting or by dragging them in, and lock the diary with a PIN.",
-            "zh-CN": "可以从 Google 相册、粘贴或拖入的方式给日记添加照片，并用 PIN 给日记上锁。",
-            "ja": "Google フォトから、または貼り付けやドラッグで写真を追加でき、日記を PIN でロックできます。"
+            "en": "Expense book suggests categories, supports tags within categories, and offers Sort with Alba for uncategorized spending.",
+            "zh-CN": "记账本会建议分类，支持在分类中使用标签，并可让 Alba 整理未分类的支出。",
+            "ja": "家計簿では分類の候補と分類内のタグが使え、未分類の支出をAlbaで整理できます。"
           }
         },
         {
-          "kind": "feature",
+          "kind": "fix",
           "text": {
-            "en": "Diary: a Trends view with mood and energy by week and weekday, written on your computer, and optional weekly and yearly recaps from Alba with a few of your photos.",
-            "zh-CN": "日记：新增“趋势”视图，按周和星期显示心情与精力，全部在本机计算；Alba 还可以写每周和年度回顾，配上几张你的照片（可关闭）。",
-            "ja": "日記：週ごと・曜日ごとの気分と元気を見られる「傾向」ビュー（計算はすべてこのパソコン内）と、写真を添えた Alba の毎週・毎年のふりかえり（オフにできます）を追加しました。"
+            "en": "Google Calendar events show their actual start and end times. Bulk-mail triage no longer stalls the Updates queue, and category setup avoids repeating the same clarification.",
+            "zh-CN": "Google 日历事件显示实际的开始和结束时间。批量邮件分类不会再阻塞动态队列，设置分类时也会避免重复询问。",
+            "ja": "Googleカレンダーの予定が実際の開始・終了時刻で表示されます。一斉送信メールの仕分けで更新処理が止まる問題や、分類設定で同じ確認を繰り返す問題を修正しました。"
           }
         },
         {
-          "kind": "feature",
+          "kind": "change",
           "text": {
-            "en": "Diary: make a book of a year or any dates, in each page's own look, with a cover and month headings. Save it as a PDF in the desktop app, or print it.",
-            "zh-CN": "日记：把一整年或任意日期的日记做成一本书，保留每页原本的样子，带封面和月份标题。可在桌面版存为 PDF，或直接打印。",
-            "ja": "日記：1年分や好きな期間の日記を、各ページの見た目のまま表紙と月見出し付きの本にできます。デスクトップ版では PDF で保存でき、印刷もできます。"
-          }
-        },
-        {
-          "kind": "feature",
-          "text": {
-            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. Trends also shows a map of the places in your entries, on OpenStreetMap.",
-            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。“趋势”页还会把日记里的地点标在 OpenStreetMap 地图上。",
-            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「傾向」タブでは日記の場所も OpenStreetMap の地図に表示します。"
+            "en": "Today and new Alba chats open without the former Needs you summary.",
+            "zh-CN": "今天页面和新建 Alba 对话时不再显示原先的待处理摘要。",
+            "ja": "今日の画面とAlbaの新しいチャットで、従来の要対応サマリーの表示を終了しました。"
           }
         },
         {
