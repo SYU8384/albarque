@@ -245,11 +245,17 @@ export class ExtensionRecords {
     const rows = new Map<string, RecordData[]>();
     for (const id of owners.keys()) rows.set(id, (await this.list(id, { limit: 200 })).map((r) => r.data));
     let manifest = effectiveManifest(this.base, rows);
-    // Vocabulary values in use over the last year, so the model and saves reuse them.
+    // Vocabulary values in use over the last year, so the model and saves reuse them. Only values
+    // the user stands behind: entries told in chat or typed in, and corrections remembered per shop.
+    // A value read out of an email or a file is someone else's text and never reaches the prompts.
+    const learn = this.base.learn;
+    const rules = learn && vocab.some((c) => c.id === learn.collection) ? (await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => r.data) : [];
     for (const c of vocab) {
-      const recent = (await this.list(c.id, c.dateField ? { from: addDays(new Date().toISOString().slice(0, 10), -365) } : {})).map((r) => r.data);
+      const recent = (await this.list(c.id, c.dateField ? { from: addDays(new Date().toISOString().slice(0, 10), -365) } : {}))
+        .filter((r) => !["mail", "import"].includes(String(r.source?.kind))).map((r) => r.data);
+      const remembered = (name: string) => (learn?.collection === c.id ? rules.filter((r) => r.field === name).map((r) => ({ [name]: r.value })) : []);
       manifest = { ...manifest, collections: manifest.collections.map((x) => (x.id !== c.id ? x : {
-        ...x, fields: x.fields.map((f) => (f.vocabulary ? { ...f, used: vocabularyOf(recent, f.name) } : f)),
+        ...x, fields: x.fields.map((f) => (f.vocabulary ? { ...f, used: vocabularyOf([...recent, ...remembered(f.name)], f.name) } : f)),
       })) };
     }
     this.manifest = manifest;
