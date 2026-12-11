@@ -3909,13 +3909,14 @@ describe("label assignment state machine", () => {
       const firstFrom = db.from;
       const eq = vi.fn();
       const query = {
-        eq, lt: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValue({
+        eq, or: vi.fn(), order: vi.fn(), limit: vi.fn().mockResolvedValueOnce({
           data: [{ id: "earlier-review", triage_summary: summary, triage_queue: "review", triage_priority: "medium", triage_disposition: "inbox" }],
           error: null,
         }),
       };
       eq.mockReturnValue(query);
-      query.lt.mockReturnValue(query);
+      query.or.mockReturnValue(query);
+      query.limit.mockResolvedValueOnce({ data: [], error: null });
       query.order.mockReturnValue(query);
       // The production lookup uses a PostgREST JSON path.
       const scopedDb = {
@@ -3925,7 +3926,7 @@ describe("label assignment state machine", () => {
           if (table !== "email_messages") return base;
           const select = base.select.bind(base);
           return { ...base, select(columns?: string) {
-            return columns?.startsWith("id,triage_summary,triage_decision_evidence,") ? query : select(columns);
+            return columns?.startsWith("id,triage_summary,triage_decision_evidence,") || columns === "triage_queue,triage_priority,triage_disposition" ? query : select(columns);
           } };
         },
       };
@@ -3936,6 +3937,7 @@ describe("label assignment state machine", () => {
       expect(eq).toHaveBeenCalledWith("user_id", "user-1");
       expect(eq).toHaveBeenCalledWith("account_id", "mailbox-1");
       expect(eq).toHaveBeenCalledWith("triage_decision_evidence->>githubPrSummaryKey", "owner/project#42");
+      expect(eq).toHaveBeenCalledWith("triage_decision_evidence->>githubPrSummarySourceId", "earlier-review");
       expect(rpc).toHaveBeenCalledWith("om_apply_email_triage_update", expect.objectContaining({
         p_patch: expect.objectContaining({ personalRule: expect.objectContaining({ queue: "review" }) }),
       }));
