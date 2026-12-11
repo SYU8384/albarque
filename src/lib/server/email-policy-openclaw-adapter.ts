@@ -49,14 +49,24 @@ export function createOpenClawMailPolicyAdapter(
       const validation = validateEmailLabelIntentProposal({
         definition,
         counterexamples: "",
+        // v2 clauses may be semantic-only (no deterministic conditions) and allow
+        // more clauses than v1 groups, so only ground the clauses that carry
+        // conditions and use the v2 limits instead of the v1 Boolean limits.
+        limits: { groups: 12, conditionsPerGroup: 8 },
         proposal: {
-          hardGroups: proposal.clauses.map((clause) => ({ conditions: clause.conditions })),
+          hardGroups: proposal.clauses.filter((clause) => clause.conditions.length > 0).map((clause) => ({ conditions: clause.conditions })),
           vetoes: proposal.vetoes,
           semanticRemainder: proposal.clauses.map((clause) => clause.semanticCondition).filter(Boolean).join("\n") || null,
           explanation: proposal.explanation
         }
       });
       if (!validation.ok) {
+        // A malformed condition (for example a sender "address" with no @) is
+        // not something the user can answer; asking them again only loops.
+        // Fail as an invalid policy so the app offers a direct rule instead.
+        if (validation.structural) {
+          throw new MailPolicyCompilationError(validation.clarification, "invalid_policy");
+        }
         return {
           clauses: [],
           vetoes: [],
