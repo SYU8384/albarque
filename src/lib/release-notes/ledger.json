@@ -65,6 +65,14 @@
             "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。“趋势”页还会把日记里的地点标在 OpenStreetMap 地图上。",
             "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「傾向」タブでは日記の場所も OpenStreetMap の地図に表示します。"
           }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Windows updates now detect a single Albarque process that is still closing before replacing the old app files.",
+            "zh-CN": "Windows 更新现在能检测到仍在退出的单个 Albarque 进程，然后再替换旧版应用文件。",
+            "ja": "Windows の更新で、終了処理中の Albarque プロセスが1つだけ残っている場合も検出してから、旧バージョンのアプリファイルを置き換えるようにしました。"
+          }
         }
       ]
     },

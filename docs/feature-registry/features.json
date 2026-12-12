@@ -413,7 +413,7 @@
     "availability": "local",
     "route": "/settings/app",
     "source": "src/components/settings/DesktopAppSettings.tsx",
-    "test": "src/components/settings/DesktopAppSettings.test.tsx"
+    "test": "desktop/windows-installer.test.mjs"
   },
   {
     "id": "desktop-startup",
