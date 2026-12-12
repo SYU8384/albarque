@@ -438,7 +438,7 @@
     "availability": "all",
     "route": "/extensions",
     "source": "src/components/extensions/ExtensionsPage.tsx",
-    "test": "src/lib/extensions/extensions.test.ts"
+    "test": "src/components/extensions/ExtensionsPage.test.tsx"
   },
   {
     "id": "expense-book",
