@@ -14,6 +14,25 @@ import { initialWorkspace } from "./sample-workspace";
 import type { Workspace } from "./types";
 
 describe("agent policy", () => {
+  it("retains source and repository spelling for a meaning-only category", () => {
+    const originalIntent = "all github emails regarding my repo albarqiue";
+    const system = buildAgentPolicyMessages({ mode: "compile_email_label_intent", userMessage: originalIntent, workspaceSnapshot: initialWorkspace })[0].content;
+    expect(system).toContain("GitHub as the source");
+    expect(system).toContain("Copy the repository name exactly");
+    const proposal = { originalIntent, target: { kind: "category", labelId: "repo" }, groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: originalIntent }] }], warnings: [], summary: originalIntent };
+    const response = parseAgentResponse(JSON.stringify({ reply: "", citations: [], proposedMutations: [], emailTriageRuleProposal: proposal }));
+    expect(response.emailTriageRuleProposal).toEqual(proposal);
+  });
+
+  it("preserves independent sender-domain and meaning branches for a category proposal", () => {
+    const groups = [
+      { conditions: [{ matchType: "sender_domain", matchValue: "waseda.jp" }] },
+      { conditions: [{ matchType: "semantic_matches", matchValue: "Other mail related to Waseda University" }] }
+    ];
+    const proposal = { originalIntent: "Waseda", target: { kind: "category", labelId: "school" }, groups, warnings: [], summary: "Waseda mail" };
+    const response = parseAgentResponse(JSON.stringify({ reply: "", citations: [], proposedMutations: [], emailTriageRuleProposal: proposal }));
+    expect(response.emailTriageRuleProposal).toEqual(proposal);
+  });
   it("preserves briefing topics, exact source IDs and typed user-triggered actions", () => {
     const parsed = parseAgentResponse(JSON.stringify({ reply: "Briefing", citations: [], proposedMutations: [], emailSummaryReport: { title: "Hollin", windowLabel: "Today", generatedAt: "2026-10-14T00:00:00Z", overview: "Confirm the meeting.", groups: [{ id: "needs_reply", label: "Priorities", summary: "", priority: "high", items: [], topics: [{ id: "meeting", title: "Meeting", summary: "Confirm by Tuesday.", sourceMessageIds: ["message-1", "message-2"], actions: [{ kind: "draft_reply", messageId: "message-2" }, { kind: "send_email", messageId: "message-1" }] }] }] } }));
     expect(parsed.emailSummaryReport?.groups[0].topics?.[0]).toMatchObject({ sourceMessageIds: ["message-1", "message-2"], actions: [{ kind: "draft_reply", messageId: "message-2" }] });

@@ -87,8 +87,12 @@ export function createOpenClawMailPolicyAdapter(
         mode: "evaluate_email_policies",
         userMessage: "Evaluate all eligible semantic email-policy clauses in one bundled request.",
         inboundEmailEvent: messageToInboundEvent(userId, message),
-        bundledMailPolicyInput: { candidates } as AgentRequestPayload["bundledMailPolicyInput"]
-      }, db, { timeoutMs: OPENCLAW_EVALUATE_TIMEOUT_MS });
+        bundledMailPolicyInput: {
+          candidates,
+          senderOrganizations: candidates.some(candidate => candidate.target.kind === "category")
+            ? message.senderOrganizations : undefined
+        } as AgentRequestPayload["bundledMailPolicyInput"]
+      }, db, { disableTools: true, timeoutMs: OPENCLAW_EVALUATE_TIMEOUT_MS });
       if (!result.bundledMailPolicyResult || result.error) {
         throw new Error(result.error ?? "OpenClaw returned no bundled email policy result.");
       }

@@ -28,11 +28,11 @@ export const POST = withRouteAuth(async (user, request: NextRequest, context: { 
     if (
       !body.directPolicy
       || typeof body.directPolicy !== "object"
-      || !["authenticated_sender", "authenticated_domain_family", "text_contains"].includes((body.directPolicy as { kind?: unknown }).kind as string)
+      || !["authenticated_sender", "authenticated_domain_family", "text_contains", "semantic"].includes((body.directPolicy as { kind?: unknown }).kind as string)
       || typeof (body.directPolicy as { value?: unknown }).value !== "string"
       || !(body.directPolicy as { value: string }).value.trim()
     ) {
-      return NextResponse.json({ error: "Direct matching must use a verified sender, verified sender domain, or exact phrase." }, { status: 400 });
+      return NextResponse.json({ error: "Choose a sender, sending domain, phrase or meaning to match." }, { status: 400 });
     }
     directPolicy = {
       kind: (body.directPolicy as DirectCategoryPolicy).kind,

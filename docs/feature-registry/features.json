@@ -161,6 +161,7 @@
   },
   {
     "id": "mail-routing",
+    "coverage": ["Category creation", "Sender and domain conditions", "AI matching with saved affiliations", "Recent message preview"],
     "status": "active",
     "availability": "all",
     "route": "/settings/email/categories",

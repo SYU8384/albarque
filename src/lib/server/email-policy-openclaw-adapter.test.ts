@@ -202,6 +202,18 @@ describe("createOpenClawMailPolicyAdapter", () => {
     });
   });
 
+  it("sends saved organizations only for category candidates and disables tools", async () => {
+    mocks.run.mockResolvedValue({ bundledMailPolicyResult: { decisions: [] } });
+    const adapter = createOpenClawMailPolicyAdapter("owner", {} as never);
+    const message = { id: "mail", sender: "person@example.org", subject: "Seminar", senderOrganizations: ["Waseda"] };
+    const candidate = { policyId: "rule", policyVersion: 1, clauseIndex: 0, semanticCondition: "Waseda related" };
+    await adapter.evaluate({ message, candidates: [{ ...candidate, target: { kind: "category", id: "label" } }] });
+    expect(mocks.run.mock.calls[0][0].bundledMailPolicyInput.senderOrganizations).toEqual(["Waseda"]);
+    expect(mocks.run.mock.calls[0][1].disableTools).toBe(true);
+    await adapter.evaluate({ message, candidates: [{ ...candidate, target: { kind: "workflow", view: "important" } }] });
+    expect(mocks.run.mock.calls[1][0].bundledMailPolicyInput.senderOrganizations).toBeUndefined();
+  });
+
   it.each(["model clarification", "invalid conditions"])("replaces unrelated sender/content choices for recipient requests: %s", async mode => {
     mocks.run.mockResolvedValueOnce({ emailLabelIntentProposal: mode === "model clarification" ? {
       clarification: "Only match the sender or anything mentioning Albarque?",

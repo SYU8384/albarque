@@ -106,7 +106,7 @@ export type TriageRuleSetPreviewStatus = {
   completed: number;
   matched: number;
   failed: number;
-  examples?: Array<{ id: string; sender: string; subject: string }>;
+  examples?: Array<{ id: string; sender: string; subject: string; receivedAt?: string }>;
 };
 
 /** Poll a preview; `null` when the preview is not (yet) available. */

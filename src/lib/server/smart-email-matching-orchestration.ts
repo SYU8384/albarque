@@ -16,6 +16,7 @@ import {
 import { createSupabaseAdmin } from "./supabase-admin";
 import { createOpenClawMailPolicyAdapter } from "./email-policy-openclaw-adapter";
 import { reserveAiFirstAllowance, settleAiFirstAllowance } from "./email-matching-entitlements";
+import { senderOrganizations } from "./email-sender-organizations";
 import { modelReadiness } from "./ai-capabilities";
 
 type SupabaseLike = ReturnType<typeof createSupabaseAdmin>;
@@ -33,8 +34,14 @@ export async function evaluateSmartEmailMatching(input: SmartEmailMatchingReques
   if (!entitled || await modelReadiness("evaluate_email_policies") !== "ready") {
     return evaluateMessage({ message: input.message, policies: input.policies, entitlement: { ...input.entitlement, smartMatchingEnabled: false } }, createOpenClawMailPolicyAdapter(input.userId, db));
   }
-  const cacheKey = policyEvaluationCacheKey({ message: input.message, policies: input.policies });
-  const cached = await readCachedEvaluation(input.userId, input.message.id, messageContentHash(input.message), cacheKey, db);
+  const categoryMeaning = input.policies.some(({ policy }) =>
+    policy.target.kind === "category" && policy.clauses.some(clause => clause.semanticCondition));
+  const message = {
+    ...input.message,
+    senderOrganizations: categoryMeaning ? await senderOrganizations(input.userId, input.message, db) : undefined
+  };
+  const cacheKey = policyEvaluationCacheKey({ message, policies: input.policies });
+  const cached = await readCachedEvaluation(input.userId, input.message.id, messageContentHash(message), cacheKey, db);
   if (cached) return cached;
 
   const needsAiFirst = input.policies.some((entry) => entry.policy.executionClass === "ai_first");
@@ -46,9 +53,9 @@ export async function evaluateSmartEmailMatching(input: SmartEmailMatchingReques
     if (!reservation.reserved) entitlement = { ...entitlement, aiFirstUsed: entitlement.aiFirstAllowance };
   }
   try {
-    const result = await evaluateMessage({ message: input.message, policies: input.policies, entitlement }, createOpenClawMailPolicyAdapter(input.userId, db));
+    const result = await evaluateMessage({ message, policies: input.policies, entitlement }, createOpenClawMailPolicyAdapter(input.userId, db));
     if (reservationId) await settleAiFirstAllowance(reservationId, "settled", result.runtimeRequestId, db);
-    await writeEvaluation(input.userId, input.message, cacheKey, result, reservationId, reservationId ? "settled" : undefined, db);
+    await writeEvaluation(input.userId, message, cacheKey, result, reservationId, reservationId ? "settled" : undefined, db);
     return result;
   } catch (error) {
     if (reservationId) await settleAiFirstAllowance(reservationId, "refunded", undefined, db);

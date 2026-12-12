@@ -251,7 +251,7 @@ export type EmailTriageRuleJobRow = {
 export type EmailTriageRulePreviewRunRow = {
   id: string;
   user_id: string;
-  groups: EmailTriageRuleConditionGroup[];
+  groups: Array<EmailTriageRuleConditionGroup & { previewTarget?: EmailTriageRuleTarget }>;
   scope_label_id?: string | null;
   status: "pending" | "running" | "succeeded" | "failed";
   total: number;
@@ -392,7 +392,7 @@ export type EmailTriageRulePreviewRun = {
   completed: number;
   matched: number;
   failed: number;
-  examples?: Array<{ id: string; sender: string; subject: string }>;
+  examples?: Array<{ id: string; sender: string; subject: string; receivedAt?: string }>;
 };
 
 type EmailLabelMatchingBasis =

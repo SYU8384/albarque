@@ -41,6 +41,17 @@ describe("POST /api/email/triage-rule-sets/preview", () => {
       groups: [{ conditions: [{ matchType: "subject_contains", matchValue: "都市分析入門" }] }]
     });
   });
+  it("passes the selected category to meaning previews and rejects malformed targets", async () => {
+    const groups = [{ conditions: [{ matchType: "semantic_matches", matchValue: "Waseda University" }] }];
+    const post = (target: unknown) => POST(new NextRequest("http://localhost/api/email/triage-rule-sets/preview", {
+      method: "POST", body: JSON.stringify({ target, groups })
+    }));
+    const target = { kind: "category", labelId: "school" };
+    expect((await post(target)).status).toBe(202);
+    expect(mocks.startPreview).toHaveBeenCalledWith("user-1", { target, groups });
+    expect((await post({ kind: "category" })).status).toBe(400);
+    expect(mocks.startPreview).toHaveBeenCalledOnce();
+  });
   it("preserves the durable response shape for an immediately completed unscoped check", async () => {
     mocks.startPreview.mockResolvedValue({ id: "preview-fast", status: "succeeded", total: 0, completed: 0, matched: 0, failed: 0 });
     const response = await POST(new NextRequest("http://localhost/api/email/triage-rule-sets/preview", { method: "POST", body: JSON.stringify({ groups: [{ conditions: [{ matchType: "exact_sender", matchValue: "teacher@hollin.jp" }] }] }) }));

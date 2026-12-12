@@ -699,11 +699,13 @@ export async function previewEmailTriageRuleSetRecentMatches(
 ): Promise<EmailTriageRuleRecentPreview> {
   let groups: EmailTriageRuleConditionGroup[];
   let scopeLabelId = input.scopeLabelId;
+  let target: EmailTriageRuleTarget = { kind: "workflow", view: "important" };
   if (input.ruleSetId) {
     const row = await getEmailTriageRuleSetRow(userId, input.ruleSetId, db);
     const ruleSet = mapEmailTriageRuleSetRow(row);
     groups = normalizeEmailTriageRuleGroups(ruleSet.groups);
     scopeLabelId = ruleSet.scopeLabelId;
+    target = ruleSet.target;
   } else {
     groups = normalizeEmailTriageRuleGroups(input.groups ?? []);
   }
@@ -738,7 +740,7 @@ export async function previewEmailTriageRuleSetRecentMatches(
       : new Map<string, EmailLabelSummary[]>();
     for (const message of rows) {
       const candidateGroups = input.semanticCandidatesOnly ? groups.map(group => ({ conditions: group.conditions.filter(condition => condition.matchType !== "semantic_matches") })) : groups;
-      const matches = await matchingRuleGroups(userId, message, [{ id: "preview", groups: candidateGroups, target: { kind: "workflow", view: "important" } }], db);
+      const matches = await matchingRuleGroups(userId, message, [{ id: "preview", groups: candidateGroups, target }], db);
       const matched = matches.size > 0;
       if (!matched) continue;
       if (scopeLabelId && !input.semanticCandidatesOnly) {
@@ -786,9 +788,26 @@ function previewMessageColumns(groups: EmailTriageRuleConditionGroup[]) {
   return [...fields].join(",");
 }
 
+const previewExampleLimit = 30;
+
+async function previewExamples(userId: string, ids: string[], db: SupabaseLike) {
+  if (!ids.length) return [];
+  // Keep the full mailbox scan narrow. Only fetch headers for the bounded sample.
+  const { data, error } = await db.from("email_messages")
+    .select("id,sender,subject,received_at")
+    .eq("user_id", userId)
+    .in("id", ids.slice(0, previewExampleLimit))
+    .neq("triage_disposition", "system_hidden")
+    .neq("triage_disposition", "trash")
+    .order("received_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Pick<EmailMessageTriageRow, "id" | "sender" | "subject" | "received_at">[])
+    .map(({ id, sender, subject, received_at }) => ({ id, sender, subject, receivedAt: received_at ?? undefined }));
+}
+
 export async function startEmailTriageRuleSetRecentPreview(
   userId: string,
-  input: { groups: EmailTriageRuleConditionGroup[]; scopeLabelId?: string },
+  input: { groups: EmailTriageRuleConditionGroup[]; scopeLabelId?: string; target?: EmailTriageRuleTarget },
   db: SupabaseLike = createSupabaseAdmin(),
 ): Promise<EmailTriageRulePreviewRun> {
   const groups = normalizeEmailTriageRuleGroups(input.groups);
@@ -796,6 +815,11 @@ export async function startEmailTriageRuleSetRecentPreview(
     await assertActiveCustomCategory(userId, input.scopeLabelId, db);
   const messageIds: string[] = [];
   const semanticPreview = hasSemanticRuleGroups(groups);
+  if (semanticPreview && input.target) {
+    assertSemanticRuleTarget(groups, input.target);
+    if (input.target.kind === "category" || input.target.kind === "exclude_category")
+      await assertActiveCustomCategory(userId, input.target.labelId, db);
+  }
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const pageSize = semanticPreview ? 100 : 1000;
   scan: for (let from = 0; ; from += pageSize) {
@@ -831,7 +855,8 @@ export async function startEmailTriageRuleSetRecentPreview(
     .from("email_triage_rule_preview_runs")
     .insert({
       user_id: userId,
-      groups,
+      // Keep the destination with the JSON draft for asynchronous evaluation. Older runs lack it.
+      groups: semanticPreview && input.target ? groups.map(group => ({ ...group, previewTarget: input.target })) : groups,
       scope_label_id: input.scopeLabelId ?? null,
       status: needsEvaluation && messageIds.length ? "pending" : "succeeded",
       total: messageIds.length,
@@ -859,7 +884,9 @@ export async function startEmailTriageRuleSetRecentPreview(
       if (error) throw new Error(error.message);
     }
   }
-  return mapEmailTriageRulePreviewRun(inserted as EmailTriageRulePreviewRunRow);
+  const preview = mapEmailTriageRulePreviewRun(inserted as EmailTriageRulePreviewRunRow);
+  if (!needsEvaluation) preview.examples = await previewExamples(userId, messageIds, db);
+  return preview;
 }
 
 export async function getEmailTriageRuleSetRecentPreview(
@@ -892,18 +919,14 @@ export async function getEmailTriageRuleSetRecentPreview(
     run.status = "failed";
   }
   const preview = mapEmailTriageRulePreviewRun(run);
-  if (hasSemanticRuleGroups(run.groups) && run.status === "succeeded") {
+  if (run.status === "succeeded" && run.matched && (run.scope_label_id || hasSemanticRuleGroups(run.groups))) {
     const { data: items, error: itemsError } = await db.from("email_triage_rule_preview_items")
-      .select("message_id").eq("user_id", userId).eq("run_id", previewId).eq("matched", true).eq("status", "succeeded").limit(5);
+      .select("message_id").eq("user_id", userId).eq("run_id", previewId)
+      .eq("matched", true).eq("status", "succeeded")
+      .order("created_at").order("id").limit(previewExampleLimit);
     if (itemsError) throw new Error(itemsError.message);
     const ids = ((items ?? []) as Array<{ message_id: string }>).map(item => item.message_id);
-    preview.examples = [];
-    if (ids.length) {
-      const { data: examples, error: examplesError } = await db.from("email_messages").select("id,sender,subject")
-        .eq("user_id", userId).in("id", ids);
-      if (examplesError) throw new Error(examplesError.message);
-      preview.examples = (examples ?? []) as Array<{ id: string; sender: string; subject: string }>;
-    }
+    preview.examples = await previewExamples(userId, ids, db);
   }
   return preview;
 }
@@ -959,7 +982,11 @@ export async function processEmailTriageRulePreviewItems(
         ).has(run.scope_label_id);
       }
       if (matched && hasSemanticRuleGroups(run.groups)) {
-        const matches = await matchingRuleGroups(item.user_id, messageData as EmailMessageTriageRow, [{ id: run.id, groups: run.groups, target: { kind: "workflow", view: "important" } }], db);
+        const matches = await matchingRuleGroups(item.user_id, messageData as EmailMessageTriageRow, [{
+          id: run.id,
+          groups: run.groups.map(({ conditions }) => ({ conditions })),
+          target: run.groups[0]?.previewTarget ?? { kind: "workflow", view: "important" },
+        }], db);
         matched = matches.size > 0;
       }
       const { error: completeError } = await db

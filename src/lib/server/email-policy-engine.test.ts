@@ -134,6 +134,28 @@ describe("paid-first smart email policy engine", () => {
     expect(result.matches).toEqual([expect.objectContaining({ policyId: "collaboration", source: "smart" })]);
   });
 
+  it("keeps messages from the same GitHub sender separate by repository decision", async () => {
+    const definition = "GitHub notifications about SYU8384/albarque";
+    const adapter: MailPolicyRuntimeAdapter = {
+      compile: vi.fn(),
+      async evaluate({ message, candidates }) {
+        expect(candidates).toEqual([expect.objectContaining({ semanticCondition: definition })]);
+        return { decisions: [{ policyId: "repo", clauseIndex: 0, matched: message.id === "related", reason: message.subject }] };
+      }
+    };
+    const policy = await compilePolicy({
+      definition, target: { kind: "category", id: "repo" }, entitlement: smartEntitlement,
+      proposal: { clauses: [{ conditions: [], semanticCondition: definition }] }
+    }, adapter);
+    for (const [id, subject] of [["related", "[SYU8384/albarque] Update"], ["other", "[SYU8384/other] Update"]]) {
+      const result = await evaluateMessage({
+        message: { id, sender: "notifications@github.com", subject },
+        policies: [{ id: "repo", version: 2, policy }], entitlement: smartEntitlement
+      }, adapter);
+      expect(result.matches).toHaveLength(id === "related" ? 1 : 0);
+    }
+  });
+
   it("derives AI-first when a semantic clause has no deterministic candidate gate", async () => {
     const adapter: MailPolicyRuntimeAdapter = { compile: vi.fn(), evaluate: vi.fn() };
     const policy = await compilePolicy({

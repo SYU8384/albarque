@@ -20,13 +20,13 @@ const existingRules=[
 ];
 if(scrollMode) existingRules.push(...Array.from({length:30},(_,i)=>({id:"long-"+i,groups:[{conditions:[{matchType:"exact_sender",matchValue:"long-"+i+"@example.com"}]}],target:{kind:"workflow",view:"important"},enabled:i%2===0,source:"user_explicit",matchCount:i})));
 window.fetch=async(url,init)=>{const u=String(url),body=init?.body?JSON.parse(init.body):undefined;window.calls.push({url:u,method:init?.method,body});let payload={};
-if(u==="/api/workspace/capabilities")payload={ai:{permitted:!new URLSearchParams(location.search).has("free"),runtimeAvailable:true,available:!new URLSearchParams(location.search).has("free"),reason:new URLSearchParams(location.search).has("free")?"upgrade_required":"available"}};
+if(u==="/api/workspace/capabilities")payload={ai:{permitted:!new URLSearchParams(location.search).has("free"),runtimeAvailable:true,available:!new URLSearchParams(location.search).has("free"),reason:new URLSearchParams(location.search).has("free")?"not_entitled":"ready"}};
 else if(u.startsWith("/api/email/labels?"))payload={labels:scrollMode?Array.from({length:14},(_,i)=>({...label,id:i===0?"hollin":"label-"+i,name:i===0?"Hollin":"Category "+i})): [label]};
 else if(u.startsWith("/api/email/category-manager-config?"))payload={rules:[],ruleSets:listMode?existingRules:rule?[rule]:[]};
 else if(u==="/api/email/triage-rule-proposals")payload={proposal:{originalIntent:body.instruction,target:body.target,groups:[{conditions:[{matchType:"exact_sender",matchValue:"ruohale@gmail.com"}]}],summary:"One OR group with one AND condition on the literal From header",warnings:[]}};
 else if(u==="/api/email/triage-rule-sets"||u==="/api/email/triage-rule-sets/set-1"){rule={id:"set-1",source:"user_explicit",enabled:true,matchCount:0,...body};payload={ruleSet:rule};}
 else if(u.endsWith("/apply-to-recent"))payload=init?.method==="POST"?{result:{enqueued:5,matched:5}}:{progress:{total:5,pending:0,running:0,succeeded:5,failed:0,deadLetter:0}};
-else if(u==="/api/email/triage-rule-sets/preview")payload={preview:{id:"preview",status:"succeeded",total:2,completed:2,matched:2,failed:0}};
+else if(u==="/api/email/triage-rule-sets/preview")payload={preview:{id:"preview",status:"succeeded",total:2,completed:2,matched:2,failed:0,examples:[{id:"one",sender:"prof@example.org",subject:"Seminar",receivedAt:"2026-12-01T12:00:00Z"},{id:"two",sender:"office@example.org",subject:"Schedule"}]}};
 return new Response(JSON.stringify(payload),{headers:{"Content-Type":"application/json"}});
 };
 createRoot(document.getElementById("root")).render(<NextIntlClientProvider locale={locale} messages={locale==="en"?en:zh}>{pageMode?<main style={{height:"100dvh",display:"flex",flexDirection:"column",overflow:"hidden"}}><div className="om-main-header">Settings</div><div className="om-main-scroll" tabIndex={0}><div className="om-settings-layout"><nav className="om-settings-nav">Categories</nav><div><CategoryManager variant="page" /></div></div></div></main>:<CategoryManager variant="sheet" open onClose={()=>{}}/>}</NextIntlClientProvider>);
@@ -81,7 +81,8 @@ for(const locale of ["en","zh-CN"]) for(const width of [390,1280]) test(`additiv
  await expect(page.locator(".om-rule-condition-row")).toHaveCount(0);
  await expect(logic).not.toHaveAttribute("open","");
  await page.getByRole("button",{name:locale==="en"?"Preview recent matches":"预览最近匹配"}).click();
- await expect(page.locator(".om-rule-detail [role=status]")).toContainText(locale==="en"?"2 recent emails match":"2 封最近邮件匹配");
+ await expect(page.getByText("prof@example.org")).toBeVisible();
+ await expect(page.locator(".om-rule-results [role=status]")).toContainText(locale==="en"?"2 recent emails match":"最近有 2 封邮件符合");
  await page.screenshot({path:info.outputPath("saved-rule-summary.png"),fullPage:true});
  await page.getByRole("button",{name:locale==="en"?"Edit conditions":"编辑条件"}).click();
  await page.locator(".om-rule-condition-row input").first().fill("discard@hollin.jp");
@@ -126,7 +127,7 @@ for (const locale of ["en", "zh-CN"]) for (const width of [390,1280]) test(`rece
  await page.addScriptTag({content:script});
  await page.getByRole("button",{name:locale==="en"?"Apply to recent":"应用到最近邮件"}).click();
  await expect(page.getByText(locale==="en"?"Queued 5 messages for processing":"已加入队列 5 封待处理邮件",{exact:true})).toBeVisible();
- await expect(page.getByText(locale==="en"?"Processed 5 of 5 recent emails (0 remaining).":"已处理 5 封中的 5 封（还有 0 封）。",{exact:true})).toBeVisible();
+ await expect(page.getByText(locale==="en"?"Finished processing 5 emails.":"已完成 5 封邮件的处理。")).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await page.screenshot({path:info.outputPath("recent-apply-complete.png"),fullPage:true});
 });
@@ -138,7 +139,7 @@ for (const width of [390,1280]) test("free saved rule remains readable and edita
   await page.addScriptTag({content:script});
   await expect(page.getByRole("region",{name:"Saved rule"})).toContainText("ruohale@gmail.com");
   await page.getByRole("button",{name:"Edit conditions"}).click();
-  await expect(page.locator(".om-rule-condition-row input")).toHaveValue("ruohale@gmail.com");
+  await expect(page.getByRole("textbox", {name:"Value",exact:true})).toHaveValue("ruohale@gmail.com");
   expect(await page.evaluate(()=>(window as any).calls.some((c:any)=>c.url==="/api/email/triage-rule-proposals"))).toBe(false);
 });
 for (const width of [390, 1280]) for (const variant of ["page", "sheet"]) test(`category scrolling and navigation ${variant} at ${width}px`, async ({ page, context }, info) => {
@@ -181,7 +182,7 @@ for (const width of [390, 1280]) for (const variant of ["page", "sheet"]) test(`
   await page.keyboard.press("Control+End");
   await expect(page.getByRole("button", { name: /^Trash/ })).toBeInViewport();
   await page.getByRole("button", { name: /^Trash/ }).click();
-  await expect(page.getByText("No triage rules yet.")).toBeVisible();
+  await expect(page.getByText("No rules yet.")).toBeVisible();
   await expect(page.locator(".om-banner-warning")).toBeVisible();
   await page.getByRole("button", { name: "Back to categories" }).click();
   await page.getByRole("button", { name: /^For review/ }).click();
@@ -204,4 +205,24 @@ for (const width of [390, 1280]) for (const variant of ["page", "sheet"]) test(`
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   if (variant === "page") expect(await body.evaluate(el => el.scrollTop)).toBe(0);
   await page.screenshot({ path: info.outputPath("category-scroll.png"), fullPage: true });
+});
+for (const width of [390, 1280]) test(`category creation methods at ${width}px`, async ({page}, info) => {
+  await page.setViewportSize({width, height: 840});
+  await page.route("https://fixture.local/**", route => route.fulfill({contentType:"text/html", body:`<style>${css}</style><div id="root"></div>`}));
+  await page.goto("https://fixture.local/inbox?manage=categories&manageCategory=new");
+  await page.addScriptTag({content:script});
+  await page.getByLabel("Name", {exact:true}).fill("GitHub · Albarque");
+  await page.getByLabel("Definition", {exact:true}).fill("GitHub notifications about my repository SYU8384/albarque");
+  await page.getByLabel("Use AI to judge each email by meaning").check();
+  await expect(page.getByRole("button", {name:"Preview by meaning"})).toBeEnabled();
+  await page.screenshot({path:info.outputPath("create.png"),animations:"disabled"});
+  await page.getByLabel("Set conditions").check();
+  await page.getByRole("combobox", {name:"Condition",exact:true}).selectOption("sender_domain");
+  await page.getByLabel("Value", {exact:true}).fill("github.com");
+  await expect(page.getByRole("button", {name:"Create category"})).toBeEnabled();
+  await expect(page.locator(".om-rule-condition-row")).toBeVisible();
+  expect(await page.locator(".om-category-create-fields").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath("conditions.png"),animations:"disabled"});
+  await page.getByLabel("Add by hand").check();
+  await expect(page.locator(".om-rule-condition-row")).toHaveCount(0);
 });

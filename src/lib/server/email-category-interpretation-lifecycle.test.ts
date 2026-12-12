@@ -117,6 +117,34 @@ describe("category interpretation lifecycle", () => {
     }));
   });
 
+  it("keeps GitHub and the repository together when matching the description as written", async () => {
+    const rpc = vi.fn(async () => ({ data: versionRow(), error: null }));
+    const definition = "all github emails regarding my repo albarqiue";
+    await startDirectCategoryInterpretation("user-1", "label-1", {
+      definition, expectedPendingVersionId: "failed",
+      directPolicy: { kind: "semantic", value: definition }
+    }, { rpc } as never);
+    expect(rpc).toHaveBeenCalledWith("om_begin_direct_email_label_policy_version", expect.objectContaining({
+      p_expected_pending_version_id: "failed",
+      p_compiled_policy: expect.objectContaining({
+        target: { kind: "category", id: "label-1" }, executionClass: "ai_first",
+        clauses: [{ conditions: [], semanticCondition: definition }]
+      })
+    }));
+  });
+
+  it("does not truncate meaning, weaken the description or bypass AI access", async () => {
+    const rpc = vi.fn();
+    const start = (definition: string, value = definition) => startDirectCategoryInterpretation("user-1", "label-1", {
+      definition, directPolicy: { kind: "semantic", value }
+    }, { rpc } as never);
+    await expect(start("x".repeat(1001))).rejects.toThrow("1,000");
+    await expect(start("GitHub for my repository", "GitHub")).rejects.toThrow("complete");
+    entitlementMock.mockResolvedValue({ smartMatchingEnabled: false, status: "paused" });
+    await expect(start("GitHub for my repository")).rejects.toThrow("paused");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("starts a direct rule with a compiled deterministic policy and no compile job", async () => {
     const rpc = vi.fn(async () => ({ data: versionRow(), error: null }));
     await startDirectCategoryInterpretation("user-1", "label-1", {

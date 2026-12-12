@@ -2720,6 +2720,7 @@ describe("email triage v2 domain", () => {
       groups: [{ conditions: [{ matchType: "subject_contains", matchValue: "course" }] }]
     }, db as never);
     expect(started).toMatchObject({ status: "succeeded", total: 1, completed: 1, matched: 1, failed: 0 });
+    expect(started.examples).toEqual([{ id: matching.id, sender: matching.sender, subject: matching.subject, receivedAt: matching.received_at }]);
     expect(previewRuns).toHaveLength(1);
     expect(previewItems).toHaveLength(0);
     await expect(getEmailTriageRuleSetRecentPreview("user-1", started.id, db as never)).resolves.toMatchObject({ status: "succeeded", matched: 1 });
@@ -2731,7 +2732,9 @@ describe("email triage v2 domain", () => {
     expect(started).toMatchObject({ status: "pending", total: 1, completed: 0 });
     expect(previewItems).toHaveLength(1);
     await processEmailTriageRulePreviewItems(5, db as never);
-    expect(await getEmailTriageRuleSetRecentPreview("user-1", started.id, db as never)).toMatchObject({ status: "succeeded", matched: 1 });
+    expect(await getEmailTriageRuleSetRecentPreview("user-1", started.id, db as never)).toMatchObject({
+      status: "succeeded", matched: 1, examples: [{ id: message.id, subject: "course" }]
+    });
     expect(messageUpdates).toEqual([]);
   });
 
@@ -2743,7 +2746,8 @@ describe("email triage v2 domain", () => {
     const started = await startEmailTriageRuleSetRecentPreview("user-1", { groups: [{ conditions: [{ matchType: "exact_sender", matchValue: "TEACHER@HOLLIN.JP" }] }] }, db as never);
     expect(started).toMatchObject({ status: "succeeded", total: 1002, completed: 1002, matched: 1002 });
     expect(previewItems).toEqual([]); expect(messageUpdates).toEqual([]);
-    expect(selectCalls.filter(call => call.table === "email_messages").map(call => call.columns)).toEqual(["id,sender,normalized_from_email", "id,sender,normalized_from_email"]);
+    expect(selectCalls.filter(call => call.table === "email_messages").map(call => call.columns)).toEqual(["id,sender,normalized_from_email", "id,sender,normalized_from_email", "id,sender,subject,received_at"]);
+    expect(started.examples).toHaveLength(30);
   });
 
   it("completes zero-match checks immediately", async () => {
@@ -2791,6 +2795,33 @@ describe("email triage v2 domain", () => {
     expect(result.enqueued).toBe(1);
     expect(triageJobs).toHaveLength(1);
     expect(messageUpdates).toEqual([]);
+  });
+
+  it("uses the category target in meaning previews, recent jobs and live triage without changing status", async () => {
+    const message = makeMessageRow({ normalized_from_email: "professor@example.com", received_at: new Date().toISOString(), triage_user_locked_fields: [] });
+    const meaning = "Mail related to Hollin University, including professors using personal addresses";
+    const row = { ...additiveSenderSet, email_triage_rule_conditions: [{ group_index: 0, condition_index: 0, match_type: "semantic_matches", match_value: meaning }] };
+    const { db, messageUpdates } = makeTriageRuleDb({ message, ruleSets: [row], labels: [hollinRuleScopeLabel] });
+    const evaluate = vi.spyOn(smartMatching, "evaluateSmartEmailMatching").mockImplementation(async ({ policies }) => ({
+      status: "evaluated" as const, rejectedDecisions: [], openClawCalled: true, runtimeRequestId: undefined, cached: false,
+      matches: policies.map(({ id, policy }) => ({ policyId: id, target: policy.target, clauseIndex: 0, source: "ai_first" as const, confidence: 1, reason: "Affiliation" }))
+    }));
+    try {
+      const started = await startEmailTriageRuleSetRecentPreview("user-1", {
+        groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: meaning }] }],
+        target: { kind: "category", labelId: row.target_label_id }
+      }, db as never);
+      await processEmailTriageRulePreviewItems(5, db as never);
+      expect(await getEmailTriageRuleSetRecentPreview("user-1", started.id, db as never)).toMatchObject({ status: "succeeded", matched: 1 });
+      expect(messageUpdates).toEqual([]);
+      expect(await shouldRunEmailTriageRuleJob("user-1", message.id, row.id, db as never)).toBe(true);
+      const result = await personalRules(db, message.id);
+      expect(result).toMatchObject({ matched: true, claimedFields: [], placement: { addLabelIds: [row.target_label_id] } });
+      expect(evaluate).toHaveBeenCalledTimes(3);
+      for (const [input] of evaluate.mock.calls) {
+        expect(input.policies[0].policy.target).toEqual({ kind: "category", id: row.target_label_id });
+      }
+    } finally { evaluate.mockRestore(); }
   });
 
   it("queues meaning-only previews instead of reporting all messages as matched", async () => {
