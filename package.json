@@ -55,7 +55,7 @@
     "remark-gfm": "^4.0.1",
     "resend": "^6.12.3",
     "sanitize-html": "^2.17.7",
-    "unpdf": "^1.8.1",
+    "unpdf": "^2.2.3",
     "web-push": "3.6.7"
   },
   "devDependencies": {
