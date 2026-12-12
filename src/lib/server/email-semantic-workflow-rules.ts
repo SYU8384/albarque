@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EmailTriageRuleCondition, EmailTriageRuleConditionGroup, EmailTriageRuleTarget } from "@/lib/types";
-import type { EmailMessageTriageRow, SupabaseLike } from "./email-triage-types";
+import { EmailTriageConflictError, type EmailMessageTriageRow, type SupabaseLike } from "./email-triage-types";
 import { getEmailMatchingEntitlement } from "./email-matching-entitlements";
 import { evaluateSmartEmailMatching } from "./smart-email-matching-orchestration";
 import type { CompiledMailPolicyV2 } from "./email-policy-engine";
@@ -14,13 +14,17 @@ export function hasSemanticRuleGroups(groups: EmailTriageRuleConditionGroup[]) {
 export function assertSemanticRuleTarget(groups: EmailTriageRuleConditionGroup[], target: EmailTriageRuleTarget) {
   // "Never put in" rules only keep mail out, so meaning can decide them for any status or category.
   if (target.kind === "exclude_workflow" || target.kind === "exclude_category") return;
-  if (hasSemanticRuleGroups(groups) && (target.kind !== "workflow" || !["suggestions", "important", "waiting", "fyi"].includes(target.view))) {
-    throw new Error("Meaning matches supports only Suggestions, Important, Waiting, and FYI destinations.");
+  if (!hasSemanticRuleGroups(groups)) return;
+  if (target.kind === "category" && !target.workflowView) return;
+  const view = target.kind === "category" ? target.workflowView : target.kind === "workflow" ? target.view : undefined;
+  if (!view || !["suggestions", "important", "waiting", "fyi"].includes(view)) {
+    throw new EmailTriageConflictError("Meaning rules can add a category and set only Suggestions, Important, Waiting, or FYI as the mail status.");
   }
 }
 
 /** What the meaning evaluator is told the rule does. Exclusions only ask whether the mail matches. */
 function semanticPolicyTarget(target: EmailTriageRuleTarget): CompiledMailPolicyV2["target"] | undefined {
+  if (target.kind === "category") return { kind: "category", id: target.labelId };
   if (target.kind === "workflow") return target;
   if (target.kind === "exclude_workflow" || target.kind === "exclude_category") return { kind: "base_triage", id: target.kind };
   return undefined;
@@ -30,17 +34,21 @@ function semanticPolicyTarget(target: EmailTriageRuleTarget): CompiledMailPolicy
 export async function matchingSemanticRuleGroups(
   userId: string, message: EmailMessageTriageRow, rules: Rule[], db: SupabaseLike,
   hardMatch: (condition: EmailTriageRuleCondition) => boolean,
-  strict = true,
+  mode: "membership" | "ranking" = "membership",
 ) {
   const matched = new Set<string>();
   const policies: Array<{ id: string; version: number; policy: CompiledMailPolicyV2 }> = [];
   for (const rule of rules) {
+    // A literal match settles membership, but live ranking needs every matching
+    // branch for specificity and condition count, including against legacy rules.
+    const before = policies.length;
+    let literalMatch = false;
     for (const [index, group] of rule.groups.entries()) {
       const hard = group.conditions.filter(condition => condition.matchType !== "semantic_matches");
       if (!hard.every(hardMatch)) continue;
       const meaning = group.conditions.filter(condition => condition.matchType === "semantic_matches");
       const id = `${rule.id}:${index}`;
-      if (!meaning.length) { matched.add(id); continue; }
+      if (!meaning.length) { matched.add(id); literalMatch = true; continue; }
       assertSemanticRuleTarget([group], rule.target);
       const target = semanticPolicyTarget(rule.target);
       if (!target) continue;
@@ -51,6 +59,7 @@ export async function matchingSemanticRuleGroups(
         vetoes: [], executionClass: hard.length ? "smart" : "ai_first", explanation: []
       } });
     }
+    if (literalMatch && mode === "membership") policies.length = before;
   }
   if (!policies.length) return matched;
   try {
@@ -69,7 +78,7 @@ export async function matchingSemanticRuleGroups(
     for (const match of result.matches) matched.add(match.policyId);
     return matched;
   } catch (error) {
-    if (strict) throw error;
+    if (mode === "membership") throw error;
     return matched; // Runtime failure must not suppress deterministic rules.
   }
 }

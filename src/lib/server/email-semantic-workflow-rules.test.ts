@@ -33,6 +33,17 @@ describe("semantic workflow rules", () => {
  it.each(["spam", "trash", "done"] as const)("rejects semantic %s destinations", view => {
   expect(() => assertSemanticRuleTarget(groups, { kind: "workflow", view })).toThrow("only Suggestions");
  });
+ it.each(["spam", "trash", "done"] as const)("rejects semantic category overrides to %s", workflowView => {
+  expect(() => assertSemanticRuleTarget(groups, { kind: "category", labelId: "school", workflowView })).toThrow("only Suggestions");
+ });
+ it("skips inference when another branch of the same category rule matches", async () => {
+  const target = { kind: "category" as const, labelId: "school", workflowView: "important" as const };
+  const mixed = { ...rule, target, groups: [...groups, { conditions: [{ matchType: "sender_domain" as const, matchValue: "example.com" }] }] };
+  expect(await matchingSemanticRuleGroups("owner", message, [mixed], db, () => true)).toEqual(new Set(["rule:1"]));
+  expect(mocks.evaluate).not.toHaveBeenCalled();
+  await matchingSemanticRuleGroups("owner", message, [mixed], db, () => false);
+  expect(mocks.evaluate.mock.calls[0][0].policies[0].policy.target).toEqual({ kind: "category", id: "school" });
+ });
  it("does not report a successful zero-match preview when evaluation is unavailable", async () => {
   mocks.evaluate.mockResolvedValue({ status: "paused", matches: [], rejectedDecisions: [] });
   await expect(matchingSemanticRuleGroups("owner", message, [rule], db, () => true)).rejects.toThrow("unavailable");
@@ -40,7 +51,7 @@ describe("semantic workflow rules", () => {
  it("retains exact matches when the semantic runtime fails during live triage", async () => {
   mocks.evaluate.mockRejectedValue(new Error("gateway unavailable"));
   const exact = { ...rule, id: "exact", groups: [{ conditions: [{ matchType: "exact_sender" as const, matchValue: message.sender }] }] };
-  expect(await matchingSemanticRuleGroups("owner", message, [rule, exact], db, () => true, false)).toEqual(new Set(["exact:0"]));
+  expect(await matchingSemanticRuleGroups("owner", message, [rule, exact], db, () => true, "ranking")).toEqual(new Set(["exact:0"]));
  });
  it("surfaces an exhausted AI-first allowance", async () => {
   mocks.evaluate.mockResolvedValue({ status: "evaluated", matches: [], rejectedDecisions: [{ reason: "ai_first_allowance_exhausted" }] });

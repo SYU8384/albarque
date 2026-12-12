@@ -38,8 +38,8 @@ export function mathematicalRuleDescription(draft: PresentationDraft, names: Nam
     const value = literal(names.displayValue?.(condition) ?? condition.matchValue);
     switch (condition.matchType) {
       case "exact_sender": return `sender(email) = ${value}`;
-      case "authenticated_sender": return `verifiedSender(email) = ${value}`;
-      case "authenticated_domain": return `verifiedDomain(email) = ${value}`;
+      case "authenticated_sender": return `fromWithAuthData(email) = ${value}`;
+      case "authenticated_domain": return `sendingDomainWithAuthData(email) = ${value}`;
       case "list_id": return `mailingList(email) = ${value}`;
       case "subject_contains": return `containsIgnoreCase(subject(email), ${value})`;
       case "text_contains": return `containsIgnoreCase(emailText(email), ${value})`;

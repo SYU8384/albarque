@@ -6,6 +6,8 @@ import { plainRuleDescription, mathematicalRuleDescription } from "./rule-presen
 import { similarEmailRuleDraft } from "@/lib/email-similar-routing";
 import { isExcludableMailStatus } from "@/lib/mail-status-exclusions";
 import { useRulePreview } from "./useRulePreview";
+import { RulePreviewResults } from "./RulePreviewResults";
+import type { TriageRuleSetPreviewStatus } from "@/lib/api/email-triage-rules";
 import { emptyCategoryConditionGroups, filledConditionGroups } from "./category-conditions";
 
 import {
@@ -92,17 +94,9 @@ type RecentProgress = {
   deadLetter: number;
 };
 
-type RecentRulePreview = {
-  id: string;
-  status: "pending" | "running" | "succeeded" | "failed";
-  total: number;
-  completed: number;
-  matched: number;
-  failed: number;
-  examples?: Array<{ id: string; sender: string; subject: string }>;
-};
-
 type PendingCreateExit = "back" | "close" | "history" | null;
+
+type CreationMode = "describe" | "conditions" | "manual";
 
 const matchTypeLabels: Record<EmailTriageRuleMatchType, string> = {
   exact_sender: "Sender is",
@@ -191,9 +185,10 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   const [busy, setBusy] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryMatching, setNewCategoryMatching] = useState("");
-  const [newCategoryUseAi, setNewCategoryUseAi] = useState(true);
+  const [creationMode, setCreationMode] = useState<CreationMode>("describe");
   const [newCategoryGroups, setNewCategoryGroups] = useState<EmailTriageRuleConditionGroup[]>(emptyCategoryConditionGroups);
-  const createWithAi = newCategoryUseAi && Boolean(ai?.available);
+  const mode = creationMode === "describe" && !ai?.available ? "conditions" : creationMode;
+  const createWithAi = mode === "describe";
   const [createError, setCreateError] = useState("");
   const [createdLabelId, setCreatedLabelId] = useState<string | null>(null);
   const [discardIntent, setDiscardIntent] = useState<PendingCreateExit>(null);
@@ -205,7 +200,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   const [proposingRule, setProposingRule] = useState(false);
   const [lastSavedRule, setLastSavedRule] = useState<ApplyingRule | null>(null);
   const [applyingRule, setApplyingRule] = useState<ApplyingRule | null>(null);
-  const [recentProgress, setRecentProgress] = useState<RecentProgress | null>(null);
+  const [recentProgress, setRecentProgress] = useState<(RecentProgress & ApplyingRule) | null>(null);
   const {
     version: confirmVersion,
     previewMessages: confirmPreview,
@@ -225,7 +220,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   const seedMatch = searchParams.get("ruleMatch");
   const seedValue = searchParams.get("ruleValue");
   const seedKeepOut = searchParams.get("ruleMode") === "keep_out";
-  const previewController = useRulePreview(JSON.stringify({ open, ruleKey, groups: ruleDraft?.groups, scope: ruleDraft?.scopeLabelId }), c("errorPreviewMatches"));
+  const previewController = useRulePreview(JSON.stringify({ open, ruleKey, groups: ruleDraft?.groups, target: ruleDraft?.target, scope: ruleDraft?.scopeLabelId }), c("errorPreviewMatches"));
   const recentPreview = previewController.preview;
   const resetPreview = previewController.reset;
   const isCreating = categoryKey === "new";
@@ -502,7 +497,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       const collection = applyingRule.storage === "set" ? "triage-rule-sets" : "triage-rules";
       const progress = await mailTriageRules.getTriageRuleApplyProgress(collection, applyingRule.id);
       if (cancelled || !progress) return;
-      setRecentProgress(progress);
+      setRecentProgress({ ...progress, id: applyingRule.id, storage: applyingRule.storage });
       if (progress.pending + progress.running + progress.failed > 0) {
         timer = window.setTimeout(() => void poll(), 1500);
       } else {
@@ -536,6 +531,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   }
 
   function startCreateCategory() {
+    setCreationMode("describe");
     setStatus("");
     setCreateError("");
     setCreatedLabelId(null);
@@ -582,6 +578,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
     setDiscardIntent(null);
     setNewCategoryName("");
     setNewCategoryMatching("");
+    setNewCategoryGroups(emptyCategoryConditionGroups());
     setCreateError("");
     if (proposed && !await discardProposed(proposed)) return;
     if (intent === "close") {
@@ -690,7 +687,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
     }
   }
 
-  async function createCategory() {
+  async function createCategory(asWritten = false) {
     if (!newCategoryName.trim() || (createWithAi && !newCategoryMatching.trim())) return;
     setBusy(true);
     setStatus("");
@@ -699,8 +696,8 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       const payload = await mailLabels.createEmailLabel(
         {
           name: newCategoryName,
-          description: newCategoryMatching,
-          routingInstructions: newCategoryMatching,
+          description: createWithAi ? newCategoryMatching : "",
+          routingInstructions: createWithAi ? newCategoryMatching : "",
           status: createWithAi ? "proposed" : "active", ...(createWithAi ? {} : { applicationMode: "manual" as const })
         },
         c("errorCreateCategory")
@@ -710,13 +707,19 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       const created = payload.label as EmailLabelSummary;
       setLabels((current) => [created, ...current]);
       setLabelDraft(created);
-      const conditionGroups = createWithAi ? [] : filledConditionGroups(newCategoryGroups);
+      const conditionGroups = mode === "conditions" ? filledConditionGroups(newCategoryGroups) : [];
       setNewCategoryName("");
       setNewCategoryMatching("");
       setNewCategoryGroups(emptyCategoryConditionGroups());
       setCreatedLabelId(null);
       updateUrl({ manageCategory: `custom:${created.id}`, manageRule: null, manageView: null }, "replace");
-      if (createWithAi && newCategoryMatching.trim()) await startInterpretation(created.id, newCategoryMatching.trim() || created.description, null);
+      if (createWithAi) {
+        const definition = newCategoryMatching.trim();
+        await startInterpretation(
+          created.id, definition, null, undefined,
+          asWritten ? { kind: "semantic", value: definition } : undefined
+        ).catch(error => setStatus(error instanceof Error ? error.message : String(error)));
+      }
       if (conditionGroups.length > 0) await saveCategoryConditions(created.id, conditionGroups);
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : String(error));
@@ -967,7 +970,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
   async function previewRecent() {
     if (!ruleDraft || ruleDraft.groups.some(group => group.conditions.some(condition => !condition.matchValue.trim()))) return;
     if (recentPreview && (recentPreview.status === "pending" || recentPreview.status === "running")) { previewController.resume(); return; }
-    await previewController.start({ groups: ruleDraft.groups, ...(ruleDraft.scopeLabelId ? { scopeLabelId: ruleDraft.scopeLabelId } : {}) });
+    await previewController.start({ groups: ruleDraft.groups, target: ruleDraft.target, ...(ruleDraft.scopeLabelId ? { scopeLabelId: ruleDraft.scopeLabelId } : {}) });
   }
 
   async function applyRecent() {
@@ -1001,8 +1004,8 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       copy={c}
       name={newCategoryName}
       matching={newCategoryMatching}
-      useAi={createWithAi}
-      onUseAi={setNewCategoryUseAi}
+      mode={mode}
+      onMode={setCreationMode}
       groups={newCategoryGroups}
       onGroups={setNewCategoryGroups}
       error={createError}
@@ -1011,7 +1014,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       onName={setNewCategoryName}
       onMatching={setNewCategoryMatching}
       onCancel={goBack}
-      onCreate={() => void createCategory()}
+      onCreate={(asWritten) => void createCategory(asWritten)}
     />
   ) : ruleKey && ruleDraft ? (
     <RuleDetail
@@ -1024,7 +1027,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       previewLoading={previewController.loading}
       previewPaused={previewController.paused}
       previewError={previewController.error}
-      recentProgress={recentProgress}
+      recentProgress={selectedRule && recentProgress?.id === selectedRule.id && recentProgress.storage === selectedRule.storage ? recentProgress : null}
       busy={busy}
       intent={ruleIntent}
       message={ruleMessage}
@@ -1035,6 +1038,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       onPropose={() => void proposeRule()}
       onDraft={(nextDraft) => {
         setRuleDraft(nextDraft);
+        setRuleMessage("");
         if (ruleProposal) setRuleProposal({ ...ruleProposal, groups: nextDraft.groups, target: nextDraft.target });
         resetPreview();
       }}
@@ -1091,6 +1095,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
       onEdit={() => {
         void (async () => {
           if (labelDraft.status === "proposed") {
+            setCreationMode("describe");
             setNewCategoryName(labelDraft.name);
             setNewCategoryMatching(confirmVersion?.definition || labelDraft.routingInstructions || labelDraft.description);
             if (await discardProposed(labelDraft)) updateUrl({ manageCategory: "new", manageRule: null, manageView: null });
@@ -1305,12 +1310,12 @@ function CategoryList({
   );
 }
 
-function CategoryCreate({ copy: c, name, matching, useAi, onUseAi, groups, onGroups, error, busy, nameRef, onName, onMatching, onCancel, onCreate }: {
+function CategoryCreate({ copy: c, name, matching, mode, onMode, groups, onGroups, error, busy, nameRef, onName, onMatching, onCancel, onCreate }: {
   copy: ReturnType<typeof useTranslations>;
   name: string;
   matching: string;
-  useAi: boolean;
-  onUseAi: (value: boolean) => void;
+  mode: CreationMode;
+  onMode: (value: CreationMode) => void;
   groups: EmailTriageRuleConditionGroup[];
   onGroups: (groups: EmailTriageRuleConditionGroup[]) => void;
   error: string;
@@ -1319,34 +1324,52 @@ function CategoryCreate({ copy: c, name, matching, useAi, onUseAi, groups, onGro
   onName: (value: string) => void;
   onMatching: (value: string) => void;
   onCancel: () => void;
-  onCreate: () => void;
+  onCreate: (asWritten?: boolean) => void;
 }) {
   const ai = useAiCapabilities();
-  const ready = Boolean(name.trim() && (!useAi || matching.trim()));
-  return <form className="om-category-create" onSubmit={(event) => { event.preventDefault(); onCreate(); }}>
+  const [meaningOnly, setMeaningOnly] = useState(false);
+  const asWritten = mode === "describe" && meaningOnly;
+  const ready = Boolean(name.trim() && (mode !== "describe" || matching.trim()) && (!asWritten || matching.trim().length <= 1000) &&
+    (mode !== "conditions" || groups.every(group => group.conditions.every(condition => condition.matchValue.trim()))));
+  const choices: CreationMode[] = ai?.available ? ["describe", "conditions", "manual"] : ["conditions", "manual"];
+  return <form className="om-category-create" onSubmit={(event) => { event.preventDefault(); if (ready && !busy) onCreate(asWritten); }}>
     <div className="om-category-create-fields">
       {error ? <div className="om-banner om-banner-error" role="alert">{error}</div> : null}
       <label className="om-field">
         <span className="om-label">{c("name")}</span>
         <input ref={nameRef} className="om-input" value={name} onChange={(event) => onName(event.target.value)} maxLength={80} autoComplete="off" />
       </label>
-      {ai?.available ? <label className="om-field"><span><input type="checkbox" checked={useAi} onChange={event => onUseAi(event.target.checked)} /> {c("useAiMatching")}</span></label> : null}
-      {useAi ? <>
+      <fieldset className="om-category-method">
+        <legend className="om-label">{c("methodTitle")}</legend>
+        <div>
+          {choices.map(choice => <label key={choice}>
+            <input type="radio" name="category-method" checked={mode === choice} onChange={() => onMode(choice)} />
+            {c(`methods.${choice}`)}
+          </label>)}
+        </div>
+      </fieldset>
+      {mode === "describe" ? <>
         <label className="om-field">
           <span className="om-label">{c("categoryDefinition")}</span>
-          <textarea className="om-input" value={matching} onChange={(event) => onMatching(event.target.value)} placeholder={c("categoryDefinitionExample")} rows={6} />
+          <textarea className="om-input" value={matching} onChange={(event) => onMatching(event.target.value)} placeholder={c("categoryDefinitionExample")} rows={4} />
         </label>
-        <p className="om-hint">{c("categoryCreateHint")}</p>
-      </> : <fieldset className="om-category-create-conditions">
+        <div className="om-category-evaluation">
+          <label className="om-checkbox-row">
+            <input type="checkbox" checked={meaningOnly} onChange={event => setMeaningOnly(event.target.checked)} aria-describedby="category-evaluation-hint" />
+            {c("useFullMeaning")}
+          </label>
+          <p id="category-evaluation-hint" className="om-hint">{c(meaningOnly ? "asWrittenHint" : "categoryCreateHint")}</p>
+        </div>
+      </> : mode === "conditions" ? <fieldset className="om-category-create-conditions">
         <legend className="om-label">{c("categoryConditions")}</legend>
         <p className="om-hint">{c("categoryConditionsHint")}</p>
         <RuleGroupEditor copy={c} groups={groups} onGroups={onGroups} allowMeaning={false} />
-      </fieldset>}
+      </fieldset> : <p className="om-hint">{c("manualOnlyHint")}</p>}
     </div>
     <footer className="om-category-create-footer">
       <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={onCancel}>{c("cancel")}</button>
       <button type="submit" className="om-button om-button-primary" disabled={busy || !ready}>
-        <FolderPlus size={15} /> {busy ? c("creatingCategory") : c("createCategory")}
+        <FolderPlus size={15} /> {busy ? c("creatingCategory") : asWritten ? c("asWritten") : c("createCategory")}
       </button>
     </footer>
   </form>;
@@ -1417,6 +1440,7 @@ function CategoryConfirm({
     : directKind === "authenticated_domain_family"
       ? c("directDomainLabel")
       : c("directPhraseLabel");
+  const ai = useAiCapabilities();
   const directSuggestionDefinition = version?.definition || label.routingInstructions || label.description;
 
   useEffect(() => {
@@ -1479,11 +1503,9 @@ function CategoryConfirm({
         : c("confirmPreviewRunning"))
     : c("confirmCompiling");
   const activationDisabled = busy || compiling || failed || !ready || !version;
-  const policyClauses = !policy ? [] : policy.version === 2 ? policy.clauses : policy.hardGroups.map((group) => ({ conditions: group.conditions, semanticCondition: policy.semanticRemainder }));
-  const semanticConditions = [
-    ...policyClauses.flatMap((clause) => clause.semanticCondition ? [clause.semanticCondition] : []),
-    ...(policy?.version === 1 && policy.hardGroups.length === 0 && policy.semanticRemainder ? [policy.semanticRemainder] : [])
-  ];
+  const policyClauses = !policy ? [] : policy.version === 2 ? policy.clauses
+    : policy.hardGroups.length ? policy.hardGroups.map(group => ({ conditions: group.conditions, semanticCondition: policy.semanticRemainder }))
+    : [{ conditions: [], semanticCondition: policy.semanticRemainder }];
   const executionClass = policy?.version === 2 ? policy.executionClass : !policy?.semanticRemainder ? "fast" : policy.hardGroups.length > 0 ? "smart" : "ai_first";
   const executionLabel = executionClass === "fast" ? c("matchingFast") : executionClass === "smart" ? c("matchingSmart") : c("matchingAiFirst");
   const executionHint = executionClass === "fast" ? c("matchingFastHint") : executionClass === "smart" ? c("matchingSmartHint") : c("matchingAiFirstHint");
@@ -1519,6 +1541,14 @@ function CategoryConfirm({
           </div>
         ) : null}
 
+        {ai?.available && failed && clarificationFailure && !directOpen && !version?.counterexamples && directSuggestionDefinition.trim() ? (
+          <div className="om-category-as-written">
+            <strong>{c("asWrittenTitle")}</strong>
+            <p dir="auto">{directSuggestionDefinition}</p>
+            <p className="om-hint">{c("asWrittenHint")}</p>
+            <button type="button" className="om-button om-button-primary" disabled={busy || directSuggestionDefinition.trim().length > 1000} onClick={() => onDirectPolicy({ kind: "semantic", value: directSuggestionDefinition.trim() })}>{c("asWritten")}</button>
+          </div>
+        ) : null}
         {failed && clarificationFailure && !needsFallbackClarification ? <div className="om-category-confirm-answer"><p>{clarificationPrompt}</p><p className="om-hint">{c("confirmAnswerHint")}</p>{clarificationOptions.map((option) => { const selected = selectedClarificationOption === option; return <button type="button" key={option} className={"om-button om-category-confirm-option " + (selected ? "om-button-primary" : "om-button-secondary")} aria-pressed={selected} disabled={busy} onClick={() => toggleClarificationOption(option)}>{option}</button>; })}<label className="om-field"><span className="om-label">{c("confirmAnswer")}</span><textarea className="om-input" rows={3} value={clarificationAnswer} onChange={(event) => setClarificationAnswer(event.target.value)} /></label><button type="button" className="om-button om-button-primary" disabled={busy || !clarificationResponse} onClick={continueClarification}>{c("confirmContinue")}</button></div> : null}
         {showDirectPanel ? (
           <div className="om-category-confirm-answer">
@@ -1551,23 +1581,22 @@ function CategoryConfirm({
               </p> : null}
             </div>
 
-            {policyClauses.some((clause) => clause.conditions.length > 0) ? <div className="om-category-confirm-group">
+            {policyClauses.some(clause => clause.conditions.length || clause.semanticCondition) ? <div className="om-category-confirm-group">
               <span className="om-label">{c("confirmMatchWhen")}</span>
               <ul>{policyClauses.map((group, groupIndex) => <li key={groupIndex}>
-                {groupIndex > 0 ? <em className="om-confirm-or">OR</em> : null}
-                <span className="om-confirm-group-conditions">{group.conditions.map((condition, conditionIndex) => <span key={`${condition.type}:${condition.value}`}>{conditionIndex > 0 ? <em className="om-confirm-and">AND</em> : null}{formatPolicyCondition(condition, c)}</span>)}</span>
+                {groupIndex > 0 ? <em className="om-confirm-or">{c("orLabel")}</em> : null}
+                <span className="om-confirm-group-conditions">{group.conditions.map((condition, conditionIndex) => <span key={`${condition.type}:${condition.value}`}>{conditionIndex > 0 ? <em className="om-confirm-and">{c("andLabel")}</em> : null}{formatPolicyCondition(condition, c)}</span>)}
+                  {group.semanticCondition ? <span className="om-category-confirm-remainder">
+                    {group.conditions.length ? <em className="om-confirm-and">{c("andLabel")}</em> : null}
+                    {c("matchTypes.semantic_matches")} · <span>{group.semanticCondition}</span>
+                  </span> : null}
+                </span>
               </li>)}</ul>
             </div> : null}
 
             {policy.vetoes.length > 0 ? <div className="om-category-confirm-group">
               <span className="om-label">{c("confirmNeverMatch")}</span>
               <ul>{policy.vetoes.map((veto, vetoIndex) => <li key={vetoIndex}>{formatPolicyCondition(veto, c)}</li>)}</ul>
-            </div> : null}
-
-            {semanticConditions.length > 0 ? <div className="om-category-confirm-group">
-              <span className="om-label">{c("confirmAlsoUnderstands")}</span>
-              <ul>{semanticConditions.map((condition, index) => <li key={index} className="om-category-confirm-remainder">{condition}</li>)}</ul>
-              <p className="om-hint">{c("confirmSemanticsHint")}</p>
             </div> : null}
 
             {policy.explanation.length > 0 ? <div className="om-category-confirm-group">
@@ -1585,7 +1614,7 @@ function CategoryConfirm({
               : <p className="om-hint">{c("confirmPreviewRunning")}</p>
           ) : null}
           {version.previewStatus === "succeeded" ? (
-            previewMessages.length === 0
+            version.previewMatched === 0
               ? <p className="om-hint">{c("confirmPreviewEmpty")}</p>
               : <>
                 <p className="om-hint">{c("confirmPreviewCount", { matched: version.previewMatched, total: version.previewTotal })}</p>
@@ -1600,9 +1629,9 @@ function CategoryConfirm({
           {label.status === "active" ? c("confirmCancelReplacement") : c("confirmCancel")}
         </button>
         <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={onEdit}>{c("confirmEdit")}</button>
-        <button type="button" className="om-button om-button-primary" disabled={activationDisabled || !version} onClick={() => version && onActivate(version.id)}>
+        {!failed ? <button type="button" className="om-button om-button-primary" disabled={activationDisabled || !version} onClick={() => version && onActivate(version.id)}>
           <Save size={15} /> {c("confirmActivate")}
-        </button>
+        </button> : null}
       </div>
     </div>
   );
@@ -1698,10 +1727,10 @@ function CategoryDetail({
       ) : labelDraft ? (
         <section className="om-category-detail-section" aria-labelledby="category-details-heading">
           <div className="om-category-detail-section-heading">
-            <div><h3 id="category-details-heading">{c("details")}</h3><p>{labelDraft.applicationMode === "manual" ? c("manualCategoryHint") : c("categoryCreateHint")}</p></div>
+            <div><h3 id="category-details-heading">{c("details")}</h3><p>{labelDraft.applicationMode === "manual" ? c("manualCategoryHint") : c("confirmReplacementHint")}</p></div>
             {labelDraft.status === "archived" ? <span className="om-category-status-badge">{c("archivedLabel")}</span> : null}
           </div>
-          <div className="om-category-form">
+          <div className={labelDraft.applicationMode === "manual" ? "om-category-rename" : "om-category-form"}>
             <label className="om-field"><span className="om-label">{c("name")}</span><input className="om-input" value={labelDraft.name} onChange={(event) => onLabelDraft({ ...labelDraft, name: event.target.value })} /></label>
             {labelDraft.applicationMode === "manual" ? null : <label className="om-field"><span className="om-label">{c("categoryDefinition")}</span><textarea className="om-input" rows={5} value={labelDraft.routingInstructions || labelDraft.description} onChange={(event) => onLabelDraft({ ...labelDraft, description: event.target.value, routingInstructions: event.target.value })} placeholder={c("categoryDefinitionExample")} /></label>}
             <div className="om-actions-row">
@@ -1729,7 +1758,7 @@ function CategoryDetail({
 
       {(workflow?.view && destructiveMailStatuses.has(workflow.view)) ? <div className="om-banner om-banner-warning"><AlertTriangle size={16} />{c("destructive")}</div> : null}
 
-      {labelDraft ? <section className="om-category-detail-section om-category-danger-zone" aria-labelledby="category-archive-heading">
+      {labelDraft ? <section className="om-category-archive" aria-labelledby="category-archive-heading">
         <div className="om-category-detail-section-heading"><div><h3 id="category-archive-heading">{c("archiveSection")}</h3><p>{c("archiveHint")}</p></div></div>
         {labelDraft.status === "archived" ? <button type="button" className="om-button om-button-danger" disabled={busy} onClick={() => onDelete(labelDraft)}>{c("delete")}</button> : null}
         <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={() => onArchiveRestore(labelDraft)}>{labelDraft.status === "archived" ? <RotateCcw size={15} /> : <Archive size={15} />}{labelDraft.status === "archived" ? c("restore") : c("archive")}</button>
@@ -1744,7 +1773,7 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
   draft: RuleDraft;
   editingRule?: ManagedRule;
   labels: EmailLabelSummary[];
-  preview: RecentRulePreview | null;
+  preview: TriageRuleSetPreviewStatus | null;
   previewLoading: boolean;
   previewPaused: boolean;
   previewError: boolean;
@@ -1768,7 +1797,6 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
   const destructive = destructiveMailStatuses.has(movedToStatus(draft.target));
   const ai = useAiCapabilities();
   const [advanced, setAdvanced] = useState(false);
-  const ruleLocale = useLocale();
   const showManual = advanced || (!editingRule && ai?.available === false);
   const scopeLabel = draft.scopeLabelId ? labels.find(label => label.id === draft.scopeLabelId) : undefined;
   const semantic = draft.groups.some(group => group.conditions.some(condition => condition.matchType === "semantic_matches"));
@@ -1777,7 +1805,6 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
   const pending = preview?.status === "pending" || preview?.status === "running";
   async function save() { if (await onSave()) setAdvanced(false); }
   return <div className="om-rule-detail">
-    {ai?.available && !editingRule && !semantic && !destructive && (draft.target.kind === "workflow" || isExclusionTarget(draft.target)) ? <button type="button" className="om-button om-button-secondary" onClick={() => { onDraft({ ...draft, groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: "" }] }] }); setAdvanced(true); }}>{c("meaningInstead")}</button> : null}
     {semantic ? <p className="om-hint">{c("meaningHint")}</p> : null}
     {semantic && !saveReady ? <p className="om-hint">{c("meaningPreviewRequired")}</p> : null}
     {message ? <div className="om-banner om-banner-warning" role="alert"><AlertTriangle size={16} /><span>{message}</span></div> : null}
@@ -1786,7 +1813,14 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
       <RuleDestinationField copy={c} draft={draft} labels={labels} scopeLabel={scopeLabel} onDraft={onDraft} mailStatusDestinations={mailStatusDestinations} />
       <label className="om-field"><span className="om-label">{c("describeMatch")}</span><textarea className="om-input" rows={4} value={intent} onChange={event => onIntent(event.target.value)} placeholder={c("describeMatchPlaceholder")} /></label>
       <p className="om-hint">{c("suggestHint")}</p>
-      <div className="om-actions-row"><button type="button" className="om-button om-button-primary" disabled={!ai?.available || proposing || !intent.trim()} onClick={onPropose}>{proposing ? c("thinking") : c("suggestRule")}</button><button type="button" className="om-button om-button-secondary" onClick={() => setAdvanced(true)}>{(ruleLocale === "ja" ? "手動でルールを設定" : ruleLocale === "zh-CN" ? "手动设置规则" : "Set rules manually")}</button></div>
+      <div className="om-actions-row">
+        <button type="button" className="om-button om-button-primary" disabled={!ai?.available || proposing || !intent.trim()} onClick={onPropose}>{proposing ? c("thinking") : c("suggestRule")}</button>
+        {ai?.available && !destructive ? <button type="button" className="om-button om-button-secondary" disabled={proposing || intent.trim().length > 300} onClick={() => {
+          onDraft({ ...draft, groups: [{ conditions: [{ matchType: "semantic_matches", matchValue: intent.trim() }] }] });
+          setAdvanced(true);
+        }}>{c("meaningInstead")}</button> : null}
+        <button type="button" className="om-button om-button-secondary" disabled={proposing} onClick={() => setAdvanced(true)}>{c("manualSetup")}</button>
+      </div>
     </div> : null}
     {(editingRule || proposal) && !advanced ? <section className="om-rule-proposal" aria-labelledby="rule-proposal-title">
       <span id="rule-proposal-title" className="om-label">{proposal ? c("proposalTitle") : c("savedRuleTitle")}</span>
@@ -1800,7 +1834,7 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
     </section> : null}
     {showManual ? <>
       <RuleDestinationField copy={c} draft={draft} labels={labels} scopeLabel={scopeLabel} onDraft={onDraft} mailStatusDestinations={mailStatusDestinations} />
-      <RuleGroupEditor copy={c} groups={draft.groups} onGroups={groups => onDraft({ ...draft, groups })} />
+      <RuleGroupEditor copy={c} allowMeaning={Boolean(ai?.available && !destructive)} groups={draft.groups} onGroups={groups => onDraft({ ...draft, groups })} />
       <div className="om-rule-preview"><RulePresentation draft={draft} labels={labels} mailStatusDestinations={mailStatusDestinations} copy={c} /></div>
       {destructive ? <div className="om-banner om-banner-warning"><AlertTriangle size={16} />{c("destructive")}</div> : null}
       <div className="om-actions-row">
@@ -1812,16 +1846,27 @@ function RuleDetail({ copy: c, draft, editingRule, labels, preview, previewLoadi
       <p className="om-hint">{c("futureDefault")}</p>
       <div className="om-actions-row"><button type="button" className="om-button om-button-secondary" disabled={busy || !complete || previewLoading || (pending && !previewPaused)} onClick={onPreview}>{previewLoading || (pending && !previewPaused) ? c("previewChecking") : previewError || preview?.status === "failed" ? c("previewRetry") : pending ? c("previewCheckProgress") : c("previewMatches")}</button></div>
       {pending ? <div className="om-banner om-banner-info" role="status" aria-live="polite">{c(previewPaused ? "previewStillChecking" : "previewProgress", { completed: preview.completed, total: preview.total })}</div> : null}
-      {preview?.status === "succeeded" ? <div className="om-banner om-banner-info" role="status">{preview.matched} {preview.matched === 1 ? c("matchCountSingular") : c("matchCountPlural")} {c("recentMatchesSuffix")}</div> : null}
-      {preview?.examples?.length ? <ul>{preview.examples.map(example => <li key={example.id}><strong>{example.sender}</strong> — {example.subject}</li>)}</ul> : null}
+      {preview?.status === "succeeded" ? <RulePreviewResults key={preview.id} preview={preview} semantic={semantic} /> : null}
       {previewError || preview?.status === "failed" ? <div className="om-banner om-banner-warning" role="alert">{c("previewFailed")}</div> : null}
-      {recentProgress ? <div className="om-banner om-banner-info" role="status" aria-live="polite">{recentProgress.deadLetter ? c("recentProgressDeadLetter", { completed: recentProgress.succeeded, total: recentProgress.total, remaining: recentProgress.pending + recentProgress.running + recentProgress.failed, deadLetter: recentProgress.deadLetter }) : c("recentProgress", { completed: recentProgress.succeeded, total: recentProgress.total, remaining: recentProgress.pending + recentProgress.running + recentProgress.failed })}</div> : null}
     </> : null}
     {editingRule && !advanced && !proposal ? <div className="om-rule-management-actions">
       <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={onToggle}>{editingRule.enabled ? c("disable") : c("enable")}</button>
       <button type="button" className="om-button om-button-secondary" disabled={busy} onClick={onApplyRecent}>{c("applyRecent")}</button>
       <button type="button" className="om-button om-button-danger" disabled={busy} onClick={onDelete}><Trash2 size={15} /> {c("deleteRule")}</button>
     </div> : null}
+    {recentProgress && !advanced && !proposal ? (
+      <div className="om-hint" role="status" aria-live="polite">
+        <strong>{c("previewResults.applyLabel")}</strong>{" "}
+        {recentProgress.succeeded === recentProgress.total
+          ? c("previewResults.finished", { count: recentProgress.total })
+          : c(recentProgress.deadLetter ? "recentProgressDeadLetter" : "recentProgress", {
+            completed: recentProgress.succeeded,
+            total: recentProgress.total,
+            remaining: recentProgress.pending + recentProgress.running + recentProgress.failed,
+            deadLetter: recentProgress.deadLetter
+          })}
+      </div>
+    ) : null}
     {ai?.available && (editingRule || proposal) && !advanced ? <div className="om-rule-change">
       <label className="om-field"><span className="om-label">{c("changeRule")}</span><textarea className="om-input" rows={3} value={intent} onChange={event => onIntent(event.target.value)} placeholder={c("changeRulePlaceholder")} /></label>
       <button type="button" className="om-button om-button-secondary" disabled={proposing || !intent.trim()} onClick={onPropose}>{proposing ? c("thinking") : c("updateDraft")}</button>
@@ -1944,13 +1989,15 @@ function RuleGroupEditor({ copy: c, groups, onGroups, allowMeaning }: { copy: Re
         {group.conditions.map((condition, conditionIndex) => <div className="om-rule-condition-row" key={conditionIndex}>
           {conditionIndex > 0 ? <span className="om-rule-and-label">{c("andLabel")}</span> : null}
           <label className="om-field"><span className="om-label">{c("condition")}</span><select className="om-input" value={condition.matchType} onChange={(event) => { const matchType = event.target.value as EmailTriageRuleMatchType; updateCondition(groupIndex, conditionIndex, { matchType, matchValue: matchType === "has_attachment" ? "yes" : matchType === "account" || condition.matchType === "account" || condition.matchType === "has_attachment" ? "" : condition.matchValue, negated: matchType === "semantic_matches" ? false : condition.negated }); }}>{Object.entries(matchTypes).filter(([value]) => value !== "semantic_matches" || meaningAvailable || condition.matchType === value).map(([value, label]) => <option key={value} value={value}>{label as string}</option>)}</select></label>
-          {condition.matchType === "has_attachment" ? <span aria-hidden="true" /> : condition.matchType === "account"
+          {condition.matchType === "semantic_matches"
+            ? <label className="om-field om-rule-meaning"><span className="om-label">{c("describeMatch")}</span><textarea className="om-input" rows={3} maxLength={300} value={condition.matchValue} onChange={event => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })} placeholder={c("categoryDefinitionExample")} /></label>
+            : condition.matchType === "has_attachment" ? <span aria-hidden="true" /> : condition.matchType === "account"
             ? <label className="om-field"><span className="om-label">{c("value")}</span><select className="om-input" value={condition.matchValue} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })}><option value="">{c("chooseAccount")}</option>{Object.entries(accountNames).map(([id, email]) => <option key={id} value={id}>{email}</option>)}</select></label>
             : <label className="om-field"><span className="om-label">{c("value")}</span><input className="om-input" value={condition.matchValue} onChange={(event) => updateCondition(groupIndex, conditionIndex, { matchValue: event.target.value })} placeholder={matchTypeExamples[condition.matchType]} /></label>}
           {condition.matchType === "semantic_matches" ? null : <label className="om-rule-except" title={c("exceptWhenHint")}><input type="checkbox" checked={Boolean(condition.negated)} onChange={(event) => updateCondition(groupIndex, conditionIndex, { negated: event.target.checked })} /> {c("exceptWhen")}</label>}
           {groups.length > 1 ? <label className="om-field om-rule-group-select"><span className="om-label">{c("matchGroup", { number: "" })}</span><select className="om-input" value={groupIndex} onChange={(event) => moveCondition(groupIndex, conditionIndex, Number(event.target.value))}>{groups.map((_, optionIndex) => <option key={optionIndex} value={optionIndex}>{optionIndex + 1}</option>)}</select></label> : null}
           <button type="button" className="om-icon-button" aria-label={c("removeCondition")} disabled={group.conditions.length === 1} onClick={() => removeCondition(groupIndex, conditionIndex)}><Trash2 size={16} /></button>
-          <p className="om-hint">{matchTypeHints[condition.matchType]}</p>
+          {condition.matchType !== "semantic_matches" ? <p className="om-hint">{matchTypeHints[condition.matchType]}</p> : null}
         </div>)}
         <div className="om-actions-row">
           <button type="button" className="om-button om-button-secondary" disabled={group.conditions.length >= 4} onClick={() => onGroups(groups.map((candidate, index) => index === groupIndex ? { conditions: [...candidate.conditions, { matchType: "subject_contains", matchValue: "" }] } : candidate))}><Plus size={15} /> {c("addCondition")}</button>

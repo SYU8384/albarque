@@ -1274,6 +1274,7 @@ export type AgentRequestPayload = {
   };
   emailLabelIntentPolicy?: CompiledEmailLabelIntentV1;
   bundledMailPolicyInput?: {
+    senderOrganizations?: string[];
     candidates: BundledMailPolicyCandidate[];
   };
   emailTriageContext?: EmailTriageContext;

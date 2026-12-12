@@ -8,7 +8,7 @@ import { useProductTransport } from "@/lib/product-transport/context";
 export type CategoryInterpretationClientState = "compiling" | "clarification" | "preview" | "ready" | "failure" | "activation";
 
 export type DirectCategoryPolicy = {
-  kind: "authenticated_sender" | "authenticated_domain_family" | "text_contains";
+  kind: "authenticated_sender" | "authenticated_domain_family" | "text_contains" | "semantic";
   value: string;
 };
 

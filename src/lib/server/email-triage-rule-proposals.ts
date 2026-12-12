@@ -125,6 +125,7 @@ function ruleProposalMessage(input: {
     input.scopeLabelId ? `Customized-category scope (fixed): ${input.scopeLabelId}` : "Scope: all matching mail",
     input.currentProposal ? `Current editable draft: ${JSON.stringify(input.currentProposal)}` : "",
     input.currentProposal ? `Requested change: ${input.instruction}` : `Matching description: ${input.instruction}`,
+    "Use sender_domain for a displayed sender domain and its subdomains. Reserve authenticated_domain for explicit authentication requests. If an existing rule already matches, return the requested draft and explain the overlap in warnings.",
     "Return one to three OR groups with one to four AND conditions in each group. Use semantic_matches for topics, intent, and natural-language exceptions; do not replace meaning with sender-only or literal keyword matching. Preserve condition phrases exactly, including non-English text."
   ].filter(Boolean).join("\n\n");
 }

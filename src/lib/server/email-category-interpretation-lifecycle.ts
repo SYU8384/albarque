@@ -81,7 +81,7 @@ export type CategoryInterpretationState =
 const MAX_LABEL_FIELD_LENGTH = 2000;
 
 export type DirectCategoryPolicy = {
-  kind: "authenticated_sender" | "authenticated_domain_family" | "text_contains";
+  kind: "authenticated_sender" | "authenticated_domain_family" | "text_contains" | "semantic";
   value: string;
 };
 
@@ -144,6 +144,10 @@ function querySuggestionText(terms: string[]) {
 function directCategoryPolicyProposal(directPolicy: DirectCategoryPolicy): MailPolicyProposal {
   const value = directPolicy.value.trim();
   if (!value) throw new EmailLabelConflictError("A direct matching value is required.");
+  if (directPolicy.kind === "semantic") {
+    if (value.length > 1000) throw new EmailLabelConflictError("Meaning matching supports up to 1,000 characters.");
+    return { clauses: [{ conditions: [], semanticCondition: value }], explanation: [] };
+  }
   if (value.length > 300) throw new EmailLabelConflictError("A direct matching value must be 300 characters or fewer.");
   const explanation = directPolicy.kind === "authenticated_sender"
     ? "Matches mail with a verified sender address of " + value + "."
@@ -331,6 +335,9 @@ export async function startDirectCategoryInterpretation(
   if (!definition) throw new Error("Category matching instructions are required.");
   if (definition.length > MAX_LABEL_FIELD_LENGTH) throw new EmailLabelConflictError("Matching instructions must be " + MAX_LABEL_FIELD_LENGTH + " characters or fewer.");
   if (counterexamples.length > MAX_LABEL_FIELD_LENGTH) throw new EmailLabelConflictError("Counterexamples must be " + MAX_LABEL_FIELD_LENGTH + " characters or fewer.");
+  if (input.directPolicy.kind === "semantic" && input.directPolicy.value.trim() !== definition) {
+    throw new EmailLabelConflictError("Meaning matching must use the complete category description.");
+  }
   if (counterexamples) throw new EmailLabelConflictError("Edit the description to remove counterexamples before creating an exact direct matching rule.");
   if (typeof db.rpc !== "function") throw new Error("Atomic category-policy interpretation is unavailable.");
 

@@ -25,12 +25,12 @@ for (const locale of ["en", "zh-CN"] as const) {
       expect(plain).toContain("Existing category");
       expect(plain).toContain("Suggestions");
       expect(plain).not.toContain(locale === "en" ? "Continue reviewing" : "继续逐封");
-      expect(mathematicalRuleDescription(rule, scopedNames)).toBe('inCategory(email, "Existing category") ∧ ((verifiedSender(email) = "teacher@hollin.jp" ∧ containsIgnoreCase(subject(email), "exam")) ∨ (mailingList(email) = "course.hollin.jp")) ⇒ addCategory(email, "Hollin") ∧ setWorkflow(email, "Suggestions")');
+      expect(mathematicalRuleDescription(rule, scopedNames)).toBe('inCategory(email, "Existing category") ∧ ((fromWithAuthData(email) = "teacher@hollin.jp" ∧ containsIgnoreCase(subject(email), "exam")) ∨ (mailingList(email) = "course.hollin.jp")) ⇒ addCategory(email, "Hollin") ∧ setWorkflow(email, "Suggestions")');
     });
     it.each([
       ["exact_sender", "sender(email) =", "the sender is", "发件人是"],
-      ["authenticated_sender", "verifiedSender(email) =", "the verified sender is", "经过验证的发件人是"],
-      ["authenticated_domain", "verifiedDomain(email) =", "the verified sending domain is", "经过验证的发件域名是"],
+      ["authenticated_sender", "fromWithAuthData(email) =", "the From address is", "发件地址为"],
+      ["authenticated_domain", "sendingDomainWithAuthData(email) =", "the sending domain from authentication data is exactly", "认证信息中的发送域名恰好是"],
       ["list_id", "mailingList(email) =", "the mailing list is", "邮件列表是"],
       ["subject_contains", "containsIgnoreCase(subject(email),", "the subject contains", "主题包含"],
       ["text_contains", "containsIgnoreCase(emailText(email),", "the subject or message text contains", "主题或邮件内容包含"]

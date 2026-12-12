@@ -70,6 +70,7 @@ export type MailPolicyProposal = {
 export type EmailPolicyMessage = EmailRecipientFields & {
   id: string;
   sender: string;
+  senderOrganizations?: string[];
   subject: string;
   text?: string | null;
   normalizedFromEmail?: string | null;
@@ -288,6 +289,7 @@ function deriveExecutionClass(clauses: MailPolicyClause[]): MailPolicyExecutionC
 export function messageContentHash(message: EmailPolicyMessage) {
   return hashValue({
     sender: message.sender,
+    senderOrganizations: message.senderOrganizations,
     recipients: message.recipients ?? [],
     cc: message.cc ?? [],
     bcc: message.bcc ?? [],

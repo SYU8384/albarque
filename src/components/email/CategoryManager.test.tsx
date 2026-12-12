@@ -411,12 +411,41 @@ describe("CategoryManager", () => {
     });
   });
 
+  it("keeps the full description when previewing meaning and separates manual setup", async () => {
+    renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "New category" }));
+    const definition = "GitHub mail about my repo albarque";
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "GitHub" } });
+    fireEvent.change(screen.getByLabelText("Definition"), { target: { value: definition } });
+    fireEvent.click(screen.getByLabelText("Set conditions"));
+    expect(screen.getByRole("option", { name: "From domain + subdomains" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Add by hand"));
+    expect(screen.queryByLabelText("Condition")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Describe with AI"));
+    fireEvent.click(screen.getByLabelText("Use AI to judge each email by meaning"));
+    fireEvent.click(screen.getByRole("button", { name: "Preview by meaning" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/email/labels/label-2/policy", expect.objectContaining({
+      body: expect.stringContaining(JSON.stringify({ kind: "semantic", value: definition }))
+    })));
+  });
+
+  it("uses the entered intent for a category meaning rule and requires a preview", async () => {
+    mocks.params = new URLSearchParams("manage=categories&manageCategory=custom%3Alabel-1");
+    renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Add rule" }));
+    const intent = "Waseda professors including personal addresses";
+    fireEvent.change(screen.getByLabelText("Describe the messages to match"), { target: { value: intent } });
+    fireEvent.click(screen.getByRole("button", { name: "Match by meaning" }));
+    expect(screen.getByLabelText("Describe the messages to match")).toHaveValue(intent);
+    expect(screen.getByRole("button", { name: "Approve rule" })).toBeDisabled();
+  });
+
   it("authors an additive category rule without requiring a workflow", async () => {
     mocks.params = new URLSearchParams("manage=categories&manageCategory=custom%3Alabel-1");
     renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
 
     expect(await screen.findByDisplayValue("Brand deals")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add triage rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
 
     expect(screen.getByRole("button", { name: "Suggest rule" })).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Brand deals")).not.toBeInTheDocument();
@@ -495,7 +524,7 @@ describe("CategoryManager", () => {
     renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
 
     expect(await screen.findByDisplayValue("Brand deals")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add triage rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
 
     await screen.findByRole("button", { name: "Suggest rule" });
     fireEvent.change(screen.getByLabelText("Describe the messages to match"), { target: { value: "course mail" } });
@@ -779,6 +808,16 @@ describe("CategoryManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create category" }));
     expect(await screen.findByRole("button", { name: "Match anything mentioning Waseda" })).toBeInTheDocument();
   }
+
+  it("can recover a failed interpretation with the whole description and the same pending version", async () => {
+    stubWasedaClarification();
+    await createWaseda();
+    fireEvent.click(screen.getByRole("button", { name: "Preview by meaning" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/email/labels/label-2/policy", expect.objectContaining({
+      body: JSON.stringify({ definition: "Waseda", counterexamples: "", expectedPendingVersionId: "policy-waseda",
+        directPolicy: { kind: "semantic", value: "Waseda" } })
+    })));
+  });
 
   it("turns the built-in 'mentioning' option into a direct text rule without another AI round", async () => {
     const state = stubWasedaClarification();
@@ -1131,7 +1170,7 @@ describe("CategoryManager", () => {
 
     fireEvent.change(screen.getByLabelText("Describe the messages to match"), { target: { value: "Career office internships" } });
     fireEvent.click(screen.getByRole("button", { name: "Suggest rule" }));
-    expect(await screen.findByRole("region", { name: "Proposed rule" })).toHaveTextContent("If all of these match: the verified sending domain is careers.example;");
+    expect(await screen.findByRole("region", { name: "Proposed rule" })).toHaveTextContent("If all of these match: the sending domain from authentication data is exactly careers.example;");
     expect(screen.queryByText("Career-office internship mail goes to Suggestions.")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Change the rule")).toBeInTheDocument();
 
@@ -1333,6 +1372,7 @@ it("creates a free manual category without compiling an AI policy", async () => 
   mocks.ai=false;
   renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, {locale:"en"});
   fireEvent.click(await screen.findByRole("button",{name:"New category"}));
+  fireEvent.click(screen.getByLabelText("Add by hand"));
   fireEvent.change(await screen.findByLabelText("Name"),{target:{value:"Manual clients"}});
   fireEvent.click(screen.getByRole("button",{name:"Create category"}));
   await waitFor(()=>expect(fetch).toHaveBeenCalledWith("/api/email/labels",expect.objectContaining({method:"POST",body:JSON.stringify({name:"Manual clients",description:"",routingInstructions:"",status:"active",applicationMode:"manual"})})));
@@ -1349,7 +1389,7 @@ it("saves a no-AI category's sender condition as a category rule and sorts recen
   renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, {locale:"en"});
   fireEvent.click(await screen.findByRole("button",{name:"New category"}));
   expect(screen.queryByLabelText("Definition")).not.toBeInTheDocument();
-  expect(screen.queryByRole("option",{name:"Meaning matches"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("option",{name:"AI meaning"})).not.toBeInTheDocument();
   fireEvent.change(await screen.findByLabelText("Name"),{target:{value:"Receipts"}});
   fireEvent.change(screen.getByLabelText("Value"),{target:{value:" shop@example.com "}});
   fireEvent.click(screen.getByRole("button",{name:"Create category"}));
@@ -1452,7 +1492,7 @@ describe("default workflow rule details", () => {
     expect(within(row).getByText(`${view === "fyi" ? 0 : ids.length} enabled rules out of ${ids.length} total rules`)).toBeInTheDocument();
     fireEvent.click(row);
     const section = screen.getByRole("region", { name: "Additional triage rules" });
-    expect(within(section).getByRole("button", { name: "Add triage rule" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Add rule" })).toBeInTheDocument();
     expect(section.querySelectorAll(".om-rule-row")).toHaveLength(ids.length);
     expect(section).not.toHaveTextContent("category-only@example.com");
     if (view === "fyi") expect(section).toHaveTextContent("disabled");
@@ -1467,8 +1507,8 @@ describe("default workflow rule details", () => {
     mocks.params = new URLSearchParams(`manage=categories&manageCategory=workflow:${view}`);
     renderWithIntl(<CategoryManager variant="page" />, { locale: "en" });
     const section = await screen.findByRole("region", { name: "Additional triage rules" });
-    expect(section).toHaveTextContent("No triage rules yet.");
-    fireEvent.click(within(section).getByRole("button", { name: "Add triage rule" }));
+    expect(section).toHaveTextContent("No rules yet.");
+    fireEvent.click(within(section).getByRole("button", { name: "Add rule" }));
     expect(window.location.search).toContain("manageRule=new");
     expect(screen.getByRole("button", { name: "Suggest rule" })).toBeInTheDocument();
   });
