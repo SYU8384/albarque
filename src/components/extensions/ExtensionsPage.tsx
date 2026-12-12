@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
-import { ArrowDown, ArrowUp, BadgeCheck, Download, ExternalLink, HeartHandshake, Pin, PinOff, Search, ShieldCheck, Trash2, X } from "lucide-react";
-import type { ExtensionManifest } from "@/lib/extensions/manifest";
+import { ArrowDown, ArrowUp, BadgeCheck, Download, ExternalLink, HeartHandshake, Pin, PinOff, Search, Bell, CalendarPlus, ChevronRight, Database, ImageIcon, Info, Mail, MapPin, Paperclip, Sparkles, Trash2, X } from "lucide-react";
+import type { ExtensionManifest, ExtensionPermission } from "@/lib/extensions/manifest";
 import { EXPENSE_BOOK } from "@/lib/extensions/bills";
 import { ExtensionIcon } from "./ExtensionIcon";
 import { announceExtensionsChanged, extensionsApi, replaceQuery, useGo, useInstalledExtensions, type ExtensionListing } from "./extensions-client";
-import { copyFor, permissionCopy, text, tierCopy, type Copy } from "./copy";
+import { copyFor, permissionCopy, permissionSummary, text, tierCopy, type Copy } from "./copy";
 import styles from "./extensions.module.css";
 import { WorkspacePageHeader } from "@/components/manager-workspace/page-header";
 import { WorkspaceTabs } from "@/components/primitives/WorkspaceTabs";
@@ -126,6 +126,11 @@ function StoreCard({ listing, onOpen, copy, locale }: { listing: ExtensionListin
   );
 }
 
+const permissionIcons: Record<ExtensionPermission, typeof Mail> = {
+  ai: Sparkles, "ai.vision": ImageIcon, "chat.attachments": Paperclip, notifications: Bell,
+  "mail.match": Mail, media: ImageIcon, "workspace.propose": CalendarPlus, maps: MapPin,
+};
+
 function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { listing: ExtensionListing; installedCount: number; onClose: () => void; copy: Copy; locale: string }) {
   const { manifest, install, state } = listing;
   const go = useGo();
@@ -150,82 +155,110 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
   // Only an extension Alba can use sends anything to the AI provider.
   const sensitive = Boolean(manifest.dataTags?.length) && manifest.permissions.includes("ai");
   const suggests = manifest.views.some((v) => v.blocks.some((b) => b.type === "suggestSenders"));
+  const mail = manifest.permissions.includes("mail.match");
+  const name = text(manifest.name, locale);
+  const permissions: ExtensionPermission[] = manifest.permissions.filter((p) => p !== "ai.vision" && p !== "mail.match");
+  if (mail) permissions.unshift("mail.match");
   return (
     <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="extension-detail-title">
-        <button type="button" className={styles.close} onClick={onClose} aria-label={copy("Close", "关闭", "閉じる")}><X size={18} /></button>
-        <div className={styles.detailHead}>
-          <span className={styles.detailIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={28} /></span>
-          <div>
-            <h2 id="extension-detail-title" className={styles.detailTitle}>{text(manifest.name, locale)}</h2>
-            <p className={styles.detailMeta}>
-              <span className={styles.badge}><BadgeCheck size={12} aria-hidden="true" />{tierCopy(manifest.tier, copy)}</span>
-              <span>{manifest.author}</span><span aria-hidden="true">·</span><span>{copy("Version", "版本", "バージョン")} {manifest.version}</span><span aria-hidden="true">·</span><span>{manifest.licence}</span>
-            </p>
+        <div className={styles.detailBody}>
+          <button type="button" className={styles.close} onClick={onClose} aria-label={copy("Close", "关闭", "閉じる")}><X size={18} /></button>
+          <div className={styles.detailHead}>
+            <span className={styles.detailIcon} data-icon={manifest.icon}><ExtensionIcon name={manifest.icon} size={28} /></span>
+            <div>
+              <h2 id="extension-detail-title" className={styles.detailTitle}>{name}</h2>
+              <p className={styles.detailMeta}>
+                <span className={styles.badge}><BadgeCheck size={12} aria-hidden="true" />{tierCopy(manifest.tier, copy)}</span>
+                <span>{manifest.author}</span>
+              </p>
+            </div>
           </div>
+          <p className={styles.detailText}>{text(manifest.summary, locale)}</p>
+          <h3 className={styles.detailSubhead}>{copy("Permissions", "权限", "権限")}</h3>
+          <ul className={styles.permissions}>
+            {permissions.map((p) => {
+              const Icon = permissionIcons[p];
+              const c = permissionSummary(p, copy, manifest, suggests);
+              return <li key={p}><Icon size={18} aria-hidden="true" /><div><strong>{c.title}</strong><span>{c.detail}</span></div></li>;
+            })}
+            <li><Database size={18} aria-hidden="true" /><div>
+              <strong>{copy("Local storage", "本地存储", "ローカル保存")}</strong>
+              <span>{copy("Records stay on this computer. Export or delete them anytime.", "记录保存在这台电脑上，可随时导出或删除。", "記録はこのパソコンに保存され、いつでも書き出しや削除ができます。")}</span>
+            </div></li>
+          </ul>
+          {manifest.id === EXPENSE_BOOK && <p className={styles.detailNotice}><Info size={16} aria-hidden="true" />{copy(
+            "Optional online lookup sends only the billing domain to your search provider.",
+            "开启在线查找后，只会向搜索服务发送账单的收款方域名。",
+            "オンライン検索をオンにすると、請求元のドメインだけが検索サービスに送られます。",
+          )}</p>}
+          {manifest.id === "org.albarque.nutrition" && <p className={styles.detailNotice}><Info size={16} aria-hidden="true" />{copy(
+            "Nutrition can’t read your mail or other extensions’ records. Its estimates are not medical advice.",
+            "营养记录无法读取邮件或其他扩展的记录。估算结果不构成医疗建议。",
+            "メールや他の拡張機能の記録は読み取れません。推定値は医療上の助言ではありません。",
+          )}</p>}
+          {sensitive && manifest.companion ? <p className={styles.note}>{copy(
+            "Alba reads nothing until you turn it on. Then entries you didn't mark private go to your AI provider once after you write them; photos are not sent. Albarque never receives them. Anything Alba wants to remember, add to Calendar or Relationships waits for your approval.",
+            "在你开启之前，Alba 不会读取任何内容。开启后，未标为私密的日记会在你写完后发送给你的 AI 服务一次，照片不会发送。Albarque 永远不会收到它们。Alba 想记住的内容，以及要加入日历或关系的内容，都需要你批准。",
+            "オンにするまで Alba は何も読みません。オンにすると、非公開にしていない日記を書き終えたあとに1回だけ AI プロバイダーへ送ります。写真は送りません。Albarque が受け取ることはありません。Alba が覚えること、カレンダーや関係者に追加することは、すべてあなたの承認待ちです。",
+          )}</p> : null}
+          <details className={styles.detailDisclosure}>
+            <summary><ChevronRight size={16} aria-hidden="true" />{copy("Privacy and permission details", "隐私和权限详情", "プライバシーと権限の詳細")}</summary>
+            {manifest.permissions.map((p) => {
+              const c = permissionCopy(p, copy, suggests);
+              return <p key={p}><strong>{c.title}</strong> {c.detail}</p>;
+            })}
+            <p>{mail ? (suggests ? copy(
+              "It can't open any other mail, your passwords or keys, or other extensions' data. Sender suggestions only look at who recent mail is from and its subject.",
+              "它无法打开其他邮件、你的密码或密钥，也无法读取其他扩展的数据。推荐发件人时只会查看近期邮件的发件人和主题。",
+              "それ以外のメール、パスワードやキー、他の拡張機能のデータは開けません。送信元の候補は、最近のメールの差出人と件名だけから探します。",
+            ) : copy(
+              "It can't read any other mail, your passwords or keys, or other extensions' data.",
+              "它无法读取其他邮件、你的密码或密钥，也无法读取其他扩展的数据。",
+              "それ以外のメール、パスワードやキー、他の拡張機能のデータは読み取れません。",
+            )) : copy(
+              "It can't read your mail, passwords or keys, or other extensions' data.",
+              "它无法读取你的邮件、密码或密钥，也无法读取其他扩展的数据。",
+              "メール、パスワードやキー、他の拡張機能のデータは読み取れません。",
+            )}</p>
+            {manifest.id !== EXPENSE_BOOK && !manifest.permissions.includes("maps") && <p>{copy(
+              "The extension has no direct internet access.",
+              "扩展无法直接访问互联网。",
+              "拡張機能はインターネットに直接アクセスできません。",
+            )}</p>}
+            <p>{copy("Only this extension can read its stored records.", "只有本扩展能读取自己保存的记录。", "保存した記録を読み取れるのはこの拡張機能だけです。")}</p>
+            {sensitive && !manifest.companion && <p>{copy(
+              "Albarque never receives the data sent to your AI provider. Records stay out of Alba’s searchable memory. Chats are saved as usual.",
+              "Albarque 不会收到发给你 AI 服务的数据。记录不会加入 Alba 的可搜索记忆，聊天照常保存。",
+              "AI プロバイダーに送ったデータを Albarque が受け取ることはありません。記録は Alba の検索可能な記憶に追加されず、チャットは通常どおり保存されます。",
+            )}</p>}
+          </details>
+          <details className={styles.detailDisclosure}>
+            <summary><ChevronRight size={16} aria-hidden="true" />{copy("About " + name, "关于" + name, name + " について")}</summary>
+            {manifest.description && <p>{text(manifest.description, locale)}</p>}
+            <p className={styles.detailMeta}><span>{copy("Version", "版本", "バージョン")} {manifest.version}</span><span aria-hidden="true">·</span><span>{manifest.licence}</span></p>
+            {manifest.funding ? (
+              <a className={styles.funding} href={manifest.funding.url} target="_blank" rel="noopener noreferrer">
+                <HeartHandshake size={14} aria-hidden="true" />{copy("Support the author", "支持作者", "作者を支援")}<ExternalLink size={12} aria-hidden="true" />
+              </a>
+            ) : null}
+            <p className={styles.fine}>{copy("Extensions are always free. Albarque never charges for them.", "扩展永远免费，Albarque 从不收费。", "拡張機能はいつでも無料です。Albarque が料金を請求することはありません。")}</p>
+          </details>
         </div>
-        <p className={styles.detailText}>{text(manifest.description ?? manifest.summary, locale)}</p>
-        <h3 className={styles.detailSubhead}><ShieldCheck size={16} aria-hidden="true" />{copy("What it can do", "它可以做什么", "できること")}</h3>
-        <ul className={styles.permissions}>
-          {manifest.permissions.map((p) => {
-            const c = permissionCopy(p, copy, suggests);
-            return <li key={p}><strong>{c.title}</strong><span>{c.detail}</span></li>;
-          })}
-          <li><strong>{copy("Keeps its own records on this computer", "在这台电脑上保存自己的记录", "このコンピューターに独自の記録を保存")}</strong><span>{copy("Only this extension can read them. You can export or delete them at any time.", "只有这个扩展能读取。你可以随时导出或删除。", "この拡張機能だけが読み取れます。いつでも書き出しや削除ができます。")}</span></li>
-        </ul>
-        <p className={styles.note}>{[(manifest.permissions as string[]).includes("mail.match") ? (suggests ? copy(
-          "It can't open any other mail, your passwords or keys, or other extensions' data. Sender suggestions only look at who recent mail is from and its subject.",
-          "它无法打开其他邮件、你的密码或密钥，也无法读取其他扩展的数据。推荐发件人时只会查看近期邮件的发件人和主题。",
-          "それ以外のメール、パスワードやキー、他の拡張機能のデータは開けません。送信元の候補は、最近のメールの差出人と件名だけから探します。",
-        ) : copy(
-          "It can't read any other mail, your passwords or keys, or other extensions' data.",
-          "它无法读取其他邮件、你的密码或密钥，也无法读取其他扩展的数据。",
-          "それ以外のメール、パスワードやキー、他の拡張機能のデータは読み取れません。",
-        )) : copy(
-          "It can't read your mail, passwords or keys, or other extensions' data.",
-          "它无法读取你的邮件、密码或密钥，也无法读取其他扩展的数据。",
-          "メール、パスワードやキー、他の拡張機能のデータは読み取れません。",
-        ), manifest.id === EXPENSE_BOOK ? copy(
-          "It goes online only if you turn on online lookup in Recurring bills. Then only a bill's billing domain (such as example.com) is sent to your web search provider, to find official cancellation pages.",
-          "只有在“固定账单”里开启在线查找后才会联网：那时只会把账单的收款方域名（如 example.com）发送给你的网络搜索服务，用于查找官方取消页面。",
-          "「定期支払い」でオンライン検索をオンにしたときだけインターネットを使います。その場合も、公式の解約ページを探すために請求元のドメイン（example.com など）だけがウェブ検索サービスに送られます。",
-        ) : (manifest.permissions as string[]).includes("maps") ? copy(
-          "It goes online only for the map, as described above.",
-          "只有地图会联网，如上所述。",
-          "インターネットを使うのは上記の地図だけです。",
-        ) : copy(
-          "It can't reach the internet.",
-          "它无法访问互联网。",
-          "インターネットにはアクセスできません。",
-        )].join(locale.startsWith("en") ? " " : "")}</p>
-        {sensitive && manifest.companion ? <p className={styles.note}>{copy(
-          "Alba reads nothing until you turn it on. Then entries you didn't mark private go to your AI provider once after you write them; photos are not sent. Albarque never receives them. Anything Alba wants to remember, add to Calendar or Relationships waits for your approval.",
-          "在你开启之前，Alba 不会读取任何内容。开启后，未标为私密的日记会在你写完后发送给你的 AI 服务一次，照片不会发送。Albarque 永远不会收到它们。Alba 想记住的内容，以及要加入日历或关系的内容，都需要你批准。",
-          "オンにするまで Alba は何も読みません。オンにすると、非公開にしていない日記を書き終えたあとに1回だけ AI プロバイダーへ送ります。写真は送りません。Albarque が受け取ることはありません。Alba が覚えること、カレンダーや関係者に追加することは、すべてあなたの承認待ちです。",
-        )}</p> : sensitive ? <p className={styles.note}>{copy(
-          "Entries, photos and matched emails go to your AI provider when Alba reads them. Albarque never receives them. The records aren't added to Alba's searchable memory; chats about them are kept like any other chat.",
-          "Alba 读取时，记录、照片和匹配的邮件会发送给你的 AI 服务。Albarque 永远不会收到它们。这些记录不会加入 Alba 的可搜索记忆；相关的聊天和其他聊天一样保存。",
-          "Alba が読み取るとき、記録・写真・対象のメールはあなたの AI プロバイダーに送られます。Albarque が受け取ることはありません。記録は Alba の検索できる記憶には追加されず、関連するチャットは他のチャットと同じように保存されます。",
-        )}</p> : null}
-        {manifest.funding ? (
-          <a className={styles.funding} href={manifest.funding.url} target="_blank" rel="noopener noreferrer">
-            <HeartHandshake size={14} aria-hidden="true" />{copy("Support the author", "支持作者", "作者を支援")}<ExternalLink size={12} aria-hidden="true" />
-          </a>
-        ) : null}
         <div className={styles.detailActions}>
+          {error ? <p className={styles.error} role="alert">{error}</p> : null}
           {install && state !== "needs_consent" ? (
             <a className="om-button om-button-primary" href={`/extensions/${manifest.toolPrefix}`} onClick={(e) => { e.preventDefault(); go(`/extensions/${manifest.toolPrefix}`); }}>{copy("Open", "打开", "開く")}</a>
           ) : (
             <>
               <label className={styles.check}><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />{copy("Pin to the top bar", "固定到顶部栏", "上部バーに固定")}</label>
+              <button type="button" className="om-button" onClick={onClose}>{copy("Cancel", "取消", "キャンセル")}</button>
               <button type="button" className="om-button om-button-primary" disabled={busy} onClick={install_}>
                 {state === "needs_consent" ? copy("Agree and update", "同意并更新", "同意して更新") : copy("Agree and install", "同意并安装", "同意してインストール")}
               </button>
             </>
           )}
         </div>
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        <p className={styles.fine}>{copy("Extensions are always free. Albarque never charges for them.", "扩展永远免费，Albarque 从不收费。", "拡張機能はいつでも無料です。Albarque が料金を請求することはありません。")}</p>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { localize, type ExtensionPermission, type Localized } from "@/lib/extensions/manifest";
+import { localize, type ExtensionManifest, type ExtensionPermission, type Localized } from "@/lib/extensions/manifest";
 
 export type Copy = (en: string, zh: string, ja: string) => string;
 
@@ -50,6 +50,41 @@ export function permissionCopy(permission: ExtensionPermission | string, copy: C
     };
     default: return { title: permission, detail: "" };
   }
+}
+
+/** The AI row also discloses photo processing when vision is enabled. */
+export function permissionSummary(p: ExtensionPermission, copy: Copy, manifest: ExtensionManifest, suggests: boolean) {
+  const { permissions } = manifest;
+  if (p === "ai") {
+    if (manifest.companion) return {
+      title: copy("Your AI provider", "你的 AI 服务", "AI プロバイダー"),
+      detail: copy("Only if you turn on Alba, your AI provider receives non-private entries without photos.", "仅在开启 Alba 后，非私密日记才会发送给 AI 服务，不含照片。", "Alba をオンにした場合のみ、非公開にしていない日記を写真なしで AI プロバイダーに送ります。"),
+    };
+    const vision = permissions.includes("ai.vision");
+    const mail = permissions.includes("mail.match");
+    const data = [copy("entries", "记录", "記録")];
+    if (vision) data.push(copy("shared photos", "分享的照片", "共有した写真"));
+    if (mail) data.push(copy("matched emails", "匹配的邮件", "対象のメール"));
+    return {
+      title: copy("Your AI provider", "你的 AI 服务", "AI プロバイダー"),
+      detail: copy(
+        "Receives " + new Intl.ListFormat("en").format(data) + " when Alba processes them.",
+        "Alba 处理时会将" + data.join("、") + "发送给你的 AI 服务。",
+        "Alba が処理するときに" + data.join("、") + "を送信します。",
+      ),
+    };
+  }
+  if (p === "mail.match") return {
+    title: copy("Read-only email access", "只读邮件权限", "メールの読み取り専用アクセス"),
+    detail: suggests
+      ? copy("Reads mail from selected senders only. Checks recent senders and subjects locally for suggestions.", "只读取所选发件人的邮件。在本地查看近期邮件的发件人和主题以提供建议。", "選んだ差出人のメールだけを読みます。候補の提案には最近の差出人と件名を端末内で確認します。")
+      : copy("Reads mail from selected senders only.", "只读取所选发件人的邮件。", "選んだ差出人のメールだけを読みます。"),
+  };
+  if (p === "chat.attachments") return {
+    title: copy("Chat attachments", "聊天附件", "チャットの添付ファイル"),
+    detail: copy("Reads files and images you share while using this extension.", "读取使用本扩展时你在聊天中分享的文件和图片。", "この拡張機能の使用中に共有したファイルや画像を読み取ります。"),
+  };
+  return permissionCopy(p, copy, suggests);
 }
 
 export function tierCopy(tier: string, copy: Copy) {
