@@ -3575,11 +3575,11 @@
       },
       "diary": {
         "title": "Keep a diary",
-        "body": "In a development or preview build that offers Diary, install it and open the day you want to record. Write, draw or add photos, then use the monthly view or searchable timeline to revisit an entry."
+        "body": "Install Diary from Extensions and open the day you want to record. Write, draw or add photos, then use the monthly view or searchable timeline to revisit an entry."
       },
       "diary-companion": {
         "title": "Choose Alba’s diary access",
-        "body": "In a build that offers Diary, open its companion settings to choose whether Alba can use eligible entries. Mark an entry private to keep it out of companion processing."
+        "body": "In Diary, open its companion settings to choose whether Alba can use eligible entries. Mark an entry private to keep it out of companion processing."
       },
       "feedback-local": {
         "title": "Contact support or report an issue",
@@ -3675,7 +3675,7 @@
       },
       "diary-media": {
         "title": "Add media to a diary entry",
-        "body": "If your build offers Diary, open an entry and choose photos, drawing or voice. Review any microphone or external photo permissions before adding the media."
+        "body": "In Diary, open an entry and choose photos, drawing or voice. Review any microphone or external photo permissions before adding the media."
       },
       "desktop-channel": {
         "title": "Choose an update channel",
@@ -3707,7 +3707,7 @@
       },
       "diary-book": {
         "title": "Print a diary book",
-        "body": "In a build that offers Diary, open its book view, select a date range and review the pages. Choose Print or, in the desktop app when available, save a PDF."
+        "body": "In Diary, open its book view, select a date range and review the pages. Choose Print or, in the desktop app when available, save a PDF."
       },
       "notification-rule-proposals": {
         "title": "Review a suggested notification rule",
