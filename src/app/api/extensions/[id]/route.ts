@@ -4,6 +4,7 @@ import { catalogExtension } from "@/lib/server/extensions/catalog";
 import { getInstall, uninstallExtension, updateInstall } from "@/lib/server/extensions/store";
 import { extensionErrorResponse, listing, noStore } from "@/lib/server/extensions/api";
 import { cleanTimeZone } from "@/lib/extensions/records";
+import { requireUnlocked } from "@/lib/server/extensions/lock";
 
 export const runtime = "nodejs";
 
@@ -41,11 +42,17 @@ export const PATCH = withRouteAuth(async (user, request: NextRequest, context: C
   }
 });
 
-/** Uninstall. `?deleteData=1` also deletes every record the extension kept. */
+/**
+ * Uninstall. `?deleteData=1` also deletes every record the extension kept.
+ * A PIN-locked install must be unlocked first: a reinstall starts with no
+ * lock, so uninstalling while locked would open the kept records to anyone
+ * at the screen (and deleting them would destroy what the PIN guards).
+ */
 export const DELETE = withRouteAuth(async (user, request: NextRequest, context: Context) => {
   const { id } = await context.params;
   if (!catalogExtension(id)) return notFound();
   try {
+    await requireUnlocked(request, user.id, id);
     await uninstallExtension(user.id, id, request.nextUrl.searchParams.get("deleteData") === "1");
     return NextResponse.json({ ok: true });
   } catch (error) {

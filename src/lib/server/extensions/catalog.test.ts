@@ -24,10 +24,9 @@ describe("extension catalog", () => {
     expect(isStableBuild(undefined, "production")).toBe(false);
   });
 
-  it("leaves Diary out of a stable release and offers it everywhere else", async () => {
-    expect(await catalogIds("0.1.6", "production")).not.toContain("org.albarque.diary");
-    expect(await catalogIds("0.1.6", "production")).toContain("org.albarque.nutrition");
-    expect(await catalogIds("0.1.7-dev.42", "production")).toContain("org.albarque.diary");
-    expect(await catalogIds("0.1.6", "development")).toContain("org.albarque.diary");
+  it("offers every bundled extension, Diary included, in a stable release", async () => {
+    for (const ids of [await catalogIds("0.1.11", "production"), await catalogIds("0.1.11-dev.42", "production"), await catalogIds("0.1.11", "development")]) {
+      expect(ids).toEqual(expect.arrayContaining(["org.albarque.nutrition", "org.albarque.expenses", "org.albarque.diary"]));
+    }
   });
 });

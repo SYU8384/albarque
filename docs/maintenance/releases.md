@@ -81,7 +81,7 @@ The top entry of `src/lib/release-notes/ledger.json` must:
 - have the version you are about to release (the run refuses anything else);
 - have at least one highlight, with English, Chinese and Japanese text;
 - announce nothing a stable build hides. Extensions listed in `UNRELEASED`
-  in `src/lib/server/extensions/catalog.ts` (Diary, for example) are hidden
+  in `src/lib/server/extensions/catalog.ts` (empty when every extension has shipped) are hidden
   in stable. Check the title too: an entry titled after a hidden feature
   needs a new title in all three languages.
 

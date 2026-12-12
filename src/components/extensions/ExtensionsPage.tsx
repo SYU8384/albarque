@@ -318,7 +318,8 @@ function Installed({ listings, copy, locale, onOpen }: { listings: ExtensionList
             </div>
             {removing === manifest.id ? (
               <UninstallPrompt name={text(manifest.name, locale)} copy={copy} onCancel={() => setRemoving(null)} onConfirm={async (deleteData) => {
-                await extensionsApi.uninstall(manifest.id, deleteData).catch(() => undefined);
+                const locked = await extensionsApi.uninstall(manifest.id, deleteData).then(() => false, (error: { status?: number }) => error?.status === 423);
+                if (locked) return "locked";
                 setRemoving(null);
                 announceExtensionsChanged();
               }} />
@@ -330,16 +331,18 @@ function Installed({ listings, copy, locale, onOpen }: { listings: ExtensionList
   );
 }
 
-function UninstallPrompt({ name, copy, onCancel, onConfirm }: { name: string; copy: Copy; onCancel: () => void; onConfirm: (deleteData: boolean) => void }) {
+function UninstallPrompt({ name, copy, onCancel, onConfirm }: { name: string; copy: Copy; onCancel: () => void; onConfirm: (deleteData: boolean) => Promise<"locked" | void> }) {
   const [deleteData, setDeleteData] = useState(false);
+  const [locked, setLocked] = useState(false);
   return (
     <div className={styles.uninstall} role="group" aria-label={copy("Uninstall", "卸载", "アンインストール")}>
       <p>{copy(`Uninstall ${name}?`, `卸载${name}？`, `${name}をアンインストールしますか？`)}</p>
       <label className={styles.check}><input type="radio" name="uninstall-data" checked={!deleteData} onChange={() => setDeleteData(false)} />{copy("Keep my data, so a reinstall picks it up", "保留我的数据，重新安装后可继续使用", "データを残す（再インストールで引き継げます）")}</label>
       <label className={styles.check}><input type="radio" name="uninstall-data" checked={deleteData} onChange={() => setDeleteData(true)} />{copy("Delete all its data now. This can't be undone.", "立即删除它的所有数据，无法撤销。", "今すぐすべてのデータを削除する（元に戻せません）")}</label>
+      {locked ? <p role="alert">{copy(`${name} is locked. Open it and enter your PIN, then uninstall.`, `${name}已上锁。请先打开它并输入 PIN，再卸载。`, `${name}はロックされています。開いて PIN を入力してから、アンインストールしてください。`)}</p> : null}
       <div className={styles.uninstallActions}>
         <button type="button" className="om-button om-button-quiet" onClick={onCancel}>{copy("Cancel", "取消", "キャンセル")}</button>
-        <button type="button" className={deleteData ? "om-button om-button-danger" : "om-button om-button-primary"} onClick={() => onConfirm(deleteData)}>{copy("Uninstall", "卸载", "アンインストール")}</button>
+        <button type="button" className={deleteData ? "om-button om-button-danger" : "om-button om-button-primary"} onClick={() => { void onConfirm(deleteData).then((result) => setLocked(result === "locked")); }}>{copy("Uninstall", "卸载", "アンインストール")}</button>
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ const BUNDLED: unknown[] = [nutritionExtension, expensesExtension, diaryExtensio
  * production) leaves them out of the store until they are ready. Remove an
  * id here when its extension ships in a stable release.
  */
-const UNRELEASED = new Set(["org.albarque.diary"]);
+const UNRELEASED = new Set<string>();
 
 /** Whether this build is a stable release, which offers only released extensions. */
 export function isStableBuild(version = process.env.NEXT_PUBLIC_APP_VERSION, nodeEnv = process.env.NODE_ENV) {
