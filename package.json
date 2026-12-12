@@ -41,7 +41,7 @@
     "imapflow": "^2.5.2",
     "jszip": "^3.10.2",
     "juice": "^12.1.1",
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^1.83.0",
     "mdast-util-from-markdown": "^2.0.3",
     "minimatch": "file:packages/minimatch-compat",
     "next": "^15.5.29",
