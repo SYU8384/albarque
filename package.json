@@ -33,7 +33,7 @@
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.1",
     "@types/sanitize-html": "^2.16.1",
-    "@xyflow/react": "^12.11.5",
+    "@xyflow/react": "^13.0.3",
     "electron-updater": "6.8.11",
     "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.11.2",
