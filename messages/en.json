@@ -3536,7 +3536,7 @@
       },
       "extensions-store": {
         "title": "Install and manage extensions",
-        "body": "Select an extension in the store and read its permissions before installing. Use Installed to open it, change its pin or remove it."
+        "body": "Select an extension in the store. Review Permissions and expand Privacy and permission details to see how data is used. Choose whether to pin it, then select Agree and install. Use Installed to open it, change its pin or remove it."
       },
       "expense-book": {
         "title": "Record expenses and recurring bills",
