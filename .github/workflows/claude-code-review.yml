@@ -8,10 +8,6 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  group: claude-review-${{ github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   claude-review:
     if: >-
@@ -20,6 +16,11 @@ jobs:
       github.event.comment.user.login == 'SYU8384' &&
       github.actor == 'SYU8384' &&
       github.triggering_actor == 'SYU8384'
+    # Job-level so only comments that pass the owner gate join the group;
+    # anyone else's comment is skipped and cannot cancel a running review.
+    concurrency:
+      group: claude-review-${{ github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
