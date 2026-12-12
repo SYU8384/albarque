@@ -12,11 +12,17 @@ on:
 
 jobs:
   claude:
+    # The repository is public: only SYU8384 can start Claude. Both the
+    # account that caused the event and the author of the text that mentions
+    # @claude must be SYU8384, so outside comments, reviews and issues (even
+    # ones SYU8384 later assigns) never reach the paid model or its secret.
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      github.actor == 'SYU8384' && github.triggering_actor == 'SYU8384' && (
+        (github.event_name == 'issue_comment' && github.event.comment.user.login == 'SYU8384' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review_comment' && github.event.comment.user.login == 'SYU8384' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review' && github.event.review.user.login == 'SYU8384' && contains(github.event.review.body, '@claude')) ||
+        (github.event_name == 'issues' && github.event.issue.user.login == 'SYU8384' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
