@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "version": "0.1.9",
+      "version": "0.1.10",
       "date": null,
       "title": {
         "en": "Diary",
@@ -64,6 +64,73 @@
             "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. Trends also shows a map of the places in your entries, on OpenStreetMap.",
             "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。“趋势”页还会把日记里的地点标在 OpenStreetMap 地图上。",
             "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「傾向」タブでは日記の場所も OpenStreetMap の地図に表示します。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Windows updates now detect a single Albarque process that is still closing before replacing the old app files.",
+            "zh-CN": "Windows 更新现在能检测到仍在退出的单个 Albarque 进程，然后再替换旧版应用文件。",
+            "ja": "Windows の更新で、終了処理中の Albarque プロセスが1つだけ残っている場合も検出してから、旧バージョンのアプリファイルを置き換えるようにしました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.9",
+      "date": "2026-12-12",
+      "title": {
+        "en": "Inbox rules and Help guides",
+        "zh-CN": "收件箱规则与帮助指南",
+        "ja": "受信トレイのルールとヘルプ"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Search Settings → Help for guides to mail, Alba, projects, calendar, knowledge and desktop settings in English, Japanese or Simplified Chinese.",
+            "zh-CN": "在设置 → 帮助中搜索邮件、Alba、项目、日历、知识库和桌面设置指南，支持英语、日语和简体中文。",
+            "ja": "設定 → ヘルプで、メール、Alba、プロジェクト、カレンダー、ナレッジ、デスクトップ設定のガイドを英語、日本語、簡体字中国語で検索できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Review suggested Inbox rules for recurring notifications before enabling them for a specific mailbox. Routine GitHub updates can reuse a prior summary while keeping outstanding review requests visible.",
+            "zh-CN": "启用前可审核收件箱为常规通知建议的规则，并限定到指定邮箱。GitHub 常规更新可复用先前摘要，同时保留待处理的审查请求。",
+            "ja": "受信トレイの定型通知ルールの提案を確認し、対象メールボックスに適用できます。GitHubの定型通知では、未対応のレビュー依頼を表示したまま以前の要約を再利用できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Choose which newsletters Alba reads with AI. Relationships can also suggest people based on the mail you send.",
+            "zh-CN": "选择由 Alba 用 AI 阅读的订阅邮件。关系页面也可根据你发送的邮件推荐联系人。",
+            "ja": "AlbaがAIで読むニュースレターを選べます。関係者画面には送信メールに基づく人物の候補が表示されます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Expense book suggests categories, supports tags within categories, and offers Sort with Alba for uncategorized spending.",
+            "zh-CN": "记账本会建议分类，支持在分类中使用标签，并可让 Alba 整理未分类的支出。",
+            "ja": "家計簿では分類の候補と分類内のタグが使え、未分類の支出をAlbaで整理できます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Google Calendar events show their actual start and end times. Bulk-mail triage no longer stalls the Updates queue, and category setup avoids repeating the same clarification.",
+            "zh-CN": "Google 日历事件显示实际的开始和结束时间。批量邮件分类不会再阻塞动态队列，设置分类时也会避免重复询问。",
+            "ja": "Googleカレンダーの予定が実際の開始・終了時刻で表示されます。一斉送信メールの仕分けで更新処理が止まる問題や、分類設定で同じ確認を繰り返す問題を修正しました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Today and new Alba chats open without the former Needs you summary.",
+            "zh-CN": "今天页面和新建 Alba 对话时不再显示原先的待处理摘要。",
+            "ja": "今日の画面とAlbaの新しいチャットで、従来の要対応サマリーの表示を終了しました。"
           }
         },
         {

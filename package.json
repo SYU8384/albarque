@@ -1,6 +1,6 @@
 {
   "name": "albarque",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Local-first email with an AI assistant",
   "author": "Albarque contributors",
   "license": "AGPL-3.0-only",
@@ -12,6 +12,7 @@
     "dev:web": "node scripts/dev-web.mjs",
     "build": "next build",
     "start": "next start",
+    "check:feature-registry": "node scripts/check-feature-registry.mjs",
     "lint": "next lint",
     "test": "vitest run",
     "test:watch": "vitest",

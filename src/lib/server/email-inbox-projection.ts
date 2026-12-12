@@ -28,6 +28,8 @@ import { loadEmailConversation, resolveCleanAttachmentFilenamesByHash } from "./
 import { emailDeliveryKey, loadEmailDeliveryCopies } from "./email-delivery-identity";
 import { isInlineImageType } from "@/lib/email-inline-types";
 import { remoteImageDecider, type RemoteImagePolicy } from "./email-remote-images";
+import { readNotificationRuleProposal } from "./email-notification-rule-proposal";
+import type { EmailMessageTriageRow } from "./email-triage-types";
 
 function normalizeInboxCategories(categories?: string[]) {
   return Array.from(new Set(
@@ -507,9 +509,10 @@ export async function getInboxMessageDetail(
   if (headResult?.error) throw new Error(headResult.error.message);
   const head = Array.isArray(headResult?.data) ? headResult.data[0] as EmailMessageRow | undefined : undefined;
   if (head) statusRow = { ...statusRow, triage_queue: head.triage_queue, triage_disposition: head.triage_disposition, triage_priority: head.triage_priority, triage_due_at: head.triage_due_at, conversation_next_check_at: head.conversation_next_check_at, conversation_activity_at: head.conversation_activity_at, triage_reason: head.triage_reason, triage_updated_at: head.triage_updated_at, triage_flags: head.triage_flags, triage_user_locked_fields: head.triage_user_locked_fields, triage_summary: head.triage_summary, triage_suggested_action: head.triage_suggested_action };
-  const [items, inlineImageUrls] = await Promise.all([
+  const [items, inlineImageUrls, notificationRuleProposal] = await Promise.all([
     mapInboxMessageRows(userId, [statusRow], supabase),
-    getEmailInlineImageUrls(userId, messageId, supabase)
+    getEmailInlineImageUrls(userId, messageId, supabase),
+    readNotificationRuleProposal(data as EmailMessageTriageRow, supabase).catch(() => undefined),
   ]);
   const [item] = items;
   if (head) item.conversationHeadId = head.id;
@@ -522,7 +525,8 @@ export async function getInboxMessageDetail(
     ...item,
     ...body,
     thread,
-    conversation
+    conversation,
+    ...(notificationRuleProposal ? { notificationRuleProposal } : {}),
   };
 }
 

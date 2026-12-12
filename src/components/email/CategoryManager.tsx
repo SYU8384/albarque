@@ -116,7 +116,8 @@ const matchTypeLabels: Record<EmailTriageRuleMatchType, string> = {
   recipient: "Sent to",
   account: "Received in account",
   sender_name_contains: "Sender name contains",
-  has_attachment: "Has an attachment"
+  has_attachment: "Has an attachment",
+  notification_pattern: "Routine notification pattern"
 };
 
 /** Account ids map to addresses so an "account" condition reads as the mailbox, not its id. */
@@ -140,11 +141,12 @@ type CategoryManagerCacheSnapshot = {
 };
 
 const CATEGORY_MANAGER_CACHE_TTL_MS = 30_000;
+const CLARIFICATION_ANSWER_MARKER = "\n\nClarification answer: ";
 const CATEGORY_MANAGER_CACHE_ENABLED = process.env.NODE_ENV !== "test";
 let categoryManagerCacheEpoch = 0;
 let categoryManagerCache: CategoryManagerCacheSnapshot | null = null;
 
-function invalidateCategoryManagerCache() {
+export function invalidateCategoryManagerCache() {
   categoryManagerCacheEpoch += 1;
   categoryManagerCache = null;
 }
@@ -1070,7 +1072,7 @@ export function CategoryManager({ variant, open = true, onClose, returnFocusRef 
         ).catch((error) => setStatus(error instanceof Error ? error.message : String(error)));
       }}
       onClarify={(answer) => {
-        const definition = (confirmVersion?.definition || labelDraft.routingInstructions || labelDraft.description) + String.fromCharCode(10, 10) + "Clarification answer: " + answer;
+        const definition = (confirmVersion?.definition || labelDraft.routingInstructions || labelDraft.description) + CLARIFICATION_ANSWER_MARKER + answer;
         const expected = confirmVersion?.id ?? labelDraft.pendingPolicyVersionId;
         if (!expected) return;
         void startInterpretation(labelDraft.id, definition, expected, confirmVersion?.counterexamples ?? labelDraft.counterexamples)
@@ -1384,6 +1386,7 @@ function CategoryConfirm({
   const { mailLabels } = useProductTransport();
   const [clarificationAnswer, setClarificationAnswer] = useState("");
   const [selectedClarificationOption, setSelectedClarificationOption] = useState("");
+  const [directOpenFor, setDirectOpenFor] = useState<string | null>(null);
   const [directKind, setDirectKind] = useState<DirectCategoryPolicy["kind"]>("authenticated_domain_family");
   const [directValue, setDirectValue] = useState("");
   const [directSuggestions, setDirectSuggestions] = useState<Array<{ kind: DirectCategoryPolicy["kind"]; value: string; matchCount: number; senderExamples: string[] }>>([]);
@@ -1397,13 +1400,18 @@ function CategoryConfirm({
   const clarificationPrompt = needsFallbackClarification
     ? c("confirmFallbackClarification", { name: label.name })
     : version?.clarification ?? c("confirmClarification");
-  const clarificationOptions = version?.clarificationOptions?.length
-    ? version.clarificationOptions
-    : [
-      c("confirmFallbackSenderOnly", { name: label.name }),
-      c("confirmFallbackAnyMention", { name: label.name })
-    ];
+  const fallbackSenderOnly = c("confirmFallbackSenderOnly", { name: label.name });
+  const fallbackAnyMention = c("confirmFallbackAnyMention", { name: label.name });
+  const usesFallbackOptions = !version?.clarificationOptions?.length;
+  const clarificationOptions = usesFallbackOptions
+    ? [fallbackSenderOnly, fallbackAnyMention]
+    : version?.clarificationOptions ?? [];
   const clarificationResponse = [selectedClarificationOption, clarificationAnswer.trim()].filter(Boolean).join("\n");
+  // An answer was already sent back to Alba once and it still could not make a
+  // rule: offer a direct, editable rule so the user is never stuck in a loop.
+  const clarifiedOnce = Boolean(version?.definition?.includes(CLARIFICATION_ANSWER_MARKER));
+  const directOpen = Boolean(version && directOpenFor === version.id);
+  const showDirectPanel = failed && (needsFallbackClarification || directOpen || (clarificationFailure && clarifiedOnce));
   const directValueLabel = directKind === "authenticated_sender"
     ? c("directSenderLabel")
     : directKind === "authenticated_domain_family"
@@ -1412,7 +1420,7 @@ function CategoryConfirm({
   const directSuggestionDefinition = version?.definition || label.routingInstructions || label.description;
 
   useEffect(() => {
-    if (!needsFallbackClarification) {
+    if (!showDirectPanel) {
       setDirectSuggestions([]);
       setDirectSuggestionState("idle");
       return;
@@ -1440,10 +1448,26 @@ function CategoryConfirm({
       }
     });
     return () => { cancelled = true; };
-  }, [directSuggestionDefinition, label.id, needsFallbackClarification, mailLabels]);
+  }, [directSuggestionDefinition, label.id, showDirectPanel, mailLabels]);
 
   function toggleClarificationOption(option: string) {
     setSelectedClarificationOption((current) => current === option ? "" : option);
+  }
+  function continueClarification() {
+    // The two built-in options have a fixed meaning, so they map straight to a
+    // deterministic rule instead of another AI round that can fail the same way.
+    if (usesFallbackOptions && !clarificationAnswer.trim()) {
+      if (selectedClarificationOption === fallbackAnyMention && label.name.trim()) {
+        onDirectPolicy({ kind: "text_contains", value: label.name.trim() });
+        return;
+      }
+      if (selectedClarificationOption === fallbackSenderOnly && version) {
+        setDirectKind("authenticated_domain_family");
+        setDirectOpenFor(version.id);
+        return;
+      }
+    }
+    onClarify(clarificationResponse);
   }
   const lifecycleState = version ? categoryInterpretationClientState(version) : "compiling";
   const compiling = lifecycleState === "compiling" || lifecycleState === "preview";
@@ -1495,10 +1519,11 @@ function CategoryConfirm({
           </div>
         ) : null}
 
-        {failed && needsFallbackClarification ? (
+        {failed && clarificationFailure && !needsFallbackClarification ? <div className="om-category-confirm-answer"><p>{clarificationPrompt}</p><p className="om-hint">{c("confirmAnswerHint")}</p>{clarificationOptions.map((option) => { const selected = selectedClarificationOption === option; return <button type="button" key={option} className={"om-button om-category-confirm-option " + (selected ? "om-button-primary" : "om-button-secondary")} aria-pressed={selected} disabled={busy} onClick={() => toggleClarificationOption(option)}>{option}</button>; })}<label className="om-field"><span className="om-label">{c("confirmAnswer")}</span><textarea className="om-input" rows={3} value={clarificationAnswer} onChange={(event) => setClarificationAnswer(event.target.value)} /></label><button type="button" className="om-button om-button-primary" disabled={busy || !clarificationResponse} onClick={continueClarification}>{c("confirmContinue")}</button></div> : null}
+        {showDirectPanel ? (
           <div className="om-category-confirm-answer">
             <h4>{c("directTitle")}</h4>
-            <p className="om-hint">{c("directHint")}</p>
+            <p className="om-hint">{directOpen ? c("directSenderHint", { name: label.name }) : clarifiedOnce && !needsFallbackClarification ? c("directAfterClarifyHint") : c("directHint")}</p>
             {directSuggestionState === "loading" ? <p className="om-hint">{c("directLooking")}</p> : null}
             {directSuggestionState === "loaded" && directSuggestions.length > 0 ? <div className="om-category-confirm-answer">
               {directSuggestions.map((suggestion) => <div key={suggestion.kind + ":" + suggestion.value}>
@@ -1516,7 +1541,6 @@ function CategoryConfirm({
             <button type="button" className="om-button om-button-primary" disabled={busy || !directValue.trim()} onClick={() => onDirectPolicy({ kind: directKind, value: directValue.trim() })}>{c("directSubmit")}</button>
           </div>
         ) : null}
-        {failed && clarificationFailure && !needsFallbackClarification ? <div className="om-category-confirm-answer"><p>{clarificationPrompt}</p><p className="om-hint">{c("confirmAnswerHint")}</p>{clarificationOptions.map((option) => { const selected = selectedClarificationOption === option; return <button type="button" key={option} className={"om-button om-category-confirm-option " + (selected ? "om-button-primary" : "om-button-secondary")} aria-pressed={selected} disabled={busy} onClick={() => toggleClarificationOption(option)}>{option}</button>; })}<label className="om-field"><span className="om-label">{c("confirmAnswer")}</span><textarea className="om-input" rows={3} value={clarificationAnswer} onChange={(event) => setClarificationAnswer(event.target.value)} /></label><button type="button" className="om-button om-button-primary" disabled={busy || !clarificationResponse} onClick={() => onClarify(clarificationResponse)}>{c("confirmContinue")}</button></div> : null}
         {showStalled || (failed && !clarificationFailure) ? <button type="button" className="om-button om-button-primary" disabled={busy} onClick={onRetry}><RotateCcw size={15} /> {c("retryInterpretation")}</button> : null}
         {ready && policy ? (
           <div className="om-category-confirm-interpretation">

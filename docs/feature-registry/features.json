@@ -1,0 +1,738 @@
+[
+  {
+    "id": "mail-accounts",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email",
+    "source": "src/components/email/MailAccountsPanel.tsx",
+    "test": "src/components/email/MailAccountsPanel.oauth.test.tsx"
+  },
+  {
+    "id": "saved-replies",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/drafting",
+    "source": "src/components/email/SavedRepliesSettingsCard.tsx",
+    "test": "src/components/email/SavedRepliesSettingsCard.test.tsx"
+  },
+  {
+    "id": "ai-provider",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/runtime",
+    "source": "src/components/settings/AiProviderSettings.tsx",
+    "test": "src/components/settings/AiProviderSettings.test.tsx"
+  },
+  {
+    "id": "ai-usage",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/usage",
+    "source": "src/components/settings/AiUsageSettings.tsx",
+    "test": "src/components/settings/AiUsageSettings.test.tsx"
+  },
+  {
+    "id": "desktop-data",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/DesktopAppSettings.tsx",
+    "test": "src/components/settings/DesktopAppSettings.test.tsx"
+  },
+  {
+    "id": "today-focus",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/today/GlobalTodaySurface.tsx",
+    "test": "src/components/today/GlobalTodaySurface.test.tsx"
+  },
+  {
+    "id": "daily-briefing",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-workspace/BriefingReport.tsx",
+    "test": "src/components/manager-workspace/BriefingReport.test.tsx"
+  },
+  {
+    "id": "activity-history",
+    "status": "active",
+    "availability": "all",
+    "route": "/updates",
+    "source": "src/components/manager-workspace/ManagerConversationSurface.tsx",
+    "test": "src/components/manager-workspace/ManagerConversationSurface.updates.test.tsx"
+  },
+  {
+    "id": "assistant-chat",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-workspace/ManagerConversationSurface.tsx",
+    "test": "src/components/manager-workspace/ManagerConversationSurface.test.tsx"
+  },
+  {
+    "id": "proposal-review",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-workspace/ProposalReviewSheet.tsx",
+    "test": "src/components/manager-workspace/ProposalReviewSheet.test.tsx"
+  },
+  {
+    "id": "agent-tasks",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-workspace/AgentTaskPanel.tsx",
+    "test": "src/components/manager-workspace/AgentTaskPanel.test.tsx"
+  },
+  {
+    "id": "recurring-tasks",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-workspace/use-recurring-task-editor.ts",
+    "test": "src/components/manager-workspace/use-recurring-task-editor.test.ts"
+  },
+  {
+    "id": "mail-search",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/mailbox-search-section.tsx",
+    "test": "src/components/manager-workspace/inbox/mailbox-search-section.test.tsx"
+  },
+  {
+    "id": "mail-reader",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/email/EmailConversationReader.tsx",
+    "test": "src/components/email/EmailConversationReader.test.tsx"
+  },
+  {
+    "id": "compose-send",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-desk/email-draft-card.tsx",
+    "test": "src/components/email/email-draft-card.safety.test.tsx"
+  },
+  {
+    "id": "mail-bulk",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/bulk-action-bar.tsx",
+    "test": "src/components/manager-workspace/inbox/bulk-action-bar.test.tsx"
+  },
+  {
+    "id": "mail-attention",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/email-message-card.tsx",
+    "test": "src/components/manager-workspace/inbox/email-message-card-mute.test.tsx"
+  },
+  {
+    "id": "mail-follow-up",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/lib/email-follow-ups.ts",
+    "test": "src/lib/email-follow-ups.test.ts"
+  },
+  {
+    "id": "mail-invites",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/email/EmailInviteCard.tsx",
+    "test": "src/components/email/EmailInviteCard.rsvp.test.tsx"
+  },
+  {
+    "id": "mailing-lists",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox/mailing-lists",
+    "source": "src/components/email/MailingListsPage.tsx",
+    "test": "tests/responsive/mailing-lists.spec.ts"
+  },
+  {
+    "id": "mail-routing",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/categories",
+    "source": "src/components/email/CategoryManager.tsx",
+    "test": "src/components/email/CategoryManager.test.tsx"
+  },
+  {
+    "id": "mail-drafting",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/drafting",
+    "source": "src/app/[locale]/(app)/settings/email/EmailSettingsSurface.tsx",
+    "test": "tests/responsive/account-drafting.spec.ts"
+  },
+  {
+    "id": "sender-identities",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email",
+    "source": "src/components/email/OutgoingMailSettingsPanel.tsx",
+    "test": "src/components/email/OutgoingMailSettingsPanel.test.tsx"
+  },
+  {
+    "id": "mail-sync",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email",
+    "source": "src/components/email/MailAccountsPanel.tsx",
+    "test": "src/components/email/MailAccountsPanel.health.test.tsx"
+  },
+  {
+    "id": "project-history",
+    "status": "active",
+    "availability": "all",
+    "route": "/projects",
+    "source": "src/components/manager-workspace/ProjectsSurface.tsx",
+    "test": "src/components/manager-workspace/ProjectsSurface.test.tsx"
+  },
+  {
+    "id": "project-lifecycle",
+    "status": "active",
+    "availability": "all",
+    "route": "/projects",
+    "source": "src/components/manager-workspace/ProjectsSurface.tsx",
+    "test": "src/components/manager-workspace/ProjectsLifecycle.test.tsx"
+  },
+  {
+    "id": "project-chat",
+    "status": "active",
+    "availability": "all",
+    "route": "/projects",
+    "source": "src/components/manager-workspace/ProjectChat.tsx",
+    "test": "src/components/manager-workspace/ProjectChat.test.tsx"
+  },
+  {
+    "id": "project-objectives",
+    "status": "active",
+    "availability": "all",
+    "route": "/projects",
+    "source": "src/components/manager-workspace/ProjectsSurface.tsx",
+    "test": "src/components/manager-workspace/ProjectObjectives.test.tsx"
+  },
+  {
+    "id": "calendar-events",
+    "status": "active",
+    "availability": "all",
+    "route": "/calendar",
+    "source": "src/components/manager-workspace/CalendarRouteSurface.tsx",
+    "test": "tests/responsive/calendar-delete-confirmation.spec.ts"
+  },
+  {
+    "id": "calendar-intake",
+    "status": "active",
+    "availability": "all",
+    "route": "/calendar",
+    "source": "src/components/manager-workspace/calendar-event-intake.tsx",
+    "test": "src/components/manager-workspace/calendar-event-intake.test.tsx"
+  },
+  {
+    "id": "calendar-colors",
+    "status": "active",
+    "availability": "all",
+    "route": "/calendar",
+    "source": "src/components/manager-workspace/calendar-color-scheme-panel.tsx",
+    "test": "src/components/manager-workspace/calendar-color-scheme-panel.test.tsx"
+  },
+  {
+    "id": "calendar-chat",
+    "status": "active",
+    "availability": "all",
+    "route": "/calendar",
+    "source": "src/components/manager-workspace/CalendarChat.tsx",
+    "test": "src/components/manager-workspace/CalendarChat.test.tsx"
+  },
+  {
+    "id": "calendar-connector",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/connectors/calendar",
+    "source": "src/components/settings/CalendarConnectorSettings.tsx",
+    "test": "src/components/settings/CalendarConnectorSettings.test.tsx"
+  },
+  {
+    "id": "connector-picker",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/connectors",
+    "source": "src/app/[locale]/(app)/settings/connectors/page.tsx",
+    "test": "src/components/settings/CalendarConnectorSettings.test.tsx"
+  },
+  {
+    "id": "relationship-directory",
+    "status": "active",
+    "availability": "all",
+    "route": "/relationships",
+    "source": "src/components/relationships/RelationshipCardDetail.tsx",
+    "test": "src/components/relationships/RelationshipCardDetail.test.tsx"
+  },
+  {
+    "id": "relationship-map",
+    "status": "active",
+    "availability": "all",
+    "route": "/relationships",
+    "source": "src/components/manager-workspace/route-surfaces.tsx",
+    "test": "tests/responsive/relationship-map.spec.ts"
+  },
+  {
+    "id": "knowledge-notes",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/NotesWorkspace.tsx",
+    "test": "src/components/manager-workspace/NotesWorkspace.test.tsx"
+  },
+  {
+    "id": "knowledge-files",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/KnowledgeFiles.tsx",
+    "test": "tests/responsive/knowledge-files.spec.ts"
+  },
+  {
+    "id": "memory-review",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/UnifiedMemoryPanel.tsx",
+    "test": "src/components/manager-workspace/UnifiedMemoryPanel.test.tsx"
+  },
+  {
+    "id": "notes-recovery",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/RestoreAgentNotesBackup.tsx",
+    "test": "src/components/RestoreAgentNotesBackup.test.tsx"
+  },
+  {
+    "id": "profile",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/account",
+    "source": "src/app/[locale]/(app)/settings/account/page.tsx",
+    "test": "src/app/api/account/profile/route.test.ts"
+  },
+  {
+    "id": "account-security",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/settings/account",
+    "source": "src/components/settings/SecurityMfaCard.tsx",
+    "test": "src/components/settings/SecurityMfaCard.test.tsx"
+  },
+  {
+    "id": "manager-preferences",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/manager",
+    "source": "src/app/[locale]/(app)/settings/manager/page.tsx",
+    "test": "tests/responsive/manager-settings.spec.ts"
+  },
+  {
+    "id": "appearance",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/appearance",
+    "source": "src/app/[locale]/(app)/settings/appearance/page.tsx",
+    "test": "src/lib/preferences.test.ts"
+  },
+  {
+    "id": "language",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/language",
+    "source": "src/app/[locale]/(app)/settings/language/page.tsx",
+    "test": "tests/responsive/language-settings.spec.ts"
+  },
+  {
+    "id": "updates-preferences",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/updates",
+    "source": "src/components/settings/UpdatesSettings.tsx",
+    "test": "src/components/settings/UpdatesSettings.test.tsx"
+  },
+  {
+    "id": "ai-capabilities",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/ai-features",
+    "source": "src/app/[locale]/(app)/settings/ai-features/page.tsx",
+    "test": "src/components/manager-workspace/AiFeatureNotice.test.tsx"
+  },
+  {
+    "id": "web-search",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/runtime",
+    "source": "src/components/settings/WebSearchSettings.tsx",
+    "test": "src/components/settings/WebSearchSettings.test.tsx"
+  },
+  {
+    "id": "workspace-export",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/danger",
+    "source": "src/app/[locale]/(app)/settings/danger/page.tsx",
+    "test": "src/app/api/workspace/export/route.test.ts"
+  },
+  {
+    "id": "workspace-reset",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/danger",
+    "source": "src/app/[locale]/(app)/settings/danger/page.tsx",
+    "test": "src/app/api/workspace/reset/route.test.ts"
+  },
+  {
+    "id": "hosted-plan",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/settings/plan",
+    "source": "src/app/[locale]/(app)/settings/plan/page.tsx",
+    "test": "tests/responsive/account-plan.spec.ts"
+  },
+  {
+    "id": "desktop-updates",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/DesktopAppSettings.tsx",
+    "test": "desktop/windows-installer.test.mjs"
+  },
+  {
+    "id": "desktop-startup",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/DesktopAppSettings.tsx",
+    "test": "src/components/settings/DesktopAppSettings.test.tsx"
+  },
+  {
+    "id": "background-status",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/BackgroundWorkStatus.tsx",
+    "test": "src/lib/server/background-work-status.test.ts"
+  },
+  {
+    "id": "extensions-store",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/ExtensionsPage.tsx",
+    "test": "src/lib/extensions/extensions.test.ts"
+  },
+  {
+    "id": "expense-book",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/lib/extensions/bundled/expenses.ts",
+    "test": "src/lib/server/extensions/expense-book.test.ts"
+  },
+  {
+    "id": "nutrition-log",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/lib/extensions/bundled/nutrition.ts",
+    "test": "src/lib/extensions/extensions.test.ts"
+  },
+  {
+    "id": "diary",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/lib/extensions/bundled/diary.ts",
+    "test": "src/lib/extensions/journal.test.ts"
+  },
+  {
+    "id": "diary-companion",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/journal/Companion.tsx",
+    "test": "src/lib/server/extensions/companion.test.ts"
+  },
+  {
+    "id": "feedback-local",
+    "status": "active",
+    "availability": "local",
+    "route": "/feedback",
+    "source": "src/components/feedback/LocalFeedback.tsx",
+    "test": "src/components/feedback/LocalFeedback.test.tsx"
+  },
+  {
+    "id": "feedback-hosted",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/feedback",
+    "source": "src/components/feedback/ProductFeedbackForm.tsx",
+    "test": "src/app/api/feedback/route.test.ts"
+  },
+  {
+    "id": "help-search",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/help",
+    "source": "src/app/[locale]/(app)/settings/help/page.tsx",
+    "test": "src/app/[locale]/(app)/settings/help/page.test.tsx"
+  },
+  {
+    "id": "product-tour",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/product-guide/product-guide-frame.tsx",
+    "test": "tests/responsive/interactive-guide.spec.ts"
+  },
+  {
+    "id": "workspace-onboarding",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/manager-desk/use-bootstrap-workflow.ts",
+    "test": "src/components/manager-desk/use-bootstrap-workflow.test.tsx"
+  },
+  {
+    "id": "mail-downloads",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/downloads/DownloadProvider.tsx",
+    "test": "src/components/downloads/DownloadProvider.test.tsx"
+  },
+  {
+    "id": "relationship-suggestions",
+    "status": "active",
+    "availability": "all",
+    "route": "/relationships",
+    "source": "src/components/manager-workspace/SuggestionsPanel.tsx",
+    "test": "src/components/manager-workspace/SuggestionsPanel.test.tsx"
+  },
+  {
+    "id": "retained-reports",
+    "status": "active",
+    "availability": "all",
+    "route": "/updates",
+    "source": "src/components/manager-workspace/ManagerConversationSurface.tsx",
+    "test": "tests/responsive/scheduled-briefings.spec.ts"
+  },
+  {
+    "id": "writing-style-learning",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/drafting",
+    "source": "src/app/[locale]/(app)/settings/email/EmailSettingsSurface.tsx",
+    "test": "src/lib/server/email-learning-accounts.test.ts"
+  },
+  {
+    "id": "conversation-graph",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/email/EmailConversationGraph.tsx",
+    "test": "src/components/email/EmailConversationGraph.test.tsx"
+  },
+  {
+    "id": "mail-project-links",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/email-project-picker.tsx",
+    "test": "src/components/manager-workspace/inbox/email-project-picker.test.tsx"
+  },
+  {
+    "id": "mail-classification",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/EmailClassificationControls.tsx",
+    "test": "src/components/manager-workspace/EmailClassificationControls.test.tsx"
+  },
+  {
+    "id": "workspace-access",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/settings/account",
+    "source": "src/app/[locale]/(app)/settings/account/page.tsx",
+    "test": "src/app/api/auth/request-access/route.test.ts"
+  },
+  {
+    "id": "account-deletion",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/settings/danger",
+    "source": "src/app/[locale]/(app)/settings/danger/page.tsx",
+    "test": "src/app/api/account/route.test.ts"
+  },
+  {
+    "id": "hosted-sign-in",
+    "status": "active",
+    "availability": "hosted",
+    "route": "/settings/account",
+    "source": "src/app/[locale]/(auth)/login/login-client.tsx",
+    "test": "src/app/[locale]/(auth)/login/page.test.tsx"
+  },
+  {
+    "id": "release-notes",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/chrome/ReleaseNotesSheet.tsx",
+    "test": "src/components/chrome/ReleaseNotesSheet.test.tsx"
+  },
+  {
+    "id": "today-discussion",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/today/TodayItemConversation.tsx",
+    "test": "src/components/today/TodayItemConversation.test.tsx"
+  },
+  {
+    "id": "mail-reply-review",
+    "status": "active",
+    "availability": "all",
+    "route": "/manager",
+    "source": "src/components/manager-desk/ChatPendingEmailSendCard.tsx",
+    "test": "src/components/manager-desk/ChatPendingEmailSendCard.test.tsx"
+  },
+  {
+    "id": "expense-bill-review",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/RecurringBills.tsx",
+    "test": "src/lib/server/extensions/bill-candidates.test.ts"
+  },
+  {
+    "id": "memory-conflicts",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/MemoryConflictAnswer.tsx",
+    "test": "src/components/manager-workspace/MemoryConflictAnswer.test.tsx"
+  },
+  {
+    "id": "note-history",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/NoteVersionHistory.tsx",
+    "test": "src/components/manager-workspace/NotesWorkspace.test.tsx"
+  },
+  {
+    "id": "knowledge-upload",
+    "status": "active",
+    "availability": "all",
+    "route": "/knowledge",
+    "source": "src/components/manager-workspace/KnowledgeFiles.tsx",
+    "test": "tests/responsive/knowledge-files.spec.ts"
+  },
+  {
+    "id": "expense-capture",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/lib/extensions/bundled/expenses.ts",
+    "test": "src/lib/server/extensions/expense-book.test.ts"
+  },
+  {
+    "id": "diary-media",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/journal/Journal.tsx",
+    "test": "src/lib/server/extensions/transcribe.test.ts"
+  },
+  {
+    "id": "desktop-channel",
+    "status": "active",
+    "availability": "local",
+    "route": "/settings/app",
+    "source": "src/components/settings/DesktopAppSettings.tsx",
+    "test": "desktop/updates.test.mjs"
+  },
+  {
+    "id": "older-mail-review",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/today/OlderEmailReview.tsx",
+    "test": "src/components/today/OlderEmailReview.test.tsx"
+  },
+  {
+    "id": "auto-closed-mail",
+    "status": "active",
+    "availability": "all",
+    "route": "/today",
+    "source": "src/components/today/AutoClosedMail.tsx",
+    "test": "src/components/today/AutoClosedMail.test.tsx"
+  },
+  {
+    "id": "suggested-tasks",
+    "status": "active",
+    "availability": "all",
+    "route": "/updates",
+    "source": "src/components/manager-workspace/SuggestedTodosReview.tsx",
+    "test": "src/components/manager-workspace/SuggestedTodosReview.test.tsx"
+  },
+  {
+    "id": "inbox-shortcuts",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/inbox-shortcut-help.tsx",
+    "test": "src/components/manager-workspace/inbox/use-inbox-shortcuts.test.tsx"
+  },
+  {
+    "id": "newsletter-ai",
+    "status": "active",
+    "availability": "all",
+    "route": "/settings/email/categories",
+    "source": "src/components/email/ReadWithAiSenders.tsx",
+    "test": "src/lib/server/email-sender-ai.test.ts"
+  },
+  {
+    "id": "extension-lock",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/Lock.tsx",
+    "test": "src/lib/server/extensions/lock.test.ts"
+  },
+  {
+    "id": "diary-book",
+    "status": "active",
+    "availability": "all",
+    "route": "/extensions",
+    "source": "src/components/extensions/journal/Book.tsx",
+    "test": "desktop/pdf.test.mjs"
+  },
+  {
+    "id": "notification-rule-proposals",
+    "status": "active",
+    "availability": "all",
+    "route": "/inbox",
+    "source": "src/components/manager-workspace/inbox/notification-rule-suggestion.tsx",
+    "test": "src/lib/server/email-triage-settlement.integration.test.ts"
+  }
+]

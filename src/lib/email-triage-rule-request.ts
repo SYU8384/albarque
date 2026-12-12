@@ -12,6 +12,7 @@ const matchTypes = new Set<EmailTriageRuleMatchType>([
   "authenticated_domain",
   "list_id",
   "subject_contains",
+  "notification_pattern",
   "text_contains",
   "semantic_matches",
   "sender_domain",

@@ -15,6 +15,8 @@ Albarque is in early development. Expect rough edges, and keep your own backups.
 - **Your choice of AI.** Use OpenAI, Anthropic, OpenRouter or any OpenAI-compatible service with your own key, or a model running on your computer through Ollama or LM Studio. Settings > AI usage shows the tokens each task used and an estimate of what it cost.
 - **Updates.** Installed copies check for new releases and update themselves.
 
+Open **Settings → Help** for step-by-step guides. Contributors maintain the [feature registry](docs/feature-registry/README.md) alongside the implementation.
+
 ## Install
 
 Download the installer for your system from the [Releases](https://github.com/SYU8384/albarque/releases) page:

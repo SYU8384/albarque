@@ -38,6 +38,7 @@ module.exports = {
     "messages/**/*",
     "db/migrations/*.sql"
   ],
+  beforePack: require("./scripts/fix-nsis-process-check.cjs").fixNsisProcessCheck,
   asar: true,
   // Electron's security switches, set in the binary itself. See
   // https://www.electronjs.org/docs/latest/tutorial/fuses
