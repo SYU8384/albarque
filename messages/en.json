@@ -3703,7 +3703,7 @@
       },
       "extension-lock": {
         "title": "Set an extension PIN",
-        "body": "Open the lock settings in an extension that offers them. Set a PIN, keep the recovery code and choose the inactivity timeout. Use the PIN when the extension locks."
+        "body": "Open the lock settings in an extension that offers them. Set a PIN, keep the recovery code and choose the inactivity timeout. Use the PIN when the extension locks. To uninstall a locked extension, unlock it first."
       },
       "diary-book": {
         "title": "Print a diary book",
