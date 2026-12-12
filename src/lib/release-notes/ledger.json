@@ -3,7 +3,7 @@
   "releases": [
     {
       "version": "0.1.10",
-      "date": null,
+      "date": "2026-12-12",
       "title": {
         "en": "Windows auto-update fix",
         "zh-CN": "Windows 自动更新修复",
