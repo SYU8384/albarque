@@ -29,6 +29,7 @@ import {
   normalizeAddress,
 } from "./email-triage-message";
 import { emailSenderKind, pressingNotice, senderFieldsFromEvent } from "@/lib/email-sender-kind";
+import { senderReadsWithAi } from "./email-sender-ai";
 
 type ResolvedAgentTriage = {
   triage: AgentEmailTriageResult;
@@ -138,7 +139,11 @@ async function resolveAgentTriageWithServerPolicyInner(
   }
   if (assessed) return { triage: assessed, classifierSource: "agent" };
   const relevance = classifyEmailWorkRelevance(event);
-  const deterministicBroadcast = deterministicBroadcastTriageDecision(event);
+  // The owner asked for this sender's bulk mail to be read with AI, so the model's reading of it
+  // stands instead of the broadcast guards below. A failed read fails the attempt so it is retried:
+  // counting it as "not opted in" would turn an opted-in sender's review into FYI.
+  const readsWithAi = await senderReadsWithAi(userId, message, db);
+  const deterministicBroadcast = readsWithAi ? null : deterministicBroadcastTriageDecision(event);
   const modelSpamProtected = await isProtectedFromModelSpam(
     userId,
     message,
@@ -170,7 +175,7 @@ async function resolveAgentTriageWithServerPolicyInner(
       suggestedAction: "Read the final review when it arrives.", topicSlugs: ["update_automated"] },
     classifierSource: "policy_guard", guardReason: "Review status and the GitHub reply footer do not create an obligation.",
   };
-  if (isOptionalBroadcastNotice(event)) return {
+  if (!readsWithAi && isOptionalBroadcastNotice(event)) return {
     triage: { ...triage, queue: "fyi", priority: "low", disposition: "inbox", action: "none", flags: [], dueAt: undefined,
       relevance: "generic_bulk", reason: "Optional broadcast announcement; no existing recipient obligation.", suggestedAction: "Read or opt in if useful.", topicSlugs: [] },
     classifierSource: "policy_guard", guardReason: "Broadcast email with no personal action request.",
@@ -180,7 +185,7 @@ async function resolveAgentTriageWithServerPolicyInner(
       relevance: "useful_work_context", reason: "Latest message acknowledges receipt without a new request.", suggestedAction: "No new action requested." },
     classifierSource: "policy_guard", guardReason: "Quoted requests do not create new obligations in an acknowledgement.",
   };
-  if (isBulkPromotionalNotice(event)) return {
+  if (!readsWithAi && isBulkPromotionalNotice(event)) return {
     triage: { ...triage, queue: "fyi", priority: "low", disposition: "inbox", action: "none", flags: [], dueAt: undefined,
       relevance: "generic_bulk", reason: "Bulk promotional or marketing notice with no recipient-specific transaction or obligation.", suggestedAction: "Read if useful.", topicSlugs: [] },
     classifierSource: "policy_guard", guardReason: "Bulk marketing without a recipient obligation stays in FYI.",
@@ -344,12 +349,13 @@ async function resolveAgentTriageWithServerPolicyInner(
   // The guard exists to keep unrecognised mail out of Suggestions. On
   // one-to-one (non-broadcast) mail the keyword rules miss many genuine
   // notices (e.g. non-English security alerts), so a model review or
-  // Suggestions verdict is capped at review rather than demoted to FYI.
+  // Suggestions verdict is capped at review rather than demoted to FYI. Bulk mail from a
+  // sender the owner reads with AI is treated the same way, like mail from a person.
   if (
     irrelevantNeedsGuard &&
     (triage.queue === "review" || triage.queue === "needs_reply" || triage.queue === "to_do") &&
     triage.disposition === "inbox" &&
-    !classifyEmailBroadcast(event).broadcast
+    (readsWithAi || !classifyEmailBroadcast(event).broadcast)
   ) {
     const reviewOnly: AgentEmailTriageResult = {
       ...triage,

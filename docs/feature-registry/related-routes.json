@@ -1,0 +1,21 @@
+{
+  "/approvals": "proposal-review",
+  "/review": "proposal-review",
+  "/proposals": "proposal-review",
+  "/chat": "assistant-chat",
+  "/for-you": "activity-history",
+  "/memory": "memory-review",
+  "/notes": "knowledge-notes",
+  "/people": "relationship-directory",
+  "/relationships/[id]": "relationship-directory",
+  "/extensions/[slug]": "extensions-store",
+  "/opportunities": "project-lifecycle",
+  "/plans": "project-lifecycle",
+  "/tasks": "project-lifecycle",
+  "/settings": "profile",
+  "/settings/email/proposals": "manager-preferences",
+  "/settings/proposals": "manager-preferences",
+  "/settings/email/rules": "mail-routing",
+  "/summaries": "mail-reader",
+  "/work": "project-lifecycle"
+}

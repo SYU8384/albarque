@@ -1,4 +1,5 @@
 import { latestEmailText } from "@/lib/email-latest-text";
+import { matchesNotificationPattern } from "./email-notification-pattern";
 import { normalizeEmailDomain as normalizeDomain } from "./email-domain";
 import type {
   EmailTriageRuleMatchType,
@@ -19,8 +20,8 @@ export function ruleSearchTextForMessage(
 
 export function normalizeRuleSearchText(value: string) {
   return value
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script\b[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&(?:nbsp|amp|lt|gt|quot|#8202|#x200b);/gi, " ")
     .replace(/\s+/g, " ")
@@ -117,6 +118,8 @@ export function literalConditionHolds(
   const value = normalizeRuleMatchValue(condition.matchType, condition.matchValue);
   if (!value) return false;
   switch (condition.matchType) {
+    case "notification_pattern":
+      return matchesNotificationPattern(message, value);
     case "semantic_matches":
       return false;
     case "sender_domain":

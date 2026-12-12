@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "version": "0.1.8",
+      "version": "0.1.10",
       "date": null,
       "title": {
         "en": "Diary",
@@ -16,6 +16,14 @@
             "en": "Diary: an official extension for a few lines, a drawing or some photos each day, on pages that look good, with month, year-in-pixels and timeline views, On this day, and an optional layer on the Calendar.",
             "zh-CN": "日记：官方扩展，每天写几句、画一画或放几张照片，页面好看；有月视图、年度心情、时间线、“那年今日”，还能选择在日历上显示。",
             "ja": "日記：毎日数行、絵、写真を残せる公式拡張機能。きれいなページで、月表示、1年のピクセル、タイムライン、「あの日の今日」があり、カレンダーにも表示できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Diary: an optional daily reminder at a time you pick, only on days you haven't written, and On this day also shows the same day a month and six months ago.",
+            "zh-CN": "日记：可选的每日提醒，时间由你定，只在当天还没写时提醒；“那年今日”也会显示一个月前和半年前的同一天。",
+            "ja": "日記：好きな時刻に毎日のリマインダーを設定でき（まだ書いていない日だけ通知）、「あの日の今日」に1か月前と半年前の同じ日も表示されます。"
           }
         },
         {
@@ -53,9 +61,199 @@
         {
           "kind": "feature",
           "text": {
-            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. A Map tab pins the places in your entries on OpenStreetMap.",
-            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。新增“地图”页，把日记里的地点标在 OpenStreetMap 上。",
-            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「地図」タブでは日記の場所を OpenStreetMap に表示します。"
+            "en": "Diary: speak an entry and your AI provider writes it down (OpenAI, Google, Groq or Mistral); the recording isn't kept. Trends also shows a map of the places in your entries, on OpenStreetMap.",
+            "zh-CN": "日记：说出日记，由你的 AI 服务商转成文字（OpenAI、Google、Groq 或 Mistral），录音不会保存。“趋势”页还会把日记里的地点标在 OpenStreetMap 地图上。",
+            "ja": "日記：話した内容を AI プロバイダー（OpenAI、Google、Groq、Mistral）が文字にします。録音は保存されません。「傾向」タブでは日記の場所も OpenStreetMap の地図に表示します。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Windows updates now detect a single Albarque process that is still closing before replacing the old app files.",
+            "zh-CN": "Windows 更新现在能检测到仍在退出的单个 Albarque 进程，然后再替换旧版应用文件。",
+            "ja": "Windows の更新で、終了処理中の Albarque プロセスが1つだけ残っている場合も検出してから、旧バージョンのアプリファイルを置き換えるようにしました。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.9",
+      "date": "2026-12-12",
+      "title": {
+        "en": "Inbox rules and Help guides",
+        "zh-CN": "收件箱规则与帮助指南",
+        "ja": "受信トレイのルールとヘルプ"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Search Settings → Help for guides to mail, Alba, projects, calendar, knowledge and desktop settings in English, Japanese or Simplified Chinese.",
+            "zh-CN": "在设置 → 帮助中搜索邮件、Alba、项目、日历、知识库和桌面设置指南，支持英语、日语和简体中文。",
+            "ja": "設定 → ヘルプで、メール、Alba、プロジェクト、カレンダー、ナレッジ、デスクトップ設定のガイドを英語、日本語、簡体字中国語で検索できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Review suggested Inbox rules for recurring notifications before enabling them for a specific mailbox. Routine GitHub updates can reuse a prior summary while keeping outstanding review requests visible.",
+            "zh-CN": "启用前可审核收件箱为常规通知建议的规则，并限定到指定邮箱。GitHub 常规更新可复用先前摘要，同时保留待处理的审查请求。",
+            "ja": "受信トレイの定型通知ルールの提案を確認し、対象メールボックスに適用できます。GitHubの定型通知では、未対応のレビュー依頼を表示したまま以前の要約を再利用できます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Choose which newsletters Alba reads with AI. Relationships can also suggest people based on the mail you send.",
+            "zh-CN": "选择由 Alba 用 AI 阅读的订阅邮件。关系页面也可根据你发送的邮件推荐联系人。",
+            "ja": "AlbaがAIで読むニュースレターを選べます。関係者画面には送信メールに基づく人物の候補が表示されます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Expense book suggests categories, supports tags within categories, and offers Sort with Alba for uncategorized spending.",
+            "zh-CN": "记账本会建议分类，支持在分类中使用标签，并可让 Alba 整理未分类的支出。",
+            "ja": "家計簿では分類の候補と分類内のタグが使え、未分類の支出をAlbaで整理できます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Google Calendar events show their actual start and end times. Bulk-mail triage no longer stalls the Updates queue, and category setup avoids repeating the same clarification.",
+            "zh-CN": "Google 日历事件显示实际的开始和结束时间。批量邮件分类不会再阻塞动态队列，设置分类时也会避免重复询问。",
+            "ja": "Googleカレンダーの予定が実際の開始・終了時刻で表示されます。一斉送信メールの仕分けで更新処理が止まる問題や、分類設定で同じ確認を繰り返す問題を修正しました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Today and new Alba chats open without the former Needs you summary.",
+            "zh-CN": "今天页面和新建 Alba 对话时不再显示原先的待处理摘要。",
+            "ja": "今日の画面とAlbaの新しいチャットで、従来の要対応サマリーの表示を終了しました。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Nutrition: save meals of several foods and log them in one tap, log yesterday's lunch (or any meal from the last week) again, and track water and exercise. The Report tab now shows average water and exercise minutes.",
+            "zh-CN": "营养记录：可以把多种食物保存为套餐并一键记录，把昨天的午餐（或近一周的任意一餐）再记一次，还能记录喝水和运动。“报告”页新增平均饮水量和运动分钟数。",
+            "ja": "栄養記録：複数の食品を食事セットとして保存してワンタップで記録したり、昨日の昼食（または過去1週間の食事）をもう一度記録したり、水分と運動を記録したりできます。「レポート」に平均の水分量と運動時間が加わりました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Nutrition has four tabs: Today, Report (now with weight and exercise charts), Foods, and Goals & weight, where you log weigh-ins. Goals show the same ranges as Today, and Today adds exercise over the last 7 days.",
+            "zh-CN": "营养记录改为四个页签：今天、报告（新增体重和运动图表）、食物，以及“目标与体重”（在这里记录体重）。目标页显示与“今天”相同的范围，“今天”也会显示最近 7 天的运动。",
+            "ja": "栄養記録のタブを4つにまとめました：今日、レポート（体重と運動のグラフを追加）、食品、「目標と体重」（体重はここで記録）。目標は「今日」と同じ範囲で表示し、「今日」に過去7日間の運動も表示します。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Expense book: mark entries as income or a transfer, so salary, Suica or PayPay top-ups and card payments stay out of your spending, and split a cost with others so only your share counts.",
+            "zh-CN": "记账本：可以把记录标为收入或转账，工资、Suica 或 PayPay 充值、信用卡还款都不再算作支出；还能与他人分摊费用，只计入你自己的部分。",
+            "ja": "家計簿：記録を収入や振替にでき、給料、Suica や PayPay へのチャージ、カードの引き落としは支出に入りません。割り勘にすると自分の分だけが数えられます。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Expense book: a Cards & senders tab with your spending per card, account and email sender, and suggested card, bank and subscription senders to tick, found from senders and subjects without AI.",
+            "zh-CN": "记账本：新增“卡与发件人”页，按卡、账户和邮件发件人查看支出；还会推荐信用卡、银行和订阅的发件人供你勾选，只根据发件人和主题查找，不使用 AI。",
+            "ja": "家計簿：「カードと送信元」タブで、カード・口座・メールの送信元ごとの支出を確認できます。カード、銀行、サブスクの送信元を、送信元と件名だけから AI を使わずに探し、チェックするだけで追加できます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "Expense book asks for your currency first, and warns you, on the page and with a notification, when a category reaches 80% of its limit.",
+            "zh-CN": "记账本会先询问你使用的货币；某个类别用到上限的 80% 时，会在页面上和通知里提醒你。",
+            "ja": "家計簿は最初に通貨を確認し、カテゴリが上限の 80% に達するとページと通知でお知らせします。"
+          }
+        }
+      ]
+    },
+    {
+      "version": "0.1.8",
+      "date": "2026-12-11",
+      "title": {
+        "en": "Recurring bills",
+        "zh-CN": "定期账单",
+        "ja": "定期的な支払い"
+      },
+      "highlights": [
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Expense book: Recurring bills keeps your subscriptions and regular payments with their next date and can remind you before one is due. It suggests trials and renewals from the senders you chose and links to the official cancellation page for known services. Expected payments stay out of your spending totals.",
+            "zh-CN": "记账本：新增“定期账单”，记录订阅和固定付款及其下次日期，并可在到期前提醒你。它会根据你选择的发件人提示试用和续订，并为常见服务附上官方取消页面。预计付款不计入支出合计。",
+            "ja": "家計簿：「定期的な支払い」でサブスクや毎月の支払いと次回の日付を管理し、期日前に通知できます。選んだ送信者のメールから無料体験や更新を提案し、主なサービスは公式の解約ページを案内します。予定の支払いは支出の合計に含まれません。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Right-click a category to hide it from the Inbox; it moves to a Hidden group in the sidebar. Double-click a category to see only its mail, and Back returns to what you had picked.",
+            "zh-CN": "右键点击分类可将其从收件箱隐藏，它会移到侧边栏的“已隐藏”分组。双击分类可只看该分类的邮件，点“返回”回到之前的选择。",
+            "ja": "カテゴリを右クリックすると受信トレイから非表示にでき、サイドバーの「非表示」グループに移ります。カテゴリをダブルクリックするとそのメールだけを表示し、「戻る」で前の選択に戻ります。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "Alba can look up your Relationships, organizations included, when you mention someone in chat, even indirectly, such as \"my supervisor\".",
+            "zh-CN": "在聊天中提到某人时（哪怕是间接的，比如“我的导师”），Alba 会查阅你的人际关系，包括机构。",
+            "ja": "チャットで誰かに触れると（「指導教員」のような間接的な言い方でも）、Alba が組織を含む人間関係を参照します。"
+          }
+        },
+        {
+          "kind": "feature",
+          "text": {
+            "en": "When an update has downloaded, a notice at the top of Albarque says so, with a Restart now button. Otherwise it still installs the next time you quit.",
+            "zh-CN": "更新下载完成后，Albarque 顶部会显示提示，并提供“立即重启”按钮。如果不重启，更新仍会在下次退出时安装。",
+            "ja": "アップデートのダウンロードが終わると、Albarque の上部にお知らせと「今すぐ再起動」ボタンが表示されます。再起動しなくても、次に終了したときにインストールされます。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "A small window shows while Albarque starts and while it installs an update, so it no longer looks like nothing is happening.",
+            "zh-CN": "Albarque 启动时和安装更新时会显示一个小窗口，不会再看起来毫无反应。",
+            "ja": "Albarque の起動中とアップデートのインストール中に小さなウィンドウが表示され、何も起きていないように見えなくなりました。"
+          }
+        },
+        {
+          "kind": "change",
+          "text": {
+            "en": "When the same person or organization is suggested both for Memory and for Relationships, answering one settles the other.",
+            "zh-CN": "同一个人或机构同时被建议加入记忆和人际关系时，处理其中一个，另一个也会一并处理。",
+            "ja": "同じ人や組織がメモリと人間関係の両方に提案されたとき、片方に答えればもう片方も片付きます。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "The Inbox and the email editor now show Chinese and Japanese throughout, and the Inbox mailbox picker no longer wraps onto three lines on a phone.",
+            "zh-CN": "收件箱和写邮件窗口现已全部显示中文或日文；在手机上，收件箱的邮箱选择器也不会再挤成三行。",
+            "ja": "受信トレイとメール作成画面がすべて中国語・日本語で表示されるようになり、スマートフォンで受信トレイの切り替えボタンが3行に折り返される問題も直りました。"
+          }
+        },
+        {
+          "kind": "fix",
+          "text": {
+            "en": "Memory suggestions from your notes run in the desktop app again, pictures no longer log cache errors, and leftover features from the hosted version that never worked on the desktop were removed.",
+            "zh-CN": "根据笔记生成的记忆建议在桌面版中重新运行；显示图片时不再记录缓存错误；并移除了托管版遗留、在桌面版从未生效的功能。",
+            "ja": "ノートからのメモリ提案がデスクトップ版で再び動くようになり、画像表示時のキャッシュエラーも出なくなりました。ホスト版の名残でデスクトップでは動かなかった機能は削除しました。"
+          }
+        },
+        {
+          "kind": "security",
+          "text": {
+            "en": "Encrypted secrets and content are only accepted with a full-length authentication tag.",
+            "zh-CN": "加密的密钥和内容只接受完整长度的认证标签。",
+            "ja": "暗号化された秘密情報とコンテンツは、完全な長さの認証タグがある場合のみ受け付けます。"
           }
         }
       ]

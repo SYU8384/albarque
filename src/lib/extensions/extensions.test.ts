@@ -24,7 +24,7 @@ describe("validateManifest", () => {
   it("ties mail.match to a mail section", () => {
     const noSection = clone(expensesExtension) as ExtensionManifest;
     delete noSection.mail;
-    noSection.views = noSection.views.filter((v) => v.id !== "mail");
+    noSection.views = noSection.views.filter((v) => v.id !== "sources");
     expect(problems(noSection)).toContain("mail.match and the mail section go together");
     const noPermission = clone(expensesExtension);
     noPermission.permissions = ["ai"];
@@ -51,6 +51,22 @@ describe("validateManifest", () => {
     const found = problems(manifest);
     expect(found.some((p) => p.includes("targets.bad"))).toBe(true);
     expect(found.some((p) => p.includes("targets.ok"))).toBe(false);
+  });
+
+  it("checks repeat, add and grouped quick blocks", () => {
+    const manifest = clone(nutritionExtension);
+    const today = manifest.views[0].blocks;
+    today.push(
+      { type: "repeat", label: { en: "Again" }, collection: "food_entries", by: "item", title: "item", copy: ["date"] },
+      { type: "add", label: { en: "Add" }, collection: "profile", field: "age", amounts: [0] },
+      { type: "quick", label: { en: "Q" }, from: "saved_meals", into: "food_entries", title: "item", map: {}, group: "kcal" },
+    );
+    const found = problems(manifest);
+    expect(found.some((p) => p.includes("groups by an enum field"))).toBe(true);
+    expect(found.some((p) => p.includes("copies known fields other than the date"))).toBe(true);
+    expect(found.some((p) => p.includes("adds a number field of a dated list collection"))).toBe(true);
+    expect(found.some((p) => p.includes("needs 1-6 positive amounts"))).toBe(true);
+    expect(found.some((p) => p.includes("groups by a text or enum field of saved_meals"))).toBe(true);
   });
 
   it("rejects funding links off the named platform", () => {

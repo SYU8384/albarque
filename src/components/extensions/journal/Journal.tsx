@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
 import { BookOpen, Camera, ChevronLeft, ChevronRight, ImagePlus, Lock, LockOpen, Paintbrush, Pencil, Plus, Search, Sparkles, Trash2, X, Zap } from "lucide-react";
-import { joinMediaIds, mediaIds, parseRichText, RICH_LIMITS, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
+import { joinMediaIds, lookBack, mediaIds, parseRichText, RICH_LIMITS, serializeRichText, type RichDoc } from "@/lib/extensions/journal";
 import { PHOTO_LAYOUTS, type ExtensionManifest, type JournalFields } from "@/lib/extensions/manifest";
 import type { RecordData } from "@/lib/extensions/records";
 import type { JournalDay, JournalEntry, JournalMention, ResolvedBlock } from "@/lib/server/extensions/runtime";
@@ -563,8 +563,8 @@ export function PixelsBlock({ block, ctx }: { block: Block<"pixels">; ctx: Journ
   return (
     <section className={styles.section}>
       <header className={styles.sectionHead}>
-        <h2 className={styles.dayTitle}>{block.year}</h2>
-        <span className={styles.muted}>{ctx.copy(`${block.days.length} days written`, `写了 ${block.days.length} 天`, `${block.days.length}日分`)}</span>
+        <h2 className={styles.dayTitle}>{block.label}</h2>
+        <span className={styles.muted}>{ctx.copy(`${block.year} · ${block.days.length} days written`, `${block.year} 年 · 写了 ${block.days.length} 天`, `${block.year}年 · ${block.days.length}日分`)}</span>
         <span className={styles.toolGap} />
         <MonthNav ctx={ctx} at={`${block.year}-01-01`} step={(n) => `${year + n}-01-01`} unit="year" />
       </header>
@@ -661,25 +661,27 @@ function TimelineItem({ entry, ctx, config, onOpen, marks }: { entry: JournalEnt
   );
 }
 
-/** Entries from this day in earlier years. Hidden when there are none. */
+/** Entries from this day a month ago, six months ago and in earlier years. Hidden when there are none. */
 export function OnThisDayBlock({ block, ctx }: { block: Block<"onthisday">; ctx: JournalCtx }) {
   const config = configOf(ctx, block);
   const { open, dialog } = useDay(ctx, config);
   const marks = markOptions(config, ctx.locale);
   if (!block.entries.length) return dialog;
-  const thisYear = Number(block.date.slice(0, 4));
   return (
     <section className={styles.onThisDay}>
       <h3 className={styles.subhead}><BookOpen size={15} aria-hidden="true" />{block.label}</h3>
       <div className={styles.memories}>
         {block.entries.map((e) => {
-          const years = thisYear - Number(e.date.slice(0, 4));
+          const back = lookBack(block.date, e.date) ?? "";
+          const years = Number(back.slice(0, -1));
+          const ago = back === "1m" ? ctx.copy("A month ago", "一个月前", "1か月前") : back === "6m" ? ctx.copy("6 months ago", "半年前", "半年前")
+            : ctx.copy(years === 1 ? "1 year ago" : `${years} years ago`, `${years} 年前`, `${years}年前`);
           const mark = marks.find((m) => m.key === e.mark);
           return (
             <button key={e.id} type="button" className={styles.memory} onClick={() => open(e.date)}>
               {e.media[0] ? <img src={journalApi.mediaSrc(config.manifest.id, e.media[0])} alt="" loading="lazy" /> : null}
               <span className={styles.memoryText}>
-                <strong>{ctx.copy(years === 1 ? "1 year ago" : `${years} years ago`, `${years} 年前`, `${years}年前`)}{mark ? ` ${mark.icon}` : ""}</strong>
+                <strong>{ago}{mark ? ` ${mark.icon}` : ""}</strong>
                 <span>{e.excerpt || formatDay(e.date, ctx.locale, { year: "numeric", month: "long", day: "numeric" })}</span>
               </span>
             </button>

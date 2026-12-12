@@ -95,6 +95,8 @@ export async function learnRecurringContext(db = createSupabaseAdmin(), now = ne
     const events = await listPrimaryCalendarOccurrences(job.user_id, from, now.getTime(), AbortSignal.timeout(15000), { includePeople: true });
     google = googleContextSources(events ?? [], now);
     const sources: ContextSource[] = [...job.snapshot.sources, ...google].filter(source => !excluded.test(source.body));
+    // Reviewed: MD5 here is a content fingerprint for change detection, not a secret.
+    // nosemgrep: albarque-weak-hash-for-secret
     const googleHash = createHash("md5").update(google.map(source => source.hash).sort().join(":")).digest("hex");
     if (job.last_input?.unchangedSnapshot && job.last_input?.googleHash === googleHash) return [{ ok: true, result: await finish([]) }];
     if (sources.length < 2) return [{ ok: true, result: await finish([]) }];

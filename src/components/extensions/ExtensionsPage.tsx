@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
 import { ArrowDown, ArrowUp, BadgeCheck, Download, ExternalLink, HeartHandshake, Pin, PinOff, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import type { ExtensionManifest } from "@/lib/extensions/manifest";
+import { EXPENSE_BOOK } from "@/lib/extensions/bills";
 import { ExtensionIcon } from "./ExtensionIcon";
 import { announceExtensionsChanged, extensionsApi, replaceQuery, useGo, useInstalledExtensions, type ExtensionListing } from "./extensions-client";
 import { copyFor, permissionCopy, text, tierCopy, type Copy } from "./copy";
@@ -148,6 +149,7 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
   };
   // Only an extension Alba can use sends anything to the AI provider.
   const sensitive = Boolean(manifest.dataTags?.length) && manifest.permissions.includes("ai");
+  const suggests = manifest.views.some((v) => v.blocks.some((b) => b.type === "suggestSenders"));
   return (
     <div className={styles.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="extension-detail-title">
@@ -166,20 +168,36 @@ function ExtensionDetail({ listing, installedCount, onClose, copy, locale }: { l
         <h3 className={styles.detailSubhead}><ShieldCheck size={16} aria-hidden="true" />{copy("What it can do", "它可以做什么", "できること")}</h3>
         <ul className={styles.permissions}>
           {manifest.permissions.map((p) => {
-            const c = permissionCopy(p, copy);
+            const c = permissionCopy(p, copy, suggests);
             return <li key={p}><strong>{c.title}</strong><span>{c.detail}</span></li>;
           })}
           <li><strong>{copy("Keeps its own records on this computer", "在这台电脑上保存自己的记录", "このコンピューターに独自の記録を保存")}</strong><span>{copy("Only this extension can read them. You can export or delete them at any time.", "只有这个扩展能读取。你可以随时导出或删除。", "この拡張機能だけが読み取れます。いつでも書き出しや削除ができます。")}</span></li>
         </ul>
-        <p className={styles.note}>{(manifest.permissions as string[]).includes("mail.match") ? copy(
-          "It can't read any other mail, your passwords or keys, other extensions' data, or anything on the internet.",
-          "它无法读取其他邮件、你的密码或密钥、其他扩展的数据，也无法访问互联网。",
-          "それ以外のメール、パスワードやキー、他の拡張機能のデータ、インターネット上の情報は読み取れません。",
+        <p className={styles.note}>{[(manifest.permissions as string[]).includes("mail.match") ? (suggests ? copy(
+          "It can't open any other mail, your passwords or keys, or other extensions' data. Sender suggestions only look at who recent mail is from and its subject.",
+          "它无法打开其他邮件、你的密码或密钥，也无法读取其他扩展的数据。推荐发件人时只会查看近期邮件的发件人和主题。",
+          "それ以外のメール、パスワードやキー、他の拡張機能のデータは開けません。送信元の候補は、最近のメールの差出人と件名だけから探します。",
         ) : copy(
-          "It can't read your mail, passwords or keys, other extensions' data, or anything on the internet.",
-          "它无法读取你的邮件、密码或密钥、其他扩展的数据，也无法访问互联网。",
-          "メール、パスワードやキー、他の拡張機能のデータ、インターネット上の情報は読み取れません。",
-        )}</p>
+          "It can't read any other mail, your passwords or keys, or other extensions' data.",
+          "它无法读取其他邮件、你的密码或密钥，也无法读取其他扩展的数据。",
+          "それ以外のメール、パスワードやキー、他の拡張機能のデータは読み取れません。",
+        )) : copy(
+          "It can't read your mail, passwords or keys, or other extensions' data.",
+          "它无法读取你的邮件、密码或密钥，也无法读取其他扩展的数据。",
+          "メール、パスワードやキー、他の拡張機能のデータは読み取れません。",
+        ), manifest.id === EXPENSE_BOOK ? copy(
+          "It goes online only if you turn on online lookup in Recurring bills. Then only a bill's billing domain (such as example.com) is sent to your web search provider, to find official cancellation pages.",
+          "只有在“固定账单”里开启在线查找后才会联网：那时只会把账单的收款方域名（如 example.com）发送给你的网络搜索服务，用于查找官方取消页面。",
+          "「定期支払い」でオンライン検索をオンにしたときだけインターネットを使います。その場合も、公式の解約ページを探すために請求元のドメイン（example.com など）だけがウェブ検索サービスに送られます。",
+        ) : (manifest.permissions as string[]).includes("maps") ? copy(
+          "It goes online only for the map, as described above.",
+          "只有地图会联网，如上所述。",
+          "インターネットを使うのは上記の地図だけです。",
+        ) : copy(
+          "It can't reach the internet.",
+          "它无法访问互联网。",
+          "インターネットにはアクセスできません。",
+        )].join(locale.startsWith("en") ? " " : "")}</p>
         {sensitive && manifest.companion ? <p className={styles.note}>{copy(
           "Alba reads nothing until you turn it on. Then entries you didn't mark private go to your AI provider once after you write them; photos are not sent. Albarque never receives them. Anything Alba wants to remember, add to Calendar or Relationships waits for your approval.",
           "在你开启之前，Alba 不会读取任何内容。开启后，未标为私密的日记会在你写完后发送给你的 AI 服务一次，照片不会发送。Albarque 永远不会收到它们。Alba 想记住的内容，以及要加入日历或关系的内容，都需要你批准。",

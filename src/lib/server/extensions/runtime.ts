@@ -5,9 +5,9 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type JournalFields, type ViewBlock } from "@/lib/extensions/manifest";
-import { mediaIds, monthDay, richTextPlain } from "@/lib/extensions/journal";
-import { addDays, localDate, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
+import { permissionsGranted, type Aggregate, type Binding, type DateRange, type ExtensionManifest, type ExtensionTool, type JournalFields, type RecordFilter, type ViewBlock } from "@/lib/extensions/manifest";
+import { lookBack, mediaIds, richTextPlain } from "@/lib/extensions/journal";
+import { addDays, cleanSender, localDate, matchesWhere, senderFor, rangeEnd, rangeStart, recordSchema, type Period, type RecordData } from "@/lib/extensions/records";
 import { evaluateFormula, FormulaInputMissing } from "@/lib/extensions/formula";
 import { catalogExtension } from "./catalog";
 import { companionSettings, PROPOSAL_DAYS, type CompanionSettings } from "@/lib/extensions/companion";
@@ -15,6 +15,11 @@ import { isPendingAlba, mentionsOf, PROPOSAL_LOOKBACK, proposalDay } from "./com
 import { pinsOf, placeKey, waitingPlaces, type PlacePin } from "./places";
 import { ExtensionError, ExtensionRecords, getInstall, RECORD_READ_LIMIT, type ExtensionInstall, type StoredRecord } from "./store";
 import { busyDays, computeTrends, moodScores, TREND_WEEKS, type Trends } from "./trends";
+import type { BillOverview } from "@/lib/extensions/bills";
+import { billOverview } from "./bills";
+import { extensionHooks } from "./hooks";
+import { resolveTips, type ResolvedTips } from "./option-tips";
+import { findDuplicate, findLookalike, mergePatch } from "./dedupe";
 
 export type ExtensionContext = {
   manifest: ExtensionManifest;
@@ -75,6 +80,15 @@ export function toolParameters(manifest: ExtensionManifest, tool: ExtensionTool)
   }
 }
 
+/** Records that pass a block's or tool's filters. */
+/** The part of a filter the database can apply: "is" and "not" lists and "set: true". */
+export function pushableWhere(where?: RecordFilter[]) {
+  const pushed = (where ?? []).filter((f) => f.set === true || (f.set === undefined && (f.is || f.not?.length)));
+  return pushed.length ? pushed : undefined;
+}
+
+export const filtered = (records: StoredRecord[], where?: RecordFilter[]) => (where?.length ? records.filter((r) => matchesWhere(r.data, where)) : records);
+
 const round = (value: number, places = 1) => Math.round(value * 10 ** places) / 10 ** places;
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -109,24 +123,27 @@ function trendPerWeek(points: [string, number][]) {
 }
 
 /** Records of a dated collection in a range; `excludeToday` leaves out the unfinished day. */
-type Lister = (collection: string, range: DateRange, excludeToday?: boolean) => Promise<StoredRecord[]>;
+type Lister = (collection: string, range: DateRange, excludeToday?: boolean, where?: RecordFilter[]) => Promise<StoredRecord[]>;
 
 function lister(context: ExtensionContext): Lister {
   const cache = new Map<string, Promise<StoredRecord[]>>();
-  return (collection, range, excludeToday) => {
-    const key = `${collection}:${range}:${excludeToday ? 1 : 0}`;
+  return (collection, range, excludeToday, where) => {
+    // Filters the database can apply narrow the read before its cap, so an old unsettled split
+    // isn't pushed out by newer entries; the rest are applied in memory by filtered().
+    const pushed = pushableWhere(where);
+    const key = `${collection}:${range}:${excludeToday ? 1 : 0}:${pushed ? JSON.stringify(pushed) : ""}`;
     if (!cache.has(key)) {
       const base = excludeToday ? addDays(context.today, -1) : context.today;
       const from = rangeStart(range, base, context.period);
       const to = rangeEnd(range, base, context.period) ?? (excludeToday ? base : undefined);
-      cache.set(key, context.records.list(collection, { from, to }));
+      cache.set(key, context.records.list(collection, { from, to, where: pushed }));
     }
     return cache.get(key)!;
   };
 }
 
 async function aggregate(context: ExtensionContext, list: Lister, spec: Aggregate): Promise<number | undefined> {
-  const records = await list(spec.collection, spec.range, spec.excludeToday);
+  const records = filtered(await list(spec.collection, spec.range, spec.excludeToday, spec.where), spec.where);
   if (spec.op === "days_within") {
     const bound = async (b?: { compute: string; output: string }) => {
       if (!b) return undefined;
@@ -222,6 +239,31 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
     case "insert": {
       const collection = context.records.collection(tool.collection);
       const defaults: RecordData = collection.dateField && !(collection.dateField in args) ? { [collection.dateField]: context.today } : {};
+      const dedupe = context.manifest.mail?.into === tool.collection ? context.manifest.mail.dedupe : undefined;
+      if (dedupe && collection.dateField) {
+        // A receipt or a purchase told in chat may already be here from the card email (or the other
+        // way round): fill in that entry instead of adding the purchase twice.
+        const data = await context.records.withLearned(tool.collection, { ...defaults, ...args } as RecordData);
+        const date = data[collection.dateField];
+        if (typeof date === "string") {
+          // Only entries that came from mail or a file: two coffees told in chat are two coffees,
+          // and a retried call must find its own earlier write, not merge into it.
+          const own = context.records.keyedId(callKey);
+          const nearby = (await context.records.list(tool.collection, { from: addDays(date, -dedupe.days), to: addDays(date, dedupe.days) }))
+            .filter((r) => r.id !== own && ["mail", "import"].includes(String(r.source?.kind)));
+          const match = findDuplicate(context.manifest, data, nearby, `chat:${callKey}`);
+          if (match >= 0) {
+            const patch = mergePatch(context.manifest, nearby[match].data, data);
+            const kept = Object.keys(patch).length ? await context.records.update(tool.collection, nearby[match].id, patch, { learn: false }) : nearby[match];
+            return { merged: view(kept), note: "This purchase was already in the book (from another source), so its details were added to that entry instead of a second one. Tell the user." };
+          }
+          const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
+          const lookalike = findLookalike(context.manifest, record.data, nearby);
+          return lookalike
+            ? { saved: view(record), possibleDuplicate: view(lookalike), note: "An entry with the same amount and date has another name. Ask the user whether it is the same purchase; if so, copy the new entry's details onto the older one and delete the new one." }
+            : { saved: view(record) };
+        }
+      }
       const record = await context.records.insert(tool.collection, args, { key: callKey, source, defaults });
       return { saved: view(record) };
     }
@@ -235,6 +277,8 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
       return { deleted: args.id };
     }
     case "query": {
+      const answer = extensionHooks(context.manifest.id)?.query?.(context, tool);
+      if (answer) return await answer;
       const collection = context.records.collection(tool.collection);
       if (collection.single) {
         const record = await context.records.single(tool.collection);
@@ -247,7 +291,7 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
     }
     case "summary": {
       const { from, to } = dateArgs(args, context, "7d");
-      const records = await context.records.list(tool.collection, { from, to });
+      const records = filtered(await context.records.list(tool.collection, { from, to }), tool.where);
       const days = new Map<string, StoredRecord[]>();
       for (const record of records) {
         const day = dayOf(context, tool.collection, record);
@@ -275,7 +319,7 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
       };
     }
     case "frequent": {
-      const records = await context.records.list(tool.collection, { range: tool.range, today: context.today });
+      const records = filtered(await context.records.list(tool.collection, { range: tool.range, today: context.today }), tool.where);
       const counts = new Map<string, { value: string; count: number; last: string; example: RecordData }>();
       for (const record of records) {
         const raw = record.data[tool.field];
@@ -298,21 +342,161 @@ export async function runExtensionTool(context: ExtensionContext, tool: Extensio
 
 /* ---------- Views ---------- */
 
+/**
+ * A number field summed per value of `by`. An enum record with no value counts under the field's
+ * fallback option, so spending without a category still adds up.
+ */
+function sumBy(records: StoredRecord[], by: string, field: string, byField: { type: string; custom?: { fallback?: string } }) {
+  const sums = new Map<string, number>();
+  for (const r of records) {
+    const raw = r.data[by], v = r.data[field];
+    const key = typeof raw === "string" && raw.trim() ? (byField.type === "enum" ? raw : raw.trim().replace(/\s+/g, " ")) : (byField.type === "enum" ? byField.custom?.fallback ?? "" : "");
+    if (key && isNumber(v)) sums.set(key, (sums.get(key) ?? 0) + v);
+  }
+  return sums;
+}
+
+/** Limits per option, from a collection such as category budgets; the first one per option wins. */
+async function limitsOf(context: ExtensionContext, spec: { collection: string; key: string; field: string }) {
+  const limits = new Map<string, number>();
+  for (const r of await context.records.list(spec.collection, { limit: 200 })) {
+    const key = r.data[spec.key], v = r.data[spec.field];
+    if (typeof key === "string" && isNumber(v) && !limits.has(key)) limits.set(key, v);
+  }
+  return limits;
+}
+
+/** One card, account or mail sender on the sources block. */
+export type SourceGroup = {
+  kind: "sender" | "card";
+  key: string;
+  label: string;
+  /** The sender address or @domain, for senders. */
+  address?: string;
+  /** The sender's record ids (the same address can be saved twice), so the page can stop reading it. */
+  senderIds?: string[];
+  month: number;
+  total: number;
+  count: number;
+  last: string | null;
+  rows: { id: string; data: RecordData }[];
+};
+
+const SOURCE_ROWS = 40;
+
+/**
+ * Group a dated collection by mail sender and by a card or account field. A record from mail knows
+ * its message; records saved before senders were noted on them are matched through the message.
+ */
+async function resolveSources(context: ExtensionContext, block: Extract<ViewBlock, { type: "sources" }>,
+  text: (value: { en: string } & Record<string, string | undefined>) => string, unit?: string): Promise<ResolvedBlock> {
+  // Totals so far: a future-dated entry doesn't count, and isn't read in place of a past one.
+  // "This month" is month to date whatever the block's range, so the read covers both.
+  const to = rangeEnd(block.range, context.today, context.period) ?? context.today;
+  const monthStart = rangeStart("month", context.today)!;
+  const rangeFrom = rangeStart(block.range, context.today, context.period);
+  const rangeTo = to < context.today ? to : context.today;
+  const records = filtered(await context.records.list(block.collection, {
+    from: rangeFrom && rangeFrom < monthStart ? rangeFrom : rangeFrom ? monthStart : undefined, to: context.today, where: pushableWhere(block.where),
+  }), block.where);
+  const mail = context.manifest.mail!;
+  const senders = (await context.records.list(mail.senders.collection, { limit: 200 }))
+    .map((r) => ({ id: r.id, address: cleanSender(r.data[mail.senders.field]), label: typeof r.data.label === "string" ? r.data.label.trim() : "" }))
+    .filter((s): s is { id: string; address: string; label: string } => Boolean(s.address));
+  const senderOf = await senderLookup(context, records, senders.map((s) => s.address));
+  const dateField = context.records.collection(block.collection).dateField!;
+  const group = (kind: SourceGroup["kind"], key: string, label: string, extra: Partial<SourceGroup> = {}): SourceGroup => ({ kind, key, label, month: 0, total: 0, count: 0, last: null, rows: [], ...extra });
+  const groups = new Map<string, SourceGroup>();
+  for (const s of senders) {
+    const known = groups.get(`sender:${s.address}`);
+    if (known) known.senderIds!.push(s.id);
+    else groups.set(`sender:${s.address}`, group("sender", s.address, s.label || s.address, { address: s.address, senderIds: [s.id] }));
+  }
+  const add = (g: SourceGroup, r: StoredRecord) => {
+    const v = r.data[block.field];
+    const date = String(r.data[dateField]).slice(0, 10);
+    if (isNumber(v) && date >= monthStart) g.month += v;
+    if ((rangeFrom && date < rangeFrom) || date > rangeTo) return;
+    if (isNumber(v)) g.total += v;
+    g.count++;
+    if (!g.last || date > g.last) g.last = date;
+    if (g.rows.length < SOURCE_ROWS) g.rows.push({ id: r.id, data: r.data });
+  };
+  for (const r of records) {
+    const sender = senderOf(r);
+    const s = sender ? groups.get(`sender:${sender}`) : undefined;
+    if (s) add(s, r);
+    const raw = r.data[block.by];
+    const card = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+    if (!card) continue;
+    const key = `card:${card.toLowerCase()}`;
+    if (!groups.has(key)) groups.set(key, group("card", card, card));
+    add(groups.get(key)!, r);
+  }
+  const out = [...groups.values()].map((g) => ({ ...g, month: round(g.month, 2), total: round(g.total, 2) }))
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "card" ? -1 : 1) || b.total - a.total || b.count - a.count || a.label.localeCompare(b.label));
+  return { type: "sources", label: text(block.label), collection: block.collection, columns: block.columns, unit, range: block.range, groups: out, empty: block.empty ? text(block.empty) : undefined };
+}
+
+/**
+ * The listed sender each record came from. Records note it since 0.1.9; older mail records are
+ * looked up through their message, reading only the sender address.
+ */
+async function senderLookup(context: ExtensionContext, records: StoredRecord[], senders: string[]) {
+  const pick = (address: unknown) => (typeof address === "string" ? senderFor(address, senders) : undefined);
+  const byMessage = new Map<string, string | undefined>();
+  // The stored sender resolves against today's list first (an address now covered by a domain);
+  // one no longer covered (a domain replaced by one address) falls back to the message's address.
+  const stored = (r: StoredRecord) => (typeof r.source?.sender === "string" ? (senders.includes(r.source.sender) ? r.source.sender : pick(r.source.sender)) : undefined);
+  const unknown = [...new Set(records.filter((r) => r.source?.kind === "mail" && typeof r.source.messageId === "string" && !stored(r)).map((r) => String(r.source!.messageId)))];
+  for (let i = 0; i < unknown.length && senders.length; i += 100) {
+    const ids = unknown.slice(i, i + 100);
+    const { data } = await context.records.db.from("email_messages").select("id,normalized_from_email").eq("user_id", context.records.userId).in("id", ids)
+      .then((result) => result, () => ({ data: null }));
+    for (const row of (data ?? []) as { id: string; normalized_from_email: string | null }[]) byMessage.set(row.id, pick(row.normalized_from_email));
+  }
+  return (r: StoredRecord) => {
+    if (r.source?.kind !== "mail") return undefined;
+    const covered = stored(r);
+    if (covered) return covered;
+    return typeof r.source.messageId === "string" ? byMessage.get(r.source.messageId) : undefined;
+  };
+}
+
+/** Locked statements per sender, from ordinary reads and extras-only scans, each message counted once. */
+export function lockedCounts(state: { locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[] }) {
+  const bySender = new Map<string, Set<string>>();
+  for (const l of [...(state.locked ?? []), ...(state.extrasLocked ?? [])]) {
+    bySender.set(l.sender, new Set([...(bySender.get(l.sender) ?? []), ...l.messages]));
+  }
+  return [...bySender].filter(([, ids]) => ids.size).map(([sender, ids]) => ({ sender, count: ids.size }));
+}
+
 export type ResolvedBlock =
+  | { type: "bills"; overview: BillOverview }
   | { type: "row"; blocks: ResolvedBlock[] }
-  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null }
+  | { type: "stat"; label: string; value: number | null; unit?: string; decimals?: number; signed?: boolean; caption?: string; of?: number | null; to?: number | null }
   | { type: "ring"; label: string; value: number | null; target: number | null; unit?: string; decimals?: number; goal: "target" | "range" | "min" | "max"; low?: number | null; high?: number | null }
   | { type: "chart"; label: string; chart: "line" | "bar"; unit?: string; from: string; to: string; points: { date: string; value: number }[]; reference?: { value: number; label: string } }
-  | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string; edit?: string[] }
+  | { type: "list"; label: string; collection: string; columns: string[]; rows: { id: string; data: RecordData }[]; empty?: string; edit?: string[]; split?: true }
+  | { type: "limits"; unit?: string; rows: { key: string; label: string; value: number; limit: number }[] }
+  | { type: "sources"; label: string; collection: string; columns: string[]; unit?: string; range: DateRange; groups: SourceGroup[]; empty?: string }
+  | { type: "setup"; label: string; text: string; collection: string; fields: string[]; initial?: RecordData }
   | { type: "form"; label: string; collection: string; fields: string[]; submit?: string; initial?: RecordData; single: boolean }
   | { type: "markdown"; text: string }
   | { type: "callout"; tone: "good" | "info" | "warn"; text: string }
-  | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string }
+  | { type: "quick"; label: string; from: string; into: string; title: string; map: Record<string, string>; scale: string[]; choose: string[]; items: { id: string; data: RecordData }[]; empty?: string; group?: string }
+  /** Past groups (a day's meal), newest first, each with its records and the total of `sum`. */
+  | { type: "repeat"; label: string; collection: string; by: string; title: string; copy: string[]; sum?: string; save?: { collection: string; name: string; map: Record<string, string> };
+      today: string; groups: { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }[]; empty?: string }
+  | { type: "add"; label: string; collection: string; field: string; amounts: number[]; unit?: string; total: number }
   | { type: "prompts"; label?: string; items: { label: string; ask: string }[] }
-  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number }[]; empty?: string; totalBefore?: number }
+  | { type: "breakdown"; label: string; unit?: string; total: number; rows: { key: string; label: string; value: number; limit: number | null; before?: number; subs?: { label: string; value: number }[] }[]; empty?: string; totalBefore?: number }
   | { type: "top"; label: string; rows: { value: string; label: string; count: number }[]; empty?: string }
   | { type: "mail"; label: string; senders: number; lastCheckedAt: string | null; imported: number; error: string | null; locked: { sender: string; count: number }[]; passwords: string[] }
   | { type: "import"; label: string }
+  | { type: "suggestSenders"; label: string }
+  | ResolvedTips
   | { type: "options"; label: string; collection: string; field: string; store: string; empty?: string;
       rows: { key: string; label: string; builtIn: boolean; hidden: boolean; renamed: boolean; recordId: string | null; count: number }[] }
   | { type: "composer"; label: string; collection: string; fields: JournalFields; date: string; entries: JournalEntry[]; companion?: { learning: boolean | null; defaultPrivate: boolean } }
@@ -419,8 +603,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     }
     const collection = context.records.collection(binding.collection);
     const records = collection.single
-      ? [await context.records.single(binding.collection)].filter((r): r is StoredRecord => Boolean(r))
-      : await list(binding.collection, binding.range ?? "all", binding.excludeToday);
+      ? filtered([await context.records.single(binding.collection)].filter((r): r is StoredRecord => Boolean(r)), binding.where)
+      : filtered(await list(binding.collection, binding.range ?? "all", binding.excludeToday, binding.where), binding.where);
     if (binding.op === "count") return records.length;
     if (binding.op === "daily_avg") {
       const days = perDay(context, binding.collection, records, binding.field!, "sum");
@@ -452,14 +636,14 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     const unit = "unit" in block ? await unitOf(block.unit) : undefined;
     switch (block.type) {
       case "row": return { type: "row", blocks: (await Promise.all(block.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b)) };
-      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
+      case "stat": if (block.show && ((await value(block.show)) ?? 0) <= 0) return null; return { of: block.of ? await value(block.of) : undefined, to: block.to ? await value(block.to) : undefined, type: "stat", label: text(block.label), value: await value(block.value), unit, decimals: block.decimals, signed: block.signed, caption: block.caption ? text(block.caption) : undefined };
       case "ring": {
         const goal = block.goal ?? "target";
         const range = goal === "range" && block.low && block.high ? { low: await value(block.low), high: await value(block.high) } : {};
         return { type: "ring", label: text(block.label), value: await value(block.value), target: await value(block.target), unit, decimals: block.decimals, goal, ...range };
       }
       case "chart": {
-        const records = await list(block.collection, block.range, block.excludeToday);
+        const records = filtered(await list(block.collection, block.range, block.excludeToday, block.where), block.where);
         const points = perDay(context, block.collection, records, block.field, block.perDay ?? "latest").map(([date, v]) => ({ date, value: round(v) }));
         const base = block.excludeToday ? addDays(context.today, -1) : context.today;
         const from = rangeStart(block.range, base, context.period) ?? points[0]?.date ?? base;
@@ -469,9 +653,11 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           ...(reference ? { reference: { value: reference, label: text(block.reference!.label) } } : {}) };
       }
       case "list": {
-        const records = (await list(block.collection, block.range)).slice(0, block.limit ?? 50);
+        const records = filtered(await list(block.collection, block.range, undefined, block.where), block.where).slice(0, block.limit ?? 50);
+        if (block.hideEmpty && !records.length) return null;
         return { type: "list", label: text(block.label), collection: block.collection, columns: block.columns,
-          rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.edit?.length ? { edit: block.edit } : {}) };
+          rows: records.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.edit?.length ? { edit: block.edit } : {}),
+          ...(block.split ? { split: true } : {}) };
       }
       case "form": {
         const collection = context.records.collection(block.collection);
@@ -487,37 +673,81 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         return { type: "callout", tone: chosen.tone, text: text(chosen.text) };
       }
       case "quick": {
-        const items = await context.records.list(block.from, { limit: 24 });
+        let items = await context.records.list(block.from, { limit: block.group ? RECORD_READ_LIMIT : 24 });
+        if (block.group) {
+          // Pick up to 24 groups from the newest records, then read each group on its own, so a meal
+          // whose older foods fell past the read limit is still shown whole. A group too big for one
+          // read is left out rather than shown with foods missing.
+          const group = block.group;
+          const names = [...new Set(items.map((r) => r.data[group]).filter((v): v is string => typeof v === "string" && v.trim().length > 0))].slice(0, 24);
+          // The reads go one after another and stop once RECORD_READ_LIMIT records were read in all.
+          items = [];
+          let budget = RECORD_READ_LIMIT;
+          for (const name of names) {
+            if (budget <= 0) break;
+            const read = await context.records.list(block.from, { match: { field: group, values: [name] }, limit: budget });
+            budget -= read.length;
+            if (budget > 0) items.push(...read);
+          }
+        }
         return { type: "quick", label: text(block.label), from: block.from, into: block.into, title: block.title, map: block.map, scale: block.scale ?? [], choose: block.choose ?? [],
-          items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined };
+          items: items.map((r) => ({ id: r.id, data: r.data })), empty: block.empty ? text(block.empty) : undefined, ...(block.group ? { group: block.group } : {}) };
+      }
+      case "repeat": {
+        const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
+        const order = (key: string) => { const i = by.options?.indexOf(key) ?? -1; return i < 0 ? 99 : i; };
+        const groups = new Map<string, { date: string; key: string; items: { id: string; data: RecordData }[]; total: number | null }>();
+        let recent = await context.records.list(block.collection, { from: addDays(context.today, -(block.days ?? 7)), to: context.today, limit: 400 });
+        // At the limit the oldest day may be cut short, so it is left out.
+        if (recent.length >= 400) {
+          const oldest = dayOf(context, block.collection, recent[recent.length - 1]);
+          recent = recent.filter((r) => dayOf(context, block.collection, r) !== oldest);
+        }
+        for (const r of recent) {
+          const date = dayOf(context, block.collection, r), key = typeof r.data[block.by] === "string" ? String(r.data[block.by]) : "";
+          if (!date || !key) continue;
+          const group = groups.get(`${date}:${key}`) ?? { date, key, items: [], total: block.sum ? 0 : null };
+          group.items.push({ id: r.id, data: r.data });
+          const v = block.sum ? r.data[block.sum] : undefined;
+          if (group.total !== null && isNumber(v)) group.total = round(group.total + v);
+          groups.set(`${date}:${key}`, group);
+        }
+        return { type: "repeat", label: text(block.label), collection: block.collection, by: block.by, title: block.title, copy: block.copy, today: context.today,
+          ...(block.sum ? { sum: block.sum } : {}), ...(block.save ? { save: block.save } : {}), empty: block.empty ? text(block.empty) : undefined,
+          groups: [...groups.values()].sort((a, b) => b.date.localeCompare(a.date) || order(a.key) - order(b.key)).slice(0, 40) };
+      }
+      case "add": {
+        const total = (await list(block.collection, "today")).map((r) => r.data[block.field]).filter(isNumber).reduce((a, b) => a + b, 0);
+        return { type: "add", label: text(block.label), collection: block.collection, field: block.field, amounts: block.amounts, unit, total: round(total) };
       }
       case "breakdown": {
-        const records = await list(block.collection, block.range);
         const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
-        const sums = new Map<string, number>();
-        for (const r of records) {
-          const raw = r.data[block.by], v = r.data[block.field];
-          const key = typeof raw === "string" ? (by.type === "enum" ? raw : raw.trim().replace(/\s+/g, " ")) : "";
-          if (key && isNumber(v)) sums.set(key, (sums.get(key) ?? 0) + v);
-        }
-        const limits = new Map<string, number>();
-        if (block.limits) {
-          for (const r of await context.records.list(block.limits.collection, { limit: 200 })) {
-            const key = r.data[block.limits.key], v = r.data[block.limits.field];
-            if (typeof key === "string" && isNumber(v) && !limits.has(key)) limits.set(key, v);
-          }
-        }
-        const before = new Map<string, number>();
-        if (block.compare) {
-          for (const r of await list(block.collection, "prev_period")) {
+        const current = filtered(await list(block.collection, block.range, undefined, block.where), block.where);
+        const sums = sumBy(current, block.by, block.field, by);
+        // Per row, the totals by `sub` (tags within a category); entries without one count as untagged.
+        const subs = new Map<string, Map<string, number>>();
+        if (block.sub) {
+          for (const r of current) {
             const raw = r.data[block.by], v = r.data[block.field];
-            const key = typeof raw === "string" ? (by.type === "enum" ? raw : raw.trim().replace(/\s+/g, " ")) : "";
-            if (key && isNumber(v)) before.set(key, (before.get(key) ?? 0) + v);
+            const key = typeof raw === "string" && raw.trim() ? raw : by.custom?.fallback ?? "";
+            if (!key || !isNumber(v)) continue;
+            const tag = typeof r.data[block.sub] === "string" ? String(r.data[block.sub]).trim() : "";
+            const m = subs.get(key) ?? new Map<string, number>();
+            m.set(tag, (m.get(tag) ?? 0) + v);
+            subs.set(key, m);
           }
         }
+        const subRows = (key: string) => {
+          const m = subs.get(key);
+          // Only worth opening when something in the row is tagged.
+          if (!m || ![...m.keys()].some(Boolean)) return {};
+          return { subs: [...m].map(([label, value]) => ({ label, value: round(value, 2) })).filter((x) => x.value !== 0).sort((a, b) => (a.label ? 0 : 1) - (b.label ? 0 : 1) || b.value - a.value) };
+        };
+        const limits = block.limits ? await limitsOf(context, block.limits) : new Map<string, number>();
+        const before = block.compare ? sumBy(filtered(await list(block.collection, "prev_period", undefined, block.where), block.where), block.by, block.field, by) : new Map<string, number>();
         const keys = new Set([...sums.keys(), ...limits.keys(), ...before.keys()]);
         const rows = [...keys].map((key) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit: limits.get(key) ?? null,
-          ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}) }))
+          ...(block.compare ? { before: round(before.get(key) ?? 0, 2) } : {}), ...subRows(key) }))
           .sort((a, b) => b.value - a.value || (b.limit ?? 0) - (a.limit ?? 0) || (b.before ?? 0) - (a.before ?? 0));
         return { type: "breakdown", label: text(block.label), unit, total: round(rows.reduce((a, r) => a + r.value, 0), 2), rows, empty: block.empty ? text(block.empty) : undefined,
           ...(block.compare ? { totalBefore: round([...before.values()].reduce((a, v) => a + v, 0), 2) } : {}) };
@@ -542,10 +772,24 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         });
         return { type: "options", label: text(block.label), collection: block.collection, field: block.field, store, rows, empty: block.empty ? text(block.empty) : undefined };
       }
+      case "limits": {
+        const by = context.records.collection(block.collection).fields.find((f) => f.name === block.by)!;
+        // Spending so far: an entry dated later this month doesn't count yet, as in the desktop alert.
+        const sums = sumBy(filtered(await context.records.list(block.collection, {
+          from: rangeStart(block.range, context.today, context.period), to: context.today, where: pushableWhere(block.where),
+        }), block.where), block.by, block.field, by);
+        const rows = [...await limitsOf(context, block.limits)].filter(([, limit]) => limit > 0)
+          .map(([key, limit]) => ({ key, label: by.optionLabels?.[key] ? text(by.optionLabels[key]) : key, value: round(sums.get(key) ?? 0, 2), limit }))
+          .filter((r) => r.value >= r.limit * block.near)
+          .sort((a, b) => b.value / b.limit - a.value / a.limit);
+        return rows.length ? { type: "limits", unit, rows } : null;
+      }
+      case "sources": return await resolveSources(context, block, text, unit);
+      case "optionTips": return await resolveTips(context, block, text, unit);
       case "top": {
         const field = context.records.collection(block.collection).fields.find((f) => f.name === block.field)!;
         const counts = new Map<string, { label: string; count: number }>();
-        for (const r of await list(block.collection, block.range)) {
+        for (const r of filtered(await list(block.collection, block.range, undefined, block.where), block.where)) {
           const raw = r.data[block.field];
           if (typeof raw !== "string" || !raw.trim()) continue;
           const key = raw.trim().toLowerCase();
@@ -561,9 +805,10 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
         const senders = await context.records.list(mail.senders.collection, { limit: 200 });
         const state = context.install.settings.mail ?? {};
         return { type: "mail", label: text(block.label), senders: senders.length, lastCheckedAt: state.lastCheckedAt ?? null, imported: state.imported ?? 0, error: state.error ?? null,
-          locked: (state.locked ?? []).filter((l) => l.messages.length).map((l) => ({ sender: l.sender, count: l.messages.length })), passwords: Object.keys(state.pdfPasswords ?? {}) };
+          locked: lockedCounts(state), passwords: Object.keys(state.pdfPasswords ?? {}) };
       }
       case "import": return { type: "import", label: text(block.label) };
+      case "suggestSenders": return { type: "suggestSenders", label: text(block.label) };
       case "composer": {
         const records = (await context.records.list(block.collection, { from: context.today, to: context.today })).filter(shown(block.fields));
         const entries = records.map((r) => journalEntry(context, block.collection, block.fields, r, true));
@@ -591,6 +836,7 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           proposals: pending.map((r) => journalEntry(context, companion.collection, companion.fields, r, true)),
           prompt: open ? { id: open.id, date: String(open.data.date), question: String(open.data.question) } : null };
       }
+      case "bills": return { type: "bills", overview: await billOverview(context) };
       case "lockSettings":
         return { type: "lockSettings", label: text(block.label), enabled: Boolean(context.install.settings.lock), minutes: context.install.settings.lock?.minutes ?? null };
       case "companionSettings":
@@ -667,11 +913,8 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
           years: [...counts].sort((a, b) => b[0].localeCompare(a[0])).map(([year, entries]) => ({ year, entries })) };
       }
       case "onthisday": {
-        const day = monthDay(context.today);
-        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter(shown(block.fields)).filter((r) => {
-          const date = dayOf(context, block.collection, r);
-          return monthDay(date) === day && date.slice(0, 4) < context.today.slice(0, 4);
-        });
+        const records = (await context.records.list(block.collection, { to: addDays(context.today, -1) })).filter(shown(block.fields))
+          .filter((r) => lookBack(context.today, dayOf(context, block.collection, r)) !== undefined);
         return { type: "onthisday", label: text(block.label), collection: block.collection, fields: block.fields, date: context.today,
           entries: records.map((r) => journalEntry(context, block.collection, block.fields, r)), empty: block.empty ? text(block.empty) : undefined };
       }
@@ -679,6 +922,14 @@ export async function resolveView(context: ExtensionContext, viewId: string, loc
     }
   };
   const blocks = (await Promise.all(view.blocks.map(resolve))).filter((b): b is ResolvedBlock => Boolean(b));
+  const setup = context.manifest.setup;
+  if (setup) {
+    const initial = (await context.records.single(setup.collection))?.data;
+    const empty = (v: unknown) => v === null || v === undefined || (typeof v === "string" && !v.trim());
+    if (setup.fields.some((f) => empty(initial?.[f]))) {
+      blocks.unshift({ type: "setup", label: text(setup.label), text: text(setup.text), collection: setup.collection, fields: setup.fields, ...(initial ? { initial } : {}) });
+    }
+  }
   const period = view.periods ? context.period ?? (view.periods === "months" ? "month" : 7) : undefined;
   // Forms and lists on the page show the user's own option names.
   const fields = context.manifest.collections.flatMap((c) => c.fields.filter((f) => f.custom).map((f) => ({ collection: c.id, field: f.name, options: f.options ?? [], optionLabels: f.optionLabels ?? {}, hiddenOptions: f.hiddenOptions ?? [] })));

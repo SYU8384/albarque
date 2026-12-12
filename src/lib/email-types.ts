@@ -100,7 +100,8 @@ export type EmailTriageRuleMatchType =
   | "recipient"
   | "account"
   | "sender_name_contains"
-  | "has_attachment";
+  | "has_attachment"
+  | "notification_pattern";
 
 export type EmailTriageRuleAction =
   | "always_spam"
@@ -485,6 +486,8 @@ export type EmailTriageV2 = {
   fallbackSignals?: string[];
   reviewState?: "initial" | "pending" | "delayed" | "completed" | "rule" | "organization_rule" | "edited" | "paused" | "not_required";
   policyGuardReason?: string;
+  /** Bulk mail (a newsletter, say) that rules settled without AI. */
+  bulkByRules?: true;
   /** Another actor chose Trash and the message was archived instead; the app says so in the reader's language. */
   trashGuarded?: true;
   /** A "never put in" rule moved the message out of `from`; the app says so in the reader's language. */
@@ -683,6 +686,16 @@ export type InboxMessageBody = {
 export type InboxMessageDetail = InboxMessageListItem & InboxMessageBody & {
   thread: EmailThreadItem[];
   conversation?: EmailConversationPage;
+  notificationRuleProposal?: NotificationRuleProposal;
+};
+
+export type NotificationRuleProposal = {
+  mailbox: string;
+  sender: string;
+  pattern: string;
+  groups: EmailTriageRuleConditionGroup[];
+  matches: Array<{ id: string; subject: string; receivedAt: string }>;
+  excluded?: { id: string; subject: string };
 };
 
 export type EmailConversationMessage = EmailThreadItem & {

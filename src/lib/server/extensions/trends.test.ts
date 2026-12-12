@@ -26,7 +26,7 @@ describe("diary trends", () => {
     expect(t.weeks.at(-2)).toEqual({ start: "2026-11-30", mood: 2, energy: 2, days: 1 });
     expect(t.from).toBe("2026-09-21");
     expect(t.weeks.reduce((n, w) => n + w.days, 0)).toBe(3);
-    expect(t.written).toEqual({ thisMonth: 2, daysInMonth: 31 });
+    expect(t.written).toEqual({ thisMonth: 2, daysSoFar: 10 });
     expect(t.insights).toEqual([]);
   });
 

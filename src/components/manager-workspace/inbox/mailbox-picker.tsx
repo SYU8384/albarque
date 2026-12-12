@@ -53,7 +53,7 @@ export function InboxMailboxPicker({ view, disabled, onChange, onEmptyTrash }: {
       <button ref={trigger} type="button" className="om-button om-button-secondary om-inbox-mailbox-picker"
         aria-label={tViews("pickerLabel", { view: labelFor(view) })} aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(value => !value)}>
-        {labelFor(view)} <ChevronDown size={15} aria-hidden="true" />
+        <span>{labelFor(view)}</span> <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open ? (
         <div className="om-inbox-mailbox-popover" role="group" aria-label={tViews("views")}>

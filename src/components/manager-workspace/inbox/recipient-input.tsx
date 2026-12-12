@@ -2,6 +2,7 @@
 import React, { useId, useRef, useState } from "react";
 import type { EmailRecipientSuggestion } from "@/lib/types";
 import { validateRecipientAddresses } from "@/lib/email-draft-recipients";
+import { localizedCopy } from "@/lib/preferences";
 
 export type ComposeRecipient = { email: string; displayName?: string };
 
@@ -48,6 +49,7 @@ export function RecipientInput({
   placeholder,
   disabled = false,
   flushRef,
+  locale,
 }: {
   label: string;
   visibleLabel?: string;
@@ -59,6 +61,8 @@ export function RecipientInput({
   placeholder?: string;
   disabled?: boolean;
   flushRef?: React.MutableRefObject<(() => ComposeRecipient[]) | null>;
+  /** Interface locale for validation messages; English when left out. */
+  locale?: string;
 }) {
   const [query, setQuery] = useState("");
   const queryRef = useRef("");
@@ -117,6 +121,7 @@ export function RecipientInput({
 
   function flush(): ComposeRecipient[] {
     if (!queryRef.current.trim()) return recipientsRef.current;
+    let tooMany = false;
     try {
       const values = splitTypedRecipients(queryRef.current);
       validateRecipientAddresses(values, label);
@@ -125,12 +130,21 @@ export function RecipientInput({
         displayName: displayNameFor(recipient),
       }));
       const next = mergeComposeRecipients(recipientsRef.current, typed);
-      if (maxRecipients !== undefined && next.length > maxRecipients) throw new Error(`Too many ${label} recipients.`);
+      if (maxRecipients !== undefined && next.length > maxRecipients) { tooMany = true; throw new Error(`Too many ${label} recipients.`); }
       commit(next);
       return next;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Invalid email address.");
-      throw failure;
+      const message = failure instanceof Error ? failure.message : "Invalid email address.";
+      // The validator names the bad entry after "email address: "; keep it in every language.
+      const invalid = message.match(/email address: (.+)$/u)?.[1];
+      const shown = tooMany
+        ? localizedCopy(locale, message, `“${label}”的收件人太多。`, `「${label}」の宛先が多すぎます。`)
+        : invalid
+          ? localizedCopy(locale, message, `“${label}”中的邮箱地址无效：${invalid}`, `「${label}」のメールアドレスが無効です: ${invalid}`)
+          : localizedCopy(locale, message, `“${label}”中有无效的邮箱地址。`, `「${label}」に無効なメールアドレスがあります。`);
+      setError(shown);
+      // Callers show the thrown message too (saving or sending a draft), so it carries the same language.
+      throw shown === message ? failure : new Error(shown);
     }
   }
   if (flushRef) flushRef.current = flush;
@@ -164,7 +178,7 @@ export function RecipientInput({
               <span>{displayName ?? recipient.email}</span>
               <button
                 type="button"
-                aria-label={`Remove ${displayName ?? recipient.email}`}
+                aria-label={localizedCopy(locale, `Remove ${displayName ?? recipient.email}`, `移除 ${displayName ?? recipient.email}`, `${displayName ?? recipient.email} を削除`)}
                 disabled={disabled}
                 onClick={() =>
                   onChange(
@@ -264,7 +278,7 @@ export function RecipientInput({
             id={listId}
             className="om-recipient-suggestions"
             role="listbox"
-            aria-label={`${label} suggestions`}
+            aria-label={localizedCopy(locale, `${label} suggestions`, `${label}建议`, `${label}の候補`)}
           >
             {available.map((suggestion, index) => (
               <button

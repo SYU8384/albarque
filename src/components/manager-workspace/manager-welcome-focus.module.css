@@ -1,9 +1,0 @@
-.focus { display: grid; gap: 10px; width: min(100%, 560px); margin-top: clamp(16px, 2.5vh, 24px); text-align: left; }
-.heading { margin: 0; font-size: 1rem; font-weight: 650; color: var(--ink); }
-.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.list button { display: grid; gap: 2px; width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.list button:hover { background: var(--green-soft); border-color: var(--green); }
-.list button:focus-visible, .more:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-.action { font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
-.from { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
-.more { justify-self: start; font-size: .85rem; color: var(--green); text-decoration: underline; text-underline-offset: 3px; }

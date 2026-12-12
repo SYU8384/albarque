@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
-import { MessageCircle, Trash2 } from "lucide-react";
+import { MessageCircle, Trash2, Users } from "lucide-react";
 import type { ExtensionCollection, ExtensionField, ExtensionManifest } from "@/lib/extensions/manifest";
 import type { ResolvedBlock } from "@/lib/server/extensions/runtime";
 import type { RecordData } from "@/lib/extensions/records";
@@ -10,13 +10,17 @@ import { offeredOptions } from "@/lib/extensions/options";
 import { announceExtensionsChanged, askAlbaHref, extensionsApi, useGo } from "./extensions-client";
 import { text, type Copy } from "./copy";
 import styles from "./extensions.module.css";
-import { mediaIds, richTextPlain } from "@/lib/extensions/journal";
+import { formatNumber, formatValue } from "./format";
 import { ComposerBlock, MonthBlock, OnThisDayBlock, PixelsBlock, TimelineBlock } from "./journal/Journal";
 import { CompanionBlock, CompanionSettingsBlock } from "./journal/Companion";
 import { LockSettingsBlock } from "./Lock";
 import { TrendsBlock } from "./journal/Trends";
 import { BookBlock } from "./journal/Book";
 import { MapBlock } from "./journal/PlacesMap";
+import { RecurringBills } from "./RecurringBills";
+import { CurrencyInput, LimitWarnings, SetupCard, SourcesBlock, SplitPanel, SuggestSenders } from "./MoneyBlocks";
+import { lastAdded, pendingBatches } from "./pending-writes";
+import { OptionTips } from "./OptionTips";
 
 type Ctx = { manifest: ExtensionManifest; locale: string; copy: Copy; reload: () => void; setAt?: (date: string) => void };
 
@@ -27,30 +31,13 @@ function fieldOf(collection: ExtensionCollection, name: string) {
   return collection.fields.find((f) => f.name === name)!;
 }
 
-function formatNumber(value: number, locale: string, decimals?: number, signed?: boolean) {
-  const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: decimals ?? (Math.abs(value) >= 100 ? 0 : 1), signDisplay: signed ? "exceptZero" : "auto" }).format(value);
-  return formatted.replace(/^-/, "\u2212");
-}
-
-function formatValue(field: ExtensionField, value: RecordData[string], locale: string) {
-  if (value === null || value === undefined || value === "") return "";
-  if (field.type === "enum") return [field.optionIcons?.[String(value)], text(field.optionLabels?.[String(value)], locale) || String(value)].filter(Boolean).join(" ");
-  if (field.type === "richtext") return richTextPlain(value, 160);
-  if (field.type === "media") { const n = mediaIds(value).length; return n ? `📷 ${n}` : ""; }
-  if (typeof value === "number") return `${formatNumber(value, locale)}${field.unit ? ` ${field.unit}` : ""}`;
-  if (field.type === "date" && typeof value === "string") {
-    return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
-  }
-  if (typeof value === "boolean") return value ? "✓" : "";
-  return String(value);
-}
-
 export function Blocks({ blocks, ctx }: { blocks: ResolvedBlock[]; ctx: Ctx }) {
   return <>{blocks.map((block, index) => <Block key={index} block={block} ctx={ctx} />)}</>;
 }
 
 function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
   switch (block.type) {
+    case "bills": return <RecurringBills view={block.overview} {...ctx} />;
     case "row": return <div className={styles.row}>{block.blocks.map((b, i) => <Block key={i} block={b} ctx={ctx} />)}</div>;
     case "stat": return <Stat block={block} ctx={ctx} />;
     case "ring": return <Ring block={block} ctx={ctx} />;
@@ -61,10 +48,17 @@ function Block({ block, ctx }: { block: ResolvedBlock; ctx: Ctx }) {
     case "prompts": return <Prompts block={block} ctx={ctx} />;
     case "callout": return <p className={styles.callout} data-tone={block.tone}>{block.text}</p>;
     case "quick": return <Quick block={block} ctx={ctx} />;
+    case "repeat": return <Repeat block={block} ctx={ctx} />;
+    case "add": return <Add block={block} ctx={ctx} />;
     case "breakdown": return <Breakdown block={block} ctx={ctx} />;
     case "options": return <Options block={block} ctx={ctx} />;
+    case "optionTips": return <OptionTips block={block} ctx={ctx} />;
     case "mail": return <MailPanel block={block} ctx={ctx} />;
     case "import": return <ImportPanel block={block} ctx={ctx} />;
+    case "suggestSenders": return <SuggestSenders block={block} ctx={ctx} />;
+    case "sources": return <SourcesBlock block={block} ctx={ctx} />;
+    case "limits": return <LimitWarnings block={block} ctx={ctx} />;
+    case "setup": return <SetupCard block={block} ctx={ctx} />;
     case "composer": return <ComposerBlock block={block} ctx={ctx} />;
     case "month": return <MonthBlock block={block} ctx={ctx} />;
     case "pixels": return <PixelsBlock block={block} ctx={ctx} />;
@@ -93,7 +87,7 @@ function Stat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "stat" }>;
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{block.label}</span>
-      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
+      <span className={styles.statValue}>{block.value === null ? "—" : formatNumber(block.value, ctx.locale, block.decimals, block.signed)}{block.value !== null && block.of !== undefined && block.of !== null ? <small> / {formatNumber(block.of, ctx.locale, 0)}</small> : null}{block.value !== null && block.to !== undefined && block.to !== null ? <>–{formatNumber(block.to, ctx.locale, block.decimals)}</> : null}{block.value !== null && block.unit ? <small> {block.unit}</small> : null}</span>
       {block.caption ? <span className={styles.statCaption}>{block.caption}</span> : null}
     </div>
   );
@@ -221,10 +215,19 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
     announceExtensionsChanged();
     ctx.reload();
   };
-  const change = async (id: string, field: string, value: string) => {
-    await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value }).catch(() => undefined);
+  const [changeFailed, setChangeFailed] = useState<string | null>(null);
+  const change = async (id: string, field: string, value: string | boolean) => {
+    setChangeFailed(null);
+    try {
+      await extensionsApi.updateRecord(ctx.manifest.id, block.collection, id, { [field]: value });
+    } catch {
+      setChangeFailed(id);
+      return;
+    }
+    announceExtensionsChanged();
     ctx.reload();
   };
+  const [splitting, setSplitting] = useState<string | null>(null);
   return (
     <section className={styles.panel}>
       <h3 className={styles.panelTitle}>{block.label}</h3>
@@ -236,9 +239,17 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
               return <th key={c} className={field.type === "number" || field.type === "integer" ? styles.num : undefined}>{text(field.label, ctx.locale)}</th>;
             })}<th aria-label={ctx.copy("Actions", "操作", "操作")} /></tr></thead>
             <tbody>{block.rows.map((row) => (
-              <tr key={row.id}>
+              <Fragment key={row.id}>
+              <tr>
                 {block.columns.map((c) => {
                   const field = fieldOf(collection, c);
+                  if (block.edit?.includes(c) && field.type === "boolean") {
+                    return (
+                      <td key={c}>
+                        <input type="checkbox" checked={row.data[c] === true} aria-label={text(field.label, ctx.locale)} onChange={(e) => change(row.id, c, e.target.checked)} />
+                      </td>
+                    );
+                  }
                   if (block.edit?.includes(c)) {
                     const current = typeof row.data[c] === "string" ? String(row.data[c]) : "";
                     const choices = offeredOptions(field);
@@ -253,8 +264,21 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
                   }
                   return <td key={c} className={field.type === "number" || field.type === "integer" ? styles.num : undefined}>{formatValue(field, row.data[c], ctx.locale)}</td>;
                 })}
-                <td className={styles.rowActions}><button type="button" className={styles.iconButton} onClick={() => remove(row.id)} aria-label={ctx.copy("Delete", "删除", "削除")} title={ctx.copy("Delete", "删除", "削除")}><Trash2 size={14} /></button></td>
+                <td className={styles.rowActions}>
+                  {block.split ? (
+                    <button type="button" className={styles.iconButton} data-active={typeof row.data[ctx.manifest.split?.paid ?? ""] === "number" || undefined} aria-expanded={splitting === row.id}
+                      onClick={() => setSplitting(splitting === row.id ? null : row.id)} aria-label={ctx.copy("Split with others", "与他人分摊", "割り勘")} title={ctx.copy("Split with others", "与他人分摊", "割り勘")}><Users size={14} /></button>
+                  ) : null}
+                  <button type="button" className={styles.iconButton} onClick={() => remove(row.id)} aria-label={ctx.copy("Delete", "删除", "削除")} title={ctx.copy("Delete", "删除", "削除")}><Trash2 size={14} /></button>
+                </td>
               </tr>
+              {splitting === row.id ? (
+                <tr className={styles.splitRow}><td colSpan={block.columns.length + 1}><SplitPanel row={row} ctx={ctx} collection={block.collection} onDone={() => setSplitting(null)} /></td></tr>
+              ) : null}
+              {changeFailed === row.id ? (
+                <tr><td colSpan={block.columns.length + 1}><p className={styles.error} role="alert">{ctx.copy("Couldn't save that change. Try again.", "无法保存这项更改，请重试。", "変更を保存できませんでした。もう一度お試しください。")}</p></td></tr>
+              ) : null}
+              </Fragment>
             ))}</tbody>
           </table>
         </div>
@@ -265,7 +289,12 @@ function List({ block, ctx }: { block: Extract<ResolvedBlock, { type: "list" }>;
 
 function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>; ctx: Ctx }) {
   const collection = collectionOf(ctx.manifest, block.collection);
-  const blank = () => Object.fromEntries(block.fields.map((f) => [f, block.initial?.[f] === null || block.initial?.[f] === undefined ? "" : String(block.initial[f])]));
+  const blank = () => Object.fromEntries(block.fields.map((f) => {
+    const field = fieldOf(collection, f);
+    const v = block.initial?.[f];
+    if (field.type === "boolean") return [f, String(v === null || v === undefined ? field.defaultValue ?? false : v)];
+    return [f, v === null || v === undefined ? "" : String(v)];
+  }));
   const [values, setValues] = useState<Record<string, string>>(blank);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [problems, setProblems] = useState<string[]>([]);
@@ -283,7 +312,7 @@ function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>;
     try {
       await extensionsApi.addRecord(ctx.manifest.id, block.collection, data);
       setState("saved");
-      if (!block.single) setValues(Object.fromEntries(block.fields.map((f) => [f, ""])));
+      if (!block.single) setValues(Object.fromEntries(block.fields.map((f) => [f, fieldOf(collection, f).type === "boolean" ? String(fieldOf(collection, f).defaultValue ?? false) : ""])));
       announceExtensionsChanged();
       ctx.reload();
       setTimeout(() => setState("idle"), 1800);
@@ -303,7 +332,11 @@ function Form({ block, ctx }: { block: Extract<ResolvedBlock, { type: "form" }>;
           return (
             <label key={name} htmlFor={id} className={field.type === "text" ? styles.wide : undefined}>
               <span>{label}{field.required ? <span aria-hidden="true"> *</span> : null}</span>
-              {field.type === "enum" ? (
+              {field.type === "boolean" ? (
+                <input id={id} type="checkbox" className={styles.checkbox} checked={values[name] === "true"} onChange={(e) => setValues({ ...values, [name]: String(e.target.checked) })} />
+              ) : field.format === "currency" ? (
+                <CurrencyInput id={id} value={values[name]} required={field.required} onChange={(v) => setValues({ ...values, [name]: v })} />
+              ) : field.type === "enum" ? (
                 <select id={id} value={values[name]} required={field.required} onChange={(e) => setValues({ ...values, [name]: e.target.value })}>
                   <option value="">{ctx.copy("Choose…", "请选择…", "選択…")}</option>
                   {offeredOptions(field).map((o) => <option key={o} value={o}>{text(field.optionLabels?.[o], ctx.locale) || o}</option>)}
@@ -351,45 +384,71 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
   const [servings, setServings] = useState("1");
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
-  const item = block.items.find((i) => i.id === picked);
+  const [busy, setBusy] = useState(false);
+  const batch = useBatchWrite(ctx, `quick:${block.from}:${block.into}`);
+  // With a group, records sharing its value (the foods of one saved meal) are one button.
+  const entries = (() => {
+    if (!block.group) return block.items.map((i) => ({ id: i.id, title: String(i.data[block.title] ?? ""), records: [i.data] }));
+    const groups = new Map<string, { id: string; title: string; records: RecordData[] }>();
+    for (const i of block.items) {
+      const name = String(i.data[block.group] ?? "").trim();
+      if (!name) continue;
+      const g = groups.get(name) ?? { id: `group:${name}`, title: name, records: [] };
+      g.records.push(i.data);
+      groups.set(name, g);
+    }
+    return [...groups.values()].slice(0, 24);
+  })();
+  const entry = entries.find((i) => i.id === picked);
+  const shownField = block.scale[0] ? block.map[block.scale[0]] : undefined;
   const open = (id: string) => {
     setPicked(id === picked ? null : id);
     setServings("1");
     setChoices(Object.fromEntries(block.choose.map((f) => [f, defaultChoice(fieldOf(into, f))])));
   };
   const log = async () => {
-    if (!item) return;
+    if (!entry || busy) return;
     const factor = Number(servings) > 0 ? Number(servings) : 1;
-    const data: Record<string, unknown> = { ...choices };
-    for (const [target, source] of Object.entries(block.map)) {
-      const v = item.data[source];
-      data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
-    }
-    if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
-    try {
-      await extensionsApi.addRecord(ctx.manifest.id, block.into, data);
-      setSaved(String(item.data[block.title] ?? ""));
+    setBusy(true);
+    const items = entry.records.map((record) => {
+      const data: Record<string, unknown> = { ...choices };
+      for (const [target, source] of Object.entries(block.map)) {
+        const v = record[source];
+        data[target] = typeof v === "number" && block.scale.includes(target) ? Math.round(v * factor * 10) / 10 : v;
+      }
+      if (into.fields.some((f) => f.name === "source" && f.options?.includes("saved"))) data.source = "saved";
+      return data;
+    });
+    const ok = await batch.write(block.into, items, JSON.stringify([entry.id, choices, factor]));
+    setBusy(false);
+    if (ok !== false) {
+      setSaved(entry.title);
       setPicked(null);
-      announceExtensionsChanged();
-      ctx.reload();
       setTimeout(() => setSaved(null), 2500);
-    } catch { /* the form below can still log by hand */ }
+    }
+    announceExtensionsChanged();
+    ctx.reload();
   };
+  const total = (records: RecordData[]) => shownField ? records.map((r) => r[shownField]).filter((v): v is number => typeof v === "number").reduce((a, b) => a + b, 0) : null;
   return (
     <section className={styles.panel}>
       <h3 className={styles.panelTitle}>{block.label}</h3>
-      {block.items.length === 0 ? <p className={styles.muted}>{block.empty}</p> : (
+      {entries.length === 0 ? <p className={styles.muted}>{block.empty}</p> : (
         <div className={styles.quickItems}>
-          {block.items.map((i) => (
-            <button key={i.id} type="button" className={styles.quickItem} aria-expanded={picked === i.id} onClick={() => open(i.id)}>
-              <span>{String(i.data[block.title] ?? "")}</span>
-              {block.scale[0] && typeof i.data[block.map[block.scale[0]]] === "number" ? <small>{formatValue(fieldOf(from, block.map[block.scale[0]]), i.data[block.map[block.scale[0]]], ctx.locale)}</small> : null}
-            </button>
-          ))}
+          {entries.map((i) => {
+            const sum = total(i.records);
+            return (
+              <button key={i.id} type="button" className={styles.quickItem} aria-expanded={picked === i.id} onClick={() => open(i.id)}>
+                <span>{i.title}</span>
+                {shownField && sum !== null && i.records.some((r) => typeof r[shownField] === "number") ? <small>{formatValue(fieldOf(from, shownField), Math.round(sum * 10) / 10, ctx.locale)}{block.group ? ` · ${ctx.copy(i.records.length === 1 ? "1 food" : `${i.records.length} foods`, `${i.records.length} 种`, `${i.records.length}品`)}` : ""}</small> : null}
+              </button>
+            );
+          })}
         </div>
       )}
-      {item ? (
+      {entry ? (
         <div className={styles.quickPanel}>
+          {block.group ? <p className={`${styles.muted} ${styles.quickNote}`}>{entry.records.map((r) => String(r[block.title] ?? "")).filter(Boolean).join(", ")}</p> : null}
           {block.choose.map((name) => {
             const field = fieldOf(into, name);
             return (
@@ -405,10 +464,188 @@ function Quick({ block, ctx }: { block: Extract<ResolvedBlock, { type: "quick" }
               <input type="number" min="0.25" max="20" step="0.25" value={servings} onChange={(e) => setServings(e.target.value)} />
             </label>
           ) : null}
-          <button type="button" className="om-button om-button-primary" onClick={log}>{ctx.copy("Log it", "记录", "記録する")}</button>
+          <button type="button" className="om-button om-button-primary" disabled={busy} onClick={log}>{ctx.copy("Log it", "记录", "記録する")}</button>
         </div>
       ) : null}
       {saved ? <p className={styles.saved} role="status">{ctx.copy(`Logged ${saved}`, `已记录 ${saved}`, `${saved}を記録しました`)}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
+    </section>
+  );
+}
+
+
+/**
+ * Writes a group of records (the foods of a meal) as one batch. The batch id is kept until the write
+ * succeeds, even across the reload that follows a failure, so trying again adds only what is missing;
+ * a different choice starts a new batch.
+ */
+function useBatchWrite(ctx: Ctx, slot: string) {
+  const where = `${ctx.manifest.id}:${slot}`;
+  const [problem, setProblem] = useState<string | null>(() => pendingBatches.get(where)?.problem ?? null);
+  /** Resolves to how many records the batch held, or false when it failed. */
+  const write = async (collection: string, items: Record<string, unknown>[], key: string): Promise<number | false> => {
+    const pending = pendingBatches.get(where);
+    // A retry sends the very items of the first try: the server keys each write by its place in the
+    // batch, and after a partial write the reloaded source (today's meal) may already hold some of them.
+    const batch = pending?.key === key ? pending : { key, id: crypto.randomUUID(), items, problem: null };
+    pendingBatches.set(where, batch);
+    setProblem(null);
+    try {
+      await extensionsApi.addRecords(ctx.manifest.id, collection, batch.items, batch.id);
+      // Only this request's own entry: a newer write in the same place keeps its batch.
+      if (pendingBatches.get(where)?.id === batch.id) pendingBatches.delete(where);
+      return batch.items.length;
+    } catch (error) {
+      const { body } = error as { body?: { problems?: string[]; nothingSaved?: boolean } };
+      const rejected = body?.nothingSaved === true;
+      // Nothing was written, so the items are let go (a corrected try sends its own), but the message
+      // is kept for the reload that follows. An empty key never matches, so the next try starts afresh.
+      const message = body?.problems?.length ? body.problems.join(" ") : ctx.copy("Not everything was saved. Try again; nothing will be added twice.", "没有全部保存。请重试，不会重复添加。", "すべては保存できませんでした。もう一度お試しください。二重には追加されません。");
+      // Only an entry this request still owns is changed, so another request's message is never overwritten.
+      if (pendingBatches.get(where) === batch) {
+        if (rejected) pendingBatches.set(where, { key: "", id: "", items: [], problem: message });
+        else batch.problem = message;
+      }
+      setProblem(message);
+      return false;
+    }
+  };
+  return { write, problem };
+}
+
+/** Log a past group again (yesterday's lunch), or keep it as a saved group (a saved meal). */
+function Repeat({ block, ctx }: { block: Extract<ResolvedBlock, { type: "repeat" }>; ctx: Ctx }) {
+  const collection = collectionOf(ctx.manifest, block.collection);
+  const by = fieldOf(collection, block.by);
+  const keyOf = (g: { date: string; key: string }) => `${g.date}:${g.key}`;
+  const yesterday = (() => { const d = new Date(`${block.today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+  // Start on the same meal yesterday when there is one, else the newest earlier meal.
+  const initial = () => {
+    const now = defaultChoice(by);
+    return block.groups.find((g) => g.date === yesterday && g.key === now) ?? block.groups.find((g) => g.date < block.today) ?? block.groups[0];
+  };
+  const [picked, setPicked] = useState<string>(() => { const g = initial(); return g ? keyOf(g) : ""; });
+  const [as, setAs] = useState(() => defaultChoice(by));
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const batch = useBatchWrite(ctx, `repeat:${block.collection}`);
+  const group = block.groups.find((g) => keyOf(g) === picked);
+  const dayName = (date: string) => date === block.today ? ctx.copy("Today", "今天", "今日") : date === yesterday ? ctx.copy("Yesterday", "昨天", "昨日")
+    : new Intl.DateTimeFormat(ctx.locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+  const keyLabel = (key: string) => text(by.optionLabels?.[key], ctx.locale) || key;
+  const sumField = block.sum ? fieldOf(collection, block.sum) : undefined;
+  const finish = (ok: boolean, message: string) => {
+    if (ok) { setDone(message); setTimeout(() => setDone(null), 2500); }
+    announceExtensionsChanged();
+    ctx.reload();
+  };
+  const logAgain = async () => {
+    if (!group || busy) return;
+    setBusy(true);
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [block.by]: as };
+      for (const f of block.copy) if (item.data[f] !== undefined && item.data[f] !== null) data[f] = item.data[f];
+      return data;
+    });
+    const count = await batch.write(block.collection, items, JSON.stringify(["again", keyOf(group), as]));
+    setBusy(false);
+    finish(count !== false, ctx.copy(`Logged ${count === 1 ? "1 item" : `${count} items`} for today`, `已为今天记录 ${count} 项`, `今日の分として${count}件記録しました`));
+  };
+  const save = async () => {
+    const title = name.trim();
+    if (!group || !block.save || !title || busy) return;
+    const target = block.save;
+    setBusy(true);
+    const items = group.items.map((item) => {
+      const data: Record<string, unknown> = { [target.name]: title };
+      for (const [to, from] of Object.entries(target.map)) if (item.data[from] !== undefined && item.data[from] !== null) data[to] = item.data[from];
+      return data;
+    });
+    const ok = await batch.write(target.collection, items, JSON.stringify(["save", keyOf(group), title]));
+    setBusy(false);
+    if (ok !== false) setName("");
+    finish(ok !== false, ctx.copy(`Saved "${title}"`, `已保存「${title}」`, `「${title}」を保存しました`));
+  };
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label}</h3>
+      {!block.groups.length ? <p className={styles.muted}>{block.empty}</p> : (
+        <div className={styles.repeat}>
+          <label className={styles.repeatPick}><span className={styles.visuallyHidden}>{block.label}</span>
+            <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+              {block.groups.map((g) => (
+                <option key={keyOf(g)} value={keyOf(g)}>
+                  {`${dayName(g.date)} · ${keyLabel(g.key)}`}{g.total !== null && sumField ? ` · ${formatValue(sumField, g.total, ctx.locale)}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {group ? <p className={styles.muted}>{group.items.map((i) => String(i.data[block.title] ?? "")).filter(Boolean).join(", ")}</p> : null}
+          <div className={styles.quickPanel}>
+            <label><span>{ctx.copy("Log again today as", "今天再记一次，作为", "今日の分として記録")}</span>
+              <select value={as} onChange={(e) => setAs(e.target.value)}>
+                {offeredOptions(by).map((o) => <option key={o} value={o}>{keyLabel(o)}</option>)}
+              </select>
+            </label>
+            <button type="button" className="om-button om-button-primary" disabled={!group || busy} onClick={logAgain}>{ctx.copy("Log again", "再记一次", "もう一度記録")}</button>
+          </div>
+          {block.save ? (
+            <form className={styles.quickPanel} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <label><span>{ctx.copy("Or save it as a meal named", "或保存为套餐，名称", "またはセットとして保存（名前）")}</span>
+                <input className={styles.nameInput} value={name} maxLength={120} placeholder={ctx.copy("My usual breakfast", "我的固定早餐", "いつもの朝ごはん")} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <button type="submit" className="om-button" disabled={!group || !name.trim() || busy}>{ctx.copy("Save meal", "保存套餐", "セットを保存")}</button>
+            </form>
+          ) : null}
+        </div>
+      )}
+      {done ? <p className={styles.saved} role="status">{done}</p> : null}
+      {batch.problem ? <p className={styles.error} role="alert">{batch.problem}</p> : null}
+    </section>
+  );
+}
+
+/** The last amount each add block added, kept outside the block so its Undo survives the reload that follows. */
+
+/** Buttons that each add a fixed amount for today (a glass of water), with undo for the last one. */
+function Add({ block, ctx }: { block: Extract<ResolvedBlock, { type: "add" }>; ctx: Ctx }) {
+  const collection = collectionOf(ctx.manifest, block.collection);
+  const slot = `${ctx.manifest.id}:${block.collection}:${block.field}`;
+  const [last, setLastState] = useState<{ id: string; amount: number } | null>(() => lastAdded.get(slot) ?? null);
+  const setLast = (value: { id: string; amount: number } | null) => {
+    if (value) lastAdded.set(slot, value); else lastAdded.delete(slot);
+    setLastState(value);
+  };
+  const [busy, setBusy] = useState(false);
+  const unit = block.unit ?? fieldOf(collection, block.field).unit ?? "";
+  const n = (v: number) => `${formatNumber(v, ctx.locale, 0)}${unit ? ` ${unit}` : ""}`;
+  const add = async (amount: number) => {
+    setBusy(true);
+    try {
+      const { record } = await extensionsApi.addRecord(ctx.manifest.id, block.collection, { [block.field]: amount });
+      setLast({ id: String((record as { id?: unknown })?.id ?? ""), amount });
+      announceExtensionsChanged();
+      ctx.reload();
+    } catch { /* try again */ } finally { setBusy(false); }
+  };
+  const undo = async () => {
+    if (!last?.id) return;
+    setBusy(true);
+    try {
+      await extensionsApi.deleteRecord(ctx.manifest.id, block.collection, last.id);
+      setLast(null);
+      announceExtensionsChanged();
+      ctx.reload();
+    } catch { /* try again */ } finally { setBusy(false); }
+  };
+  return (
+    <section className={styles.panel}>
+      <h3 className={styles.panelTitle}>{block.label} <span className={styles.muted}>{ctx.copy(`${n(block.total)} today`, `今天 ${n(block.total)}`, `今日 ${n(block.total)}`)}</span></h3>
+      <div className={styles.quickItems}>
+        {block.amounts.map((a) => <button key={a} type="button" className={styles.quickItem} disabled={busy} onClick={() => add(a)}><span>+{n(a)}</span></button>)}
+        {last ? <button type="button" className={styles.quickItem} disabled={busy} onClick={undo}><span>{ctx.copy(`Undo +${n(last.amount)}`, `撤销 +${n(last.amount)}`, `+${n(last.amount)} を取り消す`)}</span></button> : null}
+      </div>
     </section>
   );
 }
@@ -498,6 +735,7 @@ function Options({ block, ctx }: { block: Extract<ResolvedBlock, { type: "option
 }
 
 function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "breakdown" }>; ctx: Ctx }) {
+  const [open, setOpen] = useState<string | null>(null);
   const rows = block.rows.filter((r) => r.value !== 0 || r.limit !== null || (r.before ?? 0) !== 0);
   const scale = Math.max(1, ...rows.map((r) => Math.max(r.value, r.limit ?? 0)));
   const money = (v: number) => `${formatNumber(v, ctx.locale, 0)}${block.unit ? ` ${block.unit}` : ""}`;
@@ -515,7 +753,9 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
             const share = block.total > 0 ? Math.round((r.value / block.total) * 100) : 0;
             return (
               <li key={r.key} data-over={over || undefined}>
-                <span className={styles.breakdownLabel}>{r.label}</span>
+                {r.subs ? (
+                  <button type="button" className={`${styles.breakdownLabel} ${styles.breakdownToggle}`} aria-expanded={open === r.key} onClick={() => setOpen(open === r.key ? null : r.key)}>{r.label}</button>
+                ) : <span className={styles.breakdownLabel}>{r.label}</span>}
                 <span className={styles.breakdownTrack} aria-hidden="true">
                   <span className={styles.breakdownBar} style={{ inlineSize: `${Math.max(0, (r.value / scale) * 100)}%` }} />
                   {r.limit !== null ? <span className={styles.breakdownLimit} style={{ insetInlineStart: `${(r.limit / scale) * 100}%` }} /> : null}
@@ -527,6 +767,11 @@ function Breakdown({ block, ctx }: { block: Extract<ResolvedBlock, { type: "brea
                     ? (over ? ctx.copy(`${money(r.value - r.limit)} over`, `超出 ${money(r.value - r.limit)}`, `${money(r.value - r.limit)} 超過`) : ctx.copy(`of ${money(r.limit)}`, `上限 ${money(r.limit)}`, `上限 ${money(r.limit)}`))
                     : `${share}%`}</small>
                 </span>
+                {open === r.key && r.subs ? (
+                  <ul className={styles.breakdownSubs}>
+                    {r.subs.map((t) => <li key={t.label || "-"}><span>{t.label || ctx.copy("No tag", "无标签", "タグなし")}</span><span>{money(t.value)}</span></li>)}
+                  </ul>
+                ) : null}
               </li>
             );
           })}
@@ -624,7 +869,7 @@ function MailPanel({ block, ctx }: { block: Extract<ResolvedBlock, { type: "mail
   const [days, setDays] = useState(30);
   const [estimate, setEstimate] = useState<{ messages: number; tokens: number } | null>(null);
   const [progress, setProgress] = useState<{ read: number; imported: number } | null>(null);
-  const failure = (error?: "ai_unavailable" | "failed") => error === "ai_unavailable"
+  const failure = (error?: "ai_unavailable" | "failed" | "scope_changed") => error === "ai_unavailable"
     ? ctx.copy("Connect an AI provider in Settings to read card emails.", "请先在设置中连接 AI 服务，才能读取刷卡邮件。", "カードのメールを読むには、設定で AI プロバイダーを接続してください。")
     : ctx.copy("Some emails couldn't be read. They'll be tried again on the next check.", "部分邮件读取失败，下次检查时会重试。", "一部のメールを読めませんでした。次回の確認で再試行します。");
   const check = async () => {

@@ -3,6 +3,8 @@ import { requireCronSecret } from "@/lib/server/route-envelope";
 import { processDueEmailSends } from "@/lib/server/email-send-queue";
 export const runtime = "nodejs";
 export const maxDuration = 300;
+// Auth: cron route, checked by requireCronSecret.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   const rejected = requireCronSecret(request);
   if (rejected) return rejected;

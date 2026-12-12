@@ -119,6 +119,8 @@ export function roleFromRequest(headers: Headers): RequestRole {
 
 async function applyRole(tx: Queryable, who: RequestRole) {
   // Role names come from a fixed set, so they are safe to inline.
+  // Reviewed: who.role is one of three fixed role names.
+  // nosemgrep: albarque-sql-built-from-template
   await tx.exec(`set local role ${who.role}`);
   await tx.query(
     `select set_config('request.jwt.claims', $1, true),

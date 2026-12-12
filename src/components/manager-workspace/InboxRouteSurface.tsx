@@ -17,7 +17,7 @@ import { InboxFolderNav, INBOX_MESSAGE_DRAG_TYPE } from "./inbox/inbox-folder-na
 import { ProviderFolderNav, ProviderFolderSelect } from "./inbox/provider-folder-nav";
 import { MoveToFolderDialog, moveTargets } from "./inbox/move-to-folder-dialog";
 import { folderSearchQuery, moveMessagesToFolder, refreshMailFolders, requestMailRefresh, searchFolderId, useMailFolders, type MailFolderSummary } from "@/lib/mail-folders-client";
-import { onInboxMailboxRequest, onInboxSelectionRequest, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
+import { getInboxOnlyView, onInboxMailboxRequest, onInboxSelectionRequest, setInboxOnlyView, setSidebarInboxClaimed, setSidebarMailbox, useInboxLeftOut, useInboxOnlyView, useSidebarInboxSlot } from "@/components/chrome/sidebar-inbox-slot";
 import { importLegacyInboxExclusions, MAX_INBOX_CATEGORIES, regularMailStatuses, visibleInboxSelection, visibleMailStatuses, resolveInboxCategorySelection, resolveInboxStatusSelection, inboxAccountIds, inboxAccountScope, readInboxQueryParams, splitLegacyStatusTokens } from "@/lib/inbox-query";
 import { ApprovalInbox } from "./ApprovalInbox";
 
@@ -72,7 +72,7 @@ import { MailboxSearchSection, mailboxSearchAccounts, useMailboxSearch } from ".
 import { groupEmailDeliveries } from "@/lib/email-attention";
 import { InboxBulkActionBar } from "./inbox/bulk-action-bar";
 import { EmailMessageCard } from "./inbox/email-message-card";
-import { cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
+import { categoryPicksAsSlugs, cycleInboxChip, inboxQueryForChipSelections, withInboxLeaveOuts } from "./inbox/inbox-filter-params";
 import { hasInboxFilterParams, readInboxChipSelections, saveInboxChipSelections, takeInboxPreferences } from "./inbox/inbox-startup";
 import { getEmailMessageActionModelV2 } from "./inbox/email-action-model";
 import { mailStatusFor } from "@/lib/triage-decision";
@@ -122,12 +122,16 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const tInboxFilters = useTranslations("inboxFilters");
   const tWorkflow = useTranslations("inbox.classification.workflows");
   const mailLocale = useLocale();
+  const lc = useCallback((en: string, zh: string, ja: string) => localizedCopy(mailLocale, en, zh, ja), [mailLocale]);
+  const reconnectGmailLabel = lc("Reconnect Gmail", "重新连接 Gmail", "Gmail を再接続");
+  const selectMessageLabel = lc("Select a message", "选择一封邮件", "メールを選択");
   const tSnooze = useTranslations("snooze");
   const tMute = useTranslations("mute");
   const tMailboxViews = useTranslations("mailboxViews");
   const mailChinese = mailLocale === "zh-CN";
   const mailingListLabel = localizedCopy(mailLocale, "Mailing lists", "邮件订阅", "メールリスト");
   const refreshLabel = localizedCopy(mailLocale, "Check for new mail", "收取新邮件", "新着メールを確認");
+  const composeLabel = localizedCopy(mailLocale, "Compose", "写邮件", "新規作成");
   const manager = useManagerWorkspace();
   const mailAccounts=useMailAccounts();
   const { signatureForAccount, preferencesForAccount, saveDefaultSignature, replyExcludedEmails } = useAccountDrafting(manager, mailAccounts);
@@ -268,6 +272,30 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     setCategoryFilter(categories);
     saveInboxChipSelections(manager.userId, accountKey, statuses, categories);
   }
+  // "Only this": one category by itself; Back restores the picks from before it.
+  // The picks Back restores belong to the account scope they were made in; another scope drops them.
+  // The scope is the signed-in user and the account filter together.
+  const onlyViewScope = `${manager.userId}|${mailAccountFilterKey}`;
+  const storedOnlyView = useInboxOnlyView();
+  const onlyView = storedOnlyView?.accountKey === onlyViewScope ? storedOnlyView : null;
+  useEffect(() => {
+    if (storedOnlyView && storedOnlyView.accountKey !== onlyViewScope) setInboxOnlyView(null);
+  }, [storedOnlyView, onlyViewScope]);
+  const showOnlyCategory = (category: string, before: { statuses: string[]; categories: string[] }) => {
+    // Switching from one "only this" to another keeps the picks from before the first.
+    const current = getInboxOnlyView();
+    const kept = current?.accountKey === onlyViewScope ? current.before : null;
+    setInboxOnlyView({ category, before: kept ?? before, accountKey: onlyViewScope });
+    updateChipSelections([], [category]);
+  };
+  const onlyViewAccountKey = useRef(onlyViewScope);
+  onlyViewAccountKey.current = onlyViewScope;
+  const backFromOnlyCategory = useCallback(() => {
+    const view = getInboxOnlyView();
+    if (!view) return;
+    setInboxOnlyView(null);
+    if (view.accountKey === onlyViewAccountKey.current) updateChipSelectionsRef.current(view.before.statuses, view.before.categories);
+  }, []);
   const mailboxSwitchRevision = useRef(0);
   const showReceivingAccount = mailAccounts.accounts.length > 1 && mailAccountFilter.length !== 1;
   // "Search all of <address>": runs only on click, under the local search results.
@@ -304,6 +332,11 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const [categoryLabels, setCategoryLabels] = useState<EmailLabelWithCounts[]>(
     () => getCachedInboxLabels(manager.userId) ?? [],
   );
+  // A category picked by its id (from an address) is kept as its slug, like every other pick.
+  useEffect(() => {
+    // Runs on every pick change too, so ids from a saved search or a link become slugs.
+    setCategoryFilter(current => categoryPicksAsSlugs(current, categoryLabels));
+  }, [categoryLabels, categoryFilter]);
   const inboxMessageListRef = useRef<HTMLDivElement | null>(null);
   const inboxLayoutSnapshotRef = useRef<Map<string, DOMRect> | null>(null);
   const loadCategoriesRef = useRef<() => void>(() => undefined);
@@ -337,6 +370,13 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       mutedView,
     ],
   );
+  // Search starts from what the user picked: the Inbox's own leave-outs ("!slug" for hidden
+  // categories) would otherwise become explicit filters in a search, and in a saved search.
+  const searchToolsQuery = useMemo<InboxQuery>(() => {
+    const picked = new Set(categoryFilter);
+    const generated = new Set(effectiveSelection.categories.filter(value => !picked.has(value)));
+    return generated.size ? { ...activeInboxQuery, category: activeInboxQuery.category.filter(value => !generated.has(value)) } : activeInboxQuery;
+  }, [activeInboxQuery, categoryFilter, effectiveSelection]);
   const activeInboxQueryKey = inboxCacheKey(activeInboxQuery);
   const onInboxRowsLoaded = useCallback(() => loadCategoriesRef.current(), []);
   const {
@@ -581,10 +621,10 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         const payload = await mailLabels.patchEmailLabel(
           label.id,
           { isPinned: nextPinned },
-          "Could not update the category filter bar.",
+          lc("Could not update the category filter bar.", "无法更新分类筛选栏。", "カテゴリのフィルターバーを更新できませんでした。"),
         );
         if (!payload.label)
-          throw new Error("Could not update the category filter bar.");
+          throw new Error(lc("Could not update the category filter bar.", "无法更新分类筛选栏。", "カテゴリのフィルターバーを更新できませんでした。"));
         setCategoryLabels((current) => {
           const confirmed = current.map((candidate) =>
             candidate.id === label.id
@@ -610,7 +650,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         });
       }
     },
-    [categoryLabels, manager.userId, pendingCategoryPinIds, toast, mailLabels],
+    [categoryLabels, manager.userId, pendingCategoryPinIds, toast, mailLabels, lc],
   );
 
   useEffect(() => {
@@ -631,50 +671,50 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       if (!ok) {
         toast({
           tone: "error",
-          title: "Gmail sync failed",
+          title: lc("Gmail sync failed", "Gmail 同步失败", "Gmail の同期に失敗しました"),
           body:
-            payload?.error ??
-            "Albarque could not sync Gmail. Try reconnecting Gmail in Settings.",
+            (payload?.error && (mailLocale === "en" || payload.error !== "Gmail sync failed.") ? payload.error : undefined) ??
+            lc("Albarque could not sync Gmail. Try reconnecting Gmail in Settings.", "Albarque 无法同步 Gmail。请在设置中重新连接 Gmail。", "Albarque は Gmail を同期できませんでした。設定で Gmail を再接続してください。"),
         });
         return;
       }
       if (payload?.retryAt) {
         toast({
           tone: "info",
-          title: "Gmail sync is waiting to retry",
-          body: "Albarque will retry once Gmail sync is available again.",
+          title: lc("Gmail sync is waiting to retry", "Gmail 同步正在等待重试", "Gmail の同期は再試行を待っています"),
+          body: lc("Albarque will retry once Gmail sync is available again.", "Gmail 同步恢复可用后，Albarque 会重试。", "Gmail の同期が再び使えるようになったら、Albarque が再試行します。"),
         });
         return;
       }
       if (payload?.busy) {
         toast({
           tone: "info",
-          title: "Gmail sync already running",
-          body: "New mail will appear as soon as the current sync finishes.",
+          title: lc("Gmail sync already running", "Gmail 同步已在进行中", "Gmail の同期はすでに実行中です"),
+          body: lc("New mail will appear as soon as the current sync finishes.", "当前同步完成后，新邮件就会出现。", "現在の同期が終わると新着メールが表示されます。"),
         });
         return;
       }
       if (payload?.reason === "reauth_required") {
         toast({
           tone: "warning",
-          title: "Reconnect Gmail",
-          body: "Gmail needs permission again before Albarque can read new mail.",
+          title: reconnectGmailLabel,
+          body: lc("Gmail needs permission again before Albarque can read new mail.", "Gmail 需要重新授权，Albarque 才能读取新邮件。", "Albarque が新着メールを読むには、Gmail の権限をもう一度許可する必要があります。"),
         });
         return;
       }
       if (payload?.reason === "no_route") {
         toast({
           tone: "error",
-          title: "Gmail Inbox is not ready",
-          body: "Gmail is connected, but Albarque has no Inbox route for this workspace yet.",
+          title: lc("Gmail Inbox is not ready", "Gmail 收件箱尚未就绪", "Gmail の受信トレイはまだ準備できていません"),
+          body: lc("Gmail is connected, but Albarque has no Inbox route for this workspace yet.", "Gmail 已连接，但 Albarque 还没有为这个工作区设置收件箱路由。", "Gmail は接続済みですが、このワークスペースの受信トレイ経路がまだありません。"),
         });
         return;
       }
       if (payload?.reason === "no_credential") {
         toast({
           tone: "warning",
-          title: "Reconnect Gmail",
-          body: "Connect Gmail in Settings before syncing mail.",
+          title: reconnectGmailLabel,
+          body: lc("Connect Gmail in Settings before syncing mail.", "同步邮件前，请先在设置中连接 Gmail。", "メールを同期する前に、設定で Gmail を接続してください。"),
         });
         return;
       }
@@ -684,27 +724,27 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
       if (payload?.reconciliation?.status === "in_progress") {
         toast({
           tone: "info",
-          title: "Gmail rescan in progress",
-          body: `Imported ${payload.imported ?? 0} messages. Albarque will continue the 30-day rescan automatically.`,
+          title: lc("Gmail rescan in progress", "Gmail 正在重新扫描", "Gmail を再スキャン中"),
+          body: lc(`Imported ${payload.imported ?? 0} messages. Albarque will continue the 30-day rescan automatically.`, `已导入 ${payload.imported ?? 0} 封邮件。Albarque 会自动继续 30 天的重新扫描。`, `${payload.imported ?? 0} 件のメールを取り込みました。Albarque が 30 日分の再スキャンを自動で続けます。`),
         });
       } else if (payload?.reconciliation?.status === "complete") {
         toast({
           tone: "success",
-          title: "Gmail rescan complete",
-          body: `Imported ${payload.imported ?? 0} messages from the final batch.`,
+          title: lc("Gmail rescan complete", "Gmail 重新扫描完成", "Gmail の再スキャンが完了しました"),
+          body: lc(`Imported ${payload.imported ?? 0} messages from the final batch.`, `从最后一批导入了 ${payload.imported ?? 0} 封邮件。`, `最後のバッチから ${payload.imported ?? 0} 件のメールを取り込みました。`),
         });
       } else {
         toast({
           tone: "success",
-          title: "Gmail synced",
-          body: `Imported ${payload?.imported ?? 0} new messages.`,
+          title: lc("Gmail synced", "Gmail 已同步", "Gmail を同期しました"),
+          body: lc(`Imported ${payload?.imported ?? 0} new messages.`, `已导入 ${payload?.imported ?? 0} 封新邮件。`, `${payload?.imported ?? 0} 件の新着メールを取り込みました。`),
         });
       }
     } catch {
       toast({
         tone: "error",
-        title: "Gmail sync failed",
-        body: "Albarque could not reach Gmail. Try again or reconnect Gmail in Settings.",
+        title: lc("Gmail sync failed", "Gmail 同步失败", "Gmail の同期に失敗しました"),
+        body: lc("Albarque could not reach Gmail. Try again or reconnect Gmail in Settings.", "Albarque 无法连接 Gmail。请重试，或在设置中重新连接 Gmail。", "Albarque は Gmail に接続できませんでした。もう一度試すか、設定で Gmail を再接続してください。"),
       });
     } finally {
       setGmailSyncBusy(false);
@@ -1080,6 +1120,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     ? getEmailMessageActionModelV2(
         longPressMessage,
         getMessageTriage(longPressMessage),
+        mailLocale,
       )
     : null;
   const longPressForwardAction = longPressActionModel?.supportActions.find(
@@ -1224,8 +1265,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     }
     const controller = new AbortController();
     const loadMessage = (signal: AbortSignal) => email.message(selectedMessageId, {
-      request: "Could not load the selected email.",
-      missingMessage: "Could not load the selected email.",
+      request: lc("Could not load the selected email.", "无法加载所选邮件。", "選択したメールを読み込めませんでした。"),
+      missingMessage: lc("Could not load the selected email.", "无法加载所选邮件。", "選択したメールを読み込めませんでした。"),
     }, { signal });
     const request = loadClientResource<InboxMessageDetail>(
       manager.userId, `email-message-detail:${selectedMessageId}`, loadMessage,
@@ -1246,7 +1287,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         }
       });
     return () => controller.abort();
-  }, [manager.userId, selectedMessageId, visibleSelectedMessage, email]);
+  }, [manager.userId, selectedMessageId, visibleSelectedMessage, email, lc]);
 
   // The phone reader pushes its own history entry when it opens, so leaving it
   // pops that entry (same as the system Back gesture) instead of stacking a new one.
@@ -1702,7 +1743,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     },
     refreshCategoryCounts,
     adjustCategoryUnread: adjustCategoryUnreadCounts,
-    confirmDestructive: count => window.confirm(`Apply this action to ${count} selected email${count === 1 ? "" : "s"}?`),
+    confirmDestructive: count => window.confirm(lc(`Apply this action to ${count} selected email${count === 1 ? "" : "s"}?`, `要对所选的 ${count} 封邮件执行此操作吗？`, `選択した ${count} 件のメールにこの操作を適用しますか？`)),
     clearSelection: () => setBulkSelection({ mode: "ids", ids: new Set() }),
     notify: message => toast(message),
   });
@@ -1754,9 +1795,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
     closeCompose,
     notifyDraftSaved: () => toast({
       tone: "success",
-      body: "Draft saved.",
+      body: lc("Draft saved.", "草稿已保存。", "下書きを保存しました。"),
       durationMs: 4000,
-      actions: [{ label: "View drafts", onClick: () => void changeMailbox("drafts") }],
+      actions: [{ label: lc("View drafts", "查看草稿", "下書きを見る"), onClick: () => void changeMailbox("drafts") }],
     }),
     clearCache: clearInboxCache,
     reload: () => { void loadInbox(); },
@@ -1771,8 +1812,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const gmailLastSuccessfulSyncLabel =
     gmailSyncHealth?.lastSuccessfulSyncAt &&
     Number.isFinite(Date.parse(gmailSyncHealth.lastSuccessfulSyncAt))
-      ? new Date(gmailSyncHealth.lastSuccessfulSyncAt).toLocaleString()
-      : "before Albarque could confirm a successful sync";
+      ? new Date(gmailSyncHealth.lastSuccessfulSyncAt).toLocaleString(mailLocale === "en" ? undefined : mailLocale)
+      : lc("before Albarque could confirm a successful sync", "尚无（Albarque 还没有确认过成功同步）", "なし（Albarque はまだ同期の成功を確認していません）");
 
   let emptyTitle = tInbox("noForwarding.title");
   let emptyDescription = tInbox("noForwarding.description");
@@ -1841,24 +1882,24 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
   const mailboxFilters = outboundView ? (
     <div className="om-inbox-filter-controls om-outbound-filter-controls">
       <label>
-        <span>Account</span>
+        <span>{lc("Account", "账户", "アカウント")}</span>
         <select value={mailboxAccount} onChange={event => setMailboxAccount(event.target.value)}>
-          <option value="">All selected accounts</option>
+          <option value="">{lc("All selected accounts", "所有选中的账户", "選択中のすべてのアカウント")}</option>
           {mailboxFilterAccounts.map(account => <option key={account.id} value={account.id}>{account.email}</option>)}
         </select>
       </label>
       <label>
-        <span>{outboundView === "drafts" ? "Last edited" : "Sent date"}</span>
+        <span>{outboundView === "drafts" ? lc("Last edited", "最后编辑", "最終編集") : lc("Sent date", "发送日期", "送信日")}</span>
         <select value={mailboxRange.days} onChange={event => {
           const days = event.target.value;
           setMailboxRange({ days, since: days ? Date.now() - Number(days) * 86400000 : 0 });
         }}>
-          <option value="">Any time</option>
-          <option value="7">Past 7 days</option>
-          <option value="30">Past 30 days</option>
+          <option value="">{lc("Any time", "任何时间", "すべての期間")}</option>
+          <option value="7">{lc("Past 7 days", "过去 7 天", "過去 7 日間")}</option>
+          <option value="30">{lc("Past 30 days", "过去 30 天", "過去 30 日間")}</option>
         </select>
       </label>
-      <button type="button" className="om-button om-button-quiet" onClick={clearMailboxFilters}>Clear filters</button>
+      <button type="button" className="om-button om-button-quiet" onClick={clearMailboxFilters}>{lc("Clear filters", "清除筛选", "フィルターをクリア")}</button>
     </div>
   ) : undefined;
 
@@ -1988,7 +2029,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         onClick={() => setComposeOpen(true)}
       >
         <Plus size={14} />
-        Compose
+        {composeLabel}
       </button>
     </>
   );
@@ -2096,8 +2137,11 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
         <ApprovalInbox destination="inbox" reviewOnly />
         {gmailSyncHealth?.status === "reauth_required" ? (
           <div className="om-inbox-recovery" role="status">
-            Gmail stopped receiving new mail after its Google permission
-            expired. Last successful sync: {gmailLastSuccessfulSyncLabel}.{" "}
+            {lc(
+              `Gmail stopped receiving new mail after its Google permission expired. Last successful sync: ${gmailLastSuccessfulSyncLabel}.`,
+              `Google 授权过期后，Gmail 已停止接收新邮件。上次成功同步：${gmailLastSuccessfulSyncLabel}。`,
+              `Google の権限が期限切れになったため、Gmail は新着メールの受信を停止しました。最後に同期に成功: ${gmailLastSuccessfulSyncLabel}`,
+            )}{" "}
             <button
               type="button"
               className="om-button om-button-secondary"
@@ -2107,7 +2151,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                 )
               }
             >
-              Reconnect Gmail
+              {reconnectGmailLabel}
             </button>
           </div>
         ) : null}
@@ -2127,7 +2171,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
               advancedSearchRef={!outboundView ? setAdvancedSearchTarget : undefined}
               // Every mailbox uses the same toolbar, so switching mailboxes never moves a control.
               directAdvancedSearch
-              searchControls={outboundView ? <MailboxSearch value={mailboxSearch} onChange={setMailboxSearch} /> : <EmailSearchTools userId={manager.userId} query={activeInboxQuery} accounts={mailAccounts.accounts} accountsLoaded={mailAccounts.loaded && !mailAccounts.error}
+              searchControls={outboundView ? <MailboxSearch value={mailboxSearch} onChange={setMailboxSearch} /> : <EmailSearchTools userId={manager.userId} query={searchToolsQuery} accounts={mailAccounts.accounts} accountsLoaded={mailAccounts.loaded && !mailAccounts.error}
                 directAdvancedSearch
                 advancedTarget={advancedSearchTarget}
                 statusSelection={mailboxView === "inbox" ? statusSelection : undefined}
@@ -2162,12 +2206,12 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
               }
               actions={inboxActions}
               messageActions={
-                <div ref={setMessageToolbar} className="om-inbox-message-toolbar" role="group" aria-label="Message actions">
+                <div ref={setMessageToolbar} className="om-inbox-message-toolbar" role="group" aria-label={lc("Message actions", "邮件操作", "メールの操作")}>
                   {(outboundView || !showInboxShell || !selectedMessage) && selectedBulkCount === 0 ? (
                     <div className="om-email-reader-actions om-inbox-placeholder-actions">
-                      <button type="button" className="om-button om-button-secondary om-email-card-action" disabled>Mark</button>
+                      <button type="button" className="om-button om-button-secondary om-email-card-action" disabled>{lc("Mark", "标记", "マーク")}</button>
                       <div className="om-card-more-menu">
-                        <button type="button" className="om-button om-button-secondary om-email-card-action" aria-label="More" title="More" disabled>
+                        <button type="button" className="om-button om-button-secondary om-email-card-action" aria-label={lc("More", "更多", "その他")} title={lc("More", "更多", "その他")} disabled>
                           <MoreHorizontal size={16} aria-hidden="true" />
                         </button>
                       </div>
@@ -2235,6 +2279,9 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
           pendingPinIds={pendingCategoryPinIds}
           onPin={label => void toggleCategoryPin(label)}
           onDropMessages={(label, ids) => void addDroppedMessagesToCategory(label, ids)}
+          onlyCategory={onlyView?.category ?? null}
+          onOnly={showOnlyCategory}
+          onBack={backFromOnlyCategory}
         />, sidebarFolders) : null}
         {bulkFolderAccount ? <MoveToFolderDialog open={bulkMoveOpen} accountId={bulkFolderAccount}
           messageIds={bulkSelection.mode === "ids" ? Array.from(bulkSelection.ids) : []}
@@ -2271,7 +2318,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
 
         {showInboxShell || outboundView ? (
           <>
-            {inboxCountError ? <p className="quiet" role="status">Could not update counts. <button type="button" onClick={() => loadInboxRef.current({ background: true })}>Retry counts</button></p> : null}
+            {inboxCountError ? <p className="quiet" role="status">{lc("Could not update counts.", "无法更新数量。", "件数を更新できませんでした。")} <button type="button" onClick={() => loadInboxRef.current({ background: true })}>{lc("Retry counts", "重新获取数量", "件数を再取得")}</button></p> : null}
             <div className="om-inbox-content">
             {outboundView ? (
               <StandaloneMailboxPanel
@@ -2313,35 +2360,35 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                         snoozedView ? <AlarmClock size={22} /> : mutedView ? <BellOff size={22} /> : flaggedOnly ? <Flag size={22} /> : <Mail size={22} />
                       }
                       title={
-                        inboxError ? "Could not load messages" : snoozedView ? tSnooze("emptyTitle") : mutedView ? tMute("emptyTitle") : mailStatusFilter.length > 0 && totalInboxCount > 0 ? tQueues("emptyTitle") : flaggedOnly && unreadOnly
-                          ? "No flagged unread messages"
+                        inboxError ? lc("Could not load messages", "无法加载邮件", "メールを読み込めませんでした") : snoozedView ? tSnooze("emptyTitle") : mutedView ? tMute("emptyTitle") : mailStatusFilter.length > 0 && totalInboxCount > 0 ? tQueues("emptyTitle") : flaggedOnly && unreadOnly
+                          ? lc("No flagged unread messages", "没有加旗标的未读邮件", "フラグ付きの未読メールはありません")
                           : flaggedOnly
-                            ? "No flagged messages"
+                            ? lc("No flagged messages", "没有加旗标的邮件", "フラグ付きのメールはありません")
                             : unreadOnly
-                              ? "No unread messages"
+                              ? lc("No unread messages", "没有未读邮件", "未読メールはありません")
                               : hasInboxCount
-                                ? "No messages match"
+                                ? lc("No messages match", "没有符合条件的邮件", "一致するメールはありません")
                                 : emptyTitle
                       }
-                      actions={inboxError ? <button type="button" className="om-button om-button-secondary" disabled={inboxLoading} onClick={retryInbox}>Retry</button> : undefined}
+                      actions={inboxError ? <button type="button" className="om-button om-button-secondary" disabled={inboxLoading} onClick={retryInbox}>{lc("Retry", "重试", "再試行")}</button> : undefined}
                       description={
                         inboxError ? inboxError : snoozedView ? tSnooze("emptyDescription") : mutedView ? tMute("emptyDescription") : mailStatusFilter.length > 0 && totalInboxCount > 0 ? tQueues("emptyDescription") : flaggedOnly
-                          ? "Flag a message to keep it easy to find here."
+                          ? lc("Flag a message to keep it easy to find here.", "给邮件加旗标，就能在这里轻松找到。", "メールにフラグを付けると、ここで簡単に見つけられます。")
                           : unreadOnly
-                            ? "Read messages stay out of this view."
+                            ? lc("Read messages stay out of this view.", "已读邮件不会显示在这里。", "既読のメールはここに表示されません。")
                             : hasInboxCount
-                              ? "Adjust your search or filters, or choose another view."
+                              ? lc("Adjust your search or filters, or choose another view.", "请调整搜索或筛选，或选择其他视图。", "検索やフィルターを調整するか、別のビューを選んでください。")
                               : emptyDescription
                       }
                     />{inboxError ? null : wholeMailboxSearchSection}</div>
-                    <div className="om-inbox-reading-pane"><div className="om-inbox-mailbox-placeholder quiet">Select a message</div></div>
+                    <div className="om-inbox-reading-pane"><div className="om-inbox-mailbox-placeholder quiet">{selectMessageLabel}</div></div>
                     </>
                   ) : (
                     <>
                       <div
                         className="om-inbox-message-list"
                         role="listbox"
-                        aria-label="Inbox messages"
+                        aria-label={lc("Inbox messages", "收件箱邮件", "受信トレイのメール")}
                         aria-multiselectable="true"
                         aria-activedescendant={shortcutActiveRowId ? inboxRowDomId(shortcutActiveRowId) : undefined}
                         aria-busy={
@@ -2402,7 +2449,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                             data-inbox-group-header="true"
                           >
                             <Pin size={14} />
-                            Pinned
+                            {lc("Pinned", "已置顶", "ピン留め")}
                           </div>
                         ) : null}
                         {pinnedMessages.map((message) => (
@@ -2458,7 +2505,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                             data-inbox-layout-key="inbox-group-other"
                             data-inbox-group-header="true"
                           >
-                            Other messages
+                            {lc("Other messages", "其他邮件", "その他のメール")}
                           </div>
                         ) : null}
                         {unpinnedMessages.map((message) => (
@@ -2511,7 +2558,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                           className="om-inbox-load-more-status"
                           role="status"
                         >
-                          {inboxLoadingMore ? "Loading more messages..." : null}
+                          {inboxLoadingMore ? lc("Loading more messages...", "正在加载更多邮件…", "さらにメールを読み込み中…") : null}
                           {inboxPage.nextCursor && !inboxLoadingMore ? (
                             <button
                               type="button"
@@ -2526,7 +2573,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                           {!inboxPage.nextCursor &&
                           !inboxLoadingMore &&
                           !inboxLoadMoreError
-                            ? `All ${visibleMessages.length} messages loaded.`
+                            ? lc(`All ${visibleMessages.length} messages loaded.`, `已加载全部 ${visibleMessages.length} 封邮件。`, `${visibleMessages.length} 件すべてのメールを読み込みました。`)
                             : null}
                         </div>
                         {!inboxPage.nextCursor && !inboxLoadingMore ? wholeMailboxSearchSection : null}
@@ -2539,7 +2586,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                               <button
                                 type="button"
                                 className="om-mobile-email-action-sheet-overlay"
-                                aria-label="Close email actions"
+                                aria-label={lc("Close email actions", "关闭邮件操作", "メールの操作を閉じる")}
                                 onClick={closeLongPressActionSheet}
                               />
                               <section
@@ -2547,15 +2594,15 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                 className={contextPosition ? "om-inbox-context-menu" : "om-mobile-email-action-sheet"}
                                 role="dialog"
                                 aria-modal="true"
-                                aria-label={`Email actions for ${longPressMessage.subject || "email"}`}
+                                aria-label={lc(`Email actions for ${longPressMessage.subject || "email"}`, `“${longPressMessage.subject || "邮件"}”的操作`, `「${longPressMessage.subject || "メール"}」の操作`)}
                               >
                                 {!contextPosition ? <div className="om-mobile-email-action-sheet-header">
                                   <div>
-                                    <strong>Email actions</strong>
+                                    <strong>{lc("Email actions", "邮件操作", "メールの操作")}</strong>
                                     <span className="om-mobile-email-action-sheet-subject">
                                       {longPressMessage.fromEmail} ·{" "}
                                       {longPressMessage.subject ||
-                                        "(no subject)"}
+                                        lc("(no subject)", "（无主题）", "（件名なし）")}
                                     </span>
                                   </div>
                                   <button
@@ -2563,7 +2610,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                     className="om-button om-button-secondary"
                                     onClick={closeLongPressActionSheet}
                                   >
-                                    Close
+                                    {lc("Close", "关闭", "閉じる")}
                                   </button>
                                 </div> : null}
                                 {contextPosition?.statusOnly ? (
@@ -2611,7 +2658,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                       }
                                     >
                                       <Send size={16} />
-                                      Reply
+                                      {lc("Reply", "回复", "返信")}
                                     </button>
                                   ) : null}
                                   {longPressReplyAllAvailable ? (
@@ -2624,7 +2671,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                       }
                                     >
                                       <ReplyAll size={16} />
-                                      Reply all
+                                      {lc("Reply all", "回复全部", "全員に返信")}
                                     </button>
                                   ) : null}
                                   {longPressForwardAction ? (
@@ -2637,7 +2684,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                       }
                                     >
                                       <Forward size={16} />
-                                      Forward
+                                      {lc("Forward", "转发", "転送")}
                                     </button>
                                   ) : null}
                                   {longPressActionModel.moveActions.length >
@@ -2656,7 +2703,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                       }}
                                     >
                                       <ArrowDownUp size={16} />
-                                      {contextPosition ? tQueues("move") : "Move"}
+                                      {contextPosition ? tQueues("move") : lc("Move", "移动", "移動")}
                                     </button>
                                   ) : null}
                                   {isSnoozed(longPressMessage.snoozedUntil) || (longPressMessage.triage?.disposition === "inbox" && !longPressMessage.mutedAt) ? (
@@ -2704,7 +2751,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                         toast({ tone: "error", body: error instanceof Error ? error.message : String(error) }));
                                     }}>
                                     <Mail size={16} />
-                                    {longPressMessage.isUnread ? "Mark as read" : "Mark as unread"}
+                                    {longPressMessage.isUnread ? lc("Mark as read", "标为已读", "既読にする") : lc("Mark as unread", "标为未读", "未読にする")}
                                   </button>
                                   {contextPosition ? ([
                                     longPressMessage.isFlagged ? "unflag" : "flag",
@@ -2718,7 +2765,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                           toast({ tone: "error", body: error instanceof Error ? error.message : String(error) }));
                                       }}>
                                       {command === "flag" ? <Flag size={16} /> : command === "unflag" ? <FlagOff size={16} /> : command === "pin" ? <Pin size={16} /> : <PinOff size={16} />}
-                                      {command.charAt(0).toUpperCase() + command.slice(1)}
+                                      {command === "flag" ? lc("Flag", "加旗标", "フラグを付ける") : command === "unflag" ? lc("Unflag", "取消旗标", "フラグを外す") : command === "pin" ? lc("Pin", "置顶", "ピン留め") : lc("Unpin", "取消置顶", "ピン留めを外す")}
                                     </button>
                                   )) : null}
                                   {!contextPosition && longPressMoreAvailable ? (
@@ -2731,7 +2778,7 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                                       }
                                     >
                                       <MoreHorizontal size={16} />
-                                      More
+                                      {lc("More", "更多", "その他")}
                                     </button>
                                   ) : null}
                                   {contextPosition ? (
@@ -2798,8 +2845,8 @@ function InboxListSurface({ active = true }: { active?: boolean } = {}) {
                         ) : (
                           <EmptyState
                             icon={<Mail size={22} />}
-                            title="Select a message"
-                            description="Choose a message from the list to read it here."
+                            title={selectMessageLabel}
+                            description={lc("Choose a message from the list to read it here.", "从列表中选择一封邮件，在这里阅读。", "一覧からメールを選ぶと、ここで読めます。")}
                           />
                         )}
                       </div>

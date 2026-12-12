@@ -2,6 +2,8 @@ import {NextRequest,NextResponse} from "next/server";
 import {requireCronSecret} from "@/lib/server/route-envelope";
 import {processAgentMemoryBatch} from "@/lib/server/agent-memory-maintenance";
 export const runtime="nodejs";export const maxDuration=300;
+// Auth: cron route, checked by requireCronSecret.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function POST(request:NextRequest){
  const denied=requireCronSecret(request);if(denied)return denied;
  const body=await request.json().catch(()=>({}));

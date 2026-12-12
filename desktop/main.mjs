@@ -18,13 +18,14 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import electronUpdater from "electron-updater";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { ICONS_DIR, trayIconPath, windowIconPath } from "./icons.mjs";
 import { badgeDescription, badgePng } from "./badge.mjs";
 import { parsePdfRequest, printOptions } from "./pdf.mjs";
 import { keyProtection, loadMasterKey } from "./keys.mjs";
 import { fitToWorkArea, minimumSize, openingBounds } from "./window-bounds.mjs";
 import { createUpdater, releaseChannel, updateUnsupportedReason, verifyAppImageUpdate } from "./updates.mjs";
+import { isNewerVersion, STATUS_WINDOW_SIZE, statusLocale, statusWindowHtml } from "./status-window.mjs";
 import {
   chooseAppPort,
   LAUNCH_HEADER,
@@ -82,6 +83,11 @@ let keyProtectionLevel = "os";
 /** @type {ReturnType<typeof createUpdater> | null} */
 let updater = null;
 let restartAfterUpdate = false;
+/** The small "Starting Albarque…" or "Updating Albarque…" window (desktop/status-window.mjs). @type {BrowserWindow | null} */
+let statusWindow = null;
+/** Counts status windows asked for, so a closed one that was still being made is not shown. */
+let statusGeneration = 0;
+let appWindowCreated = false;
 
 // The lock belongs to the data folder, so it also keeps a stable, a preview
 // and a development build from opening the same data at once.
@@ -90,6 +96,7 @@ if (!app.requestSingleInstanceLock({ version: app.getVersion() })) {
   app.quit();
 } else {
   void start().catch((error) => {
+    closeStatusWindow();
     dialog.showErrorBox("Albarque could not start", error instanceof Error ? error.message : String(error));
     void quitAfterStopping(1);
   });
@@ -112,6 +119,47 @@ function showWindow(url) {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+/**
+ * Shows the small status window in place of the app: while it starts, and
+ * while it quits to install an update, so neither looks frozen or gone.
+ * @param {import("./status-window.mjs").StatusKind} status
+ */
+async function showStatusWindow(status) {
+  closeStatusWindow();
+  const generation = statusGeneration;
+  const preferences = await readDesktopPreferences(dataDir).catch(() => null);
+  if (generation !== statusGeneration) return;
+  const locale = statusLocale(preferences?.locale, app.getPreferredSystemLanguages());
+  let icon = "";
+  try { icon = nativeImage.createFromPath(path.join(ICONS_DIR, "albarque-256.png")).resize({ width: 80, height: 80 }).toDataURL(); } catch { /* no logo then */ }
+  const window = new BrowserWindow({
+    ...STATUS_WINDOW_SIZE,
+    useContentSize: true,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    center: true,
+    title: "Albarque",
+    icon: windowIconPath(process.platform),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1d2226" : "#faf7f2",
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, partition: "albarque-status" }
+  });
+  statusWindow = window;
+  window.once("ready-to-show", () => { if (!window.isDestroyed()) window.show(); });
+  window.on("closed", () => { if (statusWindow === window) statusWindow = null; });
+  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(statusWindowHtml(status, locale, icon))}`).catch(() => undefined);
+}
+
+function closeStatusWindow() {
+  statusGeneration++;
+  const window = statusWindow;
+  statusWindow = null;
+  if (window && !window.isDestroyed()) window.destroy();
 }
 
 /** @param {{ title?: unknown, body?: unknown, url?: unknown }} message */
@@ -143,9 +191,10 @@ function refreshTrayMenu() {
 
 /** Quits through the usual path (the server stops first), then installs and reopens. */
 function restartToUpdate() {
-  if (updater?.state().status !== "ready") return;
+  if (updater?.state().status !== "ready") return false;
   restartAfterUpdate = true;
   app.quit();
+  return true;
 }
 
 async function startUpdater() {
@@ -165,7 +214,11 @@ async function startUpdater() {
     // Until the user chooses, a copy follows the channel it came from.
     channel: preferences.updateChannel ?? releaseChannel(app.getVersion()),
     notify: (message) => showNotification({ ...message, url: "/settings/app" }),
-    onChange: () => refreshTrayMenu()
+    onChange: (state) => {
+      refreshTrayMenu();
+      // The page shows an "Update ready" notice with a Restart button.
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("albarque:updates:changed", state);
+    }
   });
   updater.start();
 }
@@ -203,8 +256,9 @@ function registerSettingsBridge() {
   });
   ipcMain.handle("albarque:updates:install", async (event) => {
     if (!fromApp(event)) throw new Error("Not allowed.");
-    restartToUpdate();
-    return current();
+    // restarting: false when there was no update to install any more.
+    const restarting = restartToUpdate();
+    return { ...(await current()), restarting };
   });
   ipcMain.handle("albarque:data-folder:open", async (event) => {
     if (!fromApp(event)) throw new Error("Not allowed.");
@@ -239,6 +293,7 @@ function registerSettingsBridge() {
     if (!fromApp(event)) throw new Error("Not allowed.");
     const patch = parseSettingsPatch(value);
     if (patch.closeToTray !== undefined && !MAC) await writeDesktopPreferences(dataDir, { closeToTray: patch.closeToTray });
+    if (patch.locale !== undefined) await writeDesktopPreferences(dataDir, { locale: patch.locale });
     if (patch.updateChannel !== undefined && updater && updater.state().status !== "unsupported") {
       await writeDesktopPreferences(dataDir, { updateChannel: patch.updateChannel });
       updater.setChannel(patch.updateChannel);
@@ -323,7 +378,7 @@ async function startServer(encryptionKey, { allowNewerData = false } = {}) {
       reject(new Error(`The app server stopped while starting (exit code ${code}).`));
     });
     child.once("spawn", () => {
-      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData, temporarySession: Boolean(temporaryRoot) });
+      child.postMessage({ type: "start", port, secret, encryptionKey, dev: DEV, appDir: APP_DIR, dataDir, allowNewerData, temporarySession: Boolean(temporaryRoot), notificationsSupported: Notification.isSupported() });
     });
   });
 
@@ -416,6 +471,8 @@ function openInBrowser(url) {
   const now = Date.now();
   for (const [key, expires] of pendingSignIns) if (expires < now) pendingSignIns.delete(key);
   if (state) pendingSignIns.set(state, now + SIGN_IN_TTL_MS);
+  // Reviewed: only called with URLs that linkTarget classed as external (http, https or mailto).
+  // nosemgrep: albarque-electron-open-external-unchecked
   void shell.openExternal(url);
 }
 
@@ -446,6 +503,8 @@ function lockDownContents(origin, appSession) {
       const target = linkTarget(url, origin);
       if (target === "app") return;
       event.preventDefault();
+      // Reviewed: linkTarget only returns "external" for http, https and mailto URLs.
+      // nosemgrep: albarque-electron-open-external-unchecked
       if (target === "external") void shell.openExternal(url);
     });
     // The app redirects to Google or Microsoft to connect mail or a calendar:
@@ -459,6 +518,8 @@ function lockDownContents(origin, appSession) {
     contents.setWindowOpenHandler(({ url }) => {
       const target = linkTarget(url, origin);
       if (target === "app") return { action: "allow" };
+      // Reviewed: linkTarget only returns "external" for http, https and mailto URLs.
+      // nosemgrep: albarque-electron-open-external-unchecked
       if (target === "external") void shell.openExternal(url);
       return { action: "deny" };
     });
@@ -485,6 +546,10 @@ async function start() {
     if (choice.response === 1) app.relaunch({ args: [...process.argv.slice(1), "--temporary-session"] });
     if (choice.response !== 2) { app.quit(); return; }
   }
+  // The server takes a few seconds to start, longer after an update.
+  const previous = await readDesktopPreferences(dataDir);
+  const updated = isNewerVersion(app.getVersion(), previous.lastVersion);
+  void showStatusWindow(updated ? { kind: "updated", version: app.getVersion() } : { kind: "starting" }).catch(() => undefined);
   const masterKey = temporaryRoot ? null : await loadMasterKey(dataDir, safeStorage);
   keyProtectionLevel = masterKey?.protection ?? "session";
   const { origin, secret } = await startServerOrAsk(masterKey?.key ?? randomBytes(32).toString("base64"));
@@ -522,9 +587,14 @@ async function start() {
     icon: windowIconPath(process.platform),
     webPreferences: { session: appSession, contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(DESKTOP_DIR, "preload.cjs") }
   });
+  appWindowCreated = true;
   keepRunningOnClose(mainWindow);
   keepOnScreen(mainWindow);
-  mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.once("ready-to-show", () => {
+    mainWindow?.show();
+    closeStatusWindow();
+    if (previous.lastVersion !== app.getVersion()) void writeDesktopPreferences(dataDir, { lastVersion: app.getVersion() }).catch(() => undefined);
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -576,15 +646,19 @@ async function explainReplacedKey(setAside) {
 
 // Windows are hidden, not closed, while the app runs; this only fires when one
 // is destroyed, such as at quit.
+// The status window alone closing, before the app's window exists, is not a quit.
 app.on("window-all-closed", () => {
-  if (!quitting) app.quit();
+  if (!quitting && appWindowCreated) app.quit();
 });
 
 let quitting = false;
+/** Set just before the updater takes over; its own quit must go through. */
+let handingOff = false;
 app.on("before-quit", (event) => {
-  if (quitting) return;
+  if (handingOff) return;
+  // A second Quit while the first is still stopping the server waits for it instead of skipping it.
   event.preventDefault();
-  void quitAfterStopping(0);
+  if (!quitting) void quitAfterStopping(0);
 });
 
 /** Ask the server to close its database, then exit. @param {number} code */
@@ -592,8 +666,19 @@ async function quitAfterStopping(code) {
   quitting = true;
   // Close windows first, so no page keeps calling a server that is going away.
   for (const window of BrowserWindow.getAllWindows()) window.destroy();
+  // And the tray, so a second Quit can't arrive while this one is still stopping the server.
   tray?.destroy();
   tray = null;
+  // Installing takes a while and shows nothing of its own (it runs silently),
+  // so say what is happening until the installer takes over.
+  const installing = code === 0 && updater?.hasDownloadedUpdate() ? updater.state().availableVersion : null;
+  // Showing it never holds up or stops the quit: give it a moment, then go on.
+  if (installing) {
+    await Promise.race([
+      showStatusWindow({ kind: "installing", version: installing, restart: restartAfterUpdate }).catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]);
+  }
   const child = serverProcess;
   if (child) {
     await new Promise((resolve) => {
@@ -615,6 +700,7 @@ async function quitAfterStopping(code) {
     await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 1 }).catch(() => undefined);
   }
   // A downloaded update installs now; the installer replaces the app files.
+  handingOff = true;
   if (code === 0 && updater?.install({ restart: restartAfterUpdate })) return;
   app.exit(code);
 }

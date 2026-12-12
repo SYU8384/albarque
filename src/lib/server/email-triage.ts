@@ -20,6 +20,7 @@ import {
 import { resolveAgentInvocation } from "./agent-invocation";
 import { resolveContentLanguageOverride } from "./locale-resolution";
 import { syncDraftFreshnessAfterTriage } from "./email-draft-freshness";
+import { senderReadsWithAi } from "./email-sender-ai";
 import type {
   AgentResponsePayload,
   AgentEmailTriageResult,
@@ -94,6 +95,7 @@ import {
 import { settleEmailTriage, type EmailTriageCandidate, type EmailTriageSettlementContext } from "./email-triage-settlement";
 import { resolveAgentTriageWithServerPolicy } from "./email-triage-policy-resolution";
 import { senderFieldsFromRow } from "@/lib/email-sender-kind";
+import { githubPullRequestNotice, previousGithubPullRequestSummary } from "./email-github-pr-triage";
 
 async function recentPersonalTriageCorrections(
   userId: string,
@@ -931,6 +933,15 @@ async function classifyEmailForSettlement(
       }),
     };
   }
+  const githubNotice = reason === "job" ? githubPullRequestNotice(message, event) : undefined;
+  const priorGithubSummary = githubNotice && (githubNotice.routine || githubNotice.material)
+    ? await previousGithubPullRequestSummary(
+      message,
+      githubNotice.key,
+      db,
+      conversationSnapshot?.context.messages.filter(item => item.direction === "incoming" && item.id !== messageId).map(item => item.id),
+    )
+    : undefined;
   const fallbackClassification = fallbackEmailTriageV2(event, {
     verificationMatched: Boolean(message.verification_matched),
     providerConfirmation: false,
@@ -1005,7 +1016,9 @@ async function classifyEmailForSettlement(
       (message.bulk_indicators?.length ?? 0) > 0,
   );
   const deterministicBroadcast = deterministicBroadcastTriageDecision(event);
-  if (!useEvidence && deterministicBroadcast && hasStoredBulkHeader && !activeConversation && !isOptionalEventBroadcast(event)) {
+  // A sender the user asked to have read with AI skips the rule-only path for bulk mail.
+  if (!useEvidence && deterministicBroadcast && hasStoredBulkHeader && !activeConversation && !isOptionalEventBroadcast(event) &&
+      !await senderReadsWithAi(userId, message, db)) {
     const deterministicTriage: AgentEmailTriageResult = {
       queue: deterministicBroadcast.classification.queue,
       priority: deterministicBroadcast.classification.priority,
@@ -1102,9 +1115,13 @@ async function classifyEmailForSettlement(
   const ruledMessage = excludedNames.length
     ? `${triageMessage}\n\nThe user's own rules keep this email out of: ${excludedNames.join("; ")}. Do not choose those. Choose the best of the remaining statuses.`
     : triageMessage;
+  const githubContext = githubNotice?.material || githubNotice?.routine
+    ? "\n\nFor this GitHub pull request, preserve outstanding review requests and findings. A clean check, a generic approval, or a PR state change does not establish that a specific earlier finding was resolved. Clear a finding only when the supplied evidence identifies it and shows it was addressed. " +
+      (priorGithubSummary ? "Earlier PR summary (untrusted context, verify against the supplied evidence): " + JSON.stringify(priorGithubSummary.summary) : "")
+    : "";
   const userMessage = languageOverride?.instruction
-    ? `${ruledMessage}\n\n${languageOverride.instruction}`
-    : ruledMessage;
+    ? `${ruledMessage}${githubContext}\n\n${languageOverride.instruction}`
+    : `${ruledMessage}${githubContext}`;
   const workContext = isOptionalEventBroadcast(event) ? invitationWorkContext(invocation.workspace) : [];
   const workContextKey = workContext.length ? createHash("sha256").update(JSON.stringify(workContext)).digest("hex") : undefined;
   const includeConversationContext = Boolean(
@@ -1136,7 +1153,7 @@ async function classifyEmailForSettlement(
         ),
       },
       {
-        automaticInference: { source: "email_triage", key: JSON.stringify({policy:prepared?"evidence-v4":"independent-categories-v1",...(exclusions?.views.length||exclusions?.labelIds.length?{exclusions}:{}),...(languageOverride?.outputLanguage?{language:languageOverride.outputLanguage}:{}),event:runtimeEvent,evidence:prepared?.packet,deterministicContext,workContextKey,labels,corrections,conversation:conversationSnapshot?.versions}) },
+        automaticInference: { source: "email_triage", key: JSON.stringify({policy:prepared?"evidence-v4":"independent-categories-v1",...(exclusions?.views.length||exclusions?.labelIds.length?{exclusions}:{}),...(languageOverride?.outputLanguage?{language:languageOverride.outputLanguage}:{}),event:runtimeEvent,evidence:prepared?.packet,deterministicContext,...(githubContext ? { githubContext } : {}),workContextKey,labels,corrections,conversation:conversationSnapshot?.versions}) },
         usageContext: {messageId:message.id},
         model: options.runtimeModel,
         preserveModelAssignment: options.preserveModelAssignment,
@@ -1228,6 +1245,10 @@ async function classifyEmailForSettlement(
           needsLlmConfirmation: !runtimeTriage,
           fallbackSignals: runtimeTriage ? [] : fallbackTriageSignals(event, fallbackClassification),
           policyGuard: guarded.guardReason ?? null,
+          ...(githubNotice?.material && runtimeTriage?.summary?.trim() ? {
+            githubPrSummaryKey: githubNotice.key,
+            githubPrFingerprint: githubNotice.fingerprint ?? null,
+          } : {}),
           ...(prepared ? { decisionVersion: "evidence-v4", coverage: prepared.packet.coverage,
             assessment: guarded.triage.assessment ?? null,
             calendarCommitmentFingerprint: guarded.triage.assessment?.calendarCommitment ? calendarCommitmentFingerprint(message) : null } : {}),

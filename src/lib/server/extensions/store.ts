@@ -6,12 +6,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import type { DateRange, ExtensionCollection, ExtensionManifest } from "@/lib/extensions/manifest";
-import { checkRecord, cleanSender, matchText, rangeStart, type RecordData } from "@/lib/extensions/records";
+import type { DateRange, ExtensionCollection, ExtensionManifest, RecordFilter } from "@/lib/extensions/manifest";
+import { addDays, checkRecord, cleanSender, matchText, rangeStart, tidyVocabulary, vocabularyOf, type RecordData } from "@/lib/extensions/records";
 import { effectiveManifest, optionCollections, optionKey } from "@/lib/extensions/options";
+import type { TipsState } from "@/lib/extensions/option-tips";
 import { companionSettings, companionState, type CompanionSettings, type CompanionState } from "@/lib/extensions/companion";
 import { catalogExtension } from "./catalog";
 import { recordMedia, removeMedia } from "./media";
+import { recordRules } from "@/lib/extensions/record-rules";
 
 export type ExtensionInstall = {
   extensionId: string;
@@ -21,12 +23,17 @@ export type ExtensionInstall = {
   pinned: boolean;
   pinOrder: number;
   grantedPermissions: string[];
-  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number } };
+  settings: { timeZone?: string; mail?: ExtensionMailState; companion?: CompanionSettings; companionState?: CompanionState; lock?: ExtensionLock; lockSummary?: { enabled: boolean; minutes: number }; tips?: TipsState };
   installedAt: string;
 };
 
 /** What the mail matcher keeps between runs: when it started watching (`since`), how far it has read, and what happened last. */
-export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null };
+/**
+ * `locked`: statements whose PDF needs a password; reading them again saves records.
+ * `extrasLocked`: locked statements found by an extras-only scan (older mail read only for
+ * bill suggestions); reading them again must never save records.
+ */
+export type ExtensionMailState = { since?: string; cursor?: string; locked?: { sender: string; messages: string[] }[]; extrasLocked?: { sender: string; messages: string[] }[]; pdfPasswords?: Record<string, string>; lastCheckedAt?: string; imported?: number; error?: string | null; dismissedSenders?: string[] };
 
 /**
  * A PIN lock on an extension's pages. `pin` and `recovery` are scrypt hashes;
@@ -65,8 +72,19 @@ function installFromRow(row: InstallRow): ExtensionInstall {
       ...(row.settings?.companion ? { companion: companionSettings(row.settings.companion) } : {}),
       ...(row.settings?.companionState ? { companionState: companionState(row.settings.companionState) } : {}),
       ...(isLock(row.settings?.lock) ? { lock: row.settings.lock } : {}),
+      ...(row.settings?.tips && typeof row.settings.tips === "object" ? { tips: tipsState(row.settings.tips) } : {}),
     },
     installedAt: row.installed_at,
+  };
+}
+
+function tipsState(value: unknown): TipsState {
+  const v = value as Record<string, unknown>;
+  const dismissed = v.dismissed && typeof v.dismissed === "object" ? Object.fromEntries(Object.entries(v.dismissed as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && /^\d{4}-\d{2}$/.test(e[1]))) : {};
+  return {
+    ...(typeof v.month === "string" && /^\d{4}-\d{2}$/.test(v.month) ? { month: v.month } : {}),
+    ...(Array.isArray(v.ids) ? { ids: v.ids.filter((id): id is string => typeof id === "string") } : {}),
+    dismissed,
   };
 }
 
@@ -91,69 +109,103 @@ export async function getInstall(userId: string, extensionId: string, db: Supaba
   return data ? installFromRow(data as InstallRow) : undefined;
 }
 
+const queues = new Map<string, Promise<unknown>>();
+/** Runs work for one key after the work queued before it, in this server process. */
+export function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(key, run);
+  void run.catch(() => undefined).finally(() => { if (queues.get(key) === run) queues.delete(key); });
+  return run;
+}
+
 /** Install, or re-grant after an update: records the permissions the user agreed to. */
 export async function installExtension(userId: string, manifest: ExtensionManifest, options: { timeZone?: string; pin?: boolean }, db: SupabaseClient = createSupabaseAdmin()) {
   const existing = await getInstall(userId, manifest.id, db);
-  const installs = existing ? [] : await listInstalls(userId, db);
+  const columns = { version: manifest.version, schema_version: manifest.schemaVersion, granted_permissions: [...manifest.permissions], enabled: true };
+  if (existing) return updateSettings(userId, manifest.id, db, (current) => ({ ...current, ...(options.timeZone ? { timeZone: options.timeZone } : {}) }), columns);
+  const installs = await listInstalls(userId, db);
   const row = {
-    user_id: userId, extension_id: manifest.id, version: manifest.version, schema_version: manifest.schemaVersion,
-    granted_permissions: [...manifest.permissions], enabled: true, updated_at: new Date().toISOString(),
-    ...(existing ? {} : { pinned: options.pin ?? false, pin_order: installs.length }),
-    settings: { ...(existing?.settings ?? {}), ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
+    user_id: userId, extension_id: manifest.id, ...columns, updated_at: new Date().toISOString(),
+    pinned: options.pin ?? false, pin_order: installs.length,
+    settings: { ...(options.timeZone ? { timeZone: options.timeZone } : {}) },
   };
-  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id" }).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  // Insert only: if another request installed it meanwhile (and the user may have set a lock since),
+  // that row is kept and this becomes a counted update instead of an overwrite.
+  const { data, error } = await db.from("extension_installs").upsert(row, { onConflict: "user_id,extension_id", ignoreDuplicates: true }).select(INSTALL_COLUMNS);
+  if (error) throw new ExtensionError("unavailable");
+  if (data?.length) return installFromRow(data[0] as InstallRow);
+  return updateSettings(userId, manifest.id, db, (current) => ({ ...current, ...(options.timeZone ? { timeZone: options.timeZone } : {}) }), columns);
 }
 
 export async function updateInstall(userId: string, extensionId: string, patch: Partial<Pick<ExtensionInstall, "enabled" | "pinned" | "pinOrder">> & { timeZone?: string }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const row: Record<string, unknown> = {};
   if (patch.enabled !== undefined) row.enabled = patch.enabled;
   if (patch.pinned !== undefined) row.pinned = patch.pinned;
   if (patch.pinOrder !== undefined) row.pin_order = patch.pinOrder;
-  if (patch.timeZone) row.settings = { ...existing.settings, timeZone: patch.timeZone };
-  const { data, error } = await db.from("extension_installs").update(row).eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
+  if (patch.timeZone) { const timeZone = patch.timeZone; return updateSettings(userId, extensionId, db, (current) => ({ ...current, timeZone }), row); }
+  const existing = await getInstall(userId, extensionId, db);
+  if (!existing) throw new ExtensionError("not_installed");
+  const { data, error } = await db.from("extension_installs").update({ ...row, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
   if (error || !data) throw new ExtensionError("unavailable");
   return installFromRow(data as InstallRow);
 }
 
 /** Save the mail matcher's progress for one install. */
-export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const { error } = await db.from("extension_installs").update({ settings: { ...existing.settings, mail: { ...existing.settings.mail, ...mail } }, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId);
-  if (error) throw new ExtensionError("unavailable");
+export async function saveMailState(userId: string, extensionId: string, mail: ExtensionMailState | ((current: ExtensionMailState) => ExtensionMailState), db: SupabaseClient = createSupabaseAdmin()) {
+  // An updater sees the mail state as it is at write time (a revision-checked write), so dismissals merge.
+  await updateSettings(userId, extensionId, db, (current) => ({ ...current, mail: { ...current.mail, ...(typeof mail === "function" ? mail(current.mail ?? {}) : mail) } }));
 }
+
+/** Save what the user did with option suggestions, from the state as it is at write time. */
+export async function saveTips(userId: string, extensionId: string, change: (current: TipsState | undefined) => TipsState, db: SupabaseClient = createSupabaseAdmin()) {
+  return updateSettings(userId, extensionId, db, (current) => ({ ...current, tips: change(current.tips) }));
+}
+
+/**
+ * Rewrite an install's settings from its current ones. Every settings write bumps a revision number
+ * kept in the settings (`rev`), and a write only lands if the revision is still the one it read
+ * (compare-and-set), retrying on a fresh read. So a background run can't put back a lock the user
+ * just changed, or the other way round, however close together the two writes are.
+ */
+async function updateSettings(userId: string, extensionId: string, db: SupabaseClient, build: (settings: ExtensionInstall["settings"]) => ExtensionInstall["settings"], columns: Record<string, unknown> = {}, installedAt?: string) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: row, error: readError } = await db.from("extension_installs").select(INSTALL_COLUMNS).eq("user_id", userId).eq("extension_id", extensionId).maybeSingle();
+    if (readError) throw new ExtensionError("unavailable");
+    // With installedAt, only that install: one put back since counts as not installed.
+    if (!row || (installedAt !== undefined && (row as InstallRow).installed_at !== installedAt)) throw new ExtensionError("not_installed");
+    const rev = settingsRevision((row as InstallRow).settings);
+    const settings = { ...build(installFromRow(row as InstallRow).settings), rev: rev + 1 };
+    // installed_at pins the write to the install that was read: a reinstall starts its revisions again.
+    const query = db.from("extension_installs").update({ ...columns, settings, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("extension_id", extensionId).eq("installed_at", (row as InstallRow).installed_at);
+    const { data, error } = await (rev ? query.eq("settings->>rev", String(rev)) : query.is("settings->>rev", null)).select(INSTALL_COLUMNS);
+    if (error) throw new ExtensionError("unavailable");
+    if (data?.length) return installFromRow(data[0] as InstallRow);
+  }
+  throw new ExtensionError("unavailable");
+}
+
+/** The settings revision: 0 before the first counted write. */
+export const settingsRevision = (settings: Record<string, unknown> | null | undefined) => {
+  const rev = settings?.rev;
+  return typeof rev === "number" && Number.isSafeInteger(rev) && rev > 0 ? rev : 0;
+};
 
 /** Set, change or remove (null) an install's lock. */
 export async function saveLock(userId: string, extensionId: string, lock: ExtensionLock | null, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const { lock: _old, ...rest } = existing.settings;
-  void _old;
-  const settings = lock ? { ...rest, lock } : rest;
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+  return updateSettings(userId, extensionId, db, (current) => {
+    const { lock: _old, ...rest } = current;
+    void _old;
+    return lock ? { ...rest, lock } : rest;
+  });
 }
 
 /** Change the companion settings (patch) and the server's run state (state) of one install. */
-export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin()) {
-  const existing = await getInstall(userId, extensionId, db);
-  if (!existing) throw new ExtensionError("not_installed");
-  const settings = {
-    ...existing.settings,
-    ...(change.patch ? { companion: { ...companionSettings(existing.settings.companion), ...change.patch } } : {}),
-    ...(change.state ? { companionState: { ...existing.settings.companionState, ...change.state } } : {}),
-  };
-  const { data, error } = await db.from("extension_installs").update({ settings, updated_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("extension_id", extensionId).select(INSTALL_COLUMNS).single();
-  if (error || !data) throw new ExtensionError("unavailable");
-  return installFromRow(data as InstallRow);
+export async function saveCompanion(userId: string, extensionId: string, change: { patch?: Partial<CompanionSettings>; state?: CompanionState }, db: SupabaseClient = createSupabaseAdmin(), installedAt?: string) {
+  return updateSettings(userId, extensionId, db, (current) => ({
+    ...current,
+    ...(change.patch ? { companion: { ...companionSettings(current.companion), ...change.patch } } : {}),
+    ...(change.state ? { companionState: { ...current.companionState, ...change.state } } : {}),
+  }), {}, installedAt);
 }
 
 /** Remove the install. With deleteData, its records go too, at once. */
@@ -188,11 +240,32 @@ export class ExtensionRecords {
   /** Fold the user's added, renamed and hidden options into `manifest`. */
   async loadOptions() {
     const owners = optionCollections(this.base);
-    if (!owners.size) return this.manifest;
+    const vocab = this.base.collections.filter((c) => c.fields.some((f) => f.vocabulary));
+    if (!owners.size && !vocab.length) return this.manifest;
     const rows = new Map<string, RecordData[]>();
     for (const id of owners.keys()) rows.set(id, (await this.list(id, { limit: 200 })).map((r) => r.data));
-    this.manifest = effectiveManifest(this.base, rows);
+    let manifest = effectiveManifest(this.base, rows);
+    // Vocabulary values in use over the last year, so the model and saves reuse them. Only values
+    // the user stands behind: entries told in chat or typed in, and corrections remembered per shop.
+    // A value read out of an email or a file is someone else's text and never reaches the prompts.
+    const learn = this.base.learn;
+    const rules = learn && vocab.some((c) => c.id === learn.collection) ? (await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => r.data) : [];
+    for (const c of vocab) {
+      const recent = (await this.list(c.id, c.dateField ? { from: addDays(new Date().toISOString().slice(0, 10), -365) } : {}))
+        .filter((r) => !["mail", "import"].includes(String(r.source?.kind))).map((r) => r.data);
+      const remembered = (name: string) => (learn?.collection === c.id ? rules.filter((r) => r.field === name).map((r) => ({ [name]: r.value })) : []);
+      manifest = { ...manifest, collections: manifest.collections.map((x) => (x.id !== c.id ? x : {
+        ...x, fields: x.fields.map((f) => (f.vocabulary ? { ...f, used: vocabularyOf([...recent, ...remembered(f.name)], f.name) } : f)),
+      })) };
+    }
+    this.manifest = manifest;
     return this.manifest;
+  }
+
+  /** Vocabulary fields tidied and spelled like a value already in use. */
+  private tidy(collection: ExtensionCollection, data: RecordData) {
+    for (const f of collection.fields) if (f.vocabulary && typeof data[f.name] === "string") data[f.name] = tidyVocabulary(data[f.name], f.used) as string;
+    return data;
   }
 
   /** The key a new option is saved under: an existing option with the same name (any case) keeps its key. */
@@ -207,15 +280,26 @@ export class ExtensionRecords {
     return existing.find((o) => o.key.toLowerCase() === lower || o.label.toLowerCase() === lower)?.key ?? wanted;
   }
 
-  /** The remembered value of the learn field for this record's key text, if any. */
+  /** What an imported record will look like once remembered corrections apply (for duplicate checks). */
+  async withLearned(collectionId: string, value: RecordData) {
+    return this.manifest.learn?.collection === collectionId ? { ...value, ...(await this.learned(value)) } : value;
+  }
+
+  /** The remembered values of the learned fields for this record's key text, by field. */
   private async learned(value: RecordData) {
     const learn = this.manifest.learn!;
     const match = matchText(value[learn.key]);
-    if (!match) return undefined;
-    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT })).map((r) => [String(r.data.match), String(r.data.value)]));
-    const remembered = this.rules.get(match);
-    const field = this.collection(learn.collection).fields.find((f) => f.name === learn.field);
-    return remembered && field?.options?.includes(remembered) ? remembered : undefined;
+    if (!match) return {};
+    // A rule names its field; rules from before `also` existed are for the main field.
+    if (!this.rules) this.rules = new Map((await this.list(learn.rules, { limit: RECORD_READ_LIMIT }))
+      .map((r) => [`${typeof r.data.field === "string" && r.data.field ? r.data.field : learn.field}\u0000${String(r.data.match)}`, String(r.data.value)]));
+    const found: RecordData = {};
+    for (const name of [learn.field, ...(learn.also ?? [])]) {
+      const remembered = this.rules.get(`${name}\u0000${match}`);
+      const field = this.collection(learn.collection).fields.find((f) => f.name === name);
+      if (remembered && (field?.options?.includes(remembered) || (field?.type === "string" && field.vocabulary))) found[name] = remembered;
+    }
+    return found;
   }
 
   collection(id: string): ExtensionCollection {
@@ -234,12 +318,44 @@ export class ExtensionRecords {
     return typeof value === "string" ? value.slice(0, 10) : null;
   }
 
+  keyedId(key: string) {
+    return `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${key}`).digest("hex").slice(0, 24)}`;
+  }
+
+  /** First writer wins: a retry must not reopen a dismissed suggestion or send a second alert. */
+  async insertOnce(collectionId: string, input: RecordData, key: string, source?: Record<string, unknown>) {
+    return this.insertInternal(collectionId, input, { key, source, ignoreDuplicate: true });
+  }
+
+  /** Extra rules an Official extension adds to its records (see record-rules.ts). */
+  private checkRules(collection: string, data: RecordData): RecordData {
+    const rules = recordRules(this.manifest.id);
+    const problems = rules?.check?.(collection, data) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
+    return rules?.prepare?.(collection, data) ?? data;
+  }
+
+  private async checkPatchRules(collection: string, current: RecordData, patch: RecordData) {
+    const problems = await recordRules(this.manifest.id)?.checkPatch?.(collection, current, patch, (c, id) => this.get(c, id)) ?? [];
+    if (problems.length) throw new ExtensionError("invalid", problems);
+  }
+
   /**
    * Add a record. A single-record collection keeps one row, which this replaces.
    * `key` makes the write idempotent: the same key always writes the same row,
    * so a retried chat turn does not log a meal twice.
    */
   async insert(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData } = {}): Promise<StoredRecord> {
+    // A single record is read, merged and written whole, so its saves run one at a time.
+    if (this.collection(collectionId).single) return (await this.singleWrite(collectionId, () => this.insertInternal(collectionId, input, options)))!;
+    return (await this.insertInternal(collectionId, input, options))!;
+  }
+
+  private singleWrite<T>(collectionId: string, work: () => Promise<T>) {
+    return oneAtATime(`single:${this.userId}:${this.manifest.id}:${collectionId}`, work);
+  }
+
+  private async insertInternal(collectionId: string, input: unknown, options: { key?: string; source?: Record<string, unknown>; defaults?: RecordData; ignoreDuplicate?: boolean }) {
     const collection = this.collection(collectionId);
     const owners = optionCollections(this.base);
     let prepared = input;
@@ -250,12 +366,16 @@ export class ExtensionRecords {
       prepared = { hidden: false, ...(prepared as RecordData), key };
       options = { ...options, key: `option:${key.toLowerCase()}` };
     }
+    // A single record (settings) keeps fields a save leaves out, so saving the currency from a
+    // chat can't quietly turn limit alerts back on.
+    const current = collection.single ? await this.single(collectionId) : undefined;
+    if (current && prepared && typeof prepared === "object" && !Array.isArray(prepared)) prepared = { ...current.data, ...(prepared as RecordData) };
     const checked = checkRecord(collection, prepared, { defaults: options.defaults });
     if (!checked.ok) throw new ExtensionError("invalid", checked.problems);
+    this.tidy(collection, checked.value);
     const learn = this.manifest.learn;
     if (learn?.collection === collectionId && ["mail", "import"].includes(String(options.source?.kind))) {
-      const remembered = await this.learned(checked.value);
-      if (remembered) checked.value[learn.field] = remembered;
+      Object.assign(checked.value, await this.learned(checked.value));
     }
     const senders = this.manifest.mail?.senders;
     if (senders?.collection === collectionId) {
@@ -263,18 +383,32 @@ export class ExtensionRecords {
       if (!address) throw new ExtensionError("invalid", [`${senders.field} must be an email address, or @domain for a whole domain`]);
       checked.value[senders.field] = address;
     }
-    if (collection.single) {
-      const current = await this.single(collectionId);
-      if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
-    }
+    await this.checkPatchRules(collectionId, checked.value, checked.value);
+    if (current) return this.write(current.id, collection, checked.value, options.source, current.createdAt);
     const count = await this.scoped().select("id", { count: "exact", head: true }).eq("user_id", this.userId).eq("extension_id", this.manifest.id);
     if ((count.count ?? 0) >= RECORD_LIMIT) throw new ExtensionError("limit");
     const id = options.key
-      ? `rec_${createHash("sha256").update(`${this.userId}\0${this.manifest.id}\0${options.key}`).digest("hex").slice(0, 24)}`
+      ? this.keyedId(options.key)
       : `rec_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
-    const saved = await this.write(id, collection, checked.value, options.source);
+    const saved = options.ignoreDuplicate
+      ? await this.writeOnce(id, collection, checked.value, options.source)
+      : await this.write(id, collection, checked.value, options.source);
     await this.afterWrite(collectionId);
     return saved;
+  }
+
+  async importOnce(collectionId: string, data: RecordData, options: { key: string; source: Record<string, unknown>; defaults: RecordData }) {
+    return this.insertInternal(collectionId, data, { ...options, ignoreDuplicate: true });
+  }
+
+  private async writeOnce(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>) {
+    value = this.checkRules(collection.id, value);
+    const { data, error } = await this.scoped().upsert({
+      id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id,
+      data: value, record_date: this.dateOf(collection, value), source: source ?? null,
+    }, { onConflict: "id", ignoreDuplicates: true }).select(RECORD_COLUMNS);
+    if (error) throw new ExtensionError("unavailable");
+    return data?.[0] ? recordFromRow(data[0] as RecordRow) : undefined;
   }
 
   /** Records that used a deleted option of the user's move to the field's fallback. */
@@ -295,6 +429,7 @@ export class ExtensionRecords {
   }
 
   private async write(id: string, collection: ExtensionCollection, value: RecordData, source?: Record<string, unknown>, createdAt?: string) {
+    value = this.checkRules(collection.id, value);
     const now = new Date().toISOString();
     const { data, error } = await this.scoped().upsert({
       id, user_id: this.userId, extension_id: this.manifest.id, collection: collection.id, data: value,
@@ -311,11 +446,18 @@ export class ExtensionRecords {
   }
 
   async update(collectionId: string, id: string, patch: unknown, options: { learn?: boolean } = {}) {
+    if (this.collection(collectionId).single) return this.singleWrite(collectionId, () => this.updateInternal(collectionId, id, patch, options));
+    return this.updateInternal(collectionId, id, patch, options);
+  }
+
+  private async updateInternal(collectionId: string, id: string, patch: unknown, options: { learn?: boolean }) {
     const collection = this.collection(collectionId);
     const current = typeof id === "string" ? await this.get(collectionId, id) : undefined;
     if (!current) throw new ExtensionError("not_found");
     const checkedPatch = checkRecord(collection, patch, { partial: true });
     if (!checkedPatch.ok) throw new ExtensionError("invalid", checkedPatch.problems);
+    this.tidy(collection, checkedPatch.value);
+    await this.checkPatchRules(collectionId, current.data, checkedPatch.value);
     const merged = checkRecord(collection, { ...current.data, ...checkedPatch.value });
     if (!merged.ok) throw new ExtensionError("invalid", merged.problems);
     const saved = await this.write(current.id, collection, merged.value, current.source ?? undefined, current.createdAt);
@@ -323,11 +465,16 @@ export class ExtensionRecords {
     await this.dropMedia(recordMedia(this.manifest, collectionId, current.data).filter((m) => !kept.has(m)));
     await this.afterWrite(collectionId);
     const learn = this.manifest.learn;
-    const changed = learn?.collection === collectionId ? checkedPatch.value[learn.field] : undefined;
-    if (learn && options.learn !== false && typeof changed === "string" && changed !== current.data[learn.field]) {
-      // A correction is remembered for this shop, so the next card email from it is filed the same way.
-      const match = matchText(merged.value[learn.key]);
-      if (match) await this.insert(learn.rules, { match, value: changed }, { key: `rule:${match}` }).catch(() => undefined);
+    if (learn?.collection === collectionId && options.learn !== false) {
+      for (const name of [learn.field, ...(learn.also ?? [])]) {
+        const changed = checkedPatch.value[name];
+        if (typeof changed !== "string" || changed === current.data[name]) continue;
+        // A correction is remembered for this shop, so the next card email from it is filed the same way.
+        const match = matchText(merged.value[learn.key]);
+        const main = name === learn.field;
+        if (match) await this.insert(learn.rules, { match, value: changed, ...(main ? {} : { field: name }) }, { key: main ? `rule:${match}` : `rule:${name}:${match}` }).catch(() => undefined);
+      }
+      this.rules = undefined;
     }
     return saved;
   }
@@ -363,14 +510,30 @@ export class ExtensionRecords {
   }
 
   /** Records in a date range (by the collection's date field), newest first. */
-  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number } = {}) {
+  async list(collectionId: string, options: { range?: DateRange; from?: string; to?: string; today?: string; limit?: number; oldestFirst?: boolean; match?: { field: string; values: string[] }; where?: RecordFilter[] } = {}) {
     const collection = this.collection(collectionId);
     let query = this.scoped().select(RECORD_COLUMNS).eq("user_id", this.userId).eq("extension_id", this.manifest.id).eq("collection", collectionId);
+    // Only records whose text field is one of the values (the foods of chosen saved meals).
+    if (options.match) {
+      if (!collection.fields.some((f) => f.name === options.match!.field && (f.type === "string" || f.type === "enum"))) throw new ExtensionError("invalid", [`cannot match on ${options.match.field}`]);
+      query = query.in(`data->>${options.match.field}`, options.match.values);
+    }
+    // Filters applied before the read cap; callers still check every filter in memory.
+    for (const f of options.where ?? []) {
+      if (!collection.fields.some((x) => x.name === f.field)) continue;
+      if (f.set === true) query = query.not(`data->>${f.field}`, "is", null).neq(`data->>${f.field}`, "");
+      else if (f.is && f.set === undefined) query = query.in(`data->>${f.field}`, f.is.map(String));
+      // "not" keeps empty values, so a missing field (an entry that isn't income) still passes.
+      else if (f.not?.length && f.set === undefined && !f.is && f.not.every((v) => /^[\w-]+$/.test(String(v)))) {
+        query = query.or(`data->>${f.field}.is.null,data->>${f.field}.not.in.(${f.not.map(String).join(",")})`);
+      }
+    }
     const from = options.from ?? (options.range && options.today ? rangeStart(options.range, options.today) : undefined);
     if (collection.dateField && from) query = query.gte("record_date", from);
     if (collection.dateField && options.to) query = query.lte("record_date", options.to);
-    if (collection.dateField) query = query.order("record_date", { ascending: false });
-    const { data, error } = await query.order("created_at", { ascending: false }).limit(Math.min(options.limit ?? RECORD_READ_LIMIT, RECORD_READ_LIMIT));
+    const ascending = options.oldestFirst === true;
+    if (collection.dateField) query = query.order("record_date", { ascending });
+    const { data, error } = await query.order("created_at", { ascending }).limit(Math.min(options.limit ?? RECORD_READ_LIMIT, RECORD_READ_LIMIT));
     if (error) throw new ExtensionError("unavailable");
     return ((data ?? []) as RecordRow[]).map(recordFromRow);
   }

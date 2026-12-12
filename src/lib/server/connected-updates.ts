@@ -29,6 +29,7 @@ import { mentionsCalendarTitle, scheduleNotice, updatesCalendarCheckGuidance } f
 import { loadUpdatesCalendarContext } from "./updates-calendar-context";
 import { loadReviewAttachments } from "./sent-review-attachments";
 import { automatedNoticeUpdateGate } from "@/lib/email-sender-kind";
+import { senderReadsWithAi } from "./email-sender-ai";
 import { hydrateEmailLabelsForMessages } from "./email-triage-label-store";
 import { calendarReviewKey } from "./updates-calendar-reconciliation";
 type DB = ReturnType<typeof createSupabaseAdmin>;
@@ -216,7 +217,7 @@ async function automatedNoticeGateForConnected(c: Candidate, db: DB): Promise<{ 
  const admitted = Date.parse(c.created_at);
  const waitedMs = Number.isFinite(admitted) ? Date.now() - admitted : Number.POSITIVE_INFINITY;
  const query = db.from("email_messages")
-  .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at")
+  .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at,triage_decision_evidence")
   .eq("user_id", c.user_id)
   .eq("id", c.source_id);
  if (typeof query?.maybeSingle !== "function") return { decision: "allow", waitedMs };
@@ -226,7 +227,9 @@ async function automatedNoticeGateForConnected(c: Candidate, db: DB): Promise<{ 
  if (!row || !row.sender) return { decision: "allow", waitedMs };
  const labels = await hydrateEmailLabelsForMessages(c.user_id, [c.source_id], db).catch(() => new Map());
  const labelSlugs = (labels.get(c.source_id) ?? []).map((label: { slug: string }) => label.slug);
- return { decision: automatedNoticeUpdateGate(row, labelSlugs, waitedMs), waitedMs };
+ // A failed profile read throws, so the candidate is retried rather than skipped for good.
+ const readsWithAi = await senderReadsWithAi(c.user_id, row, db);
+ return { decision: automatedNoticeUpdateGate({ ...row, sender_reads_with_ai: readsWithAi }, labelSlugs, waitedMs), waitedMs };
 }
 async function assessCandidate(c:Candidate,db:DB,lease?:ConnectedAssessmentLease) {
  lease?.signal.throwIfAborted();

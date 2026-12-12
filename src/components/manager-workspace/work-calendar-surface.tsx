@@ -501,11 +501,22 @@ function ImportedGoogleEventEditor({ id, onCancel, onSaved }: { id: string; onCa
   </>;
 }
 
-function formatEventDate(event: GoogleCalendarEvent, locale: string) {
-  const start = calendarDate(event.startsAt, event.allDay) ?? new Date(event.startsAt);
+export function formatEventDate(event: Pick<GoogleCalendarEvent, "startsAt" | "endsAt" | "allDay">, locale: string) {
+  if (event.allDay) {
+    const start = calendarDate(event.startsAt, true);
+    if (!start) return event.startsAt;
+    const format = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
+    // Google all-day end dates are exclusive: a one-day event ends the next day.
+    const endValue = event.endsAt ? calendarDate(event.endsAt, true) : null;
+    const end = endValue ? addCalendarDays(endValue, -1) : null;
+    return end && compareCalendarDays(end, start) > 0 ? format.formatRange(start, end) : format.format(start);
+  }
+  // Timed events keep their clock time: never reduce them to a calendar day here.
+  const start = new Date(event.startsAt);
   if (!Number.isFinite(start.getTime())) return event.startsAt;
-  if (event.allDay) return new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(start);
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(start);
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const end = event.endsAt ? new Date(event.endsAt) : null;
+  return end && Number.isFinite(end.getTime()) && end > start ? format.formatRange(start, end) : format.format(start);
 }
 
 export function CalendarEventEditor({

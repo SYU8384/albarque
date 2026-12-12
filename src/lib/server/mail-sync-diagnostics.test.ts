@@ -32,6 +32,17 @@ describe("content-free mail sync diagnostics", () => {
     expect(mailSyncFailureMetadata("batch_read", new DOMException("private", "TimeoutError")).kind).toBe("timeout");
     expect(mailSyncFailureMetadata("folders", new Error("private")).kind).toBe("internal");
   });
+  it("logs a failed fetch as a network failure with its cause's code", () => {
+    const cause = (code: string) => Object.assign(new Error("private"), { code });
+    expect(mailSyncFailureMetadata("authorization", new TypeError("fetch failed", { cause: cause("ENOTFOUND") })))
+      .toEqual({ phase: "authorization", kind: "transport", code: "ENOTFOUND", errorClass: "TypeError" });
+    expect(mailSyncFailureMetadata("folders", new TypeError("fetch failed", { cause: cause("UND_ERR_CONNECT_TIMEOUT") })))
+      .toEqual({ phase: "folders", kind: "timeout", code: "UND_ERR_CONNECT_TIMEOUT", errorClass: "TypeError" });
+    expect(mailSyncFailureMetadata("folders", new TypeError("fetch failed", { cause: cause("PRIVATE_CODE") })))
+      .toEqual({ phase: "folders", kind: "transport", errorClass: "TypeError" });
+    // Any other TypeError is still a bug of ours.
+    expect(mailSyncFailureMetadata("folders", new TypeError("private")).kind).toBe("internal");
+  });
 });
 
 it("classifies known storage failures without disclosing their row details", () => {

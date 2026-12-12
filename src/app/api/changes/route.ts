@@ -14,6 +14,8 @@ const HEARTBEAT_MS = 25_000;
  * In the desktop app this replaces Supabase Realtime: the browser names the
  * tables it watches and receives one `change` event per committed row change.
  */
+// Auth: checks the caller with requireAuthenticatedUser.
+// nosemgrep: albarque-api-route-without-route-auth
 export async function GET(request: NextRequest) {
   if (!isLocalDatabaseEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
   let user;

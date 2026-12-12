@@ -94,6 +94,8 @@ export function StandaloneMailboxPanel({
   const interfaceLocale = useLocale(), zh = interfaceLocale.startsWith("zh"), ja = interfaceLocale.startsWith("ja");
   const tSend = useTranslations("emailSend");
   const suggestionDialog = useRef<HTMLDialogElement>(null);
+  const recipientPlaceholder = localizedCopy(interfaceLocale, "Name or email address", "姓名或邮箱地址", "名前またはメールアドレス");
+  const subjectLabel = localizedCopy(interfaceLocale, "Subject", "主题", "件名");
   const backToItemLabel = localizedCopy(interfaceLocale, "Back to item", "返回事项", "項目に戻る");
   useEffect(() => {
     const dialog = suggestionDialog.current;
@@ -434,9 +436,9 @@ export function StandaloneMailboxPanel({
         },
       });
       if (composeLanguage === "en") setBaseSignature(composeSignature);
-      setSignatureStatus("Signature saved as default.");
+      setSignatureStatus(localizedCopy(interfaceLocale, "Signature saved as default.", "已将签名设为默认。", "署名を既定として保存しました。"));
     } catch {
-      setSignatureStatus("Could not save the default signature.");
+      setSignatureStatus(localizedCopy(interfaceLocale, "Could not save the default signature.", "无法保存默认签名。", "既定の署名を保存できませんでした。"));
     } finally {
       setSignatureSaving(false);
     }
@@ -777,7 +779,7 @@ export function StandaloneMailboxPanel({
         {!inline && !suggestion ? <div
           className="om-mailbox-tabs"
           role="tablist"
-          aria-label="Mailbox views"
+          aria-label={localizedCopy(interfaceLocale, "Mailbox views", "邮箱视图", "メールボックスの表示")}
         >
           <button
             type="button"
@@ -789,7 +791,7 @@ export function StandaloneMailboxPanel({
             disabled={busy || sending || savingDraft}
             onClick={() => void selectMailbox("compose")}
           >
-            Compose
+            {localizedCopy(interfaceLocale, "Compose", "写邮件", "新規作成")}
           </button>
           <button
             type="button"
@@ -801,7 +803,7 @@ export function StandaloneMailboxPanel({
             disabled={busy || sending || savingDraft}
             onClick={() => void selectMailbox("drafts")}
           >
-            Drafts
+            {localizedCopy(interfaceLocale, "Drafts", "草稿", "下書き")}
           </button>
           <button
             type="button"
@@ -813,7 +815,7 @@ export function StandaloneMailboxPanel({
             disabled={busy || sending || savingDraft}
             onClick={() => void selectMailbox("sent")}
           >
-            Sent
+            {localizedCopy(interfaceLocale, "Sent", "已发送", "送信済み")}
           </button>
           {mode !== "compose" ? <button type="button" className="om-icon-button" aria-label={interfaceLocale === "ja" ? "メールのステータスを更新" : zh ? "刷新邮件状态" : "Refresh mail status"} title={interfaceLocale === "ja" ? "メールのステータスを更新" : zh ? "刷新邮件状态" : "Refresh mail status"} disabled={checkingSendStatus} onClick={() => void refreshMailboxStatus()}><RefreshCw size={16} aria-hidden="true" /></button> : null}
         </div> : null}
@@ -828,8 +830,8 @@ export function StandaloneMailboxPanel({
               <fieldset className={styles.editFields + " om-composer"} disabled={composeLocked}>
               {mailAccounts.enabled ? <div className="om-compose-from"><UnifiedFromPicker accounts={mailAccounts.accounts} accountId={accountId} fromEmail={fromEmail} smtpIdentityId={smtpIdentityId} nativeTransportLocked={Boolean(draft && !draft.smtpIdentityId)} ownerId={manager.userId} lockedAccountId={draft?.accountId ?? undefined} requiredSenderEmail={draft && !draft.accountId && draft.draftKind !== "new" ? draft.senderEmail ?? draft.fromEmail : undefined} disabled={busy || Boolean(draft?.smtpIdentityId || (draft?.accountId && draft.draftKind !== "new"))} onChange={(id, email, identityId) => { senderEdited.current = true; senderInitialized.current = true; setAccountId(id); setFromEmail(email); setSmtpIdentityId(identityId); }} /></div> : null}
               <div className="om-reply-recipient-row">
-                <RecipientInput label="To" recipients={toRecipients} onChange={value => { suggestionEdited.current.to = true; setToRecipients(value); }} flushRef={toFlushRef}
-                  suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder="Name or email address" />
+                <RecipientInput locale={interfaceLocale} label={localizedCopy(interfaceLocale, "To", "收件人", "宛先")} recipients={toRecipients} onChange={value => { suggestionEdited.current.to = true; setToRecipients(value); }} flushRef={toFlushRef}
+                  suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} />
                 <div className="om-reply-recipient-actions">
                   <button type="button" className={styles.recipientDisclosure} aria-expanded={ccVisible || bccVisible}
                     onClick={() => {
@@ -848,10 +850,10 @@ export function StandaloneMailboxPanel({
                   </button>
                 </div>
               </div>
-              <div hidden={!ccVisible}><RecipientInput label="Cc" recipients={ccRecipients} onChange={value => { suggestionEdited.current.cc = true; setCcRecipients(value); }} flushRef={ccFlushRef}
-                suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder="Name or email address" /></div>
-              <div hidden={!bccVisible}><RecipientInput label="Bcc" recipients={bccRecipients} onChange={setBccRecipients} flushRef={bccFlushRef}
-                suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder="Name or email address" /></div>
+              <div hidden={!ccVisible}><RecipientInput locale={interfaceLocale} label="Cc" recipients={ccRecipients} onChange={value => { suggestionEdited.current.cc = true; setCcRecipients(value); }} flushRef={ccFlushRef}
+                suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} /></div>
+              <div hidden={!bccVisible}><RecipientInput locale={interfaceLocale} label="Bcc" recipients={bccRecipients} onChange={setBccRecipients} flushRef={bccFlushRef}
+                suggestions={recipientSuggestions} onSearch={searchRecipients} placeholder={recipientPlaceholder} /></div>
               {mailAccounts.enabled && draft && !draft.accountId && !draft.smtpIdentityId ? <p role="status">{(ja ? `元の送信アカウント ${draft.senderEmail ?? draft.fromEmail} を関連付けてください。選べるアカウントがない場合は、設定で接続して有効にしてください。` : zh ? `请关联原发件邮箱 ${draft.senderEmail ?? draft.fromEmail}。如果没有可选邮箱，请先在设置中连接并启用该邮箱。` : `Link the original sending account ${draft.senderEmail ?? draft.fromEmail}. If none is available, connect and enable it in Settings.`)}</p> : null}
               {mailAccounts.enabled && !draft && !accountId && !smtpIdentityId ? <p role="status">{mailAccounts.loaded === false
                 ? ((interfaceLocale === "ja" ? "送信アカウントを読み込み中…" : zh ? "正在加载发件邮箱…" : "Loading sending accounts…"))
@@ -861,11 +863,11 @@ export function StandaloneMailboxPanel({
                   ? ((interfaceLocale === "ja" ? "デフォルトの送信者が切断または一時停止されています。再接続するか、送信アカウントを選択してください。" : zh ? "默认发件邮箱已断开或暂停，请恢复连接或手动选择发件邮箱。" : "The default sender is disconnected or paused. Reconnect it or choose a sending account."))
                   : ((interfaceLocale === "ja" ? "既定のアカウントが設定されていません。送信者を選択するか、設定のメールアカウント管理で既定のアカウントを設定してください。" : zh ? "尚未设置主邮箱，请选择发件邮箱，或在邮箱设置的账户管理中设置主邮箱。" : "No primary account is set. Choose a sender or set a primary account in Manage accounts in Email settings."))}</p> : null}
               <div className={subjectGenerating ? "om-reply-subject om-subject-generating" : "om-reply-subject"}>
-                <label htmlFor="compose-subject">Subject</label>
+                <label htmlFor="compose-subject">{subjectLabel}</label>
                 <input
                   id="compose-subject"
-                  aria-label="Subject"
-                  placeholder={subjectGenerating ? localizedCopy(interfaceLocale, "Generating subject…", "正在生成主题…", "件名を生成中…") : "Add a subject"}
+                  aria-label={subjectLabel}
+                  placeholder={subjectGenerating ? localizedCopy(interfaceLocale, "Generating subject…", "正在生成主题…", "件名を生成中…") : localizedCopy(interfaceLocale, "Add a subject", "添加主题", "件名を追加")}
                   value={subject}
                   onChange={(event) => { suggestionEdited.current.subject = true; onCancelSubject?.(); setSubject(event.target.value); }}
                 />
@@ -877,7 +879,7 @@ export function StandaloneMailboxPanel({
                 key={manager.userId + ":" + (draft?.draftKind === "forward" ? "forward" : "compose")}
                 value={editableBody}
                 onChange={value => { bodyEdited.current = true; setEditableBody(value); }}
-                placeholder={forwardContent ? "Add a note above the forwarded message…" : "Write your message…"}
+                placeholder={forwardContent ? localizedCopy(interfaceLocale, "Add a note above the forwarded message…", "在转发内容上方添加备注…", "転送するメッセージの上にメモを追加…") : localizedCopy(interfaceLocale, "Write your message…", "撰写邮件…", "メッセージを入力…")}
                 disabled={composeLocked}
                 allowFormatting={draft?.draftKind !== "forward" || Boolean(forwardContent)}
                 savedReplies={{ userId: manager.userId, accountId: accountId || null, language: composeLanguage,
@@ -885,9 +887,9 @@ export function StandaloneMailboxPanel({
                 signature={smtpIdentityId ? undefined : <div className={styles.editorSignature}>
                 <details
                   className="om-compose-signature"
-                  aria-label="Email signature"
+                  aria-label={localizedCopy(interfaceLocale, "Email signature", "邮件签名", "メールの署名")}
                 >
-                  <summary>Signature <span>From Settings</span></summary>
+                  <summary>{localizedCopy(interfaceLocale, "Signature", "签名", "署名")} <span>{localizedCopy(interfaceLocale, "From Settings", "来自设置", "設定から")}</span></summary>
                   <div className="om-compose-signature-heading">
                     {composeSignature.closingPhrase !==
                       defaultSignature.closingPhrase ||
@@ -899,14 +901,14 @@ export function StandaloneMailboxPanel({
                         disabled={signatureSaving}
                         onClick={() => void saveSignatureAsDefault()}
                       >
-                        {signatureSaving ? "Saving..." : "Save as default"}
+                        {signatureSaving ? localizedCopy(interfaceLocale, "Saving…", "正在保存…", "保存中…") : localizedCopy(interfaceLocale, "Save as default", "设为默认", "既定として保存")}
                       </button>
                     ) : null}
                   </div>
                   <input
-                    aria-label="Signature closing phrase"
+                    aria-label={localizedCopy(interfaceLocale, "Signature closing phrase", "签名结束语", "署名の結びの言葉")}
                     value={composeSignature.closingPhrase}
-                    placeholder="Closing phrase"
+                    placeholder={localizedCopy(interfaceLocale, "Closing phrase", "结束语", "結びの言葉")}
                     onChange={(event) =>
                       setComposeSignature((current) => ({
                         ...current,
@@ -915,9 +917,9 @@ export function StandaloneMailboxPanel({
                     }
                   />
                   <input
-                    aria-label="Signature name"
+                    aria-label={localizedCopy(interfaceLocale, "Signature name", "签名名称", "署名の名前")}
                     value={composeSignature.signatureName}
-                    placeholder="Signature name"
+                    placeholder={localizedCopy(interfaceLocale, "Signature name", "签名名称", "署名の名前")}
                     onChange={(event) =>
                       setComposeSignature((current) => ({
                         ...current,
@@ -932,7 +934,7 @@ export function StandaloneMailboxPanel({
                 </div>}
               />
               <EmailDraftQualityNotice text={subject + "\n" + editableBody} />
-              {forwardContent ? <details className="om-forward-preview"><summary>Forwarded message</summary><pre>{forwardContent.original}</pre></details> : null}
+              {forwardContent ? <details className="om-forward-preview"><summary>{localizedCopy(interfaceLocale, "Forwarded message", "转发的邮件", "転送メッセージ")}</summary><pre>{forwardContent.original}</pre></details> : null}
               <div className={styles.composeTools}>
                 <DraftAttachments attachments={draft?.attachments} queued={queuedFiles.queued} disabled={composeLocked}
                   onFiles={files => void uploadFiles(files)} onRemoveQueued={queuedFiles.remove} onRemove={id => void removeAttachment(id)} />
@@ -995,11 +997,11 @@ export function StandaloneMailboxPanel({
                     </button>
                   ) : null}
                   <button type="button" className="om-button om-button-quiet" disabled={composeLocked} onClick={() => void handleSaveDraft()}>
-                    {savingDraft ? "Saving draft..." : "Save draft"}
+                    {savingDraft ? localizedCopy(interfaceLocale, "Saving draft…", "正在保存草稿…", "下書きを保存中…") : localizedCopy(interfaceLocale, "Save draft", "保存草稿", "下書きを保存")}
                   </button>
                   <div className={styles.sendGroup}>
                     <button type="button" className="om-button om-button-primary" disabled={composeLocked} onClick={() => void send()}>
-                      {sending ? "Sending..." : "Send"}
+                      {sending ? localizedCopy(interfaceLocale, "Sending…", "正在发送…", "送信中…") : localizedCopy(interfaceLocale, "Send", "发送", "送信")}
                     </button>
                     {sendSafety.enabled ? (
                       <button

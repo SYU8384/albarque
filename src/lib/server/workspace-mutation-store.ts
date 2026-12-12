@@ -119,6 +119,11 @@ export async function applyWorkspaceMutationAction(
     return { appliedRefs: [] };
   }
   if (action.action === "approve") {
+    await assertMutationBatchOpen(userId, action.mutationId, db);
+    if (canUseRpc(db)) {
+      const batched = await approvePendingMutationInBatch(userId, action.mutationId, db);
+      if (batched) return batched;
+    }
     const applied = await approvePendingMutation(userId, action.mutationId, db);
     return { appliedRefs: applied ? [applied] : [] };
   }
@@ -937,6 +942,64 @@ export async function approvePendingMutation(
   const applied = await applyApprovedWorkspaceMutation(userId, mutation, db, { source: options.source });
   await rejectPendingMutation(userId, mutationId, db);
   return applied;
+}
+
+// Approving one suggestion from a review batch writes it and moves the batch
+// status in one locked transaction. The transaction refuses a batch that was
+// already settled, and the status change settles a paired Memory suggestion.
+const RELATIONSHIP_KINDS = new Set<string>(["create_contact", "update_contact", "create_affiliation", "update_affiliation"]);
+
+export async function approvePendingMutationInBatch(userId: string, mutationId: string, db: SupabaseLike): Promise<WorkspaceMutationResult | undefined> {
+  const pending = await checkedSingle<PendingWorkspaceMutationRow>(
+    db.from("pending_workspace_mutations").select("*").eq("user_id", userId).eq("id", mutationId).single()
+  );
+  const batchId = pending.proposal_batch_id;
+  // Only Relationship changes take the locked path (paired suggestions are Relationships).
+  // Other kinds keep the direct writer, which has handling the transaction lacks,
+  // such as tag memberships and the canonical AGENTS.md note.
+  if (!batchId || !RELATIONSHIP_KINDS.has(pending.payload.kind)) return undefined;
+  if (pending.payload.contactReconciliation && pending.payload.contactReconciliation.classification !== "new_person") throw new Error("Answer the relationship question before approving this suggestion.");
+  const [others, knowledge] = await Promise.all([
+    checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).neq("id", mutationId)),
+    checked(db.from("canonical_memory_entries").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).eq("status", "suggested")),
+  ]);
+  const done = !(others as unknown[] | null)?.length && !(knowledge as unknown[] | null)?.length;
+  const mutation = { ...pending.payload, proposalBatchId: batchId, userEditedFields: pending.user_edited_fields ?? pending.payload.userEditedFields };
+  const result = await applyWorkspaceMutationBatchTransaction(userId, [mutation], db, {
+    pendingDeleteIds: [mutationId],
+    sources: [{ proposalBatchId: batchId }],
+    packet: { id: batchId, status: done ? "approved" : "partially_approved", resolved: done },
+    audit: { sourceType: "review", sourceId: batchId, commandText: "Approve suggestion" },
+  });
+  // Another approval from the same batch may have finished meanwhile; whichever runs last closes it.
+  // The approval has committed, so a failed tidy-up must not hide its result.
+  if (!done) await closeEmptyBatch(userId, batchId, db).catch(error => console.warn("Could not close an emptied review batch", error));
+  // Like the direct path, return no Undo token: Undo cannot revert an update.
+  return { appliedRefs: result.appliedRefs };
+}
+
+async function closeEmptyBatch(userId: string, batchId: string, db: SupabaseLike) {
+  const [left, knowledge] = await Promise.all([
+    checked(db.from("pending_workspace_mutations").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).limit(1)),
+    checked(db.from("canonical_memory_entries").select("id").eq("user_id", userId).eq("proposal_batch_id", batchId).eq("status", "suggested").limit(1)),
+  ]);
+  if ((left as unknown[] | null)?.length || (knowledge as unknown[] | null)?.length) return;
+  const now = new Date().toISOString();
+  await checked(db.from("workspace_proposal_batches").update({ status: "approved", resolved_at: now, updated_at: now })
+    .eq("user_id", userId).eq("id", batchId).eq("status", "partially_approved"));
+}
+
+// A suggestion settled elsewhere (for example kept in Memory instead) keeps its
+// mutation rows for de-duplication, so they must not be approvable one by one.
+async function assertMutationBatchOpen(userId: string, mutationId: string, db: SupabaseLike) {
+  const pending = await checkedSingle<{ proposal_batch_id: string | null }>(
+    db.from("pending_workspace_mutations").select("proposal_batch_id").eq("user_id", userId).eq("id", mutationId).single()
+  );
+  if (!pending.proposal_batch_id) return;
+  const batch = await checkedSingle<{ status: string }>(
+    db.from("workspace_proposal_batches").select("status").eq("user_id", userId).eq("id", pending.proposal_batch_id).single()
+  );
+  if (batch.status !== "pending" && batch.status !== "partially_approved") throw new Error("This suggestion was already settled.");
 }
 
 async function rejectPendingMutation(userId: string, mutationId: string, db: SupabaseLike = createSupabaseAdmin()) {

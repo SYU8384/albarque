@@ -183,7 +183,7 @@ function cleanHeaderBlockText(value: string) {
     if (/^(?:From|Sent|Date|To|Cc|Bcc|Subject|Reply-To):/i.test(line)) {
       folded.push(line);
     } else if (folded.length > 0) {
-      folded[folded.length - 1] = `${folded[folded.length - 1].replace(/:$/, ":")} ${line}`;
+      folded[folded.length - 1] = `${folded[folded.length - 1]} ${line}`;
     } else {
       folded.push(line);
     }

@@ -85,7 +85,8 @@ jobs:
     needs: prepare
     permissions:
       contents: write
-      actions: read
+      actions: write
+      pull-requests: write
     uses: ./.github/workflows/release.yml
     with:
       channel: dev

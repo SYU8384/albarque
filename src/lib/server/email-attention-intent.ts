@@ -4,7 +4,7 @@ import type { EmailRelevanceInput } from "./email-triage-types";
 function latestBody(event: EmailRelevanceInput): string {
   const html = (event.html ?? "")
     .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, " ")
-    .replace(/<(?:style|script)[^>]*>[\s\S]*?<\/(?:style|script)>/gi, " ")
+    .replace(/<(?:style|script)[^>]*>[\s\S]*?<\/(?:style|script)\b[^>]*>/gi, " ")
     .replace(/<[^>]+>/g, " ");
   return latestEmailText(event.text || html).normalize("NFKC").toLowerCase();
 }

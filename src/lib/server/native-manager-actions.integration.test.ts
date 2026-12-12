@@ -2,7 +2,7 @@
 import {expect,it,vi} from "vitest";
 const m=vi.hoisted(()=>({create:vi.fn()}));
 vi.mock("./ai-capabilities",()=>({requireAiAccess:vi.fn().mockResolvedValue({})}));
-vi.mock("./agent-memory",()=>({prepareAgentMemory:vi.fn().mockResolvedValue("{}"),searchAgentMemoryDetailed:vi.fn(),readAgentMemorySource:vi.fn(),approvedAgentMemoryContext:vi.fn()}));
+vi.mock("./agent-memory",()=>({prepareAgentMemory:vi.fn().mockResolvedValue("{}"),recentConversationMessages:vi.fn().mockResolvedValue([]),searchAgentMemoryDetailed:vi.fn(),readAgentMemorySource:vi.fn(),approvedAgentMemoryContext:vi.fn()}));
 vi.mock("./model-call",async original=>({...await original<object>(),callModel:(await import("./model-call/testing")).modelCalls.callModel}));
 vi.mock("./email-drafts",()=>({createStandaloneEmailDraft:m.create,getEmailDraftSnapshot:vi.fn(),savePendingEmailDraftFromManual:vi.fn(),sendEmailDraft:vi.fn(),updateEmailDraft:vi.fn()}));
 import {createNativeAgentRuntime} from "./native-agent-runtime";

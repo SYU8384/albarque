@@ -502,16 +502,8 @@ export function ObjectRouteSurface({
           try { await manager.persistWorkspaceMutation({ action: "apply", mutation: { kind: "update_contact", contactId: archivedRelationship.id, patch: { status: archivedRelationship.status } } }); setArchivedRelationship(undefined); }
           catch (error) { manager.setAgentStatus(error instanceof Error ? error.message : String(error)); }
         }}>{(nameLocale === "ja" ? "アーカイブを元に戻す" : nameLocale === "zh-CN" ? "撤销归档" : "Undo archive")}</button> : undefined}
-        emptyTitle={
-          relationshipEntityType === "organization"
-            ? "No organizations yet"
-            : "No relationships yet"
-        }
-        emptyDescription={
-          relationshipEntityType === "organization"
-            ? "Organizations bring together their people, contact details, and email context."
-            : "Add important people with their organization, contact details, and private context."
-        }
+        emptyTitle={t(relationshipEntityType === "organization" ? "relationships.directory.emptyOrganizationsTitle" : "relationships.directory.emptyPeopleTitle")}
+        emptyDescription={t(relationshipEntityType === "organization" ? "relationships.directory.emptyOrganizationsDescription" : "relationships.directory.emptyPeopleDescription")}
         formCollapsedByDefault={!manager.editingContactId}
         formButtonLabel={
           relationshipEntityType === "organization"
@@ -539,16 +531,8 @@ export function ObjectRouteSurface({
             selectedTagId={relationshipSelectedTagId}
             onClearTag={onRelationshipTagClear}
             onTagSuggestionResolved={onRelationshipTagsChanged}
-            emptyTitle={
-              relationshipEntityType === "organization"
-                ? "No organizations yet"
-                : "No relationships yet"
-            }
-            emptyDescription={
-              relationshipEntityType === "organization"
-                ? "Organizations bring together their people, contact details, and email context."
-                : "Add important people with their organization, contact details, and private context."
-            }
+            emptyTitle={t(relationshipEntityType === "organization" ? "relationships.directory.emptyOrganizationsTitle" : "relationships.directory.emptyPeopleTitle")}
+            emptyDescription={t(relationshipEntityType === "organization" ? "relationships.directory.emptyOrganizationsDescription" : "relationships.directory.emptyPeopleDescription")}
             onOpen={(id) => {
               navigateClient(`/relationships/${id}`);
             }}
@@ -562,6 +546,16 @@ export function ObjectRouteSurface({
                     : contact,
                 ),
               }));
+            }}
+            onPeopleAdded={relationshipEntityType === "organization" ? undefined : (saved) => {
+              manager.updateWorkspaceState((current) => {
+                const known = new Set(current.contacts.map((contact) => contact.id));
+                return { ...current, contacts: [...saved.filter((contact) => !known.has(contact.id)), ...current.contacts] };
+              });
+            }}
+            onPeopleRemoved={(contactIds) => {
+              const removed = new Set(contactIds);
+              manager.updateWorkspaceState((current) => ({ ...current, contacts: current.contacts.filter((contact) => !removed.has(contact.id)) }));
             }}
           />
         }

@@ -27,6 +27,7 @@ import { getWorkspaceForUser } from "./workspace-store";
 import { recordAgentUsageEvent } from "./agent-usage";
 import { canRunAiJob, requireAiJobAdmission } from "./ai-capabilities";
 import { automatedNoticeUpdateGate } from "@/lib/email-sender-kind";
+import { senderReadsWithAi } from "./email-sender-ai";
 import { hydrateEmailLabelsForMessages } from "./email-triage-label-store";
 
 type DB = ReturnType<typeof createSupabaseAdmin>;
@@ -169,12 +170,13 @@ async function sourcesForJob(job: Pick<ProactiveJob, "user_id" | "message_id">, 
 
 async function automatedNoticeGateFor(job: ProactiveJob, messageId: string, db: DB) {
   const row = await checked<Parameters<typeof automatedNoticeUpdateGate>[0]>(db.from("email_messages")
-    .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at")
+    .select("sender,normalized_from_email,list_id,list_unsubscribe,bulk_indicators,gmail_labels,verification_matched,triage_disposition,triage_flags,triage_queue,triage_source,triage_priority,triage_due_at,triage_decision_evidence")
     .eq("user_id", job.user_id).eq("id", messageId).maybeSingle());
   if (!row) return "allow" as const;
   const labels = (await hydrateEmailLabelsForMessages(job.user_id, [messageId], db)).get(messageId) ?? [];
   const admitted = job.created_at ? Date.parse(job.created_at) : NaN;
-  return automatedNoticeUpdateGate(row, labels.map(label => label.slug), Number.isFinite(admitted) ? Date.now() - admitted : Number.POSITIVE_INFINITY);
+  const readsWithAi = await senderReadsWithAi(job.user_id, row, db);
+  return automatedNoticeUpdateGate({ ...row, sender_reads_with_ai: readsWithAi }, labels.map(label => label.slug), Number.isFinite(admitted) ? Date.now() - admitted : Number.POSITIVE_INFINITY);
 }
 
 async function assessJob(job: ProactiveJob, db: DB) {

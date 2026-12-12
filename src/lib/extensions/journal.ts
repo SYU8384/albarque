@@ -99,3 +99,24 @@ export const MEDIA_EXTENSION = { "image/png": "png", "image/jpeg": "jpg", "image
 export function monthDay(date: string) {
   return date.slice(5, 10);
 }
+
+/** The same day `months` months earlier, or undefined when that month is too short (no 31 February). */
+export function monthsBefore(date: string, months: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  const total = y * 12 + (m - 1) - months;
+  const year = Math.floor(total / 12), month = total % 12 + 1;
+  if (d > new Date(Date.UTC(year, month, 0)).getUTCDate()) return undefined;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * What "On this day" looks back on: the same day a month and six months ago, and in every earlier
+ * year. Returns how far back a day is ("1m", "6m" or "<n>y"), or undefined when it isn't one of them.
+ */
+export function lookBack(today: string, date: string): string | undefined {
+  if (date >= today) return undefined;
+  if (monthDay(date) === monthDay(today)) return `${Number(today.slice(0, 4)) - Number(date.slice(0, 4))}y`;
+  if (date === monthsBefore(today, 1)) return "1m";
+  if (date === monthsBefore(today, 6)) return "6m";
+  return undefined;
+}

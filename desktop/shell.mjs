@@ -6,7 +6,7 @@
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createWriteStream, mkdirSync, renameSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { isReleaseChannel } from "./updates.mjs";
@@ -258,9 +258,13 @@ export function signInReturnPage(acceptLanguage) {
  * - previewUpdates: the older on/off form of updateChannel, from 0.1.3. It
  *   is still read when updateChannel is missing, and written beside it so a
  *   0.1.3 copy opening the same data keeps a similar choice.
+ * - locale: the language picked in the app ("en", "zh-CN", "ja"), so the
+ *   windows Albarque shows before the app opens (starting, updating) match it.
+ * - lastVersion: the version that last started on this data, to tell a start
+ *   after an update.
  * "Open at login" is not stored here: the operating system owns it.
  * @typedef {import("./updates.mjs").ReleaseChannel} UpdateChannel
- * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, updateChannel: UpdateChannel | null }} DesktopPreferences
+ * @typedef {{ closeToTray: boolean, closeNoticeShown: boolean, updateChannel: UpdateChannel | null, locale: string | null, lastVersion: string | null }} DesktopPreferences
  */
 
 /** @param {string} dataDir */
@@ -282,7 +286,9 @@ export async function readDesktopPreferences(dataDir) {
   return {
     closeToTray: typeof saved.closeToTray === "boolean" ? saved.closeToTray : true,
     closeNoticeShown: saved.closeNoticeShown === true,
-    updateChannel: savedUpdateChannel(saved)
+    updateChannel: savedUpdateChannel(saved),
+    locale: isLocaleTag(saved.locale) ? saved.locale : null,
+    lastVersion: typeof saved.lastVersion === "string" && saved.lastVersion.length <= 64 ? saved.lastVersion : null
   };
 }
 
@@ -296,35 +302,66 @@ function savedUpdateChannel(saved) {
   return null;
 }
 
+/**
+ * A short language tag such as "en", "ja" or "zh-CN".
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isLocaleTag(value) {
+  return typeof value === "string" && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(value);
+}
 
 /**
  * Saves preferences, keeping everything else in the file (such as the port).
  * @param {string} dataDir
  * @param {Partial<DesktopPreferences>} patch
  */
-export async function writeDesktopPreferences(dataDir, patch) {
+export function writeDesktopPreferences(dataDir, patch) {
+  // One write at a time per folder, so two settings saved together both stay.
+  const previous = preferenceWrites.get(dataDir) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() => mergeDesktopPreferences(dataDir, patch));
+  preferenceWrites.set(dataDir, next);
+  void next.catch(() => undefined).then(() => { if (preferenceWrites.get(dataDir) === next) preferenceWrites.delete(dataDir); });
+  return next;
+}
+
+/** @type {Map<string, Promise<void>>} */
+const preferenceWrites = new Map();
+
+/**
+ * @param {string} dataDir
+ * @param {Partial<DesktopPreferences>} patch
+ */
+async function mergeDesktopPreferences(dataDir, patch) {
   const saved = await readDesktopFile(dataDir);
+  // Nothing new (the page sends its language on every load): leave the file alone.
+  if (Object.entries(patch).every(([key, value]) => saved[key] === value)) return;
   /** @type {Record<string, unknown>} */
   const next = { ...saved, ...patch };
   if (patch.updateChannel) next.previewUpdates = patch.updateChannel !== "stable";
   await mkdir(dataDir, { recursive: true });
-  await writeFile(path.join(dataDir, "desktop.json"), JSON.stringify(next, null, 2) + "\n");
+  // Write a copy, then swap it in, so a crash mid-write never leaves an empty file.
+  const file = path.join(dataDir, "desktop.json");
+  const temporary = `${file}.${process.pid}.tmp`;
+  await writeFile(temporary, JSON.stringify(next, null, 2) + "\n");
+  await rename(temporary, file);
 }
 
 /**
  * The settings a page may change, from untrusted renderer input. Unknown keys
  * and values of the wrong kind are dropped.
  * @param {unknown} value
- * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }}
+ * @returns {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel, locale?: string }}
  */
 export function parseSettingsPatch(value) {
-  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel }} */
+  /** @type {{ closeToTray?: boolean, openAtLogin?: boolean, updateChannel?: UpdateChannel, locale?: string }} */
   const patch = {};
   if (!value || typeof value !== "object") return patch;
   const input = /** @type {Record<string, unknown>} */ (value);
   if (typeof input.closeToTray === "boolean") patch.closeToTray = input.closeToTray;
   if (typeof input.openAtLogin === "boolean") patch.openAtLogin = input.openAtLogin;
   if (isReleaseChannel(input.updateChannel)) patch.updateChannel = input.updateChannel;
+  if (isLocaleTag(input.locale)) patch.locale = input.locale;
   return patch;
 }
 

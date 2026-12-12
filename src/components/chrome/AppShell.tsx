@@ -19,13 +19,15 @@ import {
   warmInboxPage
 } from "../manager-workspace/inbox-cache";
 import { readInboxChipSelections } from "../manager-workspace/inbox/inbox-startup";
-import { inboxNeedsActionWorkflow, normalizeInboxQuery, resolveInboxCategorySelection, resolveInboxStatusSelection } from "@/lib/inbox-query";
+import { useInboxLeftOut } from "./sidebar-inbox-slot";
+import { inboxNeedsActionWorkflow, MAX_INBOX_CATEGORY_TOKENS, normalizeInboxQuery, resolveInboxCategorySelection, resolveInboxStatusSelection } from "@/lib/inbox-query";
 import { useLocale, useTranslations } from "next-intl";
 import { localizedCopy } from "@/lib/preferences";
 import { useProductTransport } from "@/lib/product-transport/context";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { personalMemorySections } from "@/lib/single-agents";
 import { WebUpdateBanner } from "./WebUpdateBanner";
+import { DesktopUpdateNotice } from "./DesktopUpdateNotice";
 import { ReleaseNotesSheet } from "./ReleaseNotesSheet";
 import { useReleaseNotes } from "@/lib/hooks/useReleaseNotes";
 import { isPrimaryWorkspaceHref, navigateClient, useClientPathname } from "@/lib/client-navigation";
@@ -192,7 +194,13 @@ export function AppShell({ children }: AppShellProps) {
     [inboxActions, updatesUnread, manager?.workspace, managerUserId, todayActivity]
   );
 
+  // Mail in categories hidden from the Inbox stays out of the badge, as it does in the Inbox.
+  const inboxLeftOut = useInboxLeftOut();
+  const hiddenCategoryKey = Array.from(inboxLeftOut).filter(key => key.startsWith("category:")).map(key => key.slice(9))
+    .filter(Boolean).sort().slice(0, MAX_INBOX_CATEGORY_TOKENS).join("\n");
+
   useEffect(() => {
+    const badgeQuery = { ...inboxActionQuery, category: hiddenCategoryKey ? hiddenCategoryKey.split("\n").map(slug => "!" + slug) : inboxActionQuery.category };
     if (!managerUserId) {
       setInboxActions(undefined);
       return;
@@ -203,7 +211,7 @@ export function AppShell({ children }: AppShellProps) {
       request?.abort();
       const controller = new AbortController();
       request = controller;
-      void transport.mailInbox.getInboxCountSnapshot(inboxActionQuery, controller.signal)
+      void transport.mailInbox.getInboxCountSnapshot(badgeQuery, controller.signal)
         .then(({ counts: viewCounts, unreadCounts }) => {
           // The Inbox badge counts unread mail in Needs action and For review.
           if (!controller.signal.aborted) setInboxActions({ owner: managerUserId, count: unreadCounts.suggestions + unreadCounts.important, counts: viewCounts, unreadCounts });
@@ -228,7 +236,7 @@ export function AppShell({ children }: AppShellProps) {
       stopMailChanges();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [managerUserId, transport]);
+  }, [managerUserId, transport, hiddenCategoryKey]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -335,6 +343,7 @@ export function AppShell({ children }: AppShellProps) {
       <main className="om-main" id="om-main-content" tabIndex={-1}>
         {staging && <p className="om-web-update-banner">{localizedCopy(locale, "Staging environment", "预发布环境", "ステージング環境")}</p>}
         <WebUpdateBanner />
+        <DesktopUpdateNotice />
         {shouldRenderOnboardingChecklist ? (
           <div className="om-onboarding-banner">
             <OnboardingChecklist

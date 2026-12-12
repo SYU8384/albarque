@@ -119,6 +119,8 @@ describe("durable learning worker", () => {
     db.rpc.mockImplementation(async name => {
       const response = await original(name);
       if (name === "om_claim_recurring_context" && Array.isArray(response.data)) Object.assign(response.data[0], {
+        // Reviewed: MD5 here is a content fingerprint, not a secret.
+        // nosemgrep: albarque-weak-hash-for-secret
         last_input: { unchangedSnapshot: true, googleHash: createHash("md5").update("").digest("hex") },
       });
       return response;

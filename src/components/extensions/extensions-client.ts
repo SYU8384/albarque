@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isPrimaryWorkspaceHref, navigateClient } from "@/lib/client-navigation";
 import type { ExtensionListing } from "@/lib/server/extensions/api";
+import type { SortProposal } from "@/lib/server/extensions/category-sort";
 
 export type { ExtensionListing };
+export type SenderSuggestion = { address: string; name: string; kind: "card" | "bank" | "subscription" | "shop"; count: number; subject: string; last: string };
 
 const CHANGED = "albarque:extensions-changed";
 
@@ -31,6 +33,10 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 export const extensionsApi = {
+  bills: (id: string, body: { action: "find" } | { action: "preference"; key: "mail" | "online" | "desktop"; enabled: boolean }) =>
+    fetch(`/api/extensions/${encodeURIComponent(id)}/bills`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).then(r => json<{ ok: boolean }>(r)),
   list: () => fetch("/api/extensions", { cache: "no-store" }).then((r) => json<{ extensions: ExtensionListing[] }>(r)),
   get: (id: string) => fetch(`/api/extensions/${encodeURIComponent(id)}`, { cache: "no-store" }).then((r) => json<{ extension: ExtensionListing }>(r)),
   install: (id: string, pin: boolean) => fetch("/api/extensions", {
@@ -45,15 +51,27 @@ export const extensionsApi = {
   addRecord: (id: string, collection: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data, timeZone: deviceTimeZone() }),
   }).then((r) => json<{ record: unknown }>(r)),
+  /** Several records at once; retrying with the same batch id writes only the ones still missing. */
+  addRecords: (id: string, collection: string, items: Record<string, unknown>[], batch: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, items, batch, timeZone: deviceTimeZone() }),
+  }).then((r) => json<{ records: unknown[] }>(r)),
   updateRecord: (id: string, collection: string, recordId: string, data: Record<string, unknown>) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ collection, data }),
   }).then((r) => json<{ record: unknown }>(r)),
   deleteRecord: (id: string, collection: string, recordId: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}?collection=${encodeURIComponent(collection)}`, { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
-  mailEstimate: (id: string, days: number) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}`, { cache: "no-store" })
-    .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number } }>(r)),
-  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+  mailEstimate: (id: string, days: number, billsOnly = false) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?days=${days}${billsOnly ? "&bills=1" : ""}`, { cache: "no-store" })
+    .then((r) => json<{ estimate: { senders: number; messages: number; tokens: number; until?: string } }>(r)),
+  mailRun: (id: string, body: { action: "check" } | { action: "backfill"; days: number; after?: string; billsOnly?: boolean; until?: string } | { action: "password"; sender: string; password: string }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then((r) => json<{ read: number; imported: number; next?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" }>(r)),
+  }).then((r) => json<{ read: number; imported: number; next?: string; until?: string; unlocked?: boolean; error?: "ai_unavailable" | "failed" | "scope_changed" }>(r)),
+  senderSuggestions: (id: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail?suggest=1`, { cache: "no-store" })
+    .then((r) => json<{ days: number; listed: number; room: number; suggestions: SenderSuggestion[] }>(r)),
+  senders: (id: string, body: { action: "addSenders"; senders: { address: string; label?: string }[] } | { action: "dismissSenders"; addresses: string[] }) => fetch(`/api/extensions/${encodeURIComponent(id)}/mail`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).then((r) => json<{ added?: number; dismissed?: number }>(r)),
+  tips: (id: string, body: { action: "hide"; keys: string[] } | { action: "sort"; key: string } | { action: "apply"; key: string; changes: { id: string; to: string; tag?: string }[] } | { action: "keep"; ids: string[] } | { action: "later" }) => fetch(`/api/extensions/${encodeURIComponent(id)}/tips`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, timeZone: deviceTimeZone() }),
+  }).then((r) => json<{ hidden?: number; moved?: number; to?: string; ok?: boolean; read?: number; proposals?: SortProposal[]; unsure?: number; error?: "ai_unavailable" | "failed" }>(r)),
   importFile: (id: string, filename: string, text: string) => fetch(`/api/extensions/${encodeURIComponent(id)}/import`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename, text }),
   }).then((r) => json<{ rows: number; imported: number; skipped: number; truncated: boolean; error?: "ai_unavailable" | "failed" }>(r)),

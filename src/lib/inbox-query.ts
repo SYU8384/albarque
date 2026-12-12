@@ -61,6 +61,8 @@ export function resolveInboxCategorySelection(workflows: MailStatus[], categorie
 
 const workflows = new Set<MailStatus>(["suggestions", "important", "waiting", "fyi", "done", "spam", "trash"]);
 export const MAX_INBOX_CATEGORIES = 16;
+/** Category tokens a query may carry: up to 16 picks plus every category hidden from the Inbox. */
+export const MAX_INBOX_CATEGORY_TOKENS = 64;
 const priorities = new Set<InboxQuery["priority"]>(["all", "high", "medium", "low"]);
 const flags = new Set<InboxQuery["flag"]>(["all", "risk", "deadline", "security", "vip"]);
 const accountIdPattern = /^[0-9a-f-]{36}$/i;
@@ -90,7 +92,7 @@ export function normalizeInboxQuery(input: Partial<InboxQuery>): InboxQuery | nu
   const search = typeof (input.q ?? "") === "string" ? decodeEmailSearch(input.q ?? "") : null;
   if (!search) return null;
   const categorySelections = category.filter(entry => entry !== "!" || !input.conversations);
-  if (categorySelections.some(entry => entry.replace(/^!/, "").length > 120) || categorySelections.length > MAX_INBOX_CATEGORIES) return null;
+  if (categorySelections.some(entry => entry.replace(/^!/, "").length > 120) || categorySelections.length > MAX_INBOX_CATEGORY_TOKENS) return null;
   return {
     ...inboxAccountScope(accountIds),
     workflows: normalizedWorkflows,
@@ -218,7 +220,7 @@ export function readInboxQueryParams(params: InboxSearchParams): InboxQuery {
   return normalizeInboxQuery({
     ...input,
     q: search ? input.q : "",
-    category: (input.category ?? []).filter(entry => entry.replace(/^!/, "").length <= 120).slice(0, MAX_INBOX_CATEGORIES),
+    category: (input.category ?? []).filter(entry => entry.replace(/^!/, "").length <= 120).slice(0, MAX_INBOX_CATEGORY_TOKENS),
   }) ?? normalizeInboxQuery({})!;
 }
 

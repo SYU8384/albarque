@@ -746,6 +746,85 @@ describe("CategoryManager", () => {
     expect(policyRequests).toBe(2);
   });
 
+  function stubWasedaClarification(definitionSuffix = "") {
+    const originalFetch = globalThis.fetch;
+    const state = { policyRequests: 0 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/email/labels/label-2/policy/suggestions" && init?.method === "POST") {
+        return new Response(JSON.stringify({ suggestions: [{
+          kind: "authenticated_domain_family", value: "waseda.jp", matchCount: 3, senderExamples: ["office@waseda.jp"]
+        }] }), { status: 200 });
+      }
+      if (String(input) === "/api/email/labels/label-2/policy" && init?.method === "POST") {
+        state.policyRequests += 1;
+        const body = JSON.parse(String(init.body)) as { definition: string };
+        if (state.policyRequests === 1) return new Response(JSON.stringify({ version: {
+          id: "policy-waseda", labelId: "label-2", definition: body.definition + definitionSuffix, counterexamples: "", definitionHash: "hash", compilerVersion: 2,
+          status: "failed", previewStatus: "failed", previewTotal: 0, previewCompleted: 0, previewMatched: 0,
+          failureCode: "clarification_required",
+          clarification: "The category definition produced unsupported or ambiguous Boolean logic. Please simplify it.",
+          clarificationOptions: []
+        } }), { status: 200 });
+      }
+      return originalFetch(input, init);
+    }));
+    renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
+    return state;
+  }
+
+  async function createWaseda() {
+    fireEvent.click(await screen.findByRole("button", { name: "New category" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Waseda" } });
+    fireEvent.change(screen.getByLabelText("Definition"), { target: { value: "Waseda" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create category" }));
+    expect(await screen.findByRole("button", { name: "Match anything mentioning Waseda" })).toBeInTheDocument();
+  }
+
+  it("turns the built-in 'mentioning' option into a direct text rule without another AI round", async () => {
+    const state = stubWasedaClarification();
+    await createWaseda();
+    fireEvent.click(screen.getByRole("button", { name: "Match anything mentioning Waseda" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/email/labels/label-2/policy", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        definition: "Waseda",
+        counterexamples: "",
+        expectedPendingVersionId: "policy-waseda",
+        directPolicy: { kind: "text_contains", value: "Waseda" }
+      })
+    })));
+    expect(state.policyRequests).toBe(2);
+  });
+
+  it("turns the built-in 'from' option into a sender-domain pick instead of another AI round", async () => {
+    const state = stubWasedaClarification();
+    await createWaseda();
+    fireEvent.click(screen.getByRole("button", { name: "Only match if the email is from Waseda" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Pick the sender domain for Waseda: use a suggestion or type it, then save.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Sender domain" })).toBeChecked();
+    fireEvent.click(await screen.findByRole("button", { name: "Use waseda.jp" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/email/labels/label-2/policy", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        definition: "Waseda",
+        counterexamples: "",
+        expectedPendingVersionId: "policy-waseda",
+        directPolicy: { kind: "authenticated_domain_family", value: "waseda.jp" }
+      })
+    })));
+    expect(state.policyRequests).toBe(2);
+  });
+
+  it("offers a direct rule once an answered clarification fails again", async () => {
+    stubWasedaClarification("\n\nClarification answer: Waseda University mail");
+    await createWaseda();
+    expect(await screen.findByText("Alba still couldn't turn your answer into a rule. Set a direct match instead, or edit the description.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Use waseda.jp" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save direct match" })).toBeInTheDocument();
+  });
+
   it("keeps custom category editing simple and confirms a replacement before activation", async () => {
     mocks.params = new URLSearchParams("manage=categories&manageCategory=custom%3Alabel-1");
     renderWithIntl(<CategoryManager variant="sheet" open onClose={() => undefined} />, { locale: "en" });
