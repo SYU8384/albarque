@@ -2797,6 +2797,31 @@ describe("email triage v2 domain", () => {
     expect(messageUpdates).toEqual([]);
   });
 
+  it("ranks all matched branches when a literal match competes with a more specific meaning match", async () => {
+    const address = "teacher@example.com";
+    const message = makeMessageRow({ normalized_from_email: address, dkim_domain: "example.com", subject: "Seminar" });
+    const important = { ...urbanAnalysisRuleSet, scope_label_id: null, email_triage_rule_conditions: [
+      { group_index: 0, condition_index: 0, match_type: "authenticated_sender", match_value: address },
+      { group_index: 0, condition_index: 1, match_type: "semantic_matches", match_value: "Research invitations" },
+      { group_index: 1, condition_index: 0, match_type: "subject_contains", match_value: "Seminar" }
+    ] };
+    const { db } = makeTriageRuleDb({ message, ruleSets: [important], rules: [{
+      id: "sender-fyi", user_id: "user-1", match_type: "exact_sender", match_value: address,
+      action: "always_fyi", source: "user_explicit", enabled: true, match_count: 0
+    }] });
+    const evaluate = vi.spyOn(smartMatching, "evaluateSmartEmailMatching").mockImplementation(async ({ policies }) => ({
+      status: "evaluated", rejectedDecisions: [], openClawCalled: true, runtimeRequestId: undefined, cached: false,
+      matches: policies.map(({ id, policy }) => ({ policyId: id, target: policy.target, clauseIndex: 0, source: "smart" as const, confidence: 1, reason: "Invitation" }))
+    }));
+    try {
+      const result = await personalRules(db, message.id);
+      expect(result.matched && result.rule.id).toBe(important.id);
+      evaluate.mockResolvedValue({ status: "evaluated", matches: [], rejectedDecisions: [], openClawCalled: true, runtimeRequestId: undefined, cached: false });
+      const other = await personalRules(db, message.id);
+      expect(other.matched && other.rule.id).toBe("sender-fyi");
+    } finally { evaluate.mockRestore(); }
+  });
+
   it("uses the category target in meaning previews, recent jobs and live triage without changing status", async () => {
     const message = makeMessageRow({ normalized_from_email: "professor@example.com", received_at: new Date().toISOString(), triage_user_locked_fields: [] });
     const meaning = "Mail related to Hollin University, including professors using personal addresses";
@@ -2817,7 +2842,12 @@ describe("email triage v2 domain", () => {
       expect(await shouldRunEmailTriageRuleJob("user-1", message.id, row.id, db as never)).toBe(true);
       const result = await personalRules(db, message.id);
       expect(result).toMatchObject({ matched: true, claimedFields: [], placement: { addLabelIds: [row.target_label_id] } });
-      expect(evaluate).toHaveBeenCalledTimes(3);
+      const locked = (fields: string[]) => makeTriageRuleDb({
+        message: makeMessageRow({ triage_user_locked_fields: fields }), ruleSets: [row], labels: [hollinRuleScopeLabel]
+      }).db;
+      expect(await shouldRunEmailTriageRuleJob("user-1", message.id, row.id, locked(["priority", "queue"]) as never)).toBe(true);
+      expect(await shouldRunEmailTriageRuleJob("user-1", message.id, row.id, locked(["labels"]) as never)).toBe(false);
+      expect(evaluate).toHaveBeenCalledTimes(4);
       for (const [input] of evaluate.mock.calls) {
         expect(input.policies[0].policy.target).toEqual({ kind: "category", id: row.target_label_id });
       }

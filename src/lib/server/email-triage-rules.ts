@@ -1798,7 +1798,7 @@ async function matchingEmailTriageRuleSetRows(
       .eq("enabled", true);
     if (error) throw error;
     const sets = (data ?? []) as EmailTriageRuleSetRow[];
-    const matched = await matchingRuleGroups(userId, message, sets.map(set => ({ id: set.id, groups: mapEmailTriageRuleSetRow(set).groups, target: emailTriageRuleTargetForRow(set) })), db, false);
+    const matched = await matchingRuleGroups(userId, message, sets.map(set => ({ id: set.id, groups: mapEmailTriageRuleSetRow(set).groups, target: emailTriageRuleTargetForRow(set) })), db, "ranking");
     return sets.flatMap((set) => {
       const grouped = mapEmailTriageRuleSetRow(set).groups;
       const matchedGroups = grouped.filter((_, index) => matched.has(`${set.id}:${index}`));
@@ -1998,8 +1998,8 @@ export function messageWithUserRuleClaims(
   };
 }
 
-function matchingRuleGroups(userId: string, message: EmailMessageTriageRow, rules: Parameters<typeof matchingSemanticRuleGroups>[2], db: SupabaseLike, strict = true) {
-  return matchingSemanticRuleGroups(userId, message, rules, db, condition => conditionMatchesMessage(message, condition), strict);
+function matchingRuleGroups(userId: string, message: EmailMessageTriageRow, rules: Parameters<typeof matchingSemanticRuleGroups>[2], db: SupabaseLike, mode: "membership" | "ranking" = "membership") {
+  return matchingSemanticRuleGroups(userId, message, rules, db, condition => conditionMatchesMessage(message, condition), mode);
 }
 
 /** Recent-mail jobs evaluate meaning before invoking full triage; nonmatches stay untouched. */
@@ -2010,7 +2010,9 @@ export async function shouldRunEmailTriageRuleJob(userId: string, messageId: str
   const rule = mapEmailTriageRuleSetRow(row);
   if (!hasSemanticRuleGroups(rule.groups)) return true;
   const message = await getMessageForRule(userId, messageId, db);
-  if (normalizeLockedFields(message.triage_user_locked_fields).length) return false;
+  const locked = normalizeLockedFields(message.triage_user_locked_fields);
+  const categoryOnly = rule.target.kind === "category" && !rule.target.workflowView;
+  if (categoryOnly ? locked.includes("labels") : locked.length > 0) return false;
   if (rule.scopeLabelId) {
     const labels = await listEmailLabels(userId, { status: "active" }, db);
     const assignments = (await hydrateEmailLabelsForMessages(userId, [messageId], db)).get(messageId) ?? [];

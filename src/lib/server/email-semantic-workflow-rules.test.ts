@@ -51,7 +51,7 @@ describe("semantic workflow rules", () => {
  it("retains exact matches when the semantic runtime fails during live triage", async () => {
   mocks.evaluate.mockRejectedValue(new Error("gateway unavailable"));
   const exact = { ...rule, id: "exact", groups: [{ conditions: [{ matchType: "exact_sender" as const, matchValue: message.sender }] }] };
-  expect(await matchingSemanticRuleGroups("owner", message, [rule, exact], db, () => true, false)).toEqual(new Set(["exact:0"]));
+  expect(await matchingSemanticRuleGroups("owner", message, [rule, exact], db, () => true, "ranking")).toEqual(new Set(["exact:0"]));
  });
  it("surfaces an exhausted AI-first allowance", async () => {
   mocks.evaluate.mockResolvedValue({ status: "evaluated", matches: [], rejectedDecisions: [{ reason: "ai_first_allowance_exhausted" }] });

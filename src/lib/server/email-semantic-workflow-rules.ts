@@ -34,12 +34,13 @@ function semanticPolicyTarget(target: EmailTriageRuleTarget): CompiledMailPolicy
 export async function matchingSemanticRuleGroups(
   userId: string, message: EmailMessageTriageRow, rules: Rule[], db: SupabaseLike,
   hardMatch: (condition: EmailTriageRuleCondition) => boolean,
-  strict = true,
+  mode: "membership" | "ranking" = "membership",
 ) {
   const matched = new Set<string>();
   const policies: Array<{ id: string; version: number; policy: CompiledMailPolicyV2 }> = [];
   for (const rule of rules) {
-    // A matching literal branch already decides this rule, even if it follows a meaning branch.
+    // A literal match settles membership, but live ranking needs every matching
+    // branch for specificity and condition count, including against legacy rules.
     const before = policies.length;
     let literalMatch = false;
     for (const [index, group] of rule.groups.entries()) {
@@ -58,7 +59,7 @@ export async function matchingSemanticRuleGroups(
         vetoes: [], executionClass: hard.length ? "smart" : "ai_first", explanation: []
       } });
     }
-    if (literalMatch) policies.length = before;
+    if (literalMatch && mode === "membership") policies.length = before;
   }
   if (!policies.length) return matched;
   try {
@@ -77,7 +78,7 @@ export async function matchingSemanticRuleGroups(
     for (const match of result.matches) matched.add(match.policyId);
     return matched;
   } catch (error) {
-    if (strict) throw error;
+    if (mode === "membership") throw error;
     return matched; // Runtime failure must not suppress deterministic rules.
   }
 }
